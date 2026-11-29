@@ -38,7 +38,7 @@ const parts = ((J1.job || {}).vqs || []).map((p) => p.c + ':' + p.q).join(',');
 ok(J1.ok && parts === '212C:160,212D:145' && J1.extOn === false && /\S/.test(J1.job.office || ''), '4 일감 창: 코드별 하루 평균 (' + parts + ') · 내부용 · 사무실 (' + (J1.job || {}).office + ')');
 // 신청 취소 알림 말 (내부용)
 const msg = J("PM_ALERT_TEXT.cancel({ date: '2026-11-26', camp: '군포1캠프', route: '212CD', kind: '야간' }, '기사B')");
-ok(Array.isArray(msg) && msg[0] === '신청 취소' && /신청을 취소/.test(msg[1]), '5 내부용 알림 말: ' + JSON.stringify(msg));
+ok(Array.isArray(msg) && msg[0] === '지원 취소' && /지원을 취소/.test(msg[1]), '5 내부용 알림 말: ' + JSON.stringify(msg));
 // 외부용 켜면 예전 말
 ev("appSetPut_('pmExtOn', 'ON', ''); 1");
 const msg2 = J("PM_ALERT_TEXT.cancel({ date: '2026-11-26', camp: '군포1캠프', route: '212CD', kind: '야간' }, '기사B')");
@@ -46,6 +46,6 @@ ok(msg2[0] === '지원 취소' && call('adm_pmMeta', [tok]).extOn === true, '6 �
 // 화면 글: 관리자 · 기사앱에 내부용 말이 들어 있음
 const fs = require('fs'), adm = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), idx = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8');
 ok(/물량 \(최근 한 달 같은 요일 평균\)/.test(adm) && /'맡긴 기사'/.test(adm) && /합계 /.test(adm) && /pmc-x/.test(adm), '7 관리자 화면: 최근 한 달 같은 요일 평균 · 맡긴 기사 · 합계 · 등록 창 내부용 칸 숨김');
-ok(/신청하면 바로 확정/.test(idx) && !/먼저 누른 기사님으로 바로 확정됩니다\. 같은 기사님이/.test(idx), '8 기사앱: 사무실 = 신청하면 바로 확정 · 예전 「먼저 누른 기사님으로 바로 확정」 안내 없음');
+ok(/지원하면 바로 확정/.test(idx) && !/먼저 누른 기사님으로 바로 확정됩니다\. 같은 기사님이/.test(idx), '8 기사앱: 사무실 = 신청하면 바로 확정 · 예전 「먼저 누른 기사님으로 바로 확정」 안내 없음');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과');
 process.exit(bad ? 1 : 0);

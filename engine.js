@@ -14707,7 +14707,7 @@ function pmWorkOf_(driverId, j) {
   if (!wk) return { block: '', add: '' };
   return j && j.campId && pmCellCamp_(driverId, wk) === String(j.campId) ? { block: '', add: wk } : { block: wk, add: '' };
 }
-function pmWorkMsg_(cell) { return '이 날은 출근하는 날이라 품앗이를 신청할 수 없습니다. (기사스케줄: ' + cell + ')'; }
+function pmWorkMsg_(cell) { return '이 날은 출근하는 날이라 품앗이를 지원할 수 없습니다. (기사스케줄: ' + cell + ')'; }
 /** (S142) 퇴사 처리된 기사가 퇴사일 다음 날부터의 품앗이를 맡으려는지 (새 일감 알림과 같은 기준 · 예전: 지원 · 제안 · 확정이 됐음) */
 /** (S165) 품앗이를 받을 수 있나: 내부용(기본)은 러너 인원 누구나 · 외부용만 화물운송 종사자격증 번호가 있어야 함 */
 function pmQualOk_(o) { return !pmExtOn_() || qualOk_(o); }
@@ -15922,11 +15922,11 @@ const PM_ALERT_TEXT = {
   offer: function (j, who) { return ['💌 품앗이 제안', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 제안했습니다. 수락하면 바로 배차 확정됩니다.']; },
   offerOk: function (j, who) { return ['✅ 제안 수락', who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안을 수락했습니다. 배차 확정되었습니다.']; },
   offerNo: function (j, who) { return ['제안 거절', who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안을 거절했습니다. 품앗이 관리에서 [다시 모집]을 누르면 모든 기사에게 공개됩니다.']; },
-  apply: function (j, who) { return pmExtOn_() ? ['🙋 새 지원', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 지원했습니다. 전화로 협의해 주세요.'] : ['🙋 품앗이 신청', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 품앗이 신청했습니다. 품앗이 확인에서 맡길 기사님을 골라 주세요.']; }, // (S177) 내부용은 「품앗이 신청」
-  nobody: function (j, when) { return ['⚠ 아직 아무도 안 맡았습니다', pmJobLabel_(j) + ' 일감에 신청한 기사님이 없습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '사무실에도 알렸습니다. 못 구하면 사무실에 연락해 주세요.']; }, // (S206)
-  remind: function (j, when) { return ['⏰ 신청한 기사를 골라 주세요', pmJobLabel_(j) + ' 일감에 신청한 기사님이 있는데 아직 고르지 않았습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '품앗이 확인에서 골라 주세요.']; },
-  withdrawn: function (j, who) { const w = pmExtOn_() ? '지원' : '신청'; return [w + ' 자동 취소', (who ? who + ' 품앗이가 확정되어 ' : '같은 날 다른 품앗이가 확정되어 ') + pmJobLabel_(j) + ' ' + w + '은 자동으로 취소했습니다.']; }, // (S182) 내부용 말은 신청
-  cancel: function (j, who) { const w = pmExtOn_() ? '지원' : '신청'; return [w + ' 취소', who + ' 기사님이 ' + pmJobLabel_(j) + ' ' + w + '을 취소했습니다.']; },
+  apply: function (j, who) { return pmExtOn_() ? ['🙋 새 지원', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 지원했습니다. 전화로 협의해 주세요.'] : ['🙋 품앗이 지원', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 품앗이 지원했습니다. 품앗이 확인에서 맡길 기사님을 골라 주세요.']; }, // (S177) 내부용은 「품앗이 지원」
+  nobody: function (j, when) { return ['⚠ 아직 아무도 안 맡았습니다', pmJobLabel_(j) + ' 일감에 지원한 기사님이 없습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '사무실에도 알렸습니다. 못 구하면 사무실에 연락해 주세요.']; }, // (S206)
+  remind: function (j, when) { return ['⏰ 지원한 기사를 골라 주세요', pmJobLabel_(j) + ' 일감에 지원한 기사님이 있는데 아직 고르지 않았습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '품앗이 확인에서 골라 주세요.']; },
+  withdrawn: function (j, who) { const w = pmExtOn_() ? '지원' : '지원'; return [w + ' 자동 취소', (who ? who + ' 품앗이가 확정되어 ' : '같은 날 다른 품앗이가 확정되어 ') + pmJobLabel_(j) + ' ' + w + '은 자동으로 취소했습니다.']; }, // (S182) 내부용 말은 지원
+  cancel: function (j, who) { const w = pmExtOn_() ? '지원' : '지원'; return [w + ' 취소', who + ' 기사님이 ' + pmJobLabel_(j) + ' ' + w + '을 취소했습니다.']; },
   offerCancel: function (j, who) { return ['⚠️ 확정 기사 취소', '확정된 ' + who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안 일을 취소했습니다. 품앗이 관리에서 [다시 모집]을 누르면 모든 기사에게 공개됩니다.']; },
   cancelOk: function (j, who) { return ['⚠️ 확정 기사 취소', '확정된 ' + who + ' 기사님이 ' + pmJobLabel_(j) + ' 일을 취소했습니다. 다시 모집 중입니다.']; },
   talk: function (j) { return ['📞 배차 협의 중', j.poster + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 협의 중으로 바꿨습니다. 전화를 받아 주세요.']; },
@@ -15940,9 +15940,9 @@ const PM_ALERT_TEXT = {
   newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (j.price ? ' 건당 ' + String(Number(j.price)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; },
   edit: function (j) { return ['✏️ 일감 내용 변경', pmJobLabel_(j) + ' 일감 내용이 바뀌었습니다. 확인해 주세요.']; },
   office: function (j, how) { return ['🛠 사무실 등록', '사무실에서 기사님 이름으로 ' + pmJobLabel_(j) + ' 품앗이 일감을 ' + (how || '올렸습니다.')]; },
-  reopen: function (j) { return ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '신청') + '해 주세요.']; },
-  autoOk: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 ' + (pmExtOn_() ? '지원' : '신청') + '해 바로 배차 확정되었습니다.']; },
-  admin: function (j, act) { return ['🛠 사무실 처리', pmJobLabel_(j) + ' 일감을 사무실에서 ' + ({ talk: '협의 중으로', accept: '배차 확정으로', reject: pmExtOn_() ? '지원자 거절로' : '신청 거절로', back: pmExtOn_() ? '지원 상태로 되돌림으로' : '신청 상태로 되돌림으로', close: '모집 마감으로', reopen: '다시 모집으로', cancel: '취소로' }[act] || '변경') + ' 처리했습니다.']; }
+  reopen: function (j) { return ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '지원') + '해 주세요.']; },
+  autoOk: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 ' + (pmExtOn_() ? '지원' : '지원') + '해 바로 배차 확정되었습니다.']; },
+  admin: function (j, act) { return ['🛠 사무실 처리', pmJobLabel_(j) + ' 일감을 사무실에서 ' + ({ talk: '협의 중으로', accept: '배차 확정으로', reject: pmExtOn_() ? '지원자 거절로' : '지원 거절로', back: pmExtOn_() ? '지원 상태로 되돌림으로' : '지원 상태로 되돌림으로', close: '모집 마감으로', reopen: '다시 모집으로', cancel: '취소로' }[act] || '변경') + ' 처리했습니다.']; }
 };
 /** 새 공개 일감 → 재직 중인 러너 기사 모두에게 알림 (올린 기사·빼 줄 기사 제외) */
 function pmNewJobAlerts_(j, who, skip) {
@@ -17131,7 +17131,7 @@ function pmRemind_(when) {
       const g = none[k], j0 = Object.assign({}, g[0], { route: pmCodesLabel_(g) });
       if (j0.posterId) out.push(pmA_(j0.posterId, j0.poster, j0, 'nobody', when));
       staff.filter(function (x) { return String(x.id) !== String(j0.posterId); }).forEach(function (x) {
-        out.push({ driverId: String(x.id), name: x.name, jobId: j0.id, kind: 'nobody', title: '⚠ 품앗이 미배차 (지원자 없음)', text: pmJobLabel_(j0) + ' · ' + (j0.poster || '사무실') + ' 기사님 일감에 신청한 기사가 없습니다. ' + (when === 'today' ? '오늘 밤 입차' : '내일 밤 입차') + ' — 사람을 정해 주세요.' });
+        out.push({ driverId: String(x.id), name: x.name, jobId: j0.id, kind: 'nobody', title: '⚠ 품앗이 미배차 (지원자 없음)', text: pmJobLabel_(j0) + ' · ' + (j0.poster || '사무실') + ' 기사님 일감에 지원한 기사가 없습니다. ' + (when === 'today' ? '오늘 밤 입차' : '내일 밤 입차') + ' — 사람을 정해 주세요.' });
       });
     });
   }

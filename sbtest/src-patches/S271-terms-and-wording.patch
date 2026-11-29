@@ -1,0 +1,808 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4e9b315..0dbb1a4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2287,7 +2287,7 @@
+         <button class="btn pmsw" id="paExtSw" type="button" title="켜면 외부용: 배송지 · 탑 · 지급방법 · 배송 아이디 · 상세 설명 · 사진까지 적는 예전 일감 올리기 · 끄면(기본) 러너 내부용: 캠프 · 라우트 · 물량 자동, 날짜 · 단가 · 한마디만">외부용 <b>…</b></button>
+       </div>
+     </div>
+-    <p class="sub" style="margin:-4px 0 12px;font-size:13px">기사 앱 품앗이에 올라온 일감입니다. 줄을 누르면 신청한 기사·연락처를 보고 사무실에서 <b>배차 확정 · 확정 풀기 · 마감 · 취소</b>를 할 수 있습니다 (처리하면 기사님께 알림이 갑니다). 데이터는 러너 올인원 DB 의 <b>pumasi_jobs · pumasi_apps</b> 탭.</p>
++    <p class="sub" style="margin:-4px 0 12px;font-size:13px">기사 앱 품앗이에 올라온 일감입니다. 줄을 누르면 지원한 기사·연락처를 보고 사무실에서 <b>배차 확정 · 확정 풀기 · 마감 · 취소</b>를 할 수 있습니다 (처리하면 기사님께 알림이 갑니다). 데이터는 러너 올인원 DB 의 <b>pumasi_jobs · pumasi_apps</b> 탭.</p>
+     <div class="tabs" id="paTabs"></div>
+     <div class="rbulk hidden" id="paBulk"></div>
+     <div class="hidden" id="paAvWrap">
+@@ -4933,7 +4933,7 @@
+     const T = A.tiles || {}, n = (v) => (v == null ? '-' : v);
+     const tile = (cls, l, v, sub, go) => '<button type="button" class="hm-tile ' + cls + '"' + (go ? ' data-dsgo="' + go + '"' : '') + '><small>' + l + '</small><b>' + n(v) + '</b><em>' + sub + '</em></button>';
+     const tiles = '<div class="hm-tiles">' + tile('ok', '오늘 근무', T.work, '내일 ' + n(T.workTom), 'sched') + tile('', '휴무 · 병가', T.off, '병가 ' + n(T.sick), 'sched') +
+-      tile(T.miss ? 'warn' : '', '미입차 · 빈 칸', T.miss, '미입차 ' + n(T.mi) + ' · 빈 칸 ' + n(T.empty), 'sched') + tile('', '품앗이 진행', T.pm, '새 신청 ' + n(T.pmNew), 'pumasi') +
++      tile(T.miss ? 'warn' : '', '미입차 · 빈 칸', T.miss, '미입차 ' + n(T.mi) + ' · 빈 칸 ' + n(T.empty), 'sched') + tile('', '품앗이 진행', T.pm, '새 지원 ' + n(T.pmNew), 'pumasi') +
+       tile('ok', '지금 접속 중', T.online, '오늘 연 기사 ' + n(T.opened), 'applog') + '</div>';
+     const todo = dhTodo(), show = DHD.more ? todo : todo.slice(0, 5);
+     try { const cm = todo.find((x) => x.k === 'cm'); cmBadge(cm ? cm.n : 0); } catch (e) { /* (S74) 메뉴 숫자 */ }
+@@ -5011,12 +5011,12 @@
+   const PA_ST = ['전체', '모집 중', '배차 협의중', '배차 확정', '완료', '모집 실패', '모집 마감', '취소']; // (S270) 모집 실패 = 기사를 못 구한 채 배차일이 지난 일감
+   const paKind = { '주간': '주간 ☀️', '야간': '야간 🌙', '일택': '일택 📦' };
+   const paBadge = (st) => '<span class="badge p-' + esc(String(st).replace(/\s/g, '')) + '">' + esc(st) + '</span>';
+-  // (S182) 러너 내부용 말: 지원 → 신청함 · 지원 취소 → 신청 취소 (색은 원래 상태 그대로)
+-  const PA_APP_TXT = { '지원': '신청함', '지원 취소': '신청 취소' };
++  // (S182) 러너 내부용 말: 지원 → 지원함 · 지원 취소 → 지원 취소 (색은 원래 상태 그대로)
++  const PA_APP_TXT = { '지원': '지원함', '지원 취소': '지원 취소' };
+   const paABadge = (st) => { const v = st === '확정' ? '배차 확정' : st === '협의 중' ? '배차 협의중' : st; const t = !PA.ext && PA_APP_TXT[v] ? PA_APP_TXT[v] : v; return '<span class="badge p-' + esc(String(v).replace(/\s/g, '')) + '">' + esc(t) + '</span>'; };
+   // (S182) 물량: 최근 한 달 같은 요일 평균 (정산서 기준 · 개) · 정산 자료가 없으면 올린 기사가 적은 수량 (*)
+   const paQty = (j) => { if (j.vq) return esc(j.vq); const v = String(j.qty || '').replace(/^약\s*/, '').trim(); return v ? esc(/^\d[\d,]*$/.test(v) ? v + '개' : v) + '<span class="sub" title="정산서 자료가 없어 올린 기사가 적은 수량입니다">*</span>' : '<span class="sub">-</span>'; };
+-  const paOffice = (j) => j.office ? ' <span class="badge" title="사무실에서 기사님 이름으로 대신 올린 일감 (먼저 신청한 기사로 바로 확정 · ' + esc(j.office) + ')">🏢 사무실</span>' : '';
++  const paOffice = (j) => j.office ? ' <span class="badge" title="사무실에서 기사님 이름으로 대신 올린 일감 (먼저 지원한 기사로 바로 확정 · ' + esc(j.office) + ')">🏢 사무실</span>' : '';
+   const paDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return esc(d || ''); return +p[1] + '/' + +p[2] + ' (' + '일월화수목금토'[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
+   // (S152) 세금계산서 한 메뉴: 역발행 ↔ 발행 체크(홈택스 대조) 탭
+   document.addEventListener('click', (e) => { const t = e.target.closest('[data-txv]'); if (!t || t.classList.contains('on')) return; navGo(t.dataset.txv); window.scrollTo(0, 0); });
+@@ -6398,7 +6398,7 @@
+     $('#paRows').innerHTML = list.map((j) => '<tr data-pa="' + esc(j.id) + '"><td class="ck"><input type="checkbox" data-pck="' + esc(j.id) + '"' + (paSel.has(j.id) ? ' checked' : '') + ' aria-label="선택"></td><td>' + paBadge(j.status) + '</td><td><b>' + paDay(j.date) + '</b></td><td' + xc + '>' + esc(j.time) + '</td><td>' + esc(paKind[j.kind] || j.kind) + '</td>' +
+       '<td>' + esc(String(j.camp || '').replace(/\s*캠프$/, '')) + (j.route ? ' <b>' + esc(j.route) + '</b>' : '') + '</td><td' + xc + '>' + esc(j.area) + '</td><td>' + (ext ? esc(j.qty) + (j.top ? ' · ' + esc(j.top) : '') : paQty(j)) + '</td>' +
+       '<td class="n">' + wn(j.price) + '원</td><td' + xc + '>' + esc(j.pay) + '</td><td>' + esc(j.poster) + (ext ? '' : paOffice(j)) + '</td>' +
+-      '<td>' + (j.apps ? j.apps + '명' + (j.newApps ? ' <span class="badge b-반려">새 ' + j.newApps + '</span>' : '') + (j.unpicked ? ' <span class="badge b-반려" title="오늘 밤 · 내일 밤 입차인데 맡긴 기사가 아직 신청자를 안 골랐습니다. 눌러서 대신 골라 줄 수 있습니다.">⚠ 안 고름</span>' : '') : (j.nobody ? '<span class="badge b-반려" title="오늘 밤 · 내일 밤 입차인데 신청한 기사가 한 명도 없습니다. 사람을 정해 주세요.">⚠ 지원자 없음</span>' : '<span class="sub">-</span>')) + '</td><td>' + (j.accepted ? '<b>' + esc(j.accepted) + '</b>' : '<span class="sub">-</span>') + '</td>' +
++      '<td>' + (j.apps ? j.apps + '명' + (j.newApps ? ' <span class="badge b-반려">새 ' + j.newApps + '</span>' : '') + (j.unpicked ? ' <span class="badge b-반려" title="오늘 밤 · 내일 밤 입차인데 맡긴 기사가 아직 지원자를 안 골랐습니다. 눌러서 대신 골라 줄 수 있습니다.">⚠ 안 고름</span>' : '') : (j.nobody ? '<span class="badge b-반려" title="오늘 밤 · 내일 밤 입차인데 지원한 기사가 한 명도 없습니다. 사람을 정해 주세요.">⚠ 지원자 없음</span>' : '<span class="sub">-</span>')) + '</td><td>' + (j.accepted ? '<b>' + esc(j.accepted) + '</b>' : '<span class="sub">-</span>') + '</td>' +
+       '<td class="sub">' + esc(String(j.createdAt || '').slice(5, 16)) + '</td></tr>').join('');
+     const em = $('#paEmpty'); em.classList.toggle('hidden', !!list.length); em.textContent = '이 기간에 ' + (PA.status === '전체' ? '' : PA.status + ' ') + '품앗이 일감이 없습니다.';
+     paPaintBulk(list);
+@@ -6473,7 +6473,7 @@
+     if (e.target.id !== 'paDel' || PA.deleting) return;
+     const ids = [...paSel], jobs = PA.jobs.filter((j) => paSel.has(j.id));
+     const live = jobs.filter((j) => ['모집 중', '배차 협의중', '배차 확정', '모집 실패'].includes(j.status)).length;
+-    if (!confirm(ids.length + '건의 품앗이 일감을 삭제할까요?\n신청 기록도 같이 지워지고 되돌릴 수 없습니다.' + (live ? '\n\n진행 중인 일감 ' + live + '건은 신청한 기사님께 취소 알림이 가고, 배차 확정된 일감은 기사스케줄 품앗이 칸도 지웁니다.' : ''))) return;
++    if (!confirm(ids.length + '건의 품앗이 일감을 삭제할까요?\n지원 기록도 같이 지워지고 되돌릴 수 없습니다.' + (live ? '\n\n진행 중인 일감 ' + live + '건은 지원한 기사님께 취소 알림이 가고, 배차 확정된 일감은 기사스케줄 품앗이 칸도 지웁니다.' : ''))) return;
+     PA.deleting = true; paPaintBulk();
+     api('adm_pmDelete', ids).then((r) => {
+       if (!r.ok) return toast(r.msg);
+@@ -6527,7 +6527,7 @@
+         if (raw !== '취소' && raw !== '모집 마감' && (a.status === '지원' || a.status === '협의 중')) b.push(a.work ? '<button class="btn sm" disabled title="그날 기사스케줄에 출근(' + esc(a.work) + ')이 있어 품앗이로 확정할 수 없습니다. 스케줄 칸을 먼저 고쳐 주세요.">출근일 · 확정 불가</button>' : '<button class="btn sm" data-paact="accept" data-ap="' + esc(a.id) + '">배차 확정</button>', '<button class="btn sm ghost" data-paact="reject" data-ap="' + esc(a.id) + '">거절</button>');
+         if (a.status === '확정') b.push('<button class="btn sm ghost" data-paact="back" data-ap="' + esc(a.id) + '">확정 풀기</button>');
+         if (a.status === '미선정' && raw !== '배차 확정' && raw !== '취소') b.push('<button class="btn sm ghost" data-paact="back" data-ap="' + esc(a.id) + '">되돌리기</button>');
+-        return '<tr><td><b>' + esc(a.name) + '</b>' + (a.type ? ' <span class="badge t-' + esc(a.type) + '">' + esc(a.type) + '</span>' : '') + '</td><td>' + paABadge(a.status) + (a.work ? ' <span class="badge b-반려" title="신청한 뒤 그날 출근이 생겼습니다">⚠ 출근일 · ' + esc(a.work) + '</span>' : a.workAdd ? ' <span class="badge b-승인대기" title="같은 캠프에 출근하면서 더 하겠다는 신청입니다 (휴무 기사와 비교해서 고르세요)">⚠ 출근 · 추가 물량 ' + esc(a.workAdd) + '</span>' : '') + '</td><td>' + tel(a.phone) + '</td>' +
++        return '<tr><td><b>' + esc(a.name) + '</b>' + (a.type ? ' <span class="badge t-' + esc(a.type) + '">' + esc(a.type) + '</span>' : '') + '</td><td>' + paABadge(a.status) + (a.work ? ' <span class="badge b-반려" title="지원한 뒤 그날 출근이 생겼습니다">⚠ 출근일 · ' + esc(a.work) + '</span>' : a.workAdd ? ' <span class="badge b-승인대기" title="같은 캠프에 출근하면서 더 하겠다는 지원입니다 (휴무 기사와 비교해서 고르세요)">⚠ 출근 · 추가 물량 ' + esc(a.workAdd) + '</span>' : '') + '</td><td>' + tel(a.phone) + '</td>' +
+           '<td>' + esc([a.camp, a.car].filter(Boolean).join(' · ')) + '</td><td>' + (a.qual ? '✓' : '<span style="color:var(--danger)">없음</span>') + '</td><td class="sub" style="white-space:normal">' + esc(a.memo || '') + '</td><td class="sub">' + esc(String(a.at || '').slice(5, 16)) + '</td><td>' + b.join(' ') + '</td></tr>';
+       }).join('');
+       const acts = [];
+@@ -6542,9 +6542,9 @@
+         return paQty(j) + (j.qty ? ' <small class="sub">(정산서 자료 없음 · 올린 기사가 적은 수량)</small>' : '');
+       };
+       const opt = (k, v) => (ext || String(v || '').trim() ? cell(k, esc(v)) : '');
+-      const officeTxt = j.office ? '🏢 사무실 대신 등록 · ' + esc(j.office) + ' <small class="sub">(먼저 신청한 기사로 바로 확정)</small>' : '';
++      const officeTxt = j.office ? '🏢 사무실 대신 등록 · ' + esc(j.office) + ' <small class="sub">(먼저 지원한 기사로 바로 확정)</small>' : '';
+       const sec = ext || j.secret ? '<div class="pa-h">배차 확정 기사에게만 (배송지코드·연락처 등)</div><div class="pa-txt">' + (j.secret ? esc(j.secret) : '<span class="sub">없음</span>') + '</div>' : '';
+-      const who = ext ? '지원' : '신청';
++      const who = ext ? '지원' : '지원';
+       $('#paBody').innerHTML = '<div class="pa-d">' +
+         cell('배차일', paDay(j.date)) + opt('입차시간', j.time) + cell('구분', esc(paKind[j.kind] || j.kind)) + (ext ? cell('지급방법', esc(j.pay)) : '') +
+         cell('센터', esc(j.camp)) + cell('라우트', esc(j.route || '-')) + (ext ? cell('배송지', esc(j.area)) : opt('배송지', j.area !== j.camp ? j.area : '')) +
+@@ -6558,15 +6558,15 @@
+         (j.attach ? '<div style="margin-top:6px"><a class="btn sm ghost" href="' + esc(j.attach) + '" target="_blank" rel="noopener">📎 첨부 이미지</a></div>' : '') +
+         '<div class="pa-h">' + who + '자 ' + r.apps.length + '명</div>' +
+         (r.apps.length ? '<div class="table-wrap"><table class="pa-ap"><thead><tr><th>기사</th><th>상태</th><th>연락처</th><th>캠프 · 차량</th><th>자격증 번호</th><th>한마디</th><th>' + who + '</th><th></th></tr></thead><tbody>' + apps + '</tbody></table></div>' : '<div class="sub" style="font-size:13px">아직 ' + who + '자가 없습니다.</div>') +
+-        '<div class="pa-acts">' + acts.join('') + '<span class="sub" style="font-size:12px;align-self:center;margin-left:auto">처리하면 ' + (ext ? '올린 기사·지원 기사' : '맡긴 기사·신청 기사') + '에게 알림이 갑니다.</span></div>';
++        '<div class="pa-acts">' + acts.join('') + '<span class="sub" style="font-size:12px;align-self:center;margin-left:auto">처리하면 ' + (ext ? '올린 기사·지원 기사' : '맡긴 기사·지원 기사') + '에게 알림이 갑니다.</span></div>';
+       $('#paBody').dataset.jid = id;
+     }).catch(() => {});
+   }
+   $('#paBody').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-paact]'); if (!b) return;
+     const jid = $('#paBody').dataset.jid; if (!jid || jid !== PA.cur) return; // 화면에 보이는 일감에만 처리
+-    const act = b.dataset.paact, label = { talk: '협의 중으로 표시', accept: '이 기사로 배차 확정', reject: PA.ext ? '이 지원자 거절' : '이 신청자 거절', back: PA.ext ? '지원 상태로 되돌리기' : '신청 상태로 되돌리기', close: '모집 마감', reopen: '다시 모집', cancel: '일감 취소' }[act];
+-    const who0 = PA.ext ? '지원자' : '신청자';
++    const act = b.dataset.paact, label = { talk: '협의 중으로 표시', accept: '이 기사로 배차 확정', reject: PA.ext ? '이 지원자 거절' : '이 지원자 거절', back: PA.ext ? '지원 상태로 되돌리기' : '지원 상태로 되돌리기', close: '모집 마감', reopen: '다시 모집', cancel: '일감 취소' }[act];
++    const who0 = PA.ext ? '지원자' : '지원자';
+     if (!confirm(label + ' 할까요?' + (act === 'accept' ? '\n다른 ' + who0 + '는 미선정이 되고, 확정 기사에게만 배송지코드·연락처가 보입니다.' : act === 'cancel' ? '\n' + who0 + '는 모두 미선정이 됩니다.' : ''))) return;
+     b.disabled = true;
+     api('adm_pmAction', jid, act, b.dataset.ap || '').then((r) => {
+@@ -13724,7 +13724,7 @@
+     const m = PMC.mode, to = $('#pmcTo'), toName = to.value ? to.options[to.selectedIndex].text.replace(/\s*\(.*$/, '') : '받는 기사';
+     $('#pmcToWrap').classList.toggle('hidden', m === 'open');
+     $('#pmcNote').textContent = m === 'confirm' ? '등록하면 바로 배차 확정됩니다 → ' + toName + ' 기사님 품앗이 줄에 적히고, 두 기사님께 알림이 갑니다.'
+-      : m === 'offer' ? toName + ' 기사님께 제안 알림이 가고, 기사 앱에서 수락하면 배차 확정됩니다.' : '모든 기사님이 품앗이 목록에서 봅니다. 사무실 등록 일감이라 먼저 ' + (PMC.meta && PMC.meta.extOn ? '지원' : '신청') + '한 기사님으로 바로 배차 확정되고 기사스케줄 품앗이 줄에 적힙니다.';
++      : m === 'offer' ? toName + ' 기사님께 제안 알림이 가고, 기사 앱에서 수락하면 배차 확정됩니다.' : '모든 기사님이 품앗이 목록에서 봅니다. 사무실 등록 일감이라 먼저 ' + (PMC.meta && PMC.meta.extOn ? '지원' : '지원') + '한 기사님으로 바로 배차 확정되고 기사스케줄 품앗이 줄에 적힙니다.';
+     if (PMC.meta && !PMC.meta.extOn) $('#pmcNote').textContent += ' 물량은 최근 한 달 정산서 하루 평균이 자동으로 보이고, 지급은 러너 정산서입니다.';
+   };
+   function pmcOpen() {
+@@ -13808,7 +13808,7 @@
+       if (!r.ok) return toast(r.msg);
+       $('#pmcModal').classList.add('hidden');
+       if (r.dup) toast('방금 등록된 같은 일감이 있어 새로 만들지 않았습니다.'); else
+-      toast(PMC.mode === 'confirm' ? '등록하고 배차 확정했습니다.' : PMC.mode === 'offer' ? '등록하고 제안을 보냈습니다.' : '등록했습니다. 기사님들이 ' + (PMC.meta && PMC.meta.extOn ? '지원' : '신청') + '할 수 있습니다.');
++      toast(PMC.mode === 'confirm' ? '등록하고 배차 확정했습니다.' : PMC.mode === 'offer' ? '등록하고 제안을 보냈습니다.' : '등록했습니다. 기사님들이 ' + (PMC.meta && PMC.meta.extOn ? '지원' : '지원') + '할 수 있습니다.');
+       schedGo(SD.start);
+     }).catch(() => { b.disabled = false; });
+   });
+diff --git a/src/Index.html b/src/Index.html
+index ea6d83a..0d92a69 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -239,7 +239,7 @@
+   .pmc.give .ar small { font-size: 13px; color: var(--sub); font-weight: 600; margin-left: 6px; }
+   /* 품앗이: 근무 가능일 달력 */
+   /* (S163) 품앗이 내부용(기본): 외부용 칸 숨김 · 외부용이면 내부용 글자 숨김 */
+-  #pfForm.pmint .pmx-ext { display: none; } #pfForm.pmgv .rpk-d { display: none; } /* (S168) 내 스케줄 맡기기: 라우트 직접 입력 없음 */ #pfForm:not(.pmint) .pmx-int { display: none; }
++  #pfForm.pmint .pmx-ext { display: none; } #pfForm.pmgv .rpk-d { display: none; } /* (S168) 내 스케줄 맡기기: 노선 직접 입력 없음 */ #pfForm:not(.pmint) .pmx-int { display: none; }
+   .pmgive { margin-top: 10px; width: 100%; }
+   #pmSheet { z-index: 48; padding: 0; } #pmSheet .pmsheet { border-radius: 18px 18px 0 0; width: min(520px, 100%); max-height: 88vh; overflow: auto; padding: 10px 18px 22px; position: relative; }
+   .pmsheet .grab { width: 40px; height: 4px; border-radius: 2px; background: #dee2e6; margin: 0 auto 10px; } .pmsheet .x { position: absolute; right: 10px; top: 8px; border: 0; background: none; font-size: 20px; color: var(--sub); width: 40px; height: 40px; }
+@@ -407,7 +407,7 @@
+   .mystat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+   .mystat div { background: #f7f8fa; border-radius: 10px; padding: 10px; text-align: center; font-size: 12.5px; color: var(--sub); }
+   .mystat b { display: block; font-size: 18px; color: var(--ink); }
+-  /* 내 라우트 수행률 (관리자가 켜 두었을 때만) */
++  /* 내 노선 수행률 (관리자가 켜 두었을 때만) */
+   #myPerf h4 { margin: 0 0 6px; font-size: 14px; } #myPerf .sub { font-size: 12px; }
+   .mpr { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+   .ca-sel { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; } .ca-sel button { font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 8px; background: none; } .ca-sel button.on { background: #e8f0fe; border-color: #8ab4f8; color: #1a56db; } /* (S70) */
+@@ -690,7 +690,7 @@
+   .ct .ctr .nm { flex: 1; min-width: 0; } .ct .ctr .nm b { display: block; font-size: 14.5px; } .ct .ctr .nm b small { color: #b7791f; font-weight: 600; }
+   .ct .ctr .nm span { display: block; font-size: 13px; color: var(--sub); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: keep-all; overflow-wrap: anywhere; } .ct .ctr .nm span i { font-style: normal; color: #b0b8c1; font-family: inherit; } .ct .ctr .nm em { display: block; font-style: normal; font-size: 12px; }
+   .ct .tel { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: var(--brand); text-decoration: none; background: var(--brand-weak); border-radius: 999px; padding: 7px 12px; white-space: nowrap; } .ct .tel.none { color: #b0b8c1; background: #f2f4f6; font-weight: 600; }
+-  /* 내 캠프 → 노선 정보 (참고 이미지 + 기사들이 쓰는 라우트 정보) */
++  /* 내 캠프 → 노선 정보 (참고 이미지 + 기사들이 쓰는 노선 정보) */
+   /* 노선 정보 접기: 제목줄을 누르면 접고 펼침 (이 기기에 기억) */
+   .wk.ri h3.rih { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; margin-bottom: 0; }
+   .wk.ri:not(.fold) h3.rih { margin-bottom: 8px; }
+@@ -1014,7 +1014,7 @@
+     <div class="chgbox fkbox hidden" id="fkBox"></div>
+     <button type="button" class="bibbox hidden" id="bibBox"></button>
+     <div class="menu">
+-      <button class="tile" id="mSched" type="button"><i class="ti">📅</i><b>스케줄</b><span>한 달 일정 · 내 캠프 →</span></button>
++      <button class="tile" id="mSched" type="button"><i class="ti">📅</i><b>내 스케줄</b><span>한 달 일정 · 내 캠프 →</span></button>
+       <button class="tile" id="mSettle" type="button"><i class="ti">💰</i><b>정산서 보기</b><span>월별 정산서·계산서 →</span></button>
+       <button class="tile" id="mPm" type="button"><i class="ti"><svg class="pmi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#0b7a3e"/><g transform="translate(3.84 4.1) scale(.68)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/><path d="M12 6l-3.293 3.293a1 1 0 0 0 0 1.414l.543 .543c.69 .69 1.81 .69 2.5 0l1 -1a3.182 3.182 0 0 1 4.5 0l2.25 2.25"/><path d="M12.5 15.5l2 2"/><path d="M15 13l2 2"/></g></svg></i><b>품앗이</b><span>일감 주기·받기 →</span><em class="tbdg hidden" id="mPmBdg"></em></button>
+       <button class="tile" id="mMy" type="button"><i class="ti">👤</i><b>마이페이지</b><span>내 품앗이·내 정보 →</span><em class="tbdg hidden" id="mMyBdg"></em></button>
+@@ -1121,7 +1121,7 @@
+     <div class="segm pmtabs pmo-int" data-pmtabs><button type="button" data-pmt="give">📤 일감 주기</button><button type="button" data-pmt="take">📥 일감 받기</button><button type="button" data-pmt="chk">✅ 품앗이 확인<em class="pmtb" data-pmtb></em></button></div>
+     <div class="pmban pmo-ext">수수료 무료! 안전 운전만 부탁드려요.<small>기사님끼리 품앗이 일감을 맡기고 대신 뛰어 주세요.</small></div>
+     <div class="pmofr hidden" id="pmOffNote">지금은 사무실에서 <b>품앗이 일감 올리기</b>를 잠시 멈춰 두었습니다. 올라온 일감 보기·지원은 그대로 할 수 있습니다.</div>
+-    <div class="pmfil pmo-ext"><input type="search" id="pmQ" placeholder="배송지·센터 검색 (예: 화곡동, 강서1)" enterkeyhint="search" autocomplete="off"><button class="btn sm" id="pmGo" type="button" style="height:44px">검색</button></div>
++    <div class="pmfil pmo-ext"><input type="search" id="pmQ" placeholder="배송지·캠프 검색 (예: 화곡동, 강서1)" enterkeyhint="search" autocomplete="off"><button class="btn sm" id="pmGo" type="button" style="height:44px">검색</button></div>
+     <div class="pmdate pmo-ext" id="pmDateBar"><button type="button" data-pd="" class="on">전체 날짜</button><button type="button" data-pd="0">오늘</button><button type="button" data-pd="1">내일</button><button type="button" data-pd="2">모레</button><label class="pmdate-pick"><input type="date" id="pmDate" aria-label="날짜 고르기"><span id="pmDateTxt">📅 날짜 고르기</span></label></div>
+     <div class="segm pmseg pmo-ext" id="pmShow"><button type="button" data-s="all" class="on">전체</button><button type="button" data-s="jobs">품앗이 일감</button><button type="button" data-s="gives">일할 기사</button></div>
+     <label class="pmchk pmo-ext"><input type="checkbox" id="pmAvail"> 지원 가능 오더만 보기</label>
+@@ -1138,7 +1138,7 @@
+     <div id="gvBody"></div>
+   </section>
+ 
+-  <!-- (S165) 내부용 맡기기: 내 스케줄 라우트를 코드별로 · 입력은 입차시간 · 한마디만 -->
++  <!-- (S165) 내부용 맡기기: 내 스케줄 노선을 코드별로 · 입력은 입차시간 · 한마디만 -->
+   <section id="v-pmquick" class="view">
+     <div class="topbar"><button class="back" id="pqBack" aria-label="뒤로">←</button><h2>품앗이 맡기기</h2></div>
+     <div id="pqBody"></div>
+@@ -1163,7 +1163,7 @@
+         </div>
+         <div class="field"><label class="lb" for="pfCamp">내 캠프<span class="req">*</span></label><select id="pfCamp"></select><small class="sub" id="pfCampHint" style="display:block;margin-top:6px"></small></div>
+         <div id="pfAvTop" class="hidden"></div><!-- (S210) 그날 일하고 싶다고 올린 기사 (맨 위) -->
+-        <div class="field"><label class="lb">라우트</label><div class="rpk" id="pfRoutePick"></div><input type="text" id="pfRoute" class="hidden" placeholder="라우트 직접 입력 (예: 527B)" autocomplete="off" style="margin-top:6px"></div>
++        <div class="field"><label class="lb">노선</label><div class="rpk" id="pfRoutePick"></div><input type="text" id="pfRoute" class="hidden" placeholder="노선 직접 입력 (예: 527B)" autocomplete="off" style="margin-top:6px"></div>
+         <div class="field pmx-ext"><label class="lb" for="pfArea">배송지<span class="req">*</span></label><input type="text" id="pfArea" placeholder="예: 강서구 화곡동" maxlength="40"></div>
+         <div class="row">
+           <div class="field pmx-ext"><label class="lb" for="pfQty">평균 물량<span class="req pmx-ext">*</span></label><input type="text" id="pfQty" placeholder="예: 250개" maxlength="20"></div>
+@@ -1196,7 +1196,7 @@
+   <section id="v-mypage" class="view">
+     <div class="topbar"><button class="back" id="myBack" aria-label="뒤로">←</button><h2>마이페이지</h2></div>
+     <div class="card" id="myCard"><div style="text-align:center;color:var(--sub)">불러오는 중…</div></div>
+-    <!-- (S109) 메뉴를 묶음(알림 · 품앗이 · 내 라우트 성적 · 내 계정)으로 · 묶음은 접혀 있고 한 번에 하나만 펼침 · 마지막에 펼친 묶음 기억 -->
++    <!-- (S109) 메뉴를 묶음(알림 · 품앗이 · 내 노선 성적 · 내 계정)으로 · 묶음은 접혀 있고 한 번에 하나만 펼침 · 마지막에 펼친 묶음 기억 -->
+     <div class="mygrp"><button type="button" class="myg" data-my="alerts"><span class="ic">🔔</span><span class="tx">알림</span><em id="myAlertCnt"></em></button></div>
+     <div class="mygrp" id="myPmGrp" data-grp="pm">
+       <button type="button" class="myg" data-grp-t="pm" aria-expanded="false"><span class="ic" id="myPmIc"></span><span class="tx">품앗이</span><em id="myPmCnt"></em></button>
+@@ -1217,7 +1217,7 @@
+       </div>
+     </div>
+     <div class="mygrp hidden" id="myStatMenu" data-grp="st">
+-      <button type="button" class="myg" data-grp-t="st" aria-expanded="false"><span class="ic">📊</span><span class="tx">내 라우트 성적</span></button>
++      <button type="button" class="myg" data-grp-t="st" aria-expanded="false"><span class="ic">📊</span><span class="tx">내 노선 성적</span></button>
+       <div class="mysub"><div class="mylist">
+         <button type="button" data-my="perf" class="hidden" id="myPerfBtn" aria-expanded="false"><span class="ic">📈</span><span class="mylab">수행률</span></button>
+         <div class="myfold hidden" id="myPerf"></div>
+@@ -1225,7 +1225,7 @@
+         <div class="myfold hidden" id="myFb"></div>
+         <button type="button" data-my="fk" class="hidden" id="myFkBtn" aria-expanded="false"><span class="ic">🚫</span><span class="mylab">허위 배송완료</span></button>
+         <div class="myfold hidden" id="myFk"></div>
+-        <button type="button" data-my="ca" class="hidden" id="myCaBtn" aria-expanded="false"><span class="ic">🗺️</span><span class="mylab">우리 캠프 라우트</span></button>
++        <button type="button" data-my="ca" class="hidden" id="myCaBtn" aria-expanded="false"><span class="ic">🗺️</span><span class="mylab">우리 캠프 노선</span></button>
+         <div class="myfold hidden" id="myCa"></div>
+       </div></div>
+     </div>
+@@ -1252,7 +1252,7 @@
+     <div class="topbar"><button class="back" id="paBack" aria-label="뒤로">←</button><h2>알림</h2>
+       <button class="btn sm ghost" id="paAll" type="button" style="margin-left:auto;height:38px;padding:0 11px">모두 읽음</button><button class="btn sm ghost" id="paDelAll" type="button" style="height:38px;padding:0 11px;margin-left:6px;color:#e03131;background:#fff0f0">모두 지우기</button></div>
+     <div class="mylist" id="paList"></div>
+-    <p class="hint" style="text-align:center">최근 30일 알림입니다. 누르면 그 일감으로 갑니다. ✕ 를 누르면 지워집니다.</p>
++    <p class="hint" style="text-align:center">최근 30일 알림입니다. 누르면 해당 화면으로 갑니다. ✕ 를 누르면 지워집니다.</p>
+   </section>
+   <div class="pmbanner" id="pmBanner" role="status" aria-live="polite"><div><b id="pbT"></b><span id="pbB"></span></div><i id="pbX" aria-label="닫기">×</i></div>
+ 
+@@ -1286,7 +1286,7 @@
+   </section>
+ 
+   <section id="v-settle" class="view">
+-    <div class="topbar"><button class="back" id="slBack" aria-label="뒤로">←</button><h2>정산서</h2></div>
++    <div class="topbar"><button class="back" id="slBack" aria-label="뒤로">←</button><h2>정산서 보기</h2></div>
+     <div class="sl-top"><select id="slMonth"></select></div>
+     <div id="slBody"></div>
+   </section>
+@@ -2122,7 +2122,7 @@
+     if (idChecked !== f.loginId.toLowerCase()) return bad('#suId', '쿠팡플렉스 아이디 중복확인을 해 주세요.');
+     if (!pwRule(f.password)) return bad('#suPw', '비밀번호는 영문과 숫자를 포함해 8~30자로 입력해 주세요.');
+     if (f.password !== $('#suPw2').value) return bad('#suPw2', '비밀번호 확인이 다릅니다.');
+-    for (const [sel, val, label] of need) if (!val) return bad(sel, label + '을(를) 입력해 주세요.');
++    for (const [sel, val, label] of need) if (!val) return bad(sel, eulReul(label) + ' 입력해 주세요.');
+     if (onlyDigits(f.rrn).length !== 13) return bad('#suRrn', '주민등록번호 13자리를 입력해 주세요.');
+     if (!/^01\d{8,9}$/.test(onlyDigits(f.phone))) return bad('#suPhone', '연락처를 확인해 주세요.');
+     if (onlyDigits(f.bizNo).length !== 10) return bad('#suBiz', '사업자등록번호 10자리를 입력해 주세요.');
+@@ -2183,6 +2183,8 @@
+ 
+   // ───── 내 스케줄 (이번 주 확정 + 다음 주 예상) ─────
+   const DOWK = ['일', '월', '화', '수', '목', '금', '토'];
++  /** (S272) 「○○을/를」: 받침에 맞는 조사 (한글이 아니면 「을(를)」 그대로) */
++  const eulReul = (w) => { const t = String(w == null ? '' : w), c = t.charCodeAt(t.length - 1); return t + (c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? '을' : '를') : '을(를)'); };
+   const escH = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+   /** 스케줄 칸 글자 풀기: '강서1 529A,529B (D1,D2,F3)' → { camp:'강서1', codes:['529A','529B'], routes:'529AB', rot:'D1,D2,F3', per:{}, raw } · '출근' 은 기본노선(baseRoute)으로
+    *  '408A(D1,D2),408B' 처럼 노선 바로 뒤 괄호 = 그 글자만의 회전 → per['408A']='D1,D2', routes '408A(D1,D2) 408B' */
+@@ -2227,7 +2229,7 @@
+     const routes = order.map((k) => { const g = groups[k]; return g.n + g.ch + (mixed && g.r && g.r !== full ? '(' + g.r + ')' : ''); }).join(' ');
+     return { camp, codes, routes, rot, per, mixed, full, raw: String(v || '').replace(/\([^)]*\)/g, '').trim() };
+   }
+-  /** 칸 글자를 깔끔하게: '강서1 529A,529B (D1,D2,F3)' → '강서1 529AB' · 회전이 기본(D1,D2,F3)이 아니면 '(D1,D2)' 붙임 · 글자별 회전이면 '408A(D1,D2) 408B' · 라우트 없으면 원문 */
++  /** 칸 글자를 깔끔하게: '강서1 529A,529B (D1,D2,F3)' → '강서1 529AB' · 회전이 기본(D1,D2,F3)이 아니면 '(D1,D2)' 붙임 · 글자별 회전이면 '408A(D1,D2) 408B' · 노선 없으면 원문 */
+   function schNice(v, camp, baseRoute) {
+     const pc = schParse(v, baseRoute || '', camp);
+     if (!pc.routes) return pc.raw || String(v || '');
+@@ -2365,7 +2367,7 @@
+     r.dates.forEach((dd) => {
+       const C = campFor(dd);
+       const day = +dd.slice(8), dow = (lead + day - 1) % 7, w = onDay(C, dd).filter((x) => isWork(x.cells[dd], x)).length + pmMore(C, dd), nb = ((C.backup || {})[dd] || []).length, mv = me ? schOwn(me.cells[dd] || '', schIdsOf(me)) : '';
+-      // 칸 글자가 잘리지 않게: 캠프명(다른 캠프일 때만 작은 꼬리표) · 라우트는 529A,529B → 529AB 로 줄임 · 회전(D1,D2)은 아래 요약에만
++      // 칸 글자가 잘리지 않게: 캠프명(다른 캠프일 때만 작은 꼬리표) · 노선은 529A,529B → 529AB 로 줄임 · 회전(D1,D2)은 아래 요약에만
+       const pc = mv ? schParse(mv, rtAt(me, dd)) : null;
+       const chip = !pc ? '' : pc.routes
+         ? '<span class="v ' + (schKind(mv, schIdsOf(me), rtAt(me, dd), C.camp) || 'k-work') + (pc.routes.length > 5 ? ' long' : '') + '">' + ((pc.camp || C.camp) && (r.multi || (pc.camp && pc.camp !== r.camp)) ? '<i class="cp">' + escH(pc.camp || C.camp) + '</i>' : '') + escH(pc.routes) + '</span>'
+@@ -2434,7 +2436,7 @@
+         (x.phone ? '<a class="tel" href="tel:' + escH(String(x.phone).replace(/[^0-9]/g, '')) + '">📞 ' + escH(x.phone) + '</a>' : '<span class="tel none">번호 없음</span>') + '</div>').join('')
+         : '<div style="color:#b0b8c1">이 캠프 기사가 없습니다.</div>') + '</div>';
+   }
+-  // ───── 내 캠프 → 노선 정보: 노선관리 참고 이미지 + 기사들이 자유롭게 쓰는 라우트 정보 ─────
++  // ───── 내 캠프 → 노선 정보: 노선관리 참고 이미지 + 기사들이 자유롭게 쓰는 노선 정보 ─────
+   const RI = { cache: {}, campId: '', camp: '', mine: [], f: '', edit: '', big: {}, seq: 0, ph: [], draftFor: null, fold: true }; // 노선 정보는 앱을 열 때마다 접힌 채로 시작 (제목줄을 누르면 펼침)
+   const riHead = (camp, n) => '<h3 class="rih" data-rifold role="button" aria-expanded="' + !RI.fold + '"><span>🗺️ ' + escH(camp) + ' 노선 정보<i class="chev">▾</i></span>' + (n == null ? '' : '<small class="fix">' + n + '건' + (RI.fold ? ' · 펼치기' : '') + '</small>') + '</h3>';
+   const RI_PH_MAX = 4;
+@@ -2465,7 +2467,7 @@
+     const mine = RI.mine.filter((c) => r.routes.indexOf(c) >= 0), others = r.routes.filter((c) => mine.indexOf(c) < 0);
+     const cnt = (k) => r.notes.filter((n) => (k === '*' ? !n.route : n.route === k)).length;
+     const chip = (k, label, my) => { const n = k === '' ? r.notes.length : cnt(k); return '<button type="button" data-rif="' + escH(k) + '" class="' + (RI.f === k ? 'on' : '') + (my ? ' my' : '') + '">' + escH(label) + (n ? ' ' + n : '') + '</button>'; };
+-    const extra = Array.from(new Set(r.notes.map((n) => n.route).filter((x) => x && r.routes.indexOf(x) < 0))); // 지금은 없는 라우트에 남은 글
++    const extra = Array.from(new Set(r.notes.map((n) => n.route).filter((x) => x && r.routes.indexOf(x) < 0))); // 지금은 없는 노선에 남은 글
+     const list = r.notes.filter((n) => RI.f === '' || (RI.f === '*' ? !n.route : n.route === RI.f));
+     const ed = RI.edit ? r.notes.find((n) => n.id === RI.edit) : null;
+     const defRt = ed ? ed.route : (RI.f && RI.f !== '*' ? RI.f : (RI.f === '*' ? '' : (mine[0] || '')));
+@@ -2610,7 +2612,7 @@
+       (schRegId(v, schIdsOf(r)) ? '<div class="idp">🆔 <b>' + escH(schRegId(v, schIdsOf(r))) + '</b> 아이디로 등록</div>' : '') +
+       ((r.inst || {})[d] ? '<div class="inst"><b>' + instLbl() + '</b>' + escH(r.inst[d]) + '</div>' : '') + pmDoneRow(r, d) + pm + bk + '</div></div>';
+   }
+-  /** 내가 올린 품앗이가 배차 확정 + 그날 내 칸과 캠프·라우트가 같을 때 */
++  /** 내가 올린 품앗이가 배차 확정 + 그날 내 칸과 캠프·노선이 같을 때 */
+   /** 그날 내 품앗이 목록 · 맡겨서 확정된 일감은 '배차확정 완료' 줄로 이미 보이면 뺀다 (겹침 방지) */
+   // ───── 피크 예상 물량 (쿠팡 Peak Demand · 사무실에서 올리고 켜 두었을 때만) — 그날 내가 타는 노선만 보여 준다 ─────
+   let PEAK = null, peakP = null, peakTok = '';
+@@ -2948,7 +2950,7 @@
+     return pmOfDay(r, d).some((x) => x.status === '확정' && x.role === '수행' && n(x.route) && n(x.route) === n(pc.routes) && (!pc.camp || !x.camp || cp(pc.camp) === cp(x.camp)));
+   }
+   function pmDoneRow(r, d) {
+-    return ((r.pmDone || {})[d] || []).map((x) => '<button type="button" class="pmx r-done" data-pm="' + escH(x.id) + '"><b>✅ 배차확정 완료</b>' +
++    return ((r.pmDone || {})[d] || []).map((x) => '<button type="button" class="pmx r-done" data-pm="' + escH(x.id) + '"><b>✅ 배차 확정 완료</b>' +
+       escH(String(x.camp || '').replace(/\s*캠프$/, '') + ' ' + x.route) + (x.accepted ? ' → ' + escH(x.accepted) + ' 기사님' : '') + '</button>').join('');
+   }
+   let scLast = null;
+@@ -3004,7 +3006,7 @@
+       const chip = pps ? '<span class="v ' + (schKind(vv.split(',')[0], myIds, brAt(r, d), cpAt(r, d)) || 'k-work') + (pv ? ' pl' : '') + ' long">' + pps.map((q) => ((q.camp || cpAt(r, d)) ? '<i class="cp">' + escH(q.camp || cpAt(r, d)) + '</i>' : '') + escH(q.routes || q.raw)).join(' ') + '</span>' : pl && pl.k === 'tbd' ? '<span class="v pl tbd">' + (r.planCamp ? '<i class="cp">' + escH(r.planCamp) + '</i>' : '') + '미정</span>' : !pc ? '' : pc.routes
+         ? '<span class="v ' + (schKind(vv, myIds, brAt(r, d), cpAt(r, d)) || 'k-work') + (pv ? ' pl' : '') + (pc.routes.length > 5 ? ' long' : '') + '">' + ((pc.camp || cpAt(r, d)) ? '<i class="cp">' + escH(pc.camp || cpAt(r, d)) + '</i>' : '') + escH(pc.routes) + '</span>'
+         : '<span class="v ' + schKind(vv, myIds) + (pv ? ' pl' : '') + (pc.raw.length > 4 ? ' long' : '') + '">' + escH(pc.raw) + '</span>';
+-      const icons = ((r.inst || {})[d] ? '<span title="' + (isStaffUser() ? '일정 메모' : '지시사항') + '">' + instIco() + '</span>' : '') + (schRegId(v0, myIds) ? '<span title="다른 아이디로 업무등록">🆔</span>' : '') + (((r.pmDone || {})[d] || []).length ? '<span title="품앗이 배차확정 완료">✅</span>' : np.length ? '<span title="품앗이">' + PMI + '</span>' : '');
++      const icons = ((r.inst || {})[d] ? '<span title="' + (isStaffUser() ? '일정 메모' : '지시사항') + '">' + instIco() + '</span>' : '') + (schRegId(v0, myIds) ? '<span title="다른 아이디로 업무등록">🆔</span>' : '') + (((r.pmDone || {})[d] || []).length ? '<span title="품앗이 배차 확정 완료">✅</span>' : np.length ? '<span title="품앗이">' + PMI + '</span>' : '');
+       cells.push('<button type="button" class="mc' + (dow === 0 || r.holidays[d] ? ' sun' : dow === 6 ? ' sat' : '') + (d === pdd ? ' pdd' : '') + (d === r.today ? ' td' : '') + (d === scSel ? ' sel' : '') + '" data-d="' + d + '">' +
+         '<span class="n"><span>' + day + '</span>' + (peakIn(d) ? '<span title="피크데이">🔥</span>' : '') + (icons ? '<span class="instdot">' + icons + '</span>' : '') + '</span>' +
+         (d === pdd ? '<em class="pddt">PDD</em>' : d === r.today ? '<em class="tdt">오늘</em>' : '') + (pmWork && (!v || /휴무|휴가/.test(v)) ? '' : chip) + pmChip + volChip(r, d) + '</button>');
+@@ -3017,7 +3019,7 @@
+   }
+   /** (S39) 달력 칸: 그날 노선들의 전월 평균 합계 (정보가 하나도 없으면 안 보임 · 자세한 내용은 날짜를 누르면) */
+   function volChip(r, d) { const L = volOfDay(r, d).filter((x) => x.q != null); return L.length ? '<em class="vq">' + L.reduce((a, x) => a + x.q, 0).toLocaleString('ko-KR') + '개</em>' : ''; }
+-  /** (S163) 내 스케줄 그날 → [품앗이 맡기기]: 오늘 이후 · 내가 출근하는 날 · 그날 맡긴 품앗이가 없을 때 (캠프 · 라우트 · 물량은 자동) */
++  /** (S163) 내 스케줄 그날 → [품앗이 맡기기]: 오늘 이후 · 내가 출근하는 날 · 그날 맡긴 품앗이가 없을 때 (캠프 · 노선 · 물량은 자동) */
+   function pmGiveBtn(r, d) {
+     const v = String((r.cells || {})[d] || '').replace(/\s+/g, '');
+     if (!d || d < r.today || !v || /휴무|휴가|병가|미입차|노쇼|퇴사|휴직|품앗이/.test(v) || menuBlocked('pm', true) || !pmPostOn) return '';
+@@ -3370,7 +3372,7 @@
+     const myOk = j.accepted && j.status === '배차 확정'; // 내가 맡은 일감 (배차일 전)
+     const sk = myOk ? 'open' : PM_ST[j.status] || 'open';
+     const tags = (j.offerToMe ? '<span class="bdg of">💌 나에게 온 제안</span> ' : '') + (j.offerTo ? '<span class="bdg of">💌 ' + escH(j.offerTo) + ' 기사님께 제안</span> ' : '') + (j.mine ? '<span class="bdg me">내 일감</span> ' : '') + (j.office && !j.mine && (j.status === '모집 중' || j.status === '배차 협의중') ? '<span class="bdg of">🏢 사무실 · 지원하면 바로 확정</span> ' : '') + (myOk ? '<span class="bdg okk">✅ 배차 확정</span> ' : '') + (!myOk && j.myApp && j.myApp !== '지원 취소' && j.myApp !== '제안' ? '<span class="bdg ap">' + (j.myApp === '지원' ? '지원함' : escH(j.myApp)) + '</span> ' : '') +
+-      (j.newApps ? '<span class="bdg nw">새 ' + (pmExt ? '지원' : '신청') + ' ' + j.newApps + '</span> ' : '');
++      (j.newApps ? '<span class="bdg nw">새 ' + (pmExt ? '지원' : '지원') + ' ' + j.newApps + '</span> ' : '');
+     const over = sk === 'open' ? '' : '<div class="pmst"><span>' + escH(PM_STL[j.status] || j.status) + '</span></div>';
+     return '<div class="pmc s-' + sk + (myOk ? ' my-ok' : '') + '" data-pj="' + escH(j.id) + '">' + (myOk ? '<div class="okline">✅ 배차 확정 · 내가 맡은 품앗이입니다</div>' : '') +
+       '<div class="top"><span>' + pmDay(j.date) + pddTag(j.kind) + (j.time ? ' · 입차 ' + escH(j.time) : '') + '</span><span class="bdg k-' + escH(j.kind) + '">' + escH(PM_KIND[j.kind] || j.kind) + '</span></div>' +
+@@ -3405,7 +3407,7 @@
+       pmGives = gives;
+       const bits = (pmDateSel ? [pmDay(pmDateSel)] : []).concat(['일감 ' + r.jobs.length + '건']);
+       if (gives.length) bits.push('품앗이 ' + gives.length + '건');
+-      if (r.waiting) bits.push('내 일감에 새 ' + (pmExt ? '지원' : '신청') + ' ' + r.waiting + '명');
++      if (r.waiting) bits.push('내 일감에 새 ' + (pmExt ? '지원' : '지원') + ' ' + r.waiting + '명');
+       if (r.confirmed) bits.push('확정된 내 품앗이 ' + r.confirmed + '건');
+       $('#pmSum').textContent = bits.join(' · ');
+       const items = (pmShowMode === 'gives' ? [] : r.jobs.map((j) => ({ d: j.date + ' ' + (j.time || ''), h: pmCardHtml(j) })))
+@@ -3479,8 +3481,8 @@
+   /** (S177) 코드 칸 수량: 최근 한 달(전월 정산서) 하루 평균(서버 vq) · 없으면 올린 기사가 적은 수량 (숫자만 적었으면 '개'를 붙임) · 무슨 숫자인지는 칸 위 한 줄로 */
+   const pmQtyTxt = (j) => { const v = j.vq || String(j.qty || '').replace(/^약\s*/, '').trim(); return v ? escH(/^\d[\d,]*$/.test(v) ? v + '개' : v) : ''; };
+   const pmQtyNum = (j) => { const m = /^([\d,]+)개$/.exec(String(pmQtyTxt(j))); return m ? Number(m[1].replace(/,/g, '')) : 0; };
+-  /** (S177) 맡을 수 있는 코드인가 (모집 중 · 아직 신청 안 함) · 고른 코드 = 처음엔 모두 고른 상태 (pmSel[id] === false 면 뺀 것) */
+-  const pmCanTake = (j) => (j.status === '모집 중' || j.status === '배차 협의중') && !(j.accepted && j.status === '배차 확정') && j.myApp !== '지원' && j.myApp !== '협의 중' && !j.work; // (S183) 그날 출근이면 신청 불가
++  /** (S177) 맡을 수 있는 코드인가 (모집 중 · 아직 지원 안 함) · 고른 코드 = 처음엔 모두 고른 상태 (pmSel[id] === false 면 뺀 것) */
++  const pmCanTake = (j) => (j.status === '모집 중' || j.status === '배차 협의중') && !(j.accepted && j.status === '배차 확정') && j.myApp !== '지원' && j.myApp !== '협의 중' && !j.work; // (S183) 그날 출근이면 지원 불가
+   function pmTakeCard(js) {
+     const j0 = js[0], cl = pmCodeLab(js.map((j) => j.route)), selN = [], applied = [], gs = pmGrpState(js); let canN = 0, okId = '', selQ = 0;
+     const allQ = js.reduce((n, j) => n + pmQtyNum(j), 0), qN = js.filter((j) => pmQtyNum(j)).length, sub0Mix = js.some((j) => j.vq) && js.some((j) => !j.vq && pmQtyNum(j));
+@@ -3489,7 +3491,7 @@
+       if (j.accepted && st === '배차 확정') { cls = 'ok'; sub = '내가 맡음'; }
+       else if (st === '배차 확정' || st === '완료') { cls = 'x'; sub = '확정됨'; }
+       else if (st !== '모집 중' && st !== '배차 협의중') { cls = 'x'; sub = escH(PM_STL[st] || st); }
+-      else if (j.myApp === '지원' || j.myApp === '협의 중') { cls = 'ap'; sub = (sub ? sub + ' · ' : '') + '신청함'; applied.push(j.id); }
++      else if (j.myApp === '지원' || j.myApp === '협의 중') { cls = 'ap'; sub = (sub ? sub + ' · ' : '') + '지원함'; applied.push(j.id); }
+       else if (j.work) { cls = 'x'; sub = '출근일'; } // (S183)
+       else if (pmSel[j.id] !== false) { cls = 'on'; selN.push(lab); selQ += pmQtyNum(j); }
+       if (j.workAdd && (!cls || cls === 'on')) sub = (sub ? sub + ' · ' : '') + '출근·추가'; // (S197)
+@@ -3505,16 +3507,16 @@
+     return '<div class="pmc pmg">' +
+       '<div class="top" data-pji="' + escH(j0.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
+       '<div class="ar" data-pji="' + escH(j0.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + ' <small style="font-size:13px;color:var(--brand);font-weight:700">ⓘ 정보</small></div>' +
+-      '<div class="ln">' + (j0.office ? '<span class="bdg of">🏢 사무실 · 신청하면 바로 확정</span>' : '맡기는 기사 <b>' + escH(j0.poster) + '</b>') + (j0.car || j0.top ? ' · ' + escH(carTop(j0.car, j0.top)) : '') + '</div>' +
++      '<div class="ln">' + (j0.office ? '<span class="bdg of">🏢 사무실 · 지원하면 바로 확정</span>' : '맡기는 기사 <b>' + escH(j0.poster) + '</b>') + (j0.car || j0.top ? ' · ' + escH(carTop(j0.car, j0.top)) : '') + '</div>' +
+       (qN ? '<div class="ln" style="margin-top:8px;font-size:12.5px;color:var(--sub)">📦 코드 아래 숫자 = ' + (js.every((j) => !pmQtyNum(j) || j.vq) ? '최근 한 달 같은 요일 평균 수량' : js.some((j) => j.vq) ? '최근 한 달 같은 요일 평균 수량 (* 정산 자료가 없어 올린 쪽이 적은 수량)' : '올린 쪽이 적은 수량 (정산 자료 없음)') + '</div>' : '') + // (S178)
+       '<div class="cchips">' + chips + '</div>' +
+       (qN && js.length > 1 && canN > 1 && selN.length && selN.length < canN ? '<div class="ln" style="font-size:13.5px">고른 코드 <b style="color:var(--brand)">' + escH(pmCodesJoin(js.filter((j) => selN.includes(cl.labs[js.indexOf(j)])).map((j) => j.route))) + ' · ' + selQ.toLocaleString('ko-KR') + '개</b></div>' : '') + // (S202) 합계는 캠프 옆 (212CD (316개))
+       (canN > 1 ? '<div class="ln" style="font-size:12px;color:var(--sub)">못 하는 코드는 눌러서 빼세요</div>' : '') +
+-      (js.some((j) => j.work) ? '<div class="ln" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff1f1;color:#d22030;font-size:13.5px;font-weight:700">⚠ 이 날은 출근하는 날입니다 (기사스케줄: ' + escH(js.find((j) => j.work).work) + ') · 품앗이 신청 불가</div>' : '') + // (S183)
++      (js.some((j) => j.work) ? '<div class="ln" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff1f1;color:#d22030;font-size:13.5px;font-weight:700">⚠ 이 날은 출근하는 날입니다 (기사스케줄: ' + escH(js.find((j) => j.work).work) + ') · 품앗이 지원 불가</div>' : '') + // (S183)
+       (!js.some((j) => j.work) && js.some((j) => j.workAdd) ? '<div class="ln" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff4e6;color:#d9480f;font-size:13.5px;font-weight:700">⚠ 이 날은 출근입니다 (기사스케줄: ' + escH(js.find((j) => j.workAdd).workAdd) + ') · 같은 캠프라 추가 물량으로 지원할 수 있습니다</div>' : '') + // (S197)
+       '<div class="bot"><div><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small></span></div>' +
+       (!canN && !applied.length && okId ? '<button type="button" class="more" data-pmdet="' + escH(okId) + '">✅ 맡은 일감 보기</button>' : // (S177) 내가 다 맡은 카드: 고를 코드가 없으니 상세(배송지코드 · 연락처)로
+-      applied.length && !selN.length ? '<button type="button" class="more" data-ccx="' + escH(applied.join(',')) + '" style="background:#f2f4f6;color:#4e5968">신청 취소</button>'
++      applied.length && !selN.length ? '<button type="button" class="more" data-ccx="' + escH(applied.join(',')) + '" style="background:#f2f4f6;color:#4e5968">지원 취소</button>'
+         : '<button type="button" class="btn gbtn" data-ccgo="' + escH(j0.grp || j0.id) + '"' + (selN.length ? '' : ' disabled') + '>' + (selN.length ? '품앗이 지원하기' : js.some((j) => j.work) && !canN ? '지원 불가 · 출근일' : '코드를 고르세요') + '</button>') + '</div></div>';
+   }
+   function pmTakePaint() {
+@@ -3527,12 +3529,12 @@
+     const mine = (gives || []).filter((g) => g.me).map((g) => g.date).sort();
+     $('#pmMeAvail').innerHTML = '<div class="pmmeav"><div style="flex:1"><b>🙋 내 근무 가능일</b><div class="sub">' + (mine.length ? escH(mine.slice(0, 3).map(pmDay).join(', ') + (mine.length > 3 ? ' 외 ' + (mine.length - 3) + '일' : '')) + ' 올림 · 맡기는 기사님께 보입니다' : '쉬는 날을 올리면 맡기는 기사님께 보입니다') + '</div></div><button class="btn sm" type="button" id="pmMeAvBtn" style="height:38px;padding:0 12px">쉬는 날 올리기</button></div>';
+   }
+-  /** 한 카드에서 고른 코드 맡기 신청 (사무실 일감은 바로 확정) */
++  /** 한 카드에서 고른 코드 맡기 지원 (사무실 일감은 바로 확정) */
+   function pmApplyGrp(k) {
+     const js = PMT.jobs.filter((j) => (j.grp || j.id) === k && !j.mine && pmCanTake(j) && pmSel[j.id] !== false); if (!js.length) return;
+     const cl = pmCodeLab(js.map((j) => j.route)), lab = (cl.head || '') + cl.labs.join('·'), office = js[0].office, q = js.reduce((n, j) => n + pmQtyNum(j), 0);
+     const add = (js.find((j) => j.workAdd) || {}).workAdd; // (S197) 같은 캠프에 출근하는 날 → 추가 물량 지원 경고
+-    return pmAsk(add ? '⚠ 출근입니다. 추가물량 지원하시는 겁니까?' : lab + ' 품앗이 지원할까요?', (add ? '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + '을(를) 추가 물량으로 지원합니다.\n' : '') + (q ? '최근 한 달 같은 요일 평균 합계 ' + q.toLocaleString('ko-KR') + '개\n' : '') + (office && !add ? '사무실 일감이라 바로 배차 확정됩니다.' : office ? '사무실에서 신청한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 신청한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (js.length > 1 ? ' 일부 코드만 확정될 수도 있습니다.' : '') /* (S208) 노선 1건이면 빼기 */), add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
++    return pmAsk(add ? '⚠ 출근입니다. 추가물량 지원하시는 겁니까?' : lab + ' 품앗이 지원할까요?', (add ? '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + ' 일감을 추가 물량으로 지원합니다.\n' : '') + (q ? '최근 한 달 같은 요일 평균 합계 ' + q.toLocaleString('ko-KR') + '개\n' : '') + (office && !add ? '사무실 일감이라 바로 배차 확정됩니다.' : office ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (js.length > 1 ? ' 일부 코드만 확정될 수도 있습니다.' : '') /* (S208) 노선 1건이면 빼기 */), add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
+       if (v === null) return;
+       loading(true);
+       api('api_pmApplyMany', pmTok(), js.map((j) => j.id), v).then((r) => {
+@@ -3562,7 +3564,7 @@
+     if (!pmExt) { // (S176) 일감 받기 카드: 코드 고르기 · 지원 · 지원 취소 · 정보 팝업
+       const cc = e.target.closest('[data-cc]'); if (cc) { if (!cc.disabled && cc.parentNode.querySelectorAll('[data-cc]').length > 1) { /* (S207) 박스가 하나(노선 통째로)면 눌러도 빠지지 않게 */ pmSel[cc.dataset.cc] = pmSel[cc.dataset.cc] === false; pmTakePaint(); } return; } // (S177) 처음엔 모두 고른 상태 · 누르면 빼기/넣기
+       const go = e.target.closest('[data-ccgo]'); if (go) return pmApplyGrp(go.dataset.ccgo);
+-      const cx = e.target.closest('[data-ccx]'); if (cx) return confirm('이 카드에 넣은 품앗이 신청을 취소할까요?') && pmCancelIds(cx.dataset.ccx.split(','), loadPmList);
++      const cx = e.target.closest('[data-ccx]'); if (cx) return confirm('이 카드에 넣은 품앗이 지원을 취소할까요?') && pmCancelIds(cx.dataset.ccx.split(','), loadPmList);
+       const pd = e.target.closest('[data-pmdet]'); if (pd) return openPmDetail(pd.dataset.pmdet, 'pumasi');
+       const pi = e.target.closest('[data-pji]'); if (pi) return openPmSheetJob(pi.dataset.pji);
+     }
+@@ -3615,7 +3617,7 @@
+       '<span class="bdg pay' + (j.pay === '당일지급' ? '' : ' m') + '">' + (j.pay === '당일지급' ? '⭐ ' : '') + escH(j.pay) + '</span>' + (j.mine ? '<span class="bdg me">내 일감</span>' : '') + '</h3><dl>' +
+       '<dt>배차일</dt><dd>' + pmDay(j.date) + pddTag(j.kind) + '</dd>' + (j.time || pmExt ? '<dt>입차시간</dt><dd>' + escH(j.time || '-') + '</dd>' : '') + (j.area && (pmExt || j.area !== j.camp) ? '<dt>배송지</dt><dd>' + escH(j.area) + '</dd>' : '') + // (S165) 내부용은 빈 칸 · 캠프와 같은 배송지는 안 보임
+ 
+-      '<dt>센터</dt><dd>' + escH(j.camp) + (j.route ? ' · ' + escH(j.route) : '') + '</dd>' + (pmExt ? '<dt>평균 물량</dt><dd>' + escH(j.qty || '-') + '</dd>' : '') + (pmExt && j.top ? '<dt>탑 종류</dt><dd>' + escH(j.top) + '</dd>' : '') + // (S166) 내부용 차량 · 탑은 기본 정보 칸에
++      '<dt>캠프</dt><dd>' + escH(j.camp) + (j.route ? ' · ' + escH(j.route) : '') + '</dd>' + (pmExt ? '<dt>평균 물량</dt><dd>' + escH(j.qty || '-') + '</dd>' : '') + (pmExt && j.top ? '<dt>탑 종류</dt><dd>' + escH(j.top) + '</dd>' : '') + // (S166) 내부용 차량 · 탑은 기본 정보 칸에
+ 
+ 
+       '<dt>건당 단가</dt><dd style="color:var(--brand)">' + won(j.price) + ' <small style="color:var(--sub);font-weight:500">VAT포함</small></dd><dt>' + (pmExt ? '올린 기사' : '맡긴 기사') + '</dt><dd>' + escH(j.poster) + (!pmExt && j.office ? ' <small style="color:var(--sub)">(🏢 사무실 등록)</small>' : '') + '</dd>' +
+@@ -3633,11 +3635,11 @@
+           (j.posterPhone ? '<div style="margin-top:10px"><a class="tel" href="tel:' + escH(telOf(j.posterPhone)) + '">📞 ' + escH(j.posterPhone) + ' 전화하기</a></div>' : '') + '</div>';
+       }
+       const active = j.myApp === '지원' || j.myApp === '협의 중' || j.myApp === '확정';
+-      if (active) h += '<div class="pmacts"><div class="btn gray" style="display:flex;align-items:center;justify-content:center;cursor:default">' + (j.myApp === '지원' ? (pmExt ? '지원 완료 · 연락을 기다려 주세요' : '신청함 · 맡긴 기사님이 고르면 알림이 옵니다') : j.myApp === '협의 중' ? '협의 중 · 통화로 정해 주세요' : '배차 확정') + '</div>' +
+-        (j.myApp === '확정' && j.status === '완료' ? '' : '<button class="btn red" type="button" data-act="cancelApply">' + (pmExt ? '지원 취소' : j.myApp === '확정' ? '확정 취소' : '신청 취소') + '</button>') + '</div>'; // (S118) 지난 확정은 기사앱에서 못 풂
+-      else if (!j.canApply) h += '<div class="pmacts"><button class="btn" type="button" data-act="apply">' + (PM_DET_OFFICE ? '품앗이 지원하기 (사무실 일감 · 바로 확정)' : !pmExt ? '품앗이 지원하기' : '지원하기') + '</button></div>'; // (S177) 내부용도 선착순 없음 (S176)
++      if (active) h += '<div class="pmacts"><div class="btn gray" style="display:flex;align-items:center;justify-content:center;cursor:default">' + (j.myApp === '지원' ? (pmExt ? '지원 완료 · 연락을 기다려 주세요' : '지원함 · 맡긴 기사님이 고르면 알림이 옵니다') : j.myApp === '협의 중' ? '협의 중 · 통화로 정해 주세요' : '배차 확정') + '</div>' +
++        (j.myApp === '확정' && j.status === '완료' ? '' : '<button class="btn red" type="button" data-act="cancelApply">' + (pmExt ? '지원 취소' : j.myApp === '확정' ? '확정 취소' : '지원 취소') + '</button>') + '</div>'; // (S118) 지난 확정은 기사앱에서 못 풂
++      else if (!j.canApply) h += '<div class="pmacts"><button class="btn" type="button" data-act="apply">' + (PM_DET_OFFICE ? '품앗이 지원하기 (사무실 일감)' : !pmExt ? '품앗이 지원하기' : '지원하기') + '</button></div>'; // (S177) 내부용도 선착순 없음 (S176)
+       else h += '<div class="pmacts"><button class="btn" type="button" disabled>' + escH(j.myApp === '미선정' ? '다른 기사님으로 정해졌습니다' : j.canApply) + '</button></div>';
+-      if (!active && !j.canApply) h += '<p class="hint" style="text-align:center">' + (pmExt ? '지원하면 올린 기사님이 전화로 연락합니다. 같은 배차일에는 2번까지 지원할 수 있습니다.' : PM_DET_OFFICE ? '사무실 일감이라 먼저 신청한 기사님으로 바로 확정됩니다.' : '맡긴 기사님이 신청한 기사님 중에서 고르면 확정되고 알림이 옵니다.') + '</p>';
++      if (!active && !j.canApply) h += '<p class="hint" style="text-align:center">' + (pmExt ? '지원하면 올린 기사님이 전화로 연락합니다. 같은 배차일에는 2번까지 지원할 수 있습니다.' : PM_DET_OFFICE ? '사무실 일감이라 먼저 지원한 기사님으로 바로 확정됩니다. (같은 캠프 출근일의 추가 물량은 사무실이 고릅니다)' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.') + '</p>';
+     }
+     if (j.desc) h += '<div class="pmd"><h3>' + (pmExt ? '상세 설명' : '💬 한마디') + '</h3><div class="txt">' + escH(j.desc) + '</div></div>';
+     if (j.open) {
+@@ -3648,17 +3650,17 @@
+       if (j.offerTo && !j.acceptedName) h += '<div class="pmofr">💌 ' + escH(j.offerTo) + ' 기사님에게만 보낸 제안입니다. 수락하면 바로 배차 확정됩니다.' + (j.rawStatus === '모집 마감' ? ' (거절됨 — [다시 모집]을 누르면 모든 기사에게 공개)' : '') + '</div>';
+       if (j.acceptedName) h += '<div class="pmd sec"><h3>✅ 확정 기사: ' + escH(j.acceptedName) + '</h3>' + (j.acceptedPhone ? '<a class="tel" href="tel:' + escH(telOf(j.acceptedPhone)) + '">📞 ' + escH(j.acceptedPhone) + ' 전화하기</a>' : '') + '</div>';
+       const apps = j.apps || [];
+-      h += '<div class="pmd"><h3>' + (pmExt ? '지원자 ' : '신청한 기사 ') + apps.length + '명</h3>' + (apps.length ? apps.map((a) => {
++      h += '<div class="pmd"><h3>' + (pmExt ? '지원자 ' : '지원한 기사 ') + apps.length + '명</h3>' + (apps.length ? apps.map((a) => {
+         const btns = [];
+         if (a.phone) btns.push('<a class="b-call" href="tel:' + escH(telOf(a.phone)) + '">📞 전화</a>');
+         if (a.status === '지원' && pmExt) btns.push('<button type="button" class="b-talk" data-dec="talk" data-ap="' + escH(a.id) + '">협의 중</button>'); // (S163) 내부용은 협의 중 단계 없이 바로 확정
+         if (a.status === '지원' || a.status === '협의 중') btns.push('<button type="button" class="b-ok" data-dec="accept" data-ap="' + escH(a.id) + '">배차 확정</button>', '<button type="button" data-dec="reject" data-ap="' + escH(a.id) + '">거절</button>');
+         if (a.status === '확정' && j.status !== '완료') btns.push('<button type="button" data-dec="back" data-ap="' + escH(a.id) + '">확정 풀기</button>'); // (S118) 지난 확정은 사무실에서만
+         if (a.status === '미선정' && j.rawStatus !== '배차 확정' && j.rawStatus !== '취소') btns.push('<button type="button" data-dec="back" data-ap="' + escH(a.id) + '">되돌리기</button>');
+-        return '<div class="pmap"><div class="nm"><span>' + escH(a.name) + (a.type ? ' <small style="color:var(--sub);font-weight:500">' + escH(a.type) + '</small>' : '') + '</span><span class="pmstat s-' + (a.status === '확정' ? 'open' : a.status === '협의 중' ? 'talk' : a.status === '미선정' ? 'closed' : 'open') + '">' + escH(!pmExt && a.status === '지원' ? '신청함' : !pmExt && a.status === '지원 취소' ? '신청 취소' : a.status) + '</span></div>' +
+-          '<div class="mt">' + [a.phone, a.camp, a.car, a.qual ? '자격증 번호 ✓' : '자격증 번호 없음'].filter(Boolean).map(escH).join(' · ') + (a.memo ? '<br>💬 ' + escH(a.memo) : '') + '<br><small>' + escH(a.at) + (pmExt ? ' 지원' : ' 신청') + '</small></div>' +
++        return '<div class="pmap"><div class="nm"><span>' + escH(a.name) + (a.type ? ' <small style="color:var(--sub);font-weight:500">' + escH(a.type) + '</small>' : '') + '</span><span class="pmstat s-' + (a.status === '확정' ? 'open' : a.status === '협의 중' ? 'talk' : a.status === '미선정' ? 'closed' : 'open') + '">' + escH(!pmExt && a.status === '지원' ? '지원함' : !pmExt && a.status === '지원 취소' ? '지원 취소' : a.status) + '</span></div>' +
++          '<div class="mt">' + [a.phone, a.camp, a.car, a.qual ? '자격증 번호 ✓' : '자격증 번호 없음'].filter(Boolean).map(escH).join(' · ') + (a.memo ? '<br>💬 ' + escH(a.memo) : '') + '<br><small>' + escH(a.at) + (pmExt ? ' 지원' : ' 지원') + '</small></div>' +
+           '<div class="bs">' + btns.join('') + '</div></div>';
+-      }).join('') : '<div style="color:var(--sub);font-size:14px">아직 ' + (pmExt ? '지원자가' : '신청한 기사가') + ' 없습니다.</div>') + '</div>';
++      }).join('') : '<div style="color:var(--sub);font-size:14px">아직 ' + (pmExt ? '지원자가' : '지원한 기사가') + ' 없습니다.</div>') + '</div>';
+       const acts = [];
+       if (j.rawStatus === '모집 중' || j.rawStatus === '배차 협의중') acts.push('<button class="btn ghost" type="button" data-act="edit">수정</button>', '<button class="btn gray" type="button" data-act="close">모집 마감</button>');
+       if (j.rawStatus === '모집 마감' || j.rawStatus === '취소') acts.push('<button class="btn ghost" type="button" data-act="reopen">다시 모집</button>');
+@@ -3681,18 +3683,18 @@
+     }
+     const d = e.target.closest('[data-dec]');
+     if (d) {
+-      const map = { talk: ['협의 중으로 표시할까요?', '통화로 조건을 맞추는 중이라고 표시합니다. 일감은 \'배차 협의중\'으로 보입니다.', '협의 중'], accept: ['이 기사님으로 배차 확정할까요?', '확정하면 다른 ' + (pmExt ? '지원자는' : '신청 기사는') + ' 미선정이 되고, 이 기사님에게만 배송지코드·연락처·첨부가 보입니다.', '배차 확정'], reject: [pmExt ? '이 지원자를 거절할까요?' : '이 신청을 거절할까요?', '', '거절'], back: [pmExt ? '지원 상태로 되돌릴까요?' : '신청 상태로 되돌릴까요?', '확정을 풀면 일감은 다시 모집 중이 됩니다.', '되돌리기'] }[d.dataset.dec];
++      const map = { talk: ['협의 중으로 표시할까요?', '통화로 조건을 맞추는 중이라고 표시합니다. 일감은 \'배차 협의중\'으로 보입니다.', '협의 중'], accept: ['이 기사님으로 배차 확정할까요?', '확정하면 다른 ' + (pmExt ? '지원자는' : '지원 기사는') + ' 미선정이 되고, 이 기사님에게만 배송지코드·연락처·첨부가 보입니다.', '배차 확정'], reject: [pmExt ? '이 지원자를 거절할까요?' : '이 지원을 거절할까요?', '', '거절'], back: [pmExt ? '지원 상태로 되돌릴까요?' : '지원 상태로 되돌릴까요?', '확정을 풀면 일감은 다시 모집 중이 됩니다.', '되돌리기'] }[d.dataset.dec];
+       return pmAsk(map[0], map[1], map[2]).then((v) => { if (v !== null) pmRun('api_pmDecide', [pmCurId, d.dataset.ap, d.dataset.dec], map[2] + ' 처리했습니다.'); });
+     }
+     const b = e.target.closest('[data-act]'); if (!b) return;
+     const act = b.dataset.act;
+-    if (act === 'apply') { const off = PM_DET_OFFICE; return pmAsk(off || !pmExt ? '이 코드에 품앗이 지원할까요?' : '이 일감에 지원할까요?', off ? '사무실에서 올린 일감이라 바로 배차 확정됩니다. 기사스케줄에도 바로 적힙니다.' : !pmExt ? '맡긴 기사님이 신청한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '올린 기사님이 전화로 연락드립니다. 하고 싶은 말을 남길 수 있습니다.', off ? '지원하고 확정' : '지원하기', '한마디 (선택) 예: 이 라우트 해 봤습니다').then((v) => { if (v !== null) pmRun('api_pmApply', [pmCurId, v], off ? '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' : !pmExt ? '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.' : '지원했습니다. 연락을 기다려 주세요.'); }); }
++    if (act === 'apply') { const off = PM_DET_OFFICE; return pmAsk(off || !pmExt ? '이 코드에 품앗이 지원할까요?' : '이 일감에 지원할까요?', off ? '사무실에서 올린 일감이라 바로 배차 확정됩니다. 기사스케줄에도 바로 적힙니다.' : !pmExt ? '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '올린 기사님이 전화로 연락드립니다. 하고 싶은 말을 남길 수 있습니다.', off ? '지원하고 확정' : '지원하기', '한마디 (선택) 예: 이 노선 해 봤습니다').then((v) => { if (v !== null) pmRun('api_pmApply', [pmCurId, v], off ? '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' : !pmExt ? '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.' : '지원했습니다. 연락을 기다려 주세요.'); }); }
+     if (act === 'offerYes') return pmAsk('제안을 수락할까요?', '수락하면 바로 배차 확정됩니다. 올린 기사님께 알림이 갑니다.', '수락').then((v) => { if (v !== null) pmRun('api_pmOfferReply', [pmCurId, true], '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.'); });
+     if (act === 'offerNo') return pmAsk('제안을 거절할까요?', '올린 기사님께 거절 알림이 갑니다.', '거절').then((v) => { if (v !== null) pmRun('api_pmOfferReply', [pmCurId, false], '거절했습니다.', () => pmBackFromDetail()); });
+-    if (act === 'cancelApply') return pmAsk(pmExt ? '지원을 취소할까요?' : '품앗이 신청을 취소할까요?', '', pmExt ? '지원 취소' : '신청 취소').then((v) => { if (v !== null) pmRun('api_pmCancelApply', [pmCurId], pmExt ? '지원을 취소했습니다.' : '신청을 취소했습니다.'); });
+-    if (act === 'close') return pmAsk('모집을 마감할까요?', '더 이상 ' + (pmExt ? '지원을' : '신청을') + ' 받지 않습니다. 나중에 다시 모집할 수 있습니다.', '모집 마감').then((v) => { if (v !== null) pmRun('api_pmClose', [pmCurId, 'close'], '모집을 마감했습니다.'); });
++    if (act === 'cancelApply') return pmAsk(pmExt ? '지원을 취소할까요?' : '품앗이 지원을 취소할까요?', '', pmExt ? '지원 취소' : '지원 취소').then((v) => { if (v !== null) pmRun('api_pmCancelApply', [pmCurId], pmExt ? '지원을 취소했습니다.' : '지원을 취소했습니다.'); });
++    if (act === 'close') return pmAsk('모집을 마감할까요?', '더 이상 ' + (pmExt ? '지원을' : '지원을') + ' 받지 않습니다. 나중에 다시 모집할 수 있습니다.', '모집 마감').then((v) => { if (v !== null) pmRun('api_pmClose', [pmCurId, 'close'], '모집을 마감했습니다.'); });
+     if (act === 'reopen') return pmRun('api_pmClose', [pmCurId, 'reopen'], '다시 모집합니다.');
+-    if (act === 'cancel') return pmAsk('일감을 취소할까요?', (pmExt ? '지원자는' : '신청한 기사는') + ' 모두 미선정이 됩니다.', '일감 취소').then((v) => { if (v !== null) pmRun('api_pmClose', [pmCurId, 'cancel'], '일감을 취소했습니다.'); });
++    if (act === 'cancel') return pmAsk('일감을 취소할까요?', (pmExt ? '지원자는' : '지원한 기사는') + ' 모두 미선정이 됩니다.', '일감 취소').then((v) => { if (v !== null) pmRun('api_pmClose', [pmCurId, 'cancel'], '일감을 취소했습니다.'); });
+     if (act === 'edit') { let raw = {}; try { raw = JSON.parse($('#pmDet').dataset.raw || '{}'); } catch (err) {} return openPmForm(pmCurId, 'detail', raw); }
+     if (act === 'attach') {
+       b.disabled = true; b.textContent = '불러오는 중…';
+@@ -3744,7 +3746,7 @@
+   }
+   $('#pfDate').addEventListener('change', () => { if (pmFormData) { pmCampFill(pmEditId ? $('#pfCamp').value : ''); pmSuggestPrice(); } });
+   function pmSetKind(k) { $$('#pfKind button').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); }
+-  // ───── 라우트 조합창 (관리자 기사스케줄 칸 고르기와 같은 모양): 숫자 줄마다 A·B·C·D 단추 + 전체 → '404AB' · '404A,405CD' ─────
++  // ───── 노선 조합창 (관리자 기사스케줄 칸 고르기와 같은 모양): 숫자 줄마다 A·B·C·D 단추 + 전체 → '404AB' · '404A,405CD' ─────
+   //  RPK.units = ['404A','404B', …] · RPK.direct = 직접 입력 중
+   const RPK = { units: [], direct: false, codes: [] };
+   const rpkSplit = (v) => { const m = String(v || '').toUpperCase().match(/^(\d+)([A-Z]+)$/); return m ? [m[1], m[2].split('')] : null; };
+@@ -3761,7 +3763,7 @@
+   }
+   function rpkPaint() {
+     const box = $('#pfRoutePick');
+-    if (!$('#pfCamp').value) { box.innerHTML = '<div class="rpk-f">센터를 먼저 고르세요</div>'; return; }
++    if (!$('#pfCamp').value) { box.innerHTML = '<div class="rpk-f">캠프를 먼저 고르세요</div>'; return; }
+     if (PMG) { // (S205) 내 노선 맡기기: 그날 노선 통째로 1건 · 코드 고르기 없음
+       const v = rpkCompose(); $('#pfRoute').classList.add('hidden');
+       box.innerHTML = '<div class="pqroute"><b>' + escH(v || '-') + '</b><small>그날 내 노선 전체를 한 번에 맡깁니다 · 일부 코드만 맡겨야 하면 사무실에 문의</small></div>'; return;
+@@ -3771,7 +3773,7 @@
+         ls.map((L) => '<button type="button" data-u="' + escH(n + L) + '" class="' + (on(n + L) ? 'on' : '') + '">' + escH(L) + '</button>').join('') + '</div>' +
+         '<button type="button" class="rpk-all' + (ls.every((L) => on(n + L)) ? ' on' : '') + '" data-all="' + escH(n) + '">전체</button></div>').join('') +
+         (G.whole.length ? '<div class="rpk-r"><b class="sub">기타</b><div class="rpk-l">' + G.whole.map((c) => '<button type="button" data-u="' + escH(c) + '" class="w' + (on(c) ? ' on' : '') + '">' + escH(c) + '</button>').join('') + '</div></div>' : '') + '</div>'
+-      : '<div class="rpk-f">이 센터에 등록된 노선이 없습니다. 직접 입력해 주세요.</div>') +
++      : '<div class="rpk-f">이 캠프에 등록된 노선이 없습니다. 직접 입력해 주세요.</div>') +
+       '<div class="rpk-f"><span>입력될 값: <b>' + (v ? escH(v) : '<i>없음</i>') + '</b></span><button type="button" class="rpk-d' + (RPK.direct ? ' on' : '') + '" data-direct="1">' + (RPK.direct ? '고르기로' : '직접 입력') + '</button></div>';
+     $('#pfRoute').classList.toggle('hidden', !RPK.direct);
+   }
+@@ -3780,7 +3782,7 @@
+     RPK.codes = c ? c.routes.slice() : [];
+     pmSetRoute($('#pfRoute').value.trim());
+   }
+-  /** 라우트 값 → 조합창에 켜기 (노선관리에 있는 구역이면) · 아니면 직접 입력 칸에 */
++  /** 노선 값 → 조합창에 켜기 (노선관리에 있는 구역이면) · 아니면 직접 입력 칸에 */
+   function pmSetRoute(val) {
+     val = String(val || '').trim().toUpperCase();
+     const known = new Set(), G = rpkGroups();
+@@ -3808,7 +3810,7 @@
+     }).catch(() => {});
+   }
+   let pmOffer = null; // { id, name, date, kind } 품앗이 → 이 기사에게 제안
+-  /** (S168) 내부용 새 일감: 배차일자는 내 스케줄 근무일에서 고름 → 캠프 · 라우트(코드) 자동 · 입차시간은 지난번 값 · 고른 코드마다 일감 하나 */
++  /** (S168) 내부용 새 일감: 배차일자는 내 스케줄 근무일에서 고름 → 캠프 · 노선(코드) 자동 · 입차시간은 지난번 값 · 고른 코드마다 일감 하나 */
+   let PMG = null;
+   function pmGiveMode(on, preDate) {
+     PMG = on ? { days: [] } : null;
+@@ -3821,7 +3823,7 @@
+       PMG.days = r.days.filter((x) => x.codes.some((c) => !c.given));
+       $('#pfDaySel').innerHTML = PMG.days.length ? '<option value="">날짜 고르기</option>' + PMG.days.map((x) => '<option value="' + escH(x.date) + '">' + escH(pmDay(x.date)) + '</option>').join('') /* (S204) 좁은 화면에서 글자가 화살표에 가리지 않게 */
+         : '<option value="">맡길 수 있는 내 근무일이 없습니다</option>';
+-      $('#pfCampHint').textContent = PMG.days.length ? '기사스케줄에 등록된 내 근무일 · ' + pmDay(r.today) + ' ~ ' + pmDay(r.until) : '기사스케줄에 내 라우트가 있는 날만 맡길 수 있습니다.';
++      $('#pfCampHint').textContent = PMG.days.length ? '기사스케줄에 등록된 내 근무일 · ' + pmDay(r.today) + ' ~ ' + pmDay(r.until) : '기사스케줄에 내 노선이 있는 날만 맡길 수 있습니다.';
+       const pick = preDate && PMG.days.some((x) => x.date === preDate) ? preDate : '';
+       if (pick) { $('#pfDaySel').value = pick; pmDayPick(pick); }
+     }).catch(netErr);
+@@ -3880,7 +3882,7 @@
+         ob.innerHTML = '💌 <b>' + escH(pmOffer.name) + '</b> 기사님에게 ' + pmDay(pmOffer.date) + ' 일감을 제안합니다. 이 기사님에게만 보이고, 수락하면 바로 배차 확정됩니다.';
+         $('#pfTitle').textContent = '품앗이 제안하기'; $('#pfBtn').textContent = '제안 보내기';
+       }
+-      pmGiveMode(!pmExt && !id && !pmOffer, preDate); // (S168) 내부용 새 일감: 배차일자 · 캠프 · 라우트를 내 스케줄에서
++      pmGiveMode(!pmExt && !id && !pmOffer, preDate); // (S168) 내부용 새 일감: 배차일자 · 캠프 · 노선을 내 스케줄에서
+       { const tab = !pmExt && !id && !pmOffer; $('#v-pmform').classList.toggle('pmtab', tab); $('#pfAvail').classList.add('hidden'); $('#pfAvN').classList.add('hidden'); if (tab) { $('#pfTitle').textContent = '품앗이'; $('#pfBtn').textContent = '맡기기'; pmTabsOn('give'); } } // (S176) 일감 주기 칸
+       if (pmExt && preDate && !id && !pmOffer) { $('#pfDate').value = preDate; pmCampFill(''); pmSuggestPrice(); $('#pfTitle').textContent = '품앗이 맡기기'; $('#pfBtn').textContent = '맡기기'; } // (S163) 내 스케줄 그날에서 바로
+       ob.classList.toggle('hidden', !pmOffer);
+@@ -3933,7 +3935,7 @@
+     if (PMG) { // (S205) 내 스케줄 맡기기: 그날 노선 통째로 일감 1건 · 기본 단가(1,100원)보다 낮으면 확인
+       if (!job.date) return toast('배차일자(내 근무일)를 골라 주세요.');
+       const codes = RPK.units.slice();
+-      if (!codes.length) return toast('맡길 라우트 코드를 골라 주세요.');
++      if (!codes.length) return toast('맡길 노선 코드를 골라 주세요.');
+       if (!(Number(job.price) > 0)) return toast('건당 단가를 입력해 주세요.');
+       const btn = $('#pfBtn'); btn.disabled = true; loading(true, '올리는 중…');
+       const g = { date: job.date, codes, time: job.time, memo: job.desc.trim(), price: job.price };
+@@ -3946,8 +3948,8 @@
+       }).catch(netErr).finally(() => { btn.disabled = false; loading(false); });
+     }
+     if (pmOffer && job.date !== pmOffer.date && !confirm(pmOffer.name + ' 기사님의 근무 가능일(' + pmDay(pmOffer.date) + ')과 배차일이 다릅니다. 그래도 보낼까요?')) return;
+-    const need = (pmExt ? [['date', '배차일자'], ['time', '입차시간'], ['campId', '센터'], ['route', '라우트'], ['area', '배송지'], ['qty', '평균 물량'], ['price', '건당 단가']] : [['date', '배차일자'], ['campId', '센터'], ['route', '라우트'], ['price', '건당 단가']]).find((x) => !job[x[0]]);
+-    if (need) return toast(need[1] + '을(를) 입력해 주세요.');
++    const need = (pmExt ? [['date', '배차일자'], ['time', '입차시간'], ['campId', '캠프'], ['route', '노선'], ['area', '배송지'], ['qty', '평균 물량'], ['price', '건당 단가']] : [['date', '배차일자'], ['campId', '캠프'], ['route', '노선'], ['price', '건당 단가']]).find((x) => !job[x[0]]);
++    if (need) return toast(eulReul(need[1]) + ' 입력해 주세요.');
+     const btn = $('#pfBtn'); btn.disabled = true; loading(true, pmAttach ? '사진 올리는 중…' : '저장하는 중…');
+     // 단가가 평소 단가보다 낮으면 서버가 먼저 물어본다 → 확인하면 그대로 다시 보냄
+     const send = (j) => api('api_pmSave', pmTok(), j).then((r) => (r && !r.ok && r.code === 'LOW' ? (confirm(r.msg + '\n\n그래도 이 단가로 올릴까요?') ? send(Object.assign({}, j, { okLow: true })) : null) : r));
+@@ -3982,7 +3984,7 @@
+   /** (S167) 맡기기: 내 근무일을 한 줄씩 · 누르면 아래 팝업에서 코드 · 단가 · 입차시간 · 한마디 */
+   function pqPaint() {
+     const r = PQ;
+-    if (!r.days.length) { $('#pqBody').innerHTML = '<div class="pmempty">' + pmDay(r.today) + ' ~ ' + pmDay(r.until) + ' 사이에 기사스케줄에 등록된 내 라우트가 없습니다.</div>'; return; }
++    if (!r.days.length) { $('#pqBody').innerHTML = '<div class="pmempty">' + pmDay(r.today) + ' ~ ' + pmDay(r.until) + ' 사이에 기사스케줄에 등록된 내 노선이 없습니다.</div>'; return; }
+     $('#pqBody').innerHTML = '<p class="hint" style="margin:2px 4px 10px">기사스케줄에 등록된 내 근무일입니다 · ' + pmDay(r.today) + ' ~ ' + pmDay(r.until) + '. 맡길 날을 누르세요.</p>' +
+       r.days.map((x) => {
+         const left = x.codes.filter((c) => !c.given), given = x.codes.filter((c) => c.given);
+@@ -4023,7 +4025,7 @@
+     const send = (x) => api('api_pmGive', pmTok(), x).then((r) => (r && !r.ok && r.code === 'LOW' ? (confirm(r.msg + '\n\n그래도 이 단가로 맡길까요?') ? send(Object.assign({}, x, { okLow: true })) : null) : r));
+     send(g).then((r) => {
+       if (r === null || !pmOk(r)) return;
+-      pmSheetClose(); toast((r.route || '노선') + ' 노선을 맡겼습니다. 누가 맡으면 알림으로 알려 드립니다.');
++      pmSheetClose(); toast((r.route || '노선') + ' 노선을 맡겼습니다. 기사님이 지원하면 알림으로 알려 드립니다.');
+       openPmQuick('', pqFrom); // 목록 다시 (맡김 표시)
+     }).catch(netErr).finally(() => { btn.disabled = false; loading(false); });
+   });
+@@ -4041,13 +4043,13 @@
+         '</dl></div>' +
+         (j.desc ? '<div class="pmd"><h3 style="font-size:15px">💬 한마디</h3><div class="txt">' + escH(j.desc) + '</div></div>' : '') +
+         pmInfoHtml(j) +
+-        (can ? '<button class="btn" type="button" data-sheettake="' + escH(j.id) + '">' + (j.office ? '품앗이 지원하기 (사무실 일감 · 바로 확정)' : '품앗이 지원하기') + '</button>' : '<button class="btn ghost" type="button" data-sheetdet="' + escH(j.id) + '">자세히 보기</button>'));
++        (can ? '<button class="btn" type="button" data-sheettake="' + escH(j.id) + '">' + (j.office ? '품앗이 지원하기 (사무실 일감)' : '품앗이 지원하기') + '</button>' : '<button class="btn ghost" type="button" data-sheetdet="' + escH(j.id) + '">자세히 보기</button>'));
+     }).catch(netErr).finally(() => loading(false));
+   }
+   /** 맡기 (목록 카드 · 팝업 공용) */
+   function pmTake(id, fromSheet) {
+     // (S176) 선착순 없음: 지원 → 맡긴 기사가 고름 (사무실 일감만 바로 확정)
+-    return pmAsk('이 코드에 품앗이 지원할까요?', '맡긴 기사님이 신청한 기사님 중에서 고르면 확정되고 알림이 옵니다. (사무실 일감은 바로 확정)', '지원하기', '한마디 (선택)').then((v) => {
++    return pmAsk('이 코드에 품앗이 지원할까요?', '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다. (사무실 일감은 바로 확정)', '지원하기', '한마디 (선택)').then((v) => {
+       if (v === null) return;
+       loading(true);
+       api('api_pmApply', pmTok(), id, v).then((r) => { if (fromSheet) pmSheetClose(); if (pmOk(r)) { if (r.confirmed) { toast('배차 확정되었습니다.'); return openPmDetail(id, 'pumasi'); } toast('품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.'); } loadPmList(); }).catch(netErr).finally(() => loading(false));
+@@ -4241,13 +4243,13 @@
+         escH([i.type, i.camp].filter(Boolean).join(' · ') || (i.title ? '러너 ' + i.title : '러너 기사')) + '</small></div></div>';
+       // (S109) 올린 · 도와준 품앗이 숫자는 품앗이 묶음 안으로 · 새 지원자는 묶음 줄에도
+       $('#myPmStat').innerHTML = '<div><b>' + r.stats.posted + '</b>올린 품앗이</div><div><b>' + r.stats.helped + '</b>도와준 품앗이</div>';
+-      $('#myPmCnt').innerHTML = r.stats.waiting ? '<span class="bdg nw">' + (pmExt ? '새 지원 ' : '새 신청 ') + r.stats.waiting + '</span>' : ''; // 「내가 올린 일감」 줄과 같은 말
++      $('#myPmCnt').innerHTML = r.stats.waiting ? '<span class="bdg nw">' + (pmExt ? '새 지원 ' : '새 지원 ') + r.stats.waiting + '</span>' : ''; // 「내가 올린 일감」 줄과 같은 말
+       pmPostOn = r.postOn !== false; pmOfferOn = r.offerOn !== false; pmExt = r.ext === true; pmModeSync(); paintPostOn();
+-      { const n = (r.stats.waiting || 0) + (r.stats.offers || 0), c = $('#myChkN'); if (c) c.innerHTML = n ? '<span class="bdg nw">' + (r.stats.offers ? '제안 ' + r.stats.offers : (pmExt ? '새 지원 ' : '새 신청 ') + r.stats.waiting) + '</span>' : ''; } // (S176)
++      { const n = (r.stats.waiting || 0) + (r.stats.offers || 0), c = $('#myChkN'); if (c) c.innerHTML = n ? '<span class="bdg nw">' + (r.stats.offers ? '제안 ' + r.stats.offers : (pmExt ? '새 지원 ' : '새 지원 ') + r.stats.waiting) + '</span>' : ''; } // (S176)
+       const gv = $('#myGive'); if (gv) gv.textContent = [r.stats.giveDays ? r.stats.giveDays + '일' : '', r.stats.offers ? '제안 ' + r.stats.offers : ''].filter(Boolean).join(' · ');
+-      $('#miBody').innerHTML = '<dl>' + [['이름', i.name], ['쿠팡 아이디', i.loginId], ['연락처', i.phone], ['단가코드', i.type], ['소속 캠프', i.camp], ['기본노선', i.baseRoute], ['차량번호', i.carNo],
+-        ['화물자격증 번호', i.qual ? '등록됨 ✓' : '없음 (품앗이 지원 불가)'], ['은행', i.bank]].map((x) => '<dt>' + x[0] + '</dt><dd>' + escH(x[1] || '-') + '</dd>').join('') + '</dl>';
+-      $('#myNew').innerHTML = r.stats.waiting ? '<span class="bdg nw">' + (pmExt ? '새 지원 ' : '새 신청 ') + r.stats.waiting + '</span>' : ''; // (예전엔 품앗이 목록을 한 번 더 불렀음)
++      $('#miBody').innerHTML = '<dl>' + [['이름', i.name], ['쿠팡 아이디', i.loginId], ['연락처', i.phone], ['기사 구분', i.type], ['소속 캠프', i.camp], ['기본노선', i.baseRoute], ['차량번호', i.carNo],
++        ['화물자격증 번호', i.qual ? '등록됨 ✓' : pmExt ? '없음 (품앗이 지원 불가)' : '없음'], ['은행', i.bank]].map((x) => '<dt>' + x[0] + '</dt><dd>' + escH(x[1] || '-') + '</dd>').join('') + '</dl>';
++      $('#myNew').innerHTML = r.stats.waiting ? '<span class="bdg nw">' + (pmExt ? '새 지원 ' : '새 지원 ') + r.stats.waiting + '</span>' : ''; // (예전엔 품앗이 목록을 한 번 더 불렀음)
+     }).catch(() => { myCardFail(); netErr(); });
+     myStatRestore(); myGrpRestore(); CAD.perf = CAD.fb = CAD.fk = null; CAD.mine = {}; loadMyPerf(token); loadMyFb(token); loadMyFake(token); loadMyPosted(token);
+   }
+@@ -4270,7 +4272,7 @@
+     if (e.target.closest('[data-my]')) return; // '모두 보기' 는 마이페이지 메뉴와 같이 처리
+     const c = e.target.closest('[data-pj]'); if (c) openPmDetail(c.dataset.pj, 'mypage');
+   });
+-  /** 프레시백 가중요인(추가 인센티브) — 사무실에서 켜 두었을 때만. 내 라우트의 이달 누적 해당 여부 · 예상 단가·금액 · 최근 7일 · 전월 확정 */
++  /** 프레시백 가중요인(추가 인센티브) — 사무실에서 켜 두었을 때만. 내 노선의 이달 누적 해당 여부 · 예상 단가·금액 · 최근 7일 · 전월 확정 */
+   function loadMyFb(token) {
+     const box = $('#myFb'); if (!box) return;
+     api('api_myFb', token).then((r) => {
+@@ -4300,16 +4302,16 @@
+           (x.month ? '<div class="sub" style="margin-top:6px">전월(' + (+x.month.period.slice(5, 7)) + '월 정산) 확정: 연계건 ' + escH(x.month.f1) + ' · 단독건 ' + escH(x.month.f2) + ' → ' + (x.month.won ? '+' + vat(x.month.won) + '원/건' : '0원') + '</div>' : '') + '</div>';
+       }).join('');
+       box.innerHTML = '<h4>🧺 프레시백 가중요인 <small class="sub" style="font-weight:500">' + (+lp.slice(5, 7)) + '월 정산 · 누적 ' + ((+to.slice(8, 10) <= 25 ? (+to.slice(5, 7) === 1 ? 12 : +to.slice(5, 7) - 1) : +to.slice(5, 7)) + '/26') + '~' + (+to.slice(5, 7)) + '/' + (+to.slice(8, 10)) + (left ? ' · 25일까지 ' + left + '일' : '') + '</small></h4>' +
+-        '<p class="sub" style="margin:0 0 6px"><b>연계건 ' + S.th1 + '%</b>: 이달(전월 26일~25일) 누적 연계건 프레시백 회수율이 ' + S.th1 + '% 이상이면 건당 +' + vat(S.won1) + '원 · <b>단독건 ' + S.th2 + '%</b>: 단독건 프레시백 회수율이 ' + S.th2 + '% 이상이면 +' + vat(S.won2) + '원이 이달 전체 배송건에 붙습니다. 예상 금액 = 단가 × 하루 평균 수량(최근 정산서) × 이번 정산기간 스케줄 출근일' + (r.workDays && r.workDays.total ? ' (출근 ' + r.workDays.total + '일' + (r.workDays.done < r.workDays.total ? ' · 오늘까지 ' + r.workDays.done + '일' : '') + ')' : '') + ' · 부가세 포함 · 쿠팡 정산 확정 후 정산서에서 확인.' + (r.backup ? ' 백업 기사는 이번 정산기간(' + (r.period ? md(r.period.from) + '~' + md(r.period.to) : '전월 26일~25일') + ')에 스케줄에 적힌 대로 입차한 라우트를 보여 드립니다.' : '') + '</p>' + rows +
++        '<p class="sub" style="margin:0 0 6px"><b>연계건 ' + S.th1 + '%</b>: 이달(전월 26일~25일) 누적 연계건 프레시백 회수율이 ' + S.th1 + '% 이상이면 건당 +' + vat(S.won1) + '원 · <b>단독건 ' + S.th2 + '%</b>: 단독건 프레시백 회수율이 ' + S.th2 + '% 이상이면 +' + vat(S.won2) + '원이 이달 전체 배송건에 붙습니다. 예상 금액 = 단가 × 하루 평균 수량(최근 정산서) × 이번 정산기간 스케줄 출근일' + (r.workDays && r.workDays.total ? ' (출근 ' + r.workDays.total + '일' + (r.workDays.done < r.workDays.total ? ' · 오늘까지 ' + r.workDays.done + '일' : '') + ')' : '') + ' · 부가세 포함 · 쿠팡 정산 확정 후 정산서에서 확인.' + (r.backup ? ' 백업 기사는 이번 정산기간(' + (r.period ? md(r.period.from) + '~' + md(r.period.to) : '전월 26일~25일') + ')에 스케줄에 적힌 대로 입차한 노선을 보여 드립니다.' : '') + '</p>' + rows +
+         (estSum ? '<div class="fsum"><span>이달 예상 가중요인 추가금 <small style="display:inline;flex-basis:auto">(출근 ' + (r.workDays ? r.workDays.total : 0) + '일 기준)</small></span><b>약 ' + won0(Math.round(estSum * 1.1 / 1000) * 1000) + '원</b>' + (estMaxSum > estSum ? '<small>모두 해당이면 약 ' + won0(Math.round(estMaxSum * 1.1 / 1000) * 1000) + '원</small>' : '') + '</div>' : '') +
+-        (!routes.length ? '<div class="sub" style="margin:4px 0 6px">' + (r.backup ? '이번 정산기간 스케줄에 라우트가 적힌 날이 없어 내 라우트는 없습니다.' : '내 기본노선 자료가 아직 없습니다.') + '</div>' : '') +
++        (!routes.length ? '<div class="sub" style="margin:4px 0 6px">' + (r.backup ? '이번 정산기간 스케줄에 노선이 적힌 날이 없어 내 노선은 없습니다.' : '내 기본노선 자료가 아직 없습니다.') + '</div>' : '') +
+         '';
+       myStat('fb', true);
+     }).catch(() => { if (CAD.fb === null) caSet('fb', null);  if (/불러오는 중/.test(box.textContent)) box.innerHTML = '<div class="sub" style="padding:10px 2px">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; });
+   }
+-  /** 내 라우트의 쿠팡 주간 수행률 등급 — 사무실에서 켜 두었을 때만 보임. 고정: 기본노선 · 백업: 최근 4주 뛴 라우트 · 아래에 캠프 전체(접힘) */
+-  /** (S65) 허위 배송완료 (쿠팡 주간 안내) — 내 기본노선 · 백업이면 최근 주에 탄 라우트 · 늘 보임 */
+-  /** (S70) 우리 캠프 라우트: 수행률 · 가중요인 · 허위배송의 캠프 전체 목록을 한 표로 (범위는 서버가 정함 · 직함자는 캠프를 골라 봄) */
++  /** 내 노선의 쿠팡 주간 수행률 등급 — 사무실에서 켜 두었을 때만 보임. 고정: 기본노선 · 백업: 최근 4주 뛴 노선 · 아래에 캠프 전체(접힘) */
++  /** (S65) 허위 배송완료 (쿠팡 주간 안내) — 내 기본노선 · 백업이면 최근 주에 탄 노선 · 늘 보임 */
++  /** (S70) 우리 캠프 노선: 수행률 · 가중요인 · 허위배송의 캠프 전체 목록을 한 표로 (범위는 서버가 정함 · 직함자는 캠프를 골라 봄) */
+   const CAD = { perf: null, fb: null, fk: null, mine: {}, sel: '' };
+   function caSet(k, r, mine) {
+     CAD[k] = (r && r.ok && Array.isArray(r.campAll)) ? r.campAll : [];
+@@ -4324,7 +4326,7 @@
+     put('perf', CAD.perf); put('fb', CAD.fb); put('fk', CAD.fk);
+     const all = Object.keys(rows).map((k) => rows[k]), camps = all.map((x) => x.camp).filter((c, i, a) => a.indexOf(c) === i).sort();
+     const loaded = CAD.perf !== null && CAD.fb !== null && CAD.fk !== null;
+-    if (!camps.length) { if (!loaded) return; myStat('ca', false); box.innerHTML = ''; return; } // (S109) 볼 캠프 자료가 없으면 줄을 숨김 (예전: 빈 안내로 늘 보임 → 「내 라우트 성적」 묶음이 빈 채로 보였음)
++    if (!camps.length) { if (!loaded) return; myStat('ca', false); box.innerHTML = ''; return; } // (S109) 볼 캠프 자료가 없으면 줄을 숨김 (예전: 빈 안내로 늘 보임 → 「내 노선 성적」 묶음이 빈 채로 보였음)
+     const isMine = (x) => !!CAD.mine[x.camp + '|' + x.code] || Object.keys(CAD.mine).some((k) => k.charAt(0) === '|' && k.slice(1) === x.code);
+     if (camps.indexOf(CAD.sel) < 0) { const m = all.filter(isMine)[0]; CAD.sel = m ? m.camp : camps[0]; }
+     const list = all.filter((x) => x.camp === CAD.sel).sort((a, b) => (isMine(b) - isMine(a)) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+@@ -4332,7 +4334,7 @@
+     const yn = (v) => v === '해당' ? '<b class="ca-y">✓</b>' : v === '미해당' ? '<b class="ca-n">✗</b>' : '<span class="sub">-</span>';
+     const wk = (k, f) => { const x = (CAD[k] || [])[0]; return x ? f(x) : ''; };
+     box.innerHTML = (camps.length > 1 ? '<div class="ca-sel">' + camps.map((c) => '<button type="button" data-cac="' + escH(c) + '"' + (c === CAD.sel ? ' class="on"' : '') + '>' + escH(c) + '</button>').join('') + '</div>' : '') +
+-      '<table class="ca-t"><tr><th>라우트</th><th>수행률</th><th>연계</th><th>단독</th><th>허위</th></tr>' +
++      '<table class="ca-t"><tr><th>노선</th><th>수행률</th><th>연계</th><th>단독</th><th>허위</th></tr>' +
+       list.map((x) => '<tr' + (isMine(x) ? ' class="mine"' : '') + '><td>' + escH(x.code) + (isMine(x) ? ' <small>내 노선</small>' : '') + (x.was ? '<small class="was">' + escH(x.was) + '</small>' : '') + '</td>' +
+         '<td>' + (x.perf ? gr(x.perf.grade) + (x.perf.perf != null ? ' ' + x.perf.perf : '') : '<span class="sub">-</span>') + '</td>' +
+         '<td>' + (x.fb ? yn(x.fb.f1) : '<span class="sub">-</span>') + '</td><td>' + (x.fb ? yn(x.fb.f2) : '<span class="sub">-</span>') + '</td>' +
+@@ -4350,12 +4352,12 @@
+       if (!r || !r.ok || (!routes.length && !cs.length && !ca.length && !W.length)) { myStat('fk', false); box.innerHTML = ''; return; }
+       const md = (d) => d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : '', lw = W[W.length - 1] || {};
+       const gr = (g) => '<i class="gr g' + (g || 0) + '">' + (g || '-') + '</i>';
+-      box.innerHTML = '<h4>🚫 내 라우트 허위 배송완료 <small class="sub">' + escH((lw.wk || '') + (lw.from ? ' (' + md(lw.from) + '~' + md(lw.to) + ')' : '')) + ' · 쿠팡 주간 안내 기준</small></h4>' +
++      box.innerHTML = '<h4>🚫 내 노선 허위 배송완료 <small class="sub">' + escH((lw.wk || '') + (lw.from ? ' (' + md(lw.from) + '~' + md(lw.to) + ')' : '')) + ' · 쿠팡 주간 안내 기준</small></h4>' +
+         routes.map((rt) => { const l = rt.weeks[rt.weeks.length - 1] || {};
+           return '<div class="mpr"><b class="code">' + escH(rt.code) + '</b><div class="wks">' + rt.weeks.slice().reverse().map((w) => '<span>' + gr(w.grade) + escH(String(w.wk || '').replace('WK', 'W')) + (w.rate != null ? ' ' + w.rate + '%' : '') + '</span>').join('') + '</div>' +
+             '<div class="now"><b>' + gr(l.grade) + ' ' + (l.rate != null ? l.rate + '%' : '') + '</b>' + (l.grade >= 3 ? '<span class="imp">주의</span>' : l.rate > 0 ? '<span class="imp" style="background:#fff3c4;color:#92400e">확인</span>' : '') + '</div></div>'; }).join('') +
+         (cs.length ? '<div class="mp-sec">🔎 쿠팡 사진 검수 의심 건 (최근 90일 ' + cs.length + '건)</div>' + cs.map((c) => '<div class="mpr"><b class="code">' + escH(md(c.date)) + '<small>' + escH(String(c.doneAt || '').slice(11, 16)) + '</small></b><div class="wks">' + escH(c.camp + ' ' + c.route) + '</div><div class="now">' + (c.photo ? '<a href="' + escH(c.photo) + '" target="_blank" rel="noopener" style="font-weight:700">사진 보기</a>' : '') + '</div></div>').join('') + '<div class="grnote" style="color:#b91c1c">쿠팡이 배송완료 사진을 보고 「배송 전 임의 배송완료」로 의심한 건입니다. 계약 위반 조치 대상이 될 수 있습니다.</div>' : '') +
+-        (!routes.length ? '<div class="sub" style="margin:4px 0 6px">' + (r.backup ? '최근 스케줄에 라우트가 적힌 날이 없어 내 라우트는 없습니다.' : '내 기본노선 자료가 아직 없습니다.') + '</div>' : '') +
++        (!routes.length ? '<div class="sub" style="margin:4px 0 6px">' + (r.backup ? '최근 스케줄에 노선이 적힌 날이 없어 내 노선은 없습니다.' : '내 기본노선 자료가 아직 없습니다.') + '</div>' : '') +
+         '' +
+         '<div class="grnote">선 배송완료 검수된 결과입니다. 처리율 = 그 주 배송완료 중 허위로 확인된 비율 · 1등급이 가장 좋습니다.</div>';
+       myStat('fk', true);
+@@ -4388,22 +4390,22 @@
+           '<div class="grnote">SLA 총점 100 = 미수행 15 · 반품 15 · 고객만족 50 · 고객불만 20 (올해 1월부터 누적)</div></div>';
+       };
+       const openAll = !routes.length && !recent.length;
+-      box.innerHTML = '<h4>📈 내 라우트 수행률 <small class="sub">' + escH(last ? last.wk + (last.from ? ' (' + md(last.from) + '~' + md(last.to) + ')' : '') : '') + ' · 쿠팡 주간 안내 기준</small></h4>' +
++      box.innerHTML = '<h4>📈 내 노선 수행률 <small class="sub">' + escH(last ? last.wk + (last.from ? ' (' + md(last.from) + '~' + md(last.to) + ')' : '') : '') + ' · 쿠팡 주간 안내 기준</small></h4>' +
+         (routes.length ? '<div class="mp-sec">내 기본노선</div>' + routes.map((rt) => row(rt, '')).join('') : '') +
+-        (recent.length ? '<div class="mp-sec">' + (r.period ? '이번 정산기간(' + md(r.period.from) + '~' + md(r.period.to) + ') 입차한 라우트' : '최근 입차한 라우트') + (r.backup ? ' (백업)' : '') + '</div>' + recent.map((rt) => row(rt, (rt.camp && rt.camp !== r.camp ? rt.camp + ' · ' : '') + rt.days + '일')).join('') : '') +
+-        (!routes.length && !recent.length ? '<div class="sub" style="margin:4px 0 6px">' + (r.backup ? '이번 정산기간 스케줄에 라우트가 적힌 날이 없습니다.' : '아직 올라온 수행률 자료가 없습니다.') + '</div>' : '') +
++        (recent.length ? '<div class="mp-sec">' + (r.period ? '이번 정산기간(' + md(r.period.from) + '~' + md(r.period.to) + ') 입차한 노선' : '최근 입차한 노선') + (r.backup ? ' (백업)' : '') + '</div>' + recent.map((rt) => row(rt, (rt.camp && rt.camp !== r.camp ? rt.camp + ' · ' : '') + rt.days + '일')).join('') : '') +
++        (!routes.length && !recent.length ? '<div class="sub" style="margin:4px 0 6px">' + (r.backup ? '이번 정산기간 스케줄에 노선이 적힌 날이 없습니다.' : '아직 올라온 수행률 자료가 없습니다.') + '</div>' : '') +
+         '';
+       myStat('perf', true);
+     }).catch(() => { if (CAD.perf === null) caSet('perf', null);  if (/불러오는 중/.test(box.textContent)) box.innerHTML = '<div class="sub" style="padding:10px 2px">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; });
+   }
+-  /** 마이페이지 '내 라우트 …' 접이식 메뉴: 자료가 있으면 메뉴 줄을 보이고(내용은 접힌 채), 없으면 숨김 */
++  /** 마이페이지 '내 노선 …' 접이식 메뉴: 자료가 있으면 메뉴 줄을 보이고(내용은 접힌 채), 없으면 숨김 */
+   // 메뉴(수행률 · 가중요인)를 보여 줄지 지난번 결과를 기억 → 마이페이지를 열자마자 메뉴가 보이고, 내용은 받는 대로 채움
+   const myStatKey = () => { try { const u = JSON.parse(store.get(USER) || '{}'); return 'runner.mystat.' + String(u.loginId || '').toLowerCase(); } catch (e) { return 'runner.mystat.'; } };
+-  const MYST = { perf: ['#myPerfBtn', '#myPerf'], fb: ['#myFbBtn', '#myFb'], fk: ['#myFkBtn', '#myFk'], ca: ['#myCaBtn', '#myCa'] }; // (S70) 우리 캠프 라우트 // (S65) 허위배송 줄 추가
++  const MYST = { perf: ['#myPerfBtn', '#myPerf'], fb: ['#myFbBtn', '#myFb'], fk: ['#myFkBtn', '#myFk'], ca: ['#myCaBtn', '#myCa'] }; // (S70) 우리 캠프 노선 // (S65) 허위배송 줄 추가
+   const myStatMenuPaint = () => {
+     const off = Object.keys(MYST).every((k) => $(MYST[k][0]).classList.contains('hidden'));
+     $('#myStatMenu').classList.toggle('hidden', off);
+-    // (S109) 지난번에 「내 라우트 성적」을 펼쳐 두었으면, 자료가 늦게 와 묶음이 나타날 때 다시 펼침
++    // (S109) 지난번에 「내 노선 성적」을 펼쳐 두었으면, 자료가 늦게 와 묶음이 나타날 때 다시 펼침
+     if (!off) { try { if (localStorage.getItem(MYGRP_KEY) === 'st' && !$('#v-mypage .mygrp.open')) myGrpOpen('st', false); } catch (e) { /* 무시 */ } }
+   };
+   function myStatRestore() {
+@@ -4596,7 +4598,7 @@
+       const n = (j.apps || []).filter((a) => a.status !== '확정').length;
+       if (j.rawStatus === '배차 확정') return '<button type="button" class="cchip ok" disabled>' + escH(lab[j.id]) + '<small>' + escH(j.acceptedName || '확정') + '</small></button>';
+       if (!open(j)) return '<button type="button" class="cchip x" disabled>' + escH(lab[j.id]) + '<small>' + escH(PM_STL[j.status] || j.status) + '</small></button>';
+-      return '<button type="button" class="cchip' + (n ? ' ap' : '') + '" disabled>' + escH(lab[j.id]) + '<small>' + (n ? '신청 ' + n : '신청 없음') + '</small></button>';
++      return '<button type="button" class="cchip' + (n ? ' ap' : '') + '" disabled>' + escH(lab[j.id]) + '<small>' + (n ? '지원 ' + n : '지원 없음') + '</small></button>';
+     }).join('');
+     // 지원자: 사람마다 지원한(아직 안 정해진) 코드
+     const ppl = new Map();
+@@ -4609,17 +4611,17 @@
+       return '<div class="aprow"><div class="nm"><span>' + escH(p.name) + ' 기사님</span>' + (p.phone ? '<a class="bdg" style="background:var(--brand-weak);color:var(--brand);text-decoration:none" href="tel:' + escH(telOf(p.phone)) + '">📞 전화</a>' : '') + '</div>' +
+         '<div class="mt">' + escH([p.type, p.camp, p.car].filter(Boolean).join(' · ') || '러너 기사') + (p.memo ? ' · 💬 ' + escH(p.memo) : '') + '</div>' +
+         (p.busy ? '<div class="warnl">⚠ 이 날 다른 기사님의 품앗이가 이미 확정되어 맡길 수 없습니다</div>' : '') +
+-        (p.work && !p.busy ? '<div class="warnl">⚠ 출근일 · 확정 불가 — 신청한 뒤 이 날 출근(' + escH(p.work) + ')이 생겼습니다</div>' : '') + // (S189)
+-        (p.workAdd && !p.work && !p.busy ? '<div class="warnl" style="background:#fff4e6;color:#d9480f">⚠ 출근 · 추가 물량 — 이 날 같은 캠프에 출근' + (p.workAdd === '출근' ? '' : '(' + escH(p.workAdd) + ')') + '하면서 더 하겠다는 신청입니다</div>' : '') + // (S197) 맡긴 기사가 휴무 기사와 비교해서 고름
++        (p.work && !p.busy ? '<div class="warnl">⚠ 출근일 · 확정 불가 — 지원한 뒤 이 날 출근(' + escH(p.work) + ')이 생겼습니다</div>' : '') + // (S189)
++        (p.workAdd && !p.work && !p.busy ? '<div class="warnl" style="background:#fff4e6;color:#d9480f">⚠ 출근 · 추가 물량 — 이 날 같은 캠프에 출근' + (p.workAdd === '출근' ? '' : '(' + escH(p.workAdd) + ')') + '하면서 더 하겠다는 지원입니다</div>' : '') + // (S197) 맡긴 기사가 휴무 기사와 비교해서 고름
+         (p.picks.length > 1 ? '<div class="cchips">' + p.picks.map((x) => '<button type="button" class="cchip ' + (PKX[x.appId] !== false ? 'on' : '') + '" data-pkc="' + escH(x.appId) + '"' + (p.busy || p.work ? ' disabled' : '') + '>' + escH(x.lab) + '</button>').join('') + '</div>' : '') +
+         '<button type="button" class="btn" data-pick="' + escH(on.map((x) => x.appId).join(',')) + '" data-pickn="' + escH(p.name) + '" data-pickl="' + escH(pmCodesJoin(labs)) + '"' + (p.busy || p.work || !on.length ? ' disabled style="opacity:.45"' : '') + '>' + (on.length ? escH(pmCodesJoin(labs)) + ' 맡기기' : '코드를 고르세요') + '</button></div>';
+     }).join('');
+     return '<div class="pmc pmg"' + (ppl.size ? ' style="border:2px solid var(--brand)"' : '') + '>' +
+       '<div class="top" data-pjd="' + escH(j0.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
+       '<div class="ar" data-pjd="' + escH(j0.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
+-      (j0.office ? '<div class="ln"><span class="bdg of">🏢 사무실 등록 · 먼저 신청한 기사님으로 바로 확정</span></div>' : '') +
++      (j0.office ? '<div class="ln"><span class="bdg of">🏢 사무실 등록 · 먼저 지원한 기사님으로 바로 확정</span></div>' : '') +
+       '<div class="cchips">' + st + '</div>' +
+-      (ppl.size ? '<div class="ln" style="font-weight:800;color:var(--ink);margin-top:8px">신청한 기사 ' + ppl.size + '명</div>' + rows + (js.length > 1 ? '<p class="hint" style="margin:8px 0 0">코드마다 다른 기사님을 골라도 됩니다. 고르면 그 코드의 다른 기사님에게 알림이 갑니다.</p>' : '') : '') /* (S208) 노선 1건이면 안내 빼기 */ +
++      (ppl.size ? '<div class="ln" style="font-weight:800;color:var(--ink);margin-top:8px">지원한 기사 ' + ppl.size + '명</div>' + rows + (js.length > 1 ? '<p class="hint" style="margin:8px 0 0">코드마다 다른 기사님을 골라도 됩니다. 고르면 그 코드의 다른 기사님에게 알림이 갑니다.</p>' : '') : '') /* (S208) 노선 1건이면 안내 빼기 */ +
+       '<div class="bot"><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(j0.id) + '">내용 보기</button></div></div>';
+   }
+   function pmAppliedCard(js) {
+@@ -4634,7 +4636,7 @@
+       const l = j.route || cl.labs[i]; // (S208)
+       if (j.myApp === '확정' && j.accepted) { ok.push(j); return '<button type="button" class="cchip ok" disabled>' + escH(l) + '<small>확정</small></button>'; }
+       if (j.myApp === '미선정') return '<button type="button" class="cchip x" disabled>' + escH(l) + '<small>다른 기사</small></button>';
+-      if (j.myApp === '지원' || j.myApp === '협의 중') { ap.push(j); return '<button type="button" class="cchip ap" disabled>' + escH(l) + '<small>신청함</small></button>'; }
++      if (j.myApp === '지원' || j.myApp === '협의 중') { ap.push(j); return '<button type="button" class="cchip ap" disabled>' + escH(l) + '<small>지원함</small></button>'; }
+       return '<button type="button" class="cchip x" disabled>' + escH(l) + '<small>' + escH(j.myApp === '지원 취소' ? '취소' : (j.myApp || j.status)) + '</small></button>';
+     }).join('');
+     return '<div class="pmc pmg' + (ok.length ? ' my-ok' : '') + '">' + (ok.length ? '<div class="okline">✅ 배차 확정 · 기사스케줄 품앗이 줄에 적혔습니다</div>' : '') +
+@@ -4644,7 +4646,7 @@
+       '<div class="cchips">' + chips + '</div>' +
+       '<div class="bot"><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small>' /* (S209) 예전 「1건 · 1,100원」은 받는 돈 합계처럼 보여 헷갈림 → 건당 단가 */ + '</span><span style="display:flex;gap:6px">' +
+       (ok.length ? '<button type="button" class="more" data-pjd="' + escH(ok[0].id) + '">내용 보기</button><button type="button" class="more" data-pcx="' + escH(ok.map((j) => j.id).join(',')) + '" data-pcok="1" style="background:#fff0f0;color:#d63b3b">확정 취소</button>' : '') +
+-      (ap.length ? '<button type="button" class="more" data-pcx="' + escH(ap.map((j) => j.id).join(',')) + '" style="background:#f2f4f6;color:#4e5968">신청 취소</button>' : '') + '</span></div></div>';
++      (ap.length ? '<button type="button" class="more" data-pcx="' + escH(ap.map((j) => j.id).join(',')) + '" style="background:#f2f4f6;color:#4e5968">지원 취소</button>' : '') + '</span></div></div>';
+   }
+   function pmCheckPaint() {
+     const k = pmMineKind, js = k === 'posted' ? PMC.posted : PMC.applied.filter((j) => j.myApp !== '지원 취소'); // 내가 취소한 코드는 안 보임
+@@ -4683,7 +4685,7 @@
+     const cx = e.target.closest('[data-pcx]');
+     if (cx) {
+       const okc = cx.dataset.pcok === '1';
+-      if (!confirm(okc ? '확정된 품앗이를 취소할까요?\n맡긴 기사님께 알림이 가고, 그 코드는 다시 모집 중이 됩니다.' : '이 카드에 넣은 품앗이 신청을 취소할까요?')) return;
++      if (!confirm(okc ? '확정된 품앗이를 취소할까요?\n맡긴 기사님께 알림이 가고, 그 코드는 다시 모집 중이 됩니다.' : '이 카드에 넣은 품앗이 지원을 취소할까요?')) return;
+       loading(true);
+       return pmCancelIds(cx.dataset.pcx.split(','), loadPmCheck).finally(() => loading(false));
+     }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index acd1406..c243842 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -222,7 +222,7 @@ function pmWorkOf_(driverId, j) {
+   if (!wk) return { block: '', add: '' };
+   return j && j.campId && pmCellCamp_(driverId, wk) === String(j.campId) ? { block: '', add: wk } : { block: wk, add: '' };
+ }
+-function pmWorkMsg_(cell) { return '이 날은 출근하는 날이라 품앗이를 신청할 수 없습니다. (기사스케줄: ' + cell + ')'; }
++function pmWorkMsg_(cell) { return '이 날은 출근하는 날이라 품앗이를 지원할 수 없습니다. (기사스케줄: ' + cell + ')'; }
+ /** (S142) 퇴사 처리된 기사가 퇴사일 다음 날부터의 품앗이를 맡으려는지 (새 일감 알림과 같은 기준 · 예전: 지원 · 제안 · 확정이 됐음) */
+ /** (S165) 품앗이를 받을 수 있나: 내부용(기본)은 러너 인원 누구나 · 외부용만 화물운송 종사자격증 번호가 있어야 함 */
+ function pmQualOk_(o) { return !pmExtOn_() || qualOk_(o); }
+@@ -1437,11 +1437,11 @@ const PM_ALERT_TEXT = {
+   offer: function (j, who) { return ['💌 품앗이 제안', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 제안했습니다. 수락하면 바로 배차 확정됩니다.']; },
+   offerOk: function (j, who) { return ['✅ 제안 수락', who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안을 수락했습니다. 배차 확정되었습니다.']; },
+   offerNo: function (j, who) { return ['제안 거절', who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안을 거절했습니다. 품앗이 관리에서 [다시 모집]을 누르면 모든 기사에게 공개됩니다.']; },
+-  apply: function (j, who) { return pmExtOn_() ? ['🙋 새 지원', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 지원했습니다. 전화로 협의해 주세요.'] : ['🙋 품앗이 신청', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 품앗이 신청했습니다. 품앗이 확인에서 맡길 기사님을 골라 주세요.']; }, // (S177) 내부용은 「품앗이 신청」
+-  nobody: function (j, when) { return ['⚠ 아직 아무도 안 맡았습니다', pmJobLabel_(j) + ' 일감에 신청한 기사님이 없습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '사무실에도 알렸습니다. 못 구하면 사무실에 연락해 주세요.']; }, // (S206)
+-  remind: function (j, when) { return ['⏰ 신청한 기사를 골라 주세요', pmJobLabel_(j) + ' 일감에 신청한 기사님이 있는데 아직 고르지 않았습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '품앗이 확인에서 골라 주세요.']; },
+-  withdrawn: function (j, who) { const w = pmExtOn_() ? '지원' : '신청'; return [w + ' 자동 취소', (who ? who + ' 품앗이가 확정되어 ' : '같은 날 다른 품앗이가 확정되어 ') + pmJobLabel_(j) + ' ' + w + '은 자동으로 취소했습니다.']; }, // (S182) 내부용 말은 신청
+-  cancel: function (j, who) { const w = pmExtOn_() ? '지원' : '신청'; return [w + ' 취소', who + ' 기사님이 ' + pmJobLabel_(j) + ' ' + w + '을 취소했습니다.']; },
++  apply: function (j, who) { return pmExtOn_() ? ['🙋 새 지원', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 지원했습니다. 전화로 협의해 주세요.'] : ['🙋 품앗이 지원', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 품앗이 지원했습니다. 품앗이 확인에서 맡길 기사님을 골라 주세요.']; }, // (S177) 내부용은 「품앗이 지원」
++  nobody: function (j, when) { return ['⚠ 아직 아무도 안 맡았습니다', pmJobLabel_(j) + ' 일감에 지원한 기사님이 없습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '사무실에도 알렸습니다. 못 구하면 사무실에 연락해 주세요.']; }, // (S206)
++  remind: function (j, when) { return ['⏰ 지원한 기사를 골라 주세요', pmJobLabel_(j) + ' 일감에 지원한 기사님이 있는데 아직 고르지 않았습니다. ' + (when === 'today' ? '오늘 밤 입차입니다. ' : '내일 밤 입차입니다. ') + '품앗이 확인에서 골라 주세요.']; },
++  withdrawn: function (j, who) { const w = pmExtOn_() ? '지원' : '지원'; return [w + ' 자동 취소', (who ? who + ' 품앗이가 확정되어 ' : '같은 날 다른 품앗이가 확정되어 ') + pmJobLabel_(j) + ' ' + w + '은 자동으로 취소했습니다.']; }, // (S182) 내부용 말은 지원
++  cancel: function (j, who) { const w = pmExtOn_() ? '지원' : '지원'; return [w + ' 취소', who + ' 기사님이 ' + pmJobLabel_(j) + ' ' + w + '을 취소했습니다.']; },
+   offerCancel: function (j, who) { return ['⚠️ 확정 기사 취소', '확정된 ' + who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안 일을 취소했습니다. 품앗이 관리에서 [다시 모집]을 누르면 모든 기사에게 공개됩니다.']; },
+   cancelOk: function (j, who) { return ['⚠️ 확정 기사 취소', '확정된 ' + who + ' 기사님이 ' + pmJobLabel_(j) + ' 일을 취소했습니다. 다시 모집 중입니다.']; },
+   talk: function (j) { return ['📞 배차 협의 중', j.poster + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 협의 중으로 바꿨습니다. 전화를 받아 주세요.']; },
+@@ -1455,9 +1455,9 @@ const PM_ALERT_TEXT = {
+   newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (j.price ? ' 건당 ' + String(Number(j.price)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; },
+   edit: function (j) { return ['✏️ 일감 내용 변경', pmJobLabel_(j) + ' 일감 내용이 바뀌었습니다. 확인해 주세요.']; },
+   office: function (j, how) { return ['🛠 사무실 등록', '사무실에서 기사님 이름으로 ' + pmJobLabel_(j) + ' 품앗이 일감을 ' + (how || '올렸습니다.')]; },
+-  reopen: function (j) { return ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '신청') + '해 주세요.']; },
+-  autoOk: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 ' + (pmExtOn_() ? '지원' : '신청') + '해 바로 배차 확정되었습니다.']; },
+-  admin: function (j, act) { return ['🛠 사무실 처리', pmJobLabel_(j) + ' 일감을 사무실에서 ' + ({ talk: '협의 중으로', accept: '배차 확정으로', reject: pmExtOn_() ? '지원자 거절로' : '신청 거절로', back: pmExtOn_() ? '지원 상태로 되돌림으로' : '신청 상태로 되돌림으로', close: '모집 마감으로', reopen: '다시 모집으로', cancel: '취소로' }[act] || '변경') + ' 처리했습니다.']; }
++  reopen: function (j) { return ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '지원') + '해 주세요.']; },
++  autoOk: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 ' + (pmExtOn_() ? '지원' : '지원') + '해 바로 배차 확정되었습니다.']; },
++  admin: function (j, act) { return ['🛠 사무실 처리', pmJobLabel_(j) + ' 일감을 사무실에서 ' + ({ talk: '협의 중으로', accept: '배차 확정으로', reject: pmExtOn_() ? '지원자 거절로' : '지원 거절로', back: pmExtOn_() ? '지원 상태로 되돌림으로' : '지원 상태로 되돌림으로', close: '모집 마감으로', reopen: '다시 모집으로', cancel: '취소로' }[act] || '변경') + ' 처리했습니다.']; }
+ };
+ /** 새 공개 일감 → 재직 중인 러너 기사 모두에게 알림 (올린 기사·빼 줄 기사 제외) */
+ function pmNewJobAlerts_(j, who, skip) {
+@@ -2646,7 +2646,7 @@ function pmRemind_(when) {
+       const g = none[k], j0 = Object.assign({}, g[0], { route: pmCodesLabel_(g) });
+       if (j0.posterId) out.push(pmA_(j0.posterId, j0.poster, j0, 'nobody', when));
+       staff.filter(function (x) { return String(x.id) !== String(j0.posterId); }).forEach(function (x) {
+-        out.push({ driverId: String(x.id), name: x.name, jobId: j0.id, kind: 'nobody', title: '⚠ 품앗이 미배차 (지원자 없음)', text: pmJobLabel_(j0) + ' · ' + (j0.poster || '사무실') + ' 기사님 일감에 신청한 기사가 없습니다. ' + (when === 'today' ? '오늘 밤 입차' : '내일 밤 입차') + ' — 사람을 정해 주세요.' });
++        out.push({ driverId: String(x.id), name: x.name, jobId: j0.id, kind: 'nobody', title: '⚠ 품앗이 미배차 (지원자 없음)', text: pmJobLabel_(j0) + ' · ' + (j0.poster || '사무실') + ' 기사님 일감에 지원한 기사가 없습니다. ' + (when === 'today' ? '오늘 밤 입차' : '내일 밤 입차') + ' — 사람을 정해 주세요.' });
+       });
+     });
+   }

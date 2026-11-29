@@ -38,7 +38,7 @@ const J1 = call('adm_pmJob', [tok, ids[0]]);
 const jb = (J1.apps || []).find((a) => a.name === '기사B') || {}, jc = (J1.apps || []).find((a) => a.name === '기사C') || {};
 ok(jb.work === '서초1 410A' && !jc.work, '2 관리자 일감 창도 같음');
 const H = require('fs').readFileSync(path.join(SRC, 'Index.html'), 'utf8'), A = require('fs').readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
-ok(/출근일 · 확정 불가 — 신청한 뒤 이 날 출근/.test(H) && /p\.busy \|\| p\.work \|\| !on\.length/.test(H), '3 기사앱: 경고 줄 · 맡기기 버튼 막힘');
+ok(/출근일 · 확정 불가 — 지원한 뒤 이 날 출근/.test(H) && /p\.busy \|\| p\.work \|\| !on\.length/.test(H), '3 기사앱: 경고 줄 · 맡기기 버튼 막힘');
 ok(/출근일 · 확정 불가<\/button>/.test(A) && /⚠ 출근일 · /.test(A), '4 관리자: 배차 확정 대신 「출근일 · 확정 불가」');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과');
 process.exit(bad ? 1 : 0);

@@ -38,7 +38,7 @@ KDate.__setClock(() => Date.parse('2026-11-24T18:00:00+09:00'));
 const n = J("pmRemind_('tomorrow')");
 const a1 = AL('김도윤', 'nobody'), s1 = AL('실장', 'nobody');
 ok(a1.length === 1 && /204D/.test(a1[0]) && /내일 밤 입차/.test(a1[0]) && /사무실에도/.test(a1[0]), '1 맡긴 기사에게 「아직 아무도 안 맡음」 (' + (a1[0] || '') + ')');
-ok(s1.length === 1 && /김도윤 기사님 일감에 신청한 기사가 없습니다/.test(s1[0]), '2 사무실(관리자 직함)에도 알림 (' + (s1[0] || '') + ')');
+ok(s1.length === 1 && /김도윤 기사님 일감에 지원한 기사가 없습니다/.test(s1[0]), '2 사무실(관리자 직함)에도 알림 (' + (s1[0] || '') + ')');
 ok(!AL('기사X', 'nobody').length && AL('기사X', 'remind').length === 1, '3 신청자 있는 일감은 「골라 주세요」만 (지원자 없음 알림 아님)');
 const L = call('adm_pmList', [tok, {}]).jobs || [];
 ok((L.find((j) => j.id === j1) || {}).nobody === true && (L.find((j) => j.id === j2) || {}).nobody === false, '4 관리자 품앗이 목록에 「지원자 없음」 표시');
