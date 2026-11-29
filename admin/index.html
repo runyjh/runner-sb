@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-59edab45","vat":1795925997212,"upd":"S271 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e45c5977","vat":1795929351819,"upd":"S298 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3281,8 +3281,7 @@
   // ── 읽기 묶음: 30ms 안에 나간 읽기 요청을 한 번에 (서버 adm_batch · Later.gs BATCH_OK 와 같은 목록) ──
   //  화면을 열 때 6~7개가 동시에 나가 서로 막히던 것 → 왕복 1번 · 서버도 공통 읽기를 한 번만. 묶음이 실패하면 하나씩 다시 보냄
   const BATCH_OK = new Set(['adm_uiText', 'adm_check', 'adm_peakMap', 'adm_memoMonth', 'adm_schRange', 'adm_schWeek', 'adm_pmList', 'adm_issueList', 'adm_listDrivers', 'adm_home', 'adm_homeStl',
-    'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers', 'adm_dash', 'adm_dashStl',
-    'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone']);
+    'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers',     'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone']);
   const BQ = { q: [], t: null, MAX: 12, WAIT: 30 };
   function gsCall0(fn, args) {
     if (!BATCH_OK.has(fn) || !args || typeof args[0] !== 'string' || !args[0]) return gsCallOne(fn, args);
@@ -3428,9 +3427,10 @@
     loadPumasi();
   }
   function liveDash() { // 대시보드: 업무스케줄 일별만 새로 (검색 결과는 사용자가 새로고침)
-    if (currentView !== 'dash' || document.hidden) return;
+    if (currentView !== 'dash') return;
+    if (document.hidden) return liveLater('dash', liveDash, 3000); // (S278) 가려진 동안 온 변경도 돌아오면 반영 (예전: 그냥 버림)
     if (Date.now() - LIVE.dashAt < 60000) return liveLater('dash', liveDash, 60000 - (Date.now() - LIVE.dashAt) + 500);
-    LIVE.dashAt = Date.now(); DSB.memos = null; dsMemo();
+    LIVE.dashAt = Date.now(); DSB.memos = null; dsMemo(); try { dhLoad(true); } catch (e) { /* 다음에 */ } // (S278) 숫자 칸 · 확인할 것도 새로 (1분에 한 번까지)
   }
   // ───── (S47) 같이 짜기: 바뀌면 그때 답하기(서버가 요청을 쥐고 있다가 바뀌는 순간 답함) + 다른 관리자가 보고 있는 칸 ─────
   //  · 기사스케줄 화면이 보일 때만 돈다 · 실패하면 60초 확인(위 livePoll)이 그대로 받쳐 준다 · 수파베이스판에만 있음(window.__sbOp)
@@ -3671,15 +3671,16 @@
     // 이미 받은 목록이 있으면 그대로 두고 뒤에서 새로 받는다 (메뉴를 누를 때마다 빈 화면으로 기다리지 않게) · 처음이면 이 창에 보관해 둔 것부터
     if (!all.length) { const c = admKeep.get('drv') || keepP.get('drv') || (typeof DSB !== 'undefined' && DSB.drv && DSB.drv.length ? { rows: DSB.drv, counts: null } : null); if (c && c.rows && c.rows.length && c.counts) { all = c.rows; counts = c.counts; renderTabs(); renderRows(); } }
     if (!all.length) $('#rows').innerHTML = '<tr><td colspan="12"><div style="padding:24px"><div class="spin"></div></div></td></tr>';
+    const drvFail = () => { if (!all.length) $('#rows').innerHTML = '<tr><td colspan="12" class="sub" style="padding:24px">불러오지 못했습니다 · [새로고침]을 눌러 주세요</td></tr>'; }; // (S280)
     return api('adm_listDrivers').then((r) => {
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { drvFail(); return toast(r.msg); }
       all = r.rows; counts = r.counts;
       admKeep.set('drv', { rows: all, counts: counts }); keepP.set('drv', '', { rows: all, counts: counts });
       try { if (typeof DSB !== 'undefined') DSB.drv = all; } catch (e) { /* 대시보드 검색용 목록도 같은 것으로 */ }
       if (r.repaired && r.repaired.length) toast('겹친 기사ID를 고쳤습니다: ' + r.repaired.map((m) => m.name + '(' + m.keptName + '와 겹침)').join(', ') + ' · 새 ID를 받았습니다.');
       if (!keepSel && filter === '전체' && counts['승인대기'] > 0) filter = '승인대기';
       renderTabs(); renderRows();
-    }).catch(() => {});
+    }).catch(drvFail);
   }
   function renderTTabs() {
     const n = (t) => all.filter((r) => (t === '미지정' ? !r.driverType : r.driverType === t)).length;
@@ -4611,8 +4612,12 @@
   let viewRestoring = false, admGuard = false, admSkip = false;
   const openModals = () => $$('.modal').filter((m) => !m.classList.contains('hidden'));
   const shownDrawer = () => ['#drawer', '#bdrawer'].map((x) => $(x)).find((d) => d && !d.classList.contains('hidden'));
+  // (S275) 휴대폰 [뒤로]: 「더보기」 창도 닫을 것으로 치고, 홈 · 내 스케줄 · 관리(모두 기사스케줄 화면의 다른 모양)도 지나온 화면으로 기억한다
+  const mMoreOpen = () => { const m = $('#mMore'); return !!m && !m.classList.contains('hidden'); };
+  let lastScr = '';
+  const scrNow = () => { try { return currentView === 'sched' && document.documentElement.classList.contains('m') ? 'sched:' + (sMy ? 'my' : sTd ? 'today' : '') : currentView; } catch (e) { return currentView; } };
   function admSyncBack() {
-    const need = viewHist.length > 0 || openModals().length > 0 || !!shownDrawer();
+    const need = viewHist.length > 0 || openModals().length > 0 || !!shownDrawer() || mMoreOpen();
     if (need && !admGuard) { try { history.pushState({ adm: 1 }, ''); admGuard = true; } catch (e) {} }
     else if (!need && admGuard) { admGuard = false; admSkip = true; try { history.back(); } catch (e) { admSkip = false; } }
   }
@@ -4627,17 +4632,22 @@
       if (btn) btn.click(); else m.classList.add('hidden');
     } else if (shownDrawer()) {
       if (shownDrawer().id === 'drawer') closeDrawer(); else closeBib();
+    } else if (mMoreOpen()) { mMoreShow(false); // (S275)
     } else if (viewHist.length) {
       const v = viewHist.pop();
       viewRestoring = true;
-      try { navGo(v); } finally { viewRestoring = false; } // (S152) 합친 메뉴(발행 체크)로도 돌아감
-      if (currentView !== v) viewHist.push(v); // 저장 안 한 내용이 있어 못 옮겼으면 다시 넣는다
+      try {
+        if (String(v).indexOf('sched:') === 0) { const md = v.slice(6); mSchedGo(md === 'my' ? true : md); } // (S275) 기사스케줄 화면의 그 모양(홈 · 내 스케줄 · 관리)으로
+        else { if (currentView === 'sched' && document.documentElement.classList.contains('m')) schMy(false); navGo(v); } // (S152) 합친 메뉴(발행 체크)로도 돌아감
+      } finally { viewRestoring = false; }
+      if (currentView !== String(v).split(':')[0]) viewHist.push(v); // 저장 안 한 내용이 있어 못 옮겼으면 다시 넣는다
+      lastScr = scrNow();
     }
     setTimeout(admSyncBack, 0);
   });
   try {
     const mo = new MutationObserver(() => admSyncBack());
-    $$('.modal, #drawer, #bdrawer').forEach((el) => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
+    $$('.modal, #drawer, #bdrawer, #mMore').forEach((el) => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
   } catch (e) {}
 
   // ───── 화면 전환 (기사 정보관리 / 업무스케줄) ─────
@@ -4686,7 +4696,10 @@
   /** 기사스케줄 화면을 '내 스케줄'(on) 또는 관리용(off)으로 연다 */
   function mSchedGo(my) {
     const m = my === true ? 'my' : my || '', was = sMy ? 'my' : sTd ? 'today' : ''; schMode(m);
-    if (currentView !== 'sched') navGo('sched'); else if (was !== m) { try { if (window.__schMob) window.__schMob(); } catch (x) { /* 무시 */ } mTabSync(); }
+    if (currentView !== 'sched') navGo('sched'); else if (was !== m) { try { if (window.__schMob) window.__schMob(); } catch (x) { /* 무시 */ } mTabSync();
+      if (!viewRestoring && lastScr && lastScr !== scrNow()) { viewHist.push(lastScr); if (viewHist.length > 30) viewHist.shift(); } // (S275) 같은 화면 안에서 모양만 바뀐 것도 [뒤로]로 돌아감
+      setTimeout(admSyncBack, 0); }
+    lastScr = scrNow();
   }
   $('#mTab').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mt]'); if (!b) return;
@@ -4715,8 +4728,8 @@
     // 수행률 · SLA 메뉴는 노선관리 안의 탭이 됐다 — 예전 이름('perf' · 'sla')으로 오면 노선관리의 알맞은 탭으로
     if (v === 'sla') { RP.tab = 'sla'; v = 'perf'; }
     if (v === 'perf') { RTV.want = RP.tab === 'fb' || RP.tab === 'pk' ? 'fb' : 'perf'; v = 'route'; }
-    if (v !== currentView && !viewRestoring) { viewHist.push(currentView); if (viewHist.length > 30) viewHist.shift(); }
-    currentView = v;
+    if (v !== currentView && !viewRestoring) { viewHist.push(lastScr && lastScr.split(':')[0] === currentView ? lastScr : currentView); if (viewHist.length > 30) viewHist.shift(); }
+    currentView = v; lastScr = scrNow();
     try { sessionStorage.setItem('runner.admView', v); } catch (e) {}
     setTimeout(admSyncBack, 0);
     $$('.nav a[data-view]').forEach((a) => a.classList.toggle('on', a.dataset.view === (v === 'einv' ? 'taxinv' : v) && !a.dataset.stGo)); // (S152) 세금계산서 한 메뉴 (역발행 · 발행 체크 탭)
@@ -4793,12 +4806,12 @@
   /** 필요한 자료만 처음 한 번 받는다 (기사·노선은 화면을 열 때, 나머지는 검색할 때) */
   function dsNeed(k) {
     if (DSB.busy[k]) return DSB.busy[k];
-    const done = (p) => (DSB.busy[k] = p.catch(() => {}).finally(() => { DSB.busy[k] = null; if (currentView === 'dash') dsRender(); }));
+    const done = (p) => (DSB.busy[k] = p.catch(() => {}).finally(() => { DSB.busy[k] = null; if (k === 'drv' && DSB.drv && dsTerms().length) dsPm(); if (currentView === 'dash') dsRender(); })); // (S276) 기사 목록이 늦게 오면 그때 품앗이를 이름으로 다시 받음
     if (k === 'drv' && !DSB.drv) {
-      if (all.length) { DSB.drv = all; return null; } // 기사 정보관리에서 이미 받은 목록을 같이 쓴다 (같은 목록을 두 번 받지 않음)
-      return done(api('adm_listDrivers').then((r) => { if (r.ok) { DSB.drv = r.rows || []; if (!all.length && r.counts) { all = DSB.drv; counts = r.counts; admKeep.set('drv', { rows: all, counts: counts }); } } }));
+      if (all.length && !DSB.fresh) { DSB.drv = all; return null; } // 기사 정보관리에서 이미 받은 목록을 같이 쓴다 (같은 목록을 두 번 받지 않음)
+      return done(api('adm_listDrivers').then((r) => { DSB.fresh = false; if (r.ok) { DSB.drv = r.rows || []; if ((!all.length || r.counts) && r.counts) { all = DSB.drv; counts = r.counts; admKeep.set('drv', { rows: all, counts: counts }); } } }));
     }
-    if (k === 'route' && !RT.camps.length) return done(loadRoutes());
+    if (k === 'route' && (!RT.camps.length || DSB.freshRt)) { DSB.freshRt = false; return done(loadRoutes()); }
     if (k === 'perf' && !RP.loaded) return done(loadPerf().then(() => loadSla()));
     if (k === 'sched' && !DSB.sched) return done(api('adm_schWeek', ymdLocal(new Date())).then((r) => { if (r.ok) DSB.sched = r; }));
     if (k === 'stl' && !DSB.stl) return done(api('adm_stlMonth', '', false).then((r) => { if (r.ok) DSB.stl = r; }));
@@ -4816,9 +4829,11 @@
   }
   /** 품앗이: 서버 검색 (최근 60일 ~ 앞으로 30일 · 일을 준/받은 기사 이름) */
   function dsPm() {
-    const q = DSB.q.trim(); if (DSB.pmQ === q) return;
-    DSB.pmQ = q; DSB.pm = null;
-    const terms = dsTerms(), seq = ++DSB.seq, t = new Date();
+    // (S276) 찾아진 기사(카드 6장까지)의 이름으로도 받는다 — 예전엔 검색어로만 찾아, 연락처 · 아이디 · 캠프로 찾으면 카드의 받음 · 맡김이 0 으로 나왔음
+    const q = DSB.q.trim(), nm = DSB.drv ? dsDrivers().slice(0, 6).map((d) => d.name).filter(Boolean) : [], nk = nm.join('|');
+    if (DSB.pmQ === q && DSB.pmN === nk) return;
+    DSB.pmQ = q; DSB.pmN = nk; DSB.pm = null;
+    const terms = dsTerms().concat(nm).filter((x, i, a) => a.indexOf(x) === i), seq = ++DSB.seq, t = new Date();
     const from = dsYmd(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 60)), to = dsYmd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30));
     Promise.all(terms.map((x) => api('adm_pmList', { from, to, q: x }))).then((rs) => {
       if (seq !== DSB.seq) return;
@@ -4859,7 +4874,7 @@
         const p = dt.split('-'), wd = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), v = ((S.cells || {})[x.id] || {})[dt] || '';
         return '<div class="' + (dt === tdy ? 'on ' : '') + (/휴무|휴가|병가/.test(v) || !v ? 'off' : /미입차|노쇼/.test(v) ? 'bad' : '') + '"><s class="' + (wd === 0 || (S.holidays || {})[dt] ? 'sun' : wd === 6 ? 'sat' : '') + '">' + '일월화수목금토'[wd] + ' ' + +p[2] + '</s>' + (esc(v) || '-') + '</div>'; }).join('') + '</div>').join('');
       const sd = R && R.summary ? (R.summary.drivers || []).filter((x) => x.ownerId === d.id || (x.workers || []).includes(d.name))[0] : null;
-      const pmIn = PM ? PM.filter((j) => j.accepted === d.name).length : null, pmOut = PM ? PM.filter((j) => j.poster === d.name).length : null;
+      const pmLive = PM ? PM.filter((j) => !/취소/.test(String(j.status || ''))) : null, pmIn = pmLive ? pmLive.filter((j) => j.accepted === d.name).length : null, pmOut = pmLive ? pmLive.filter((j) => j.poster === d.name).length : null; // (S276) 취소한 일감은 세지 않음
       return '<div class="db-card hm-res"><div class="hm-res-h"><b>' + esc(d.name) + '</b>' + (d.title ? chip(d.title, 'n') : '') + (d.driverType ? chip(d.driverType) : '') +
         chip(d.status === '승인' ? '앱 사용' : d.status, d.status === '승인' ? 'g' : 'r') + (d.workStatus && d.workStatus !== '재직' ? chip(d.workStatus + (d.leaveDate ? ' ' + d.leaveDate.slice(5).replace('-', '/') : ''), 'y') : '') +
         '<a data-dsdrv="' + esc(d.id) + '">기사 정보 열기 ›</a></div>' +
@@ -4867,7 +4882,7 @@
         '<h4>이번 주 스케줄</h4>' + cells +
         '<h4>' + (R ? ymTitle(R.month) + ' 정산' : '정산') + (sd ? ' <a data-dsslip="' + esc(sd.id) + '">정산서 열기 ›</a>' : '') + '</h4>' +
         (!R ? dsLoad : '<div class="hm-kv">' + kv('근무일', sd && sd.workDays ? sd.workDays + '일' : '') + kv('배송', sd ? dsN(sd.qty) + '건' : '') + kv('실입금', sd ? dsN(sd.net) + '원' : '') +
-          kv('품앗이 (최근 60일)', PM ? '받음 ' + pmIn + ' · 맡김 ' + pmOut : '<span class="sub">…</span>') + '</div>') + '</div>';
+          kv('품앗이 (60일 전 ~ 30일 뒤)', PM ? '받음 ' + pmIn + ' · 맡김 ' + pmOut : '<span class="sub">…</span>') + '</div>') + '</div>';
     };
     if (!drv) out.push(dsSec('drv', '기사', null, dsLoad));
     else if (drv.length) {
@@ -4999,7 +5014,7 @@
   });
   function loadDash(fresh) {
     dhLoad(fresh);
-    if (fresh) { DSB.drv = null; DSB.sched = null; DSB.stl = null; DSB.pmQ = null; DSB.memos = null; RP.loaded = false; SL.loaded = false; }
+    if (fresh) { DSB.fresh = true; DSB.freshRt = true; /* (S277) [새로고침]은 기사 · 노선도 다시 받음 */ DSB.drv = null; DSB.sched = null; DSB.stl = null; DSB.pmQ = null; DSB.memos = null; RP.loaded = false; SL.loaded = false; }
     dsNeed('drv'); dsNeed('route');
     dsMemo(DSB.memoDay || ymdLocal(new Date()));
     if (dsTerms().length) dsSearch(); else dsRender();
@@ -14711,6 +14726,8 @@
     return t === '-' && td.classList.contains('n') ? '0' : t; // 금액 칸의 '-' 는 0
   };
   const tsNum = (t) => { const x = t.replace(/[−–]/g, '-').replace(/[,\s원건일명%✓]/g, ''); return /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : null; };
+  const tsCol = (c) => (c.dataset.tkc != null ? +c.dataset.tkc : c.cellIndex);
+  const tsCell = (r, i) => { const cs = r.cells; if (cs[i] && tsCol(cs[i]) === i) return cs[i]; for (let k = 0; k < cs.length; k++) if (tsCol(cs[k]) === i) return cs[k]; return cs[i]; };
   function tsApply(tb) {
     const body = tb && tb.tBodies[0], head = tb && tb.tHead; if (!body || !head) return;
     const st = TSORT[tb.id], rows = [...body.rows];
@@ -14718,7 +14735,7 @@
     const fixed = rows.filter((r) => r.classList.contains('tot')), rest = rows.filter((r) => !r.classList.contains('tot'));
     rest.sort((a, b) => {
       if (!st) return a.dataset.tso - b.dataset.tso;
-      const x = tsVal(a.cells[st.i]), y = tsVal(b.cells[st.i]);
+      const x = tsVal(tsCell(a, st.i)), y = tsVal(tsCell(b, st.i));
       const ex = !x || x === '-', ey = !y || y === '-';
       if (ex !== ey) return ex ? 1 : -1;
       const nx = tsNum(x), ny = tsNum(y);
@@ -14730,7 +14747,7 @@
       if (th.querySelector('input')) return;
       th.classList.add('tsrt'); th.title = '눌러서 정렬';
       const o = th.querySelector('i.tsi'); if (o) o.remove();
-      if (st && st.i === i) th.insertAdjacentHTML('beforeend', '<i class="tsi">' + (st.dir === 'desc' ? '▼' : '▲') + '</i>');
+      if (st && st.i === tsCol(th)) th.insertAdjacentHTML('beforeend', '<i class="tsi">' + (st.dir === 'desc' ? '▼' : '▲') + '</i>');
     });
     if (tb.id === 'stTable') STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); // 정산서 이전·다음도 보이는 순서대로
   }
@@ -14740,7 +14757,7 @@
     tb.addEventListener('click', (e) => {
       const th = e.target.closest('thead th'); if (!th || e.target.closest('input,select,button')) return;
       e.stopPropagation();
-      const i = th.cellIndex, cur = TSORT[id];
+      const i = tsCol(th), cur = TSORT[id]; // (S273) 화면 순서가 아니라 원래 칸 번호 (「열」로 옮긴 뒤 새로 그려도 같은 칸)
       TSORT[id] = !cur || cur.i !== i ? { i, dir: 'asc' } : cur.dir === 'asc' ? { i, dir: 'desc' } : null;
       tsApply(tb);
     });
@@ -17606,14 +17623,15 @@
   // ───── 게시판 관리 ─────
   const BM = { status: '전체', posts: [], count: {}, cur: '' };
   const bmBadge = (st) => '<span class="badge ' + (st === '공개' ? 'b-승인' : st === '숨김' ? 'b-승인대기' : 'b-정지') + '">' + esc(st) + '</span>';
+  const BM_FAIL = '<tr><td colspan="8" class="sub">불러오지 못했습니다 · [새로고침]을 눌러 주세요</td></tr>';
   function loadBoardAdm() {
     $('#bmRows').innerHTML = '<tr><td colspan="8" class="sub">불러오는 중…</td></tr>';
     const seq = BM.seq = (BM.seq || 0) + 1;
     api('adm_bdList', { status: BM.status, q: $('#bmQ').value.trim() }).then((r) => {
       if (seq !== BM.seq) return;
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { $('#bmRows').innerHTML = BM_FAIL; return toast(r.msg); } // (S280) 못 받았으면 「불러오는 중…」으로 남기지 않음
       BM.posts = r.posts; BM.count = r.count; renderBoardAdm(r);
-    }).catch(() => {});
+    }).catch(() => { if (seq === BM.seq) $('#bmRows').innerHTML = BM_FAIL; });
   }
   function renderBoardAdm(r) {
     $('#bmTabs').innerHTML = ['전체', '공개', '숨김', '삭제', '신고'].map((st) => '<button class="tab' + (BM.status === st ? ' on' : '') + (st === '신고' && BM.count[st] ? ' alert' : '') + '" data-bms="' + st + '">' + (st === '신고' ? '처리 안 한 신고' : st) + ' <b>' + (BM.count[st] || 0) + '</b></button>').join('');
@@ -17650,7 +17668,7 @@
     $('#bmBody').innerHTML = '<div class="sub">불러오는 중…</div>'; $('#bmModal').classList.remove('hidden');
     api('adm_bdPost', id).then((r) => {
       if (BM.cur !== id) return;
-      if (!r.ok) { $('#bmBody').innerHTML = ''; return toast(r.msg); }
+      if (!r.ok) { $('#bmModal').classList.add('hidden'); return toast(r.msg); } // (S280) 빈 창을 남기지 않고 닫음
       const p = r.post, cms = r.comments, reps = r.reports;
       $('#bmTitle').textContent = '[' + p.cat + '] ' + p.title;
       const acts = (kind, id2, st) => (st !== '숨김' && st !== '삭제' ? '<button class="btn sm ghost" data-bma="hide" data-k="' + kind + '" data-i="' + esc(id2) + '">숨김</button>' : '') +
@@ -17678,6 +17696,7 @@
     if (bn) { $('#bmModal').classList.add('hidden'); $('#bmBanDrv').value = bn.dataset.bmban; $('#bmBanMemo').focus(); toast(bn.dataset.n + ' 기사님: 기간·사유를 정하고 [정지]를 누르세요.'); }
   });
   // ───── 자료 점검 (매일 새벽 서버가 확인한 결과 · 대시보드 오른쪽 맨 위 · 이상 없으면 한 줄) ─────
+  let DC_BUSY = false, DC_MO = null;
   function dcPaint(c) {
     const box = $('#dcCard'); if (!box) return;
     if (!c || !c.at) { box.classList.add('hidden'); return; }
@@ -17688,9 +17707,10 @@
         items.map((x) => '<details class="dc-it"><summary><span>' + esc(x.label) + '</span><b>' + x.n + '</b></summary><div class="dc-l">' + (x.list || []).map((t) => '<span>' + esc(t) + '</span>').join('') + (x.n > (x.list || []).length ? '<span class="sub">외 ' + (x.n - x.list.length) + '건</span>' : '') + '</div>' + (x.hint ? '<p class="sub">' + esc(x.hint) + '</p>' : '') + '</details>').join(''));
   }
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('#dcNow'); if (!b || b.disabled) return;
-    b.disabled = true; b.textContent = '점검 중…';
-    api('adm_maintSync').then((r) => { if (!r.ok) { b.disabled = false; b.textContent = '지금 다시 점검'; return toast(r.msg); } dcPaint(r.check); try { dhLoad(true); } catch (e2) { /* 대시보드가 아니면 넘어감 */ } toast('자료 점검을 다시 했습니다' + (r.mirrored >= 0 ? ' · 오류 기록 ' + r.mirrored + '종을 유지보수 탭으로 내보냈습니다.' : '.')); }).catch(() => { b.disabled = false; b.textContent = '지금 다시 점검'; });
+    const b = e.target.closest('#dcNow'); if (!b || b.disabled || DC_BUSY) return;
+    DC_BUSY = true; const mark = () => $$('#dcNow').forEach((x) => { x.disabled = DC_BUSY; x.textContent = DC_BUSY ? '점검 중…' : '지금 다시 점검'; }); mark();
+    DC_MO = DC_MO || new MutationObserver(() => { if (DC_BUSY && $$('#dcNow').some((x) => !x.disabled)) mark(); }); try { DC_MO.observe($('#hmSide'), { childList: true, subtree: true }); } catch (e3) { /* 무시 */ } // (S279) 홈이 다시 그려져 단추가 새로 생겨도 처리 중에는 눌리지 않게
+    api('adm_maintSync').finally(() => { DC_BUSY = false; try { DC_MO.disconnect(); } catch (e4) { /* 무시 */ } mark(); }).then((r) => { if (!r.ok) { return toast(r.msg); } dcPaint(r.check); try { dhLoad(true); } catch (e2) { /* 대시보드가 아니면 넘어감 */ } toast('자료 점검을 다시 했습니다' + (r.mirrored >= 0 ? ' · 오류 기록 ' + r.mirrored + '종을 유지보수 탭으로 내보냈습니다.' : '.')); }).catch(() => { b.disabled = false; b.textContent = '지금 다시 점검'; });
   });
   // (시작 코드는 맨 아래로 옮김 — 그 아래에 선언된 화면 문구 · 사용법 코드가 준비되기 전에 실행되면, 새로고침으로 '올인원 설정'을 다시 열 때 오류로 멈춘다)
 
@@ -17810,7 +17830,7 @@
   try { UI.map = JSON.parse(localStorage.getItem('runner.uiText') || '{}') || {}; } catch (e) { UI.map = {}; }
   try { UI.defs = JSON.parse(localStorage.getItem('runner.uiDefs') || '{}') || {}; } catch (e) { UI.defs = {}; }
   // 정산관리 경고등 (Settle.gs 의 W(키, 문구) 와 같은 키) — 바꾼 문구가 있으면 그 글자로 보임
-  const ST_WARN_DEF = [['yongNoP', '품앗이 단가 없음 (노선관리 품앗이단가가 비어 있어 원래 단가로만 지급 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['yongNoP5', '외부용차단가 없음 (용차업체·외부 수행 노선의 노선관리 외부용차단가가 비어 있어 업체 단가로만 청구 · 러너 몫 0 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['advPrepaid', '이번 정산에 상계할 가불금인데 상환금이 이미 적혀 있어 자동 공제 안 됨 (아직 안 받은 돈이면 가불금 목록에서 상환금을 지우거나 받은 만큼만 남겨 주세요)'], ['advManual', '수기 가불금 상환 있음 · 자동 공제 건너뜀 (마감하면 가불금 목록 상환금에 기록)'], ['unreg', '기사 정보관리에 없는 쿠팡 ID (지급 계산 안 됨 — [기사에 연결] 또는 [용차업체로 지정])'], ['noOwner', '명의자가 없는 아이디 (아이디 관리에서 명의자 지정 · 용차업체 아이디면 [용차업체로 지정])'], ['vendorNo', '용차업체 목록에 없는 업체 (아이디 관리 → 용차업체에 추가)'], ['badSub', '서브인데 메인 아이디를 찾을 수 없음 (따로 정산됨)'], ['moveNo', '아이디 사용 기록의 기사에게 본인 정산 아이디가 없음 (명의자 정산에 남김 — 서브 인원이면 [서브 인원], 따로 정산하면 [본인 정산 아이디 만들기])'], ['stopped', '정지된 아이디에 배송 기록 (퇴사자면 [퇴사 처리]로 퇴사 보류금 등록)'], ['idle', '사용 중인 아이디인데 10일 이상 배송 없음 (퇴사·휴직이면 [정지] · 퇴사면 [퇴사 처리])'], ['stoppedSub', '정지 상태인 서브 아이디에 배송 기록 (메인 아이디 정산에 합산됨 · 확인만)'], ['noCamp', '노선관리에 없는 캠프'], ['noRtPrice', '단가 미반영 — 노선이 비어 있는 줄 (기사 지급 0원 · 쿠팡 정산 파일의 수기반영 등. 아이디 사용 기록·조정으로 처리해 주세요)'], ['manual', '쿠팡 수기정산 — 아이디 기준으로 배송 기본에 포함 (확인용)'], ['promo', '프로모션 — 베이스는 러너 수익 · 일반은 주간(기사 직접 신청)이면 기사 지급, 심야(쿠팡 지정)면 러너 수익'], ['noPrice', '단가 미입력 (노선관리 → 구분별 단가)'], ['kind', '분류 안 된 쿠팡 구분값 (stl_kinds 에 추가)'], ['adjBad', '공제·가감의 기사명을 찾을 수 없음'], ['noAcc', '계좌 미입력'], ['noBiz', '사업자번호 미입력'], ['minus', '실입금 마이너스'], ['round', '이번 차수 변동 ID'], ['yong', '용차내역 방식인데 이 달 용차 기록 없음'], ['adv', '가불금 미상계 (상계일 지남)']];
+  const ST_WARN_DEF = [['yongNoP', '품앗이 단가 없음 (노선관리 품앗이단가가 비어 있어 원래 단가로만 지급 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['yongNoP5', '외부용차단가 없음 (용차업체·외부 수행 노선의 노선관리 외부용차단가가 비어 있어 업체 단가로만 청구 · 러너 몫 0 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['advPrepaid', '이번 정산에 상계할 가불금인데 상환금이 이미 적혀 있어 자동 공제 안 됨 (아직 안 받은 돈이면 가불금 목록에서 상환금을 지우거나 받은 만큼만 남겨 주세요)'], ['advManual', '수기 가불금 상환 있음 · 자동 공제 건너뜀 (마감하면 가불금 목록 상환금에 기록)'], ['unreg', '기사 정보관리에 없는 쿠팡 ID (지급 계산 안 됨 — [기사에 연결] 또는 [용차업체로 지정])'], ['noOwner', '명의자가 없는 아이디 (아이디 관리에서 명의자 지정 · 용차업체 아이디면 [용차업체로 지정])'], ['vendorNo', '용차업체 목록에 없는 업체 (아이디 관리 → 용차업체에 추가)'], ['badSub', '서브인데 메인 아이디를 찾을 수 없음 (따로 정산됨)'], ['moveNo', '아이디 사용 기록의 기사에게 본인 정산 아이디가 없음 (명의자 정산에 남김 — 서브 인원이면 [서브 인원], 따로 정산하면 [본인 정산 아이디 만들기])'], ['stopped', '정지된 아이디에 배송 기록 (퇴사자면 [퇴사 처리]로 퇴사 보류금 등록)'], ['idle', '사용 중인 아이디인데 10일 이상 배송 없음 (퇴사·휴직이면 [정지] · 퇴사면 [퇴사 처리])'], ['stoppedSub', '정지 상태인 서브 아이디에 배송 기록 (메인 아이디 정산에 합산됨 · 확인만)'], ['noCamp', '노선관리에 없는 캠프'], ['noRtPrice', '단가 미반영 — 노선이 비어 있는 줄 (기사 지급 0원 · 쿠팡 정산 파일의 수기반영 등. 아이디 사용 기록·조정으로 처리해 주세요)'], ['manual', '쿠팡 수기정산 — 아이디 기준으로 배송 기본에 포함 (확인용)'], ['promo', '프로모션 — 베이스는 러너 수익 · 일반은 주간(기사 직접 신청)이면 기사 지급, 심야(쿠팡 지정)면 러너 수익'], ['noPrice', '단가 미입력 (노선관리 → 구분별 단가)'], ['kind', '분류 안 된 쿠팡 구분값 (stl_kinds 에 추가)'], ['adjBad', '공제·가감의 기사명을 찾을 수 없음'], ['noAcc', '계좌 미입력'], ['noBiz', '사업자번호 미입력'], ['minus', '실입금 마이너스 (이 달 받을 돈보다 공제가 큼 · 가불 상환 · 분실 변상 등) — 마감 전이면 근무가 더 들어오면 풀립니다 · 이 달 일을 안 하면 가불 대장에서 상계 예정일을 다음 달로 미뤄 주세요'], ['round', '이번 차수 변동 ID'], ['yong', '용차내역 방식인데 이 달 용차 기록 없음'], ['adv', '가불금 미상계 (상계일 지남)'], ['pmSkip', '품앗이 배차 확정인데 정산에 넣지 못함 (라우트가 비었거나 받은 기사가 없음 · 품앗이 · 용차에 직접 적어 주세요)'], ['pmNoPerf', '품앗이 배차 확정인데 쿠팡 정산서에 수행 기록 없음 (정산 안 함 · 실제로 뛰었으면 캠프·노선·배송 아이디를 확인하거나 품앗이 · 용차에 직접 적어 주세요)'], ['pmNoPrice', '품앗이 자동 반영 보류 — 수행자의 그 노선 단가가 비어 있음 (노선관리에 단가를 넣으면 반영 · 급하면 품앗이 · 용차에 직접 적어 주세요)'], ['yongSelf', '품앗이·용차 지정에 수행자와 차액부담이 같은 줄 — 반영하지 않음 (차액부담을 노선을 맡긴 기사로 고쳐 주세요)'], ['pmLow', '품앗이 일감 단가가 수행자 평소 단가보다 낮음 → 평소 단가로만 지급 (추가지급·공제 0)'], ['pmAuto', '품앗이 자동 반영 (배차 확정 + 실제 수행 · 일감 단가 · 비우면 노선관리 품앗이단가 · 맡긴 쪽이 러너·직원이면 러너 부담)'], ['autoVendor', '맡은 노선으로 용차업체에 자동 묶은 쿠팡 ID (맡은 노선·기간에 해당하는 줄만 · 같은 아이디의 다른 노선 줄은 「등록 안 된 아이디」에 남음 · 계속 쓰는 아이디면 업체 쿠팡 아이디 칸에 적어 두세요)'], ['leaveHold', '퇴사 후 근무가 있어 퇴사 보류금 반환을 다음 달로 미룸 (그 달 분실파손이 다음 달에 들어옴)'], ['leaveCarry', '퇴사 보류 중 마이너스 → 이 달에 받지 않고 보류금 반환 달로 넘김 (입금 목록에 안 뜸)'], ['leaveOpen', '퇴사 보류금 반환: 그 전 달을 아직 마감하지 않아 넘어올 마이너스를 알 수 없음 — 앞 달부터 마감해 주세요']];
   ST_WARN_DEF.forEach((x) => { UI.defs['warn:' + x[0]] = { def: x[1], kind: '경고 문구', where: '정산관리 → 경고등' }; });
   const uiWarn = (w) => { const o = UI.map['warn:' + w.key]; return o && o.text ? o.text : w.label; };
   const uiFirstText = (el) => { for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return n; return null; };
@@ -17950,12 +17970,13 @@
   const BIZ = { fields: null, stamp: '', logo: '' }; // logo (S57): 쿠팡 제3자 제공 동의서 머리에 찍는 그림 (올린 그림 그대로)
   function cfgBizLoad() {
     const box = $('#cfgBiz');
+    if (BIZ.fields && box.querySelector('[data-co]')) return; // (S281) 이미 띄운 양식은 그대로 — 탭을 다녀와도 쓰던 내용 · 고른 도장이 사라지지 않게 (저장하면 새로 받음)
     if (!BIZ.fields) box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
     api('adm_companyGet').then((r) => {
       if (!r.ok) { box.innerHTML = '<div class="sub" style="padding:30px">' + esc(r.msg || '불러오지 못했습니다.') + '</div>'; return; }
       BIZ.fields = r.fields; BIZ.stamp = (r.fields.find((f) => f.key === 'branchStamp') || {}).value || ''; BIZ.logo = (r.fields.find((f) => f.key === 'courierLogo') || {}).value || '';
       cfgBizPaint();
-    }).catch(() => {});
+    }).catch(() => { if (!BIZ.fields) box.innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div>'; }); // (S280)
   }
   function cfgBizPaint() {
     const F = BIZ.fields || [], row = (f) => '<div class="co-row"><label>' + esc(f.label.replace(/^영업점\s*/, '').replace(/^명$/, '상호')) + '</label><input class="inp" data-co="' + esc(f.key) + '" value="' + esc(f.value) + '"' + (f.key === 'branchBizNo' ? ' inputmode="numeric" placeholder="000-00-00000"' : '') + '></div>';
@@ -18046,10 +18067,11 @@
   const cfgSw = (on, attr) => '<button type="button" class="cfg-tg' + (on ? ' on' : '') + '" ' + attr + ' role="switch" aria-checked="' + (on ? 'true' : 'false') + '"></button>';
   function cfgAppLoad() {
     if (!CFGT.app) $('#cfgApp').innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
-    return api('adm_appCfg').then((r) => { if (!r.ok) return toast(r.msg);
+    const cfFail = () => { if (!CFGT.app) $('#cfgApp').innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div>'; }; // (S280)
+    return api('adm_appCfg').then((r) => { if (!r.ok) { cfFail(); return toast(r.msg); }
       const q = (k) => PQ.get('cfg:' + k); // 방금 누른 스위치 (저장 중이거나 서버가 아직 옛 값을 줄 때)
       if (q('menu')) r.menu = Object.assign({}, r.menu, q('menu').v); if (q('show')) r.appShow = !!q('show').v; if (q('post')) r.postOn = !!q('post').v; if (q('offer')) r.offerOn = !!q('offer').v;
-      CFGT.app = r; cfgAppPaint(); }).catch(() => {});
+      CFGT.app = r; cfgAppPaint(); }).catch(cfFail);
   }
   function cfgAppPaint() {
     const r = CFGT.app; if (!r) return;
@@ -18259,7 +18281,7 @@
   function uiPopOpen(el, key, guide) {
     uiPopClose();
     const d = UI.defs[key] || {}, o = UI.map[key] || {};
-    const def = guide ? uiGuideDef(guide) : d.def || o.def || '';
+    const def = guide ? uiGuideDef(guide) : d.def || o.def || (el && el.dataset && el.dataset.uidef) || (el && !o.text ? String(el.textContent || '').trim() : '') || ''; // (S283) 목록에 없는 문구도 「기본:」이 비지 않게
     const cur = o.text || def;
     const p = document.createElement('div'); p.id = 'uiPop';
     p.innerHTML = '<div class="sub" style="font-size:12px">' + esc(guide ? '설명서 · ' + uiGuideWhere(guide) : (d.kind || '문구') + ' · 기본: ' + def) + '</div>' +
@@ -18418,11 +18440,13 @@
     }
     const spanRows = (tb) => [...tb.tBodies].some((b) => [...b.rows].some((r) => [...r.cells].some((c) => c.colSpan > 1 || c.rowSpan > 1)));
     // 열 순서·숨김: 원래 열 번호(data-tkc)를 붙여 두고 그 순서대로 다시 놓는다 (다시 그려도 같은 결과)
+    /** (S274) 제목이 같은 칸이 둘 이상이면 둘째부터 번호를 붙여 따로 다룬다 (예전: 둘째를 끄면 첫째가 꺼짐) */
+    const tkNames = (a) => { const seen = {}; return a.map((t) => { seen[t] = (seen[t] || 0) + 1; return seen[t] > 1 ? t + '\u0001' + seen[t] : t; }); };
     function applyCols(tb, k) {
       const hs = headOf(tb); if (!hs) return;
       const n = hs.length, p = pref(k);
       hs.forEach((c, i) => { if (c.dataset.tkc == null) c.dataset.tkc = i; });
-      const names = [...hs].sort((a, b) => a.dataset.tkc - b.dataset.tkc).map(txt);
+      const names = tkNames([...hs].sort((a, b) => a.dataset.tkc - b.dataset.tkc).map(txt));
       const order = (p.order || []).map((t) => names.indexOf(t)).filter((i) => i >= 0);
       names.forEach((t, i) => { if (!order.includes(i)) order.push(i); });
       const hide = new Set((p.hide || []).map((t) => names.indexOf(t)).filter((i) => i >= 0));
@@ -18474,7 +18498,7 @@
     /** 엑셀(.xlsx)로: 금액·숫자는 숫자 칸 (쉼표 빼고), 번호·날짜·앞자리 0 은 글자 칸 */
     function xlsxOf(rows, sheet) {
       const head = rows[0] || [];
-      const textHead = head.map((h) => /번호|코드|아이디|ID|전화|연락처|주민|사업자|계좌|우편|차량|일자|날짜|일$|월$|기간|시간/i.test(String(h)) && !/금액|합계|단가|수량|건수|원$|보수|공제|납부|세액|공급가/.test(String(h)));
+      const textHead = head.map((h) => /번호|코드|아이디|ID|전화|연락처|주민|사업자|계좌|우편|차량|일자|날짜|(입사|퇴사|가입|등록|신청|작성|적용|입금|지급|배차|시작|종료|수정|마감|발행|납부|생년월|기준|만료|반환)일$|(정산|귀속|기준|적용|지급)월$|기간|시간/i.test(String(h)) && !/금액|합계|단가|수량|건수|원$|보수|공제|납부|세액|공급가/.test(String(h)));
       const num = (v, ci) => {
         const t = String(v == null ? '' : v).replace(/[▸▾]/g, '').replace(/\s+/g, ' ').trim(); // 펼치기 표시는 빼고
         if (textHead[ci] || !t) return t;
@@ -18511,7 +18535,7 @@
     }
     function panel(b) {
       const tb = b._tb, k = b._k, hs = headOf(tb); if (!hs) return;
-      const p = pref(k), names = [...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt);
+      const p = pref(k), names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt));
       const cur = [...hs].map((c) => names[+c.dataset.tkc]);
       const hide = new Set(p.hide || []);
       b.querySelector('.tk-panel').innerHTML = '<div class="tk-ph"><b>열</b><button type="button" data-tka="all">모두 보기</button><button type="button" data-tka="reset">처음대로</button></div>' +
@@ -18519,7 +18543,7 @@
           const isCk = (c) => !!(c && c.querySelector('input[type=checkbox]'));
           if (isCk(hs[i])) return ''; // 선택 칸은 늘 맨 앞
           const first = i === 0 || isCk(hs[i - 1]);
-          return '<div class="tk-row"><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t || '(제목 없음)') + '</label>' +
+          return '<div class="tk-row"><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t.split('\u0001')[0] || '(제목 없음)') + '</label>' +
             '<button type="button" data-tkm="' + i + '" data-d="-1" title="왼쪽으로"' + (first ? ' disabled' : '') + '>◀</button><button type="button" data-tkm="' + i + '" data-d="1" title="오른쪽으로"' + (i < cur.length - 1 ? '' : ' disabled') + '>▶</button></div>';
         }).join('');
     }
@@ -18611,6 +18635,8 @@
     function refresh(tb) {
       const hs = headOf(tb); if (!hs) return;
       const k = tb._tkKey;
+      // (S272) 목록이 새로 그려졌으면(정렬 표시가 없는 새 줄) 골라 둔 정렬을 다시 한다 — 예전엔 정렬은 풀리고 화살표만 남았음 (다시 놓인 줄은 표시가 있어 한 번만 돈다)
+      if (tb.dataset.tsb === '1' && TSORT[tb.id] && tb.tBodies[0] && [...tb.tBodies[0].rows].some((r) => r.dataset.tso == null && !r.querySelector('td[colspan]'))) tsApply(tb);
       applyCols(tb, k);
       applyQ(tb, k, tb._tkBar);
       applyCard(tb, k);
@@ -18662,7 +18688,7 @@
       if (e.target.closest('.tk-card-b')) { const p = pref(k); p.card = p.card === false; savePref(k, p); applyCard(tb, k); return; }
       const mv = e.target.closest('[data-tkm]'), act = e.target.closest('[data-tka]');
       if (mv || act) {
-        const hs = headOf(tb), names = [...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt), p = pref(k);
+        const hs = headOf(tb), names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt)), p = pref(k);
         let cur = [...hs].map((c) => names[+c.dataset.tkc]);
         if (mv) { const i = +mv.dataset.tkm, j = i + +mv.dataset.d; if (j >= 0 && j < cur.length) { [cur[i], cur[j]] = [cur[j], cur[i]]; p.order = cur; } }
         else if (act.dataset.tka === 'all') p.hide = [];

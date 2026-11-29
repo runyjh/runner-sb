@@ -1,0 +1,1007 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 0dbb1a4..a2b8006 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3269,8 +3269,7 @@
+   // ── 읽기 묶음: 30ms 안에 나간 읽기 요청을 한 번에 (서버 adm_batch · Later.gs BATCH_OK 와 같은 목록) ──
+   //  화면을 열 때 6~7개가 동시에 나가 서로 막히던 것 → 왕복 1번 · 서버도 공통 읽기를 한 번만. 묶음이 실패하면 하나씩 다시 보냄
+   const BATCH_OK = new Set(['adm_uiText', 'adm_check', 'adm_peakMap', 'adm_memoMonth', 'adm_schRange', 'adm_schWeek', 'adm_pmList', 'adm_issueList', 'adm_listDrivers', 'adm_home', 'adm_homeStl',
+-    'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers', 'adm_dash', 'adm_dashStl',
+-    'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone']);
++    'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers',     'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone']);
+   const BQ = { q: [], t: null, MAX: 12, WAIT: 30 };
+   function gsCall0(fn, args) {
+     if (!BATCH_OK.has(fn) || !args || typeof args[0] !== 'string' || !args[0]) return gsCallOne(fn, args);
+@@ -3416,9 +3415,10 @@
+     loadPumasi();
+   }
+   function liveDash() { // 대시보드: 업무스케줄 일별만 새로 (검색 결과는 사용자가 새로고침)
+-    if (currentView !== 'dash' || document.hidden) return;
++    if (currentView !== 'dash') return;
++    if (document.hidden) return liveLater('dash', liveDash, 3000); // (S278) 가려진 동안 온 변경도 돌아오면 반영 (예전: 그냥 버림)
+     if (Date.now() - LIVE.dashAt < 60000) return liveLater('dash', liveDash, 60000 - (Date.now() - LIVE.dashAt) + 500);
+-    LIVE.dashAt = Date.now(); DSB.memos = null; dsMemo();
++    LIVE.dashAt = Date.now(); DSB.memos = null; dsMemo(); try { dhLoad(true); } catch (e) { /* 다음에 */ } // (S278) 숫자 칸 · 확인할 것도 새로 (1분에 한 번까지)
+   }
+   // ───── (S47) 같이 짜기: 바뀌면 그때 답하기(서버가 요청을 쥐고 있다가 바뀌는 순간 답함) + 다른 관리자가 보고 있는 칸 ─────
+   //  · 기사스케줄 화면이 보일 때만 돈다 · 실패하면 60초 확인(위 livePoll)이 그대로 받쳐 준다 · 수파베이스판에만 있음(window.__sbOp)
+@@ -3659,15 +3659,16 @@
+     // 이미 받은 목록이 있으면 그대로 두고 뒤에서 새로 받는다 (메뉴를 누를 때마다 빈 화면으로 기다리지 않게) · 처음이면 이 창에 보관해 둔 것부터
+     if (!all.length) { const c = admKeep.get('drv') || keepP.get('drv') || (typeof DSB !== 'undefined' && DSB.drv && DSB.drv.length ? { rows: DSB.drv, counts: null } : null); if (c && c.rows && c.rows.length && c.counts) { all = c.rows; counts = c.counts; renderTabs(); renderRows(); } }
+     if (!all.length) $('#rows').innerHTML = '<tr><td colspan="12"><div style="padding:24px"><div class="spin"></div></div></td></tr>';
++    const drvFail = () => { if (!all.length) $('#rows').innerHTML = '<tr><td colspan="12" class="sub" style="padding:24px">불러오지 못했습니다 · [새로고침]을 눌러 주세요</td></tr>'; }; // (S280)
+     return api('adm_listDrivers').then((r) => {
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { drvFail(); return toast(r.msg); }
+       all = r.rows; counts = r.counts;
+       admKeep.set('drv', { rows: all, counts: counts }); keepP.set('drv', '', { rows: all, counts: counts });
+       try { if (typeof DSB !== 'undefined') DSB.drv = all; } catch (e) { /* 대시보드 검색용 목록도 같은 것으로 */ }
+       if (r.repaired && r.repaired.length) toast('겹친 기사ID를 고쳤습니다: ' + r.repaired.map((m) => m.name + '(' + m.keptName + '와 겹침)').join(', ') + ' · 새 ID를 받았습니다.');
+       if (!keepSel && filter === '전체' && counts['승인대기'] > 0) filter = '승인대기';
+       renderTabs(); renderRows();
+-    }).catch(() => {});
++    }).catch(drvFail);
+   }
+   function renderTTabs() {
+     const n = (t) => all.filter((r) => (t === '미지정' ? !r.driverType : r.driverType === t)).length;
+@@ -4599,8 +4600,12 @@
+   let viewRestoring = false, admGuard = false, admSkip = false;
+   const openModals = () => $$('.modal').filter((m) => !m.classList.contains('hidden'));
+   const shownDrawer = () => ['#drawer', '#bdrawer'].map((x) => $(x)).find((d) => d && !d.classList.contains('hidden'));
++  // (S275) 휴대폰 [뒤로]: 「더보기」 창도 닫을 것으로 치고, 홈 · 내 스케줄 · 관리(모두 기사스케줄 화면의 다른 모양)도 지나온 화면으로 기억한다
++  const mMoreOpen = () => { const m = $('#mMore'); return !!m && !m.classList.contains('hidden'); };
++  let lastScr = '';
++  const scrNow = () => { try { return currentView === 'sched' && document.documentElement.classList.contains('m') ? 'sched:' + (sMy ? 'my' : sTd ? 'today' : '') : currentView; } catch (e) { return currentView; } };
+   function admSyncBack() {
+-    const need = viewHist.length > 0 || openModals().length > 0 || !!shownDrawer();
++    const need = viewHist.length > 0 || openModals().length > 0 || !!shownDrawer() || mMoreOpen();
+     if (need && !admGuard) { try { history.pushState({ adm: 1 }, ''); admGuard = true; } catch (e) {} }
+     else if (!need && admGuard) { admGuard = false; admSkip = true; try { history.back(); } catch (e) { admSkip = false; } }
+   }
+@@ -4615,17 +4620,22 @@
+       if (btn) btn.click(); else m.classList.add('hidden');
+     } else if (shownDrawer()) {
+       if (shownDrawer().id === 'drawer') closeDrawer(); else closeBib();
++    } else if (mMoreOpen()) { mMoreShow(false); // (S275)
+     } else if (viewHist.length) {
+       const v = viewHist.pop();
+       viewRestoring = true;
+-      try { navGo(v); } finally { viewRestoring = false; } // (S152) 합친 메뉴(발행 체크)로도 돌아감
+-      if (currentView !== v) viewHist.push(v); // 저장 안 한 내용이 있어 못 옮겼으면 다시 넣는다
++      try {
++        if (String(v).indexOf('sched:') === 0) { const md = v.slice(6); mSchedGo(md === 'my' ? true : md); } // (S275) 기사스케줄 화면의 그 모양(홈 · 내 스케줄 · 관리)으로
++        else { if (currentView === 'sched' && document.documentElement.classList.contains('m')) schMy(false); navGo(v); } // (S152) 합친 메뉴(발행 체크)로도 돌아감
++      } finally { viewRestoring = false; }
++      if (currentView !== String(v).split(':')[0]) viewHist.push(v); // 저장 안 한 내용이 있어 못 옮겼으면 다시 넣는다
++      lastScr = scrNow();
+     }
+     setTimeout(admSyncBack, 0);
+   });
+   try {
+     const mo = new MutationObserver(() => admSyncBack());
+-    $$('.modal, #drawer, #bdrawer').forEach((el) => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
++    $$('.modal, #drawer, #bdrawer, #mMore').forEach((el) => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
+   } catch (e) {}
+ 
+   // ───── 화면 전환 (기사 정보관리 / 업무스케줄) ─────
+@@ -4674,7 +4684,10 @@
+   /** 기사스케줄 화면을 '내 스케줄'(on) 또는 관리용(off)으로 연다 */
+   function mSchedGo(my) {
+     const m = my === true ? 'my' : my || '', was = sMy ? 'my' : sTd ? 'today' : ''; schMode(m);
+-    if (currentView !== 'sched') navGo('sched'); else if (was !== m) { try { if (window.__schMob) window.__schMob(); } catch (x) { /* 무시 */ } mTabSync(); }
++    if (currentView !== 'sched') navGo('sched'); else if (was !== m) { try { if (window.__schMob) window.__schMob(); } catch (x) { /* 무시 */ } mTabSync();
++      if (!viewRestoring && lastScr && lastScr !== scrNow()) { viewHist.push(lastScr); if (viewHist.length > 30) viewHist.shift(); } // (S275) 같은 화면 안에서 모양만 바뀐 것도 [뒤로]로 돌아감
++      setTimeout(admSyncBack, 0); }
++    lastScr = scrNow();
+   }
+   $('#mTab').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-mt]'); if (!b) return;
+@@ -4703,8 +4716,8 @@
+     // 수행률 · SLA 메뉴는 노선관리 안의 탭이 됐다 — 예전 이름('perf' · 'sla')으로 오면 노선관리의 알맞은 탭으로
+     if (v === 'sla') { RP.tab = 'sla'; v = 'perf'; }
+     if (v === 'perf') { RTV.want = RP.tab === 'fb' || RP.tab === 'pk' ? 'fb' : 'perf'; v = 'route'; }
+-    if (v !== currentView && !viewRestoring) { viewHist.push(currentView); if (viewHist.length > 30) viewHist.shift(); }
+-    currentView = v;
++    if (v !== currentView && !viewRestoring) { viewHist.push(lastScr && lastScr.split(':')[0] === currentView ? lastScr : currentView); if (viewHist.length > 30) viewHist.shift(); }
++    currentView = v; lastScr = scrNow();
+     try { sessionStorage.setItem('runner.admView', v); } catch (e) {}
+     setTimeout(admSyncBack, 0);
+     $$('.nav a[data-view]').forEach((a) => a.classList.toggle('on', a.dataset.view === (v === 'einv' ? 'taxinv' : v) && !a.dataset.stGo)); // (S152) 세금계산서 한 메뉴 (역발행 · 발행 체크 탭)
+@@ -4781,12 +4794,12 @@
+   /** 필요한 자료만 처음 한 번 받는다 (기사·노선은 화면을 열 때, 나머지는 검색할 때) */
+   function dsNeed(k) {
+     if (DSB.busy[k]) return DSB.busy[k];
+-    const done = (p) => (DSB.busy[k] = p.catch(() => {}).finally(() => { DSB.busy[k] = null; if (currentView === 'dash') dsRender(); }));
++    const done = (p) => (DSB.busy[k] = p.catch(() => {}).finally(() => { DSB.busy[k] = null; if (k === 'drv' && DSB.drv && dsTerms().length) dsPm(); if (currentView === 'dash') dsRender(); })); // (S276) 기사 목록이 늦게 오면 그때 품앗이를 이름으로 다시 받음
+     if (k === 'drv' && !DSB.drv) {
+-      if (all.length) { DSB.drv = all; return null; } // 기사 정보관리에서 이미 받은 목록을 같이 쓴다 (같은 목록을 두 번 받지 않음)
+-      return done(api('adm_listDrivers').then((r) => { if (r.ok) { DSB.drv = r.rows || []; if (!all.length && r.counts) { all = DSB.drv; counts = r.counts; admKeep.set('drv', { rows: all, counts: counts }); } } }));
++      if (all.length && !DSB.fresh) { DSB.drv = all; return null; } // 기사 정보관리에서 이미 받은 목록을 같이 쓴다 (같은 목록을 두 번 받지 않음)
++      return done(api('adm_listDrivers').then((r) => { DSB.fresh = false; if (r.ok) { DSB.drv = r.rows || []; if ((!all.length || r.counts) && r.counts) { all = DSB.drv; counts = r.counts; admKeep.set('drv', { rows: all, counts: counts }); } } }));
+     }
+-    if (k === 'route' && !RT.camps.length) return done(loadRoutes());
++    if (k === 'route' && (!RT.camps.length || DSB.freshRt)) { DSB.freshRt = false; return done(loadRoutes()); }
+     if (k === 'perf' && !RP.loaded) return done(loadPerf().then(() => loadSla()));
+     if (k === 'sched' && !DSB.sched) return done(api('adm_schWeek', ymdLocal(new Date())).then((r) => { if (r.ok) DSB.sched = r; }));
+     if (k === 'stl' && !DSB.stl) return done(api('adm_stlMonth', '', false).then((r) => { if (r.ok) DSB.stl = r; }));
+@@ -4804,9 +4817,11 @@
+   }
+   /** 품앗이: 서버 검색 (최근 60일 ~ 앞으로 30일 · 일을 준/받은 기사 이름) */
+   function dsPm() {
+-    const q = DSB.q.trim(); if (DSB.pmQ === q) return;
+-    DSB.pmQ = q; DSB.pm = null;
+-    const terms = dsTerms(), seq = ++DSB.seq, t = new Date();
++    // (S276) 찾아진 기사(카드 6장까지)의 이름으로도 받는다 — 예전엔 검색어로만 찾아, 연락처 · 아이디 · 캠프로 찾으면 카드의 받음 · 맡김이 0 으로 나왔음
++    const q = DSB.q.trim(), nm = DSB.drv ? dsDrivers().slice(0, 6).map((d) => d.name).filter(Boolean) : [], nk = nm.join('|');
++    if (DSB.pmQ === q && DSB.pmN === nk) return;
++    DSB.pmQ = q; DSB.pmN = nk; DSB.pm = null;
++    const terms = dsTerms().concat(nm).filter((x, i, a) => a.indexOf(x) === i), seq = ++DSB.seq, t = new Date();
+     const from = dsYmd(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 60)), to = dsYmd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30));
+     Promise.all(terms.map((x) => api('adm_pmList', { from, to, q: x }))).then((rs) => {
+       if (seq !== DSB.seq) return;
+@@ -4847,7 +4862,7 @@
+         const p = dt.split('-'), wd = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), v = ((S.cells || {})[x.id] || {})[dt] || '';
+         return '<div class="' + (dt === tdy ? 'on ' : '') + (/휴무|휴가|병가/.test(v) || !v ? 'off' : /미입차|노쇼/.test(v) ? 'bad' : '') + '"><s class="' + (wd === 0 || (S.holidays || {})[dt] ? 'sun' : wd === 6 ? 'sat' : '') + '">' + '일월화수목금토'[wd] + ' ' + +p[2] + '</s>' + (esc(v) || '-') + '</div>'; }).join('') + '</div>').join('');
+       const sd = R && R.summary ? (R.summary.drivers || []).filter((x) => x.ownerId === d.id || (x.workers || []).includes(d.name))[0] : null;
+-      const pmIn = PM ? PM.filter((j) => j.accepted === d.name).length : null, pmOut = PM ? PM.filter((j) => j.poster === d.name).length : null;
++      const pmLive = PM ? PM.filter((j) => !/취소/.test(String(j.status || ''))) : null, pmIn = pmLive ? pmLive.filter((j) => j.accepted === d.name).length : null, pmOut = pmLive ? pmLive.filter((j) => j.poster === d.name).length : null; // (S276) 취소한 일감은 세지 않음
+       return '<div class="db-card hm-res"><div class="hm-res-h"><b>' + esc(d.name) + '</b>' + (d.title ? chip(d.title, 'n') : '') + (d.driverType ? chip(d.driverType) : '') +
+         chip(d.status === '승인' ? '앱 사용' : d.status, d.status === '승인' ? 'g' : 'r') + (d.workStatus && d.workStatus !== '재직' ? chip(d.workStatus + (d.leaveDate ? ' ' + d.leaveDate.slice(5).replace('-', '/') : ''), 'y') : '') +
+         '<a data-dsdrv="' + esc(d.id) + '">기사 정보 열기 ›</a></div>' +
+@@ -4855,7 +4870,7 @@
+         '<h4>이번 주 스케줄</h4>' + cells +
+         '<h4>' + (R ? ymTitle(R.month) + ' 정산' : '정산') + (sd ? ' <a data-dsslip="' + esc(sd.id) + '">정산서 열기 ›</a>' : '') + '</h4>' +
+         (!R ? dsLoad : '<div class="hm-kv">' + kv('근무일', sd && sd.workDays ? sd.workDays + '일' : '') + kv('배송', sd ? dsN(sd.qty) + '건' : '') + kv('실입금', sd ? dsN(sd.net) + '원' : '') +
+-          kv('품앗이 (최근 60일)', PM ? '받음 ' + pmIn + ' · 맡김 ' + pmOut : '<span class="sub">…</span>') + '</div>') + '</div>';
++          kv('품앗이 (60일 전 ~ 30일 뒤)', PM ? '받음 ' + pmIn + ' · 맡김 ' + pmOut : '<span class="sub">…</span>') + '</div>') + '</div>';
+     };
+     if (!drv) out.push(dsSec('drv', '기사', null, dsLoad));
+     else if (drv.length) {
+@@ -4987,7 +5002,7 @@
+   });
+   function loadDash(fresh) {
+     dhLoad(fresh);
+-    if (fresh) { DSB.drv = null; DSB.sched = null; DSB.stl = null; DSB.pmQ = null; DSB.memos = null; RP.loaded = false; SL.loaded = false; }
++    if (fresh) { DSB.fresh = true; DSB.freshRt = true; /* (S277) [새로고침]은 기사 · 노선도 다시 받음 */ DSB.drv = null; DSB.sched = null; DSB.stl = null; DSB.pmQ = null; DSB.memos = null; RP.loaded = false; SL.loaded = false; }
+     dsNeed('drv'); dsNeed('route');
+     dsMemo(DSB.memoDay || ymdLocal(new Date()));
+     if (dsTerms().length) dsSearch(); else dsRender();
+@@ -14699,6 +14714,8 @@
+     return t === '-' && td.classList.contains('n') ? '0' : t; // 금액 칸의 '-' 는 0
+   };
+   const tsNum = (t) => { const x = t.replace(/[−–]/g, '-').replace(/[,\s원건일명%✓]/g, ''); return /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : null; };
++  const tsCol = (c) => (c.dataset.tkc != null ? +c.dataset.tkc : c.cellIndex);
++  const tsCell = (r, i) => { const cs = r.cells; if (cs[i] && tsCol(cs[i]) === i) return cs[i]; for (let k = 0; k < cs.length; k++) if (tsCol(cs[k]) === i) return cs[k]; return cs[i]; };
+   function tsApply(tb) {
+     const body = tb && tb.tBodies[0], head = tb && tb.tHead; if (!body || !head) return;
+     const st = TSORT[tb.id], rows = [...body.rows];
+@@ -14706,7 +14723,7 @@
+     const fixed = rows.filter((r) => r.classList.contains('tot')), rest = rows.filter((r) => !r.classList.contains('tot'));
+     rest.sort((a, b) => {
+       if (!st) return a.dataset.tso - b.dataset.tso;
+-      const x = tsVal(a.cells[st.i]), y = tsVal(b.cells[st.i]);
++      const x = tsVal(tsCell(a, st.i)), y = tsVal(tsCell(b, st.i));
+       const ex = !x || x === '-', ey = !y || y === '-';
+       if (ex !== ey) return ex ? 1 : -1;
+       const nx = tsNum(x), ny = tsNum(y);
+@@ -14718,7 +14735,7 @@
+       if (th.querySelector('input')) return;
+       th.classList.add('tsrt'); th.title = '눌러서 정렬';
+       const o = th.querySelector('i.tsi'); if (o) o.remove();
+-      if (st && st.i === i) th.insertAdjacentHTML('beforeend', '<i class="tsi">' + (st.dir === 'desc' ? '▼' : '▲') + '</i>');
++      if (st && st.i === tsCol(th)) th.insertAdjacentHTML('beforeend', '<i class="tsi">' + (st.dir === 'desc' ? '▼' : '▲') + '</i>');
+     });
+     if (tb.id === 'stTable') STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); // 정산서 이전·다음도 보이는 순서대로
+   }
+@@ -14728,7 +14745,7 @@
+     tb.addEventListener('click', (e) => {
+       const th = e.target.closest('thead th'); if (!th || e.target.closest('input,select,button')) return;
+       e.stopPropagation();
+-      const i = th.cellIndex, cur = TSORT[id];
++      const i = tsCol(th), cur = TSORT[id]; // (S273) 화면 순서가 아니라 원래 칸 번호 (「열」로 옮긴 뒤 새로 그려도 같은 칸)
+       TSORT[id] = !cur || cur.i !== i ? { i, dir: 'asc' } : cur.dir === 'asc' ? { i, dir: 'desc' } : null;
+       tsApply(tb);
+     });
+@@ -17594,14 +17611,15 @@
+   // ───── 게시판 관리 ─────
+   const BM = { status: '전체', posts: [], count: {}, cur: '' };
+   const bmBadge = (st) => '<span class="badge ' + (st === '공개' ? 'b-승인' : st === '숨김' ? 'b-승인대기' : 'b-정지') + '">' + esc(st) + '</span>';
++  const BM_FAIL = '<tr><td colspan="8" class="sub">불러오지 못했습니다 · [새로고침]을 눌러 주세요</td></tr>';
+   function loadBoardAdm() {
+     $('#bmRows').innerHTML = '<tr><td colspan="8" class="sub">불러오는 중…</td></tr>';
+     const seq = BM.seq = (BM.seq || 0) + 1;
+     api('adm_bdList', { status: BM.status, q: $('#bmQ').value.trim() }).then((r) => {
+       if (seq !== BM.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { $('#bmRows').innerHTML = BM_FAIL; return toast(r.msg); } // (S280) 못 받았으면 「불러오는 중…」으로 남기지 않음
+       BM.posts = r.posts; BM.count = r.count; renderBoardAdm(r);
+-    }).catch(() => {});
++    }).catch(() => { if (seq === BM.seq) $('#bmRows').innerHTML = BM_FAIL; });
+   }
+   function renderBoardAdm(r) {
+     $('#bmTabs').innerHTML = ['전체', '공개', '숨김', '삭제', '신고'].map((st) => '<button class="tab' + (BM.status === st ? ' on' : '') + (st === '신고' && BM.count[st] ? ' alert' : '') + '" data-bms="' + st + '">' + (st === '신고' ? '처리 안 한 신고' : st) + ' <b>' + (BM.count[st] || 0) + '</b></button>').join('');
+@@ -17638,7 +17656,7 @@
+     $('#bmBody').innerHTML = '<div class="sub">불러오는 중…</div>'; $('#bmModal').classList.remove('hidden');
+     api('adm_bdPost', id).then((r) => {
+       if (BM.cur !== id) return;
+-      if (!r.ok) { $('#bmBody').innerHTML = ''; return toast(r.msg); }
++      if (!r.ok) { $('#bmModal').classList.add('hidden'); return toast(r.msg); } // (S280) 빈 창을 남기지 않고 닫음
+       const p = r.post, cms = r.comments, reps = r.reports;
+       $('#bmTitle').textContent = '[' + p.cat + '] ' + p.title;
+       const acts = (kind, id2, st) => (st !== '숨김' && st !== '삭제' ? '<button class="btn sm ghost" data-bma="hide" data-k="' + kind + '" data-i="' + esc(id2) + '">숨김</button>' : '') +
+@@ -17666,6 +17684,7 @@
+     if (bn) { $('#bmModal').classList.add('hidden'); $('#bmBanDrv').value = bn.dataset.bmban; $('#bmBanMemo').focus(); toast(bn.dataset.n + ' 기사님: 기간·사유를 정하고 [정지]를 누르세요.'); }
+   });
+   // ───── 자료 점검 (매일 새벽 서버가 확인한 결과 · 대시보드 오른쪽 맨 위 · 이상 없으면 한 줄) ─────
++  let DC_BUSY = false, DC_MO = null;
+   function dcPaint(c) {
+     const box = $('#dcCard'); if (!box) return;
+     if (!c || !c.at) { box.classList.add('hidden'); return; }
+@@ -17676,9 +17695,10 @@
+         items.map((x) => '<details class="dc-it"><summary><span>' + esc(x.label) + '</span><b>' + x.n + '</b></summary><div class="dc-l">' + (x.list || []).map((t) => '<span>' + esc(t) + '</span>').join('') + (x.n > (x.list || []).length ? '<span class="sub">외 ' + (x.n - x.list.length) + '건</span>' : '') + '</div>' + (x.hint ? '<p class="sub">' + esc(x.hint) + '</p>' : '') + '</details>').join(''));
+   }
+   document.addEventListener('click', (e) => {
+-    const b = e.target.closest('#dcNow'); if (!b || b.disabled) return;
+-    b.disabled = true; b.textContent = '점검 중…';
+-    api('adm_maintSync').then((r) => { if (!r.ok) { b.disabled = false; b.textContent = '지금 다시 점검'; return toast(r.msg); } dcPaint(r.check); try { dhLoad(true); } catch (e2) { /* 대시보드가 아니면 넘어감 */ } toast('자료 점검을 다시 했습니다' + (r.mirrored >= 0 ? ' · 오류 기록 ' + r.mirrored + '종을 유지보수 탭으로 내보냈습니다.' : '.')); }).catch(() => { b.disabled = false; b.textContent = '지금 다시 점검'; });
++    const b = e.target.closest('#dcNow'); if (!b || b.disabled || DC_BUSY) return;
++    DC_BUSY = true; const mark = () => $$('#dcNow').forEach((x) => { x.disabled = DC_BUSY; x.textContent = DC_BUSY ? '점검 중…' : '지금 다시 점검'; }); mark();
++    DC_MO = DC_MO || new MutationObserver(() => { if (DC_BUSY && $$('#dcNow').some((x) => !x.disabled)) mark(); }); try { DC_MO.observe($('#hmSide'), { childList: true, subtree: true }); } catch (e3) { /* 무시 */ } // (S279) 홈이 다시 그려져 단추가 새로 생겨도 처리 중에는 눌리지 않게
++    api('adm_maintSync').finally(() => { DC_BUSY = false; try { DC_MO.disconnect(); } catch (e4) { /* 무시 */ } mark(); }).then((r) => { if (!r.ok) { return toast(r.msg); } dcPaint(r.check); try { dhLoad(true); } catch (e2) { /* 대시보드가 아니면 넘어감 */ } toast('자료 점검을 다시 했습니다' + (r.mirrored >= 0 ? ' · 오류 기록 ' + r.mirrored + '종을 유지보수 탭으로 내보냈습니다.' : '.')); }).catch(() => { b.disabled = false; b.textContent = '지금 다시 점검'; });
+   });
+   // (시작 코드는 맨 아래로 옮김 — 그 아래에 선언된 화면 문구 · 사용법 코드가 준비되기 전에 실행되면, 새로고침으로 '올인원 설정'을 다시 열 때 오류로 멈춘다)
+ 
+@@ -17798,7 +17818,7 @@
+   try { UI.map = JSON.parse(localStorage.getItem('runner.uiText') || '{}') || {}; } catch (e) { UI.map = {}; }
+   try { UI.defs = JSON.parse(localStorage.getItem('runner.uiDefs') || '{}') || {}; } catch (e) { UI.defs = {}; }
+   // 정산관리 경고등 (Settle.gs 의 W(키, 문구) 와 같은 키) — 바꾼 문구가 있으면 그 글자로 보임
+-  const ST_WARN_DEF = [['yongNoP', '품앗이 단가 없음 (노선관리 품앗이단가가 비어 있어 원래 단가로만 지급 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['yongNoP5', '외부용차단가 없음 (용차업체·외부 수행 노선의 노선관리 외부용차단가가 비어 있어 업체 단가로만 청구 · 러너 몫 0 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['advPrepaid', '이번 정산에 상계할 가불금인데 상환금이 이미 적혀 있어 자동 공제 안 됨 (아직 안 받은 돈이면 가불금 목록에서 상환금을 지우거나 받은 만큼만 남겨 주세요)'], ['advManual', '수기 가불금 상환 있음 · 자동 공제 건너뜀 (마감하면 가불금 목록 상환금에 기록)'], ['unreg', '기사 정보관리에 없는 쿠팡 ID (지급 계산 안 됨 — [기사에 연결] 또는 [용차업체로 지정])'], ['noOwner', '명의자가 없는 아이디 (아이디 관리에서 명의자 지정 · 용차업체 아이디면 [용차업체로 지정])'], ['vendorNo', '용차업체 목록에 없는 업체 (아이디 관리 → 용차업체에 추가)'], ['badSub', '서브인데 메인 아이디를 찾을 수 없음 (따로 정산됨)'], ['moveNo', '아이디 사용 기록의 기사에게 본인 정산 아이디가 없음 (명의자 정산에 남김 — 서브 인원이면 [서브 인원], 따로 정산하면 [본인 정산 아이디 만들기])'], ['stopped', '정지된 아이디에 배송 기록 (퇴사자면 [퇴사 처리]로 퇴사 보류금 등록)'], ['idle', '사용 중인 아이디인데 10일 이상 배송 없음 (퇴사·휴직이면 [정지] · 퇴사면 [퇴사 처리])'], ['stoppedSub', '정지 상태인 서브 아이디에 배송 기록 (메인 아이디 정산에 합산됨 · 확인만)'], ['noCamp', '노선관리에 없는 캠프'], ['noRtPrice', '단가 미반영 — 노선이 비어 있는 줄 (기사 지급 0원 · 쿠팡 정산 파일의 수기반영 등. 아이디 사용 기록·조정으로 처리해 주세요)'], ['manual', '쿠팡 수기정산 — 아이디 기준으로 배송 기본에 포함 (확인용)'], ['promo', '프로모션 — 베이스는 러너 수익 · 일반은 주간(기사 직접 신청)이면 기사 지급, 심야(쿠팡 지정)면 러너 수익'], ['noPrice', '단가 미입력 (노선관리 → 구분별 단가)'], ['kind', '분류 안 된 쿠팡 구분값 (stl_kinds 에 추가)'], ['adjBad', '공제·가감의 기사명을 찾을 수 없음'], ['noAcc', '계좌 미입력'], ['noBiz', '사업자번호 미입력'], ['minus', '실입금 마이너스'], ['round', '이번 차수 변동 ID'], ['yong', '용차내역 방식인데 이 달 용차 기록 없음'], ['adv', '가불금 미상계 (상계일 지남)']];
++  const ST_WARN_DEF = [['yongNoP', '품앗이 단가 없음 (노선관리 품앗이단가가 비어 있어 원래 단가로만 지급 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['yongNoP5', '외부용차단가 없음 (용차업체·외부 수행 노선의 노선관리 외부용차단가가 비어 있어 업체 단가로만 청구 · 러너 몫 0 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)'], ['advPrepaid', '이번 정산에 상계할 가불금인데 상환금이 이미 적혀 있어 자동 공제 안 됨 (아직 안 받은 돈이면 가불금 목록에서 상환금을 지우거나 받은 만큼만 남겨 주세요)'], ['advManual', '수기 가불금 상환 있음 · 자동 공제 건너뜀 (마감하면 가불금 목록 상환금에 기록)'], ['unreg', '기사 정보관리에 없는 쿠팡 ID (지급 계산 안 됨 — [기사에 연결] 또는 [용차업체로 지정])'], ['noOwner', '명의자가 없는 아이디 (아이디 관리에서 명의자 지정 · 용차업체 아이디면 [용차업체로 지정])'], ['vendorNo', '용차업체 목록에 없는 업체 (아이디 관리 → 용차업체에 추가)'], ['badSub', '서브인데 메인 아이디를 찾을 수 없음 (따로 정산됨)'], ['moveNo', '아이디 사용 기록의 기사에게 본인 정산 아이디가 없음 (명의자 정산에 남김 — 서브 인원이면 [서브 인원], 따로 정산하면 [본인 정산 아이디 만들기])'], ['stopped', '정지된 아이디에 배송 기록 (퇴사자면 [퇴사 처리]로 퇴사 보류금 등록)'], ['idle', '사용 중인 아이디인데 10일 이상 배송 없음 (퇴사·휴직이면 [정지] · 퇴사면 [퇴사 처리])'], ['stoppedSub', '정지 상태인 서브 아이디에 배송 기록 (메인 아이디 정산에 합산됨 · 확인만)'], ['noCamp', '노선관리에 없는 캠프'], ['noRtPrice', '단가 미반영 — 노선이 비어 있는 줄 (기사 지급 0원 · 쿠팡 정산 파일의 수기반영 등. 아이디 사용 기록·조정으로 처리해 주세요)'], ['manual', '쿠팡 수기정산 — 아이디 기준으로 배송 기본에 포함 (확인용)'], ['promo', '프로모션 — 베이스는 러너 수익 · 일반은 주간(기사 직접 신청)이면 기사 지급, 심야(쿠팡 지정)면 러너 수익'], ['noPrice', '단가 미입력 (노선관리 → 구분별 단가)'], ['kind', '분류 안 된 쿠팡 구분값 (stl_kinds 에 추가)'], ['adjBad', '공제·가감의 기사명을 찾을 수 없음'], ['noAcc', '계좌 미입력'], ['noBiz', '사업자번호 미입력'], ['minus', '실입금 마이너스 (이 달 받을 돈보다 공제가 큼 · 가불 상환 · 분실 변상 등) — 마감 전이면 근무가 더 들어오면 풀립니다 · 이 달 일을 안 하면 가불 대장에서 상계 예정일을 다음 달로 미뤄 주세요'], ['round', '이번 차수 변동 ID'], ['yong', '용차내역 방식인데 이 달 용차 기록 없음'], ['adv', '가불금 미상계 (상계일 지남)'], ['pmSkip', '품앗이 배차 확정인데 정산에 넣지 못함 (라우트가 비었거나 받은 기사가 없음 · 품앗이 · 용차에 직접 적어 주세요)'], ['pmNoPerf', '품앗이 배차 확정인데 쿠팡 정산서에 수행 기록 없음 (정산 안 함 · 실제로 뛰었으면 캠프·노선·배송 아이디를 확인하거나 품앗이 · 용차에 직접 적어 주세요)'], ['pmNoPrice', '품앗이 자동 반영 보류 — 수행자의 그 노선 단가가 비어 있음 (노선관리에 단가를 넣으면 반영 · 급하면 품앗이 · 용차에 직접 적어 주세요)'], ['yongSelf', '품앗이·용차 지정에 수행자와 차액부담이 같은 줄 — 반영하지 않음 (차액부담을 노선을 맡긴 기사로 고쳐 주세요)'], ['pmLow', '품앗이 일감 단가가 수행자 평소 단가보다 낮음 → 평소 단가로만 지급 (추가지급·공제 0)'], ['pmAuto', '품앗이 자동 반영 (배차 확정 + 실제 수행 · 일감 단가 · 비우면 노선관리 품앗이단가 · 맡긴 쪽이 러너·직원이면 러너 부담)'], ['autoVendor', '맡은 노선으로 용차업체에 자동 묶은 쿠팡 ID (맡은 노선·기간에 해당하는 줄만 · 같은 아이디의 다른 노선 줄은 「등록 안 된 아이디」에 남음 · 계속 쓰는 아이디면 업체 쿠팡 아이디 칸에 적어 두세요)'], ['leaveHold', '퇴사 후 근무가 있어 퇴사 보류금 반환을 다음 달로 미룸 (그 달 분실파손이 다음 달에 들어옴)'], ['leaveCarry', '퇴사 보류 중 마이너스 → 이 달에 받지 않고 보류금 반환 달로 넘김 (입금 목록에 안 뜸)'], ['leaveOpen', '퇴사 보류금 반환: 그 전 달을 아직 마감하지 않아 넘어올 마이너스를 알 수 없음 — 앞 달부터 마감해 주세요']];
+   ST_WARN_DEF.forEach((x) => { UI.defs['warn:' + x[0]] = { def: x[1], kind: '경고 문구', where: '정산관리 → 경고등' }; });
+   const uiWarn = (w) => { const o = UI.map['warn:' + w.key]; return o && o.text ? o.text : w.label; };
+   const uiFirstText = (el) => { for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return n; return null; };
+@@ -17938,12 +17958,13 @@
+   const BIZ = { fields: null, stamp: '', logo: '' }; // logo (S57): 쿠팡 제3자 제공 동의서 머리에 찍는 그림 (올린 그림 그대로)
+   function cfgBizLoad() {
+     const box = $('#cfgBiz');
++    if (BIZ.fields && box.querySelector('[data-co]')) return; // (S281) 이미 띄운 양식은 그대로 — 탭을 다녀와도 쓰던 내용 · 고른 도장이 사라지지 않게 (저장하면 새로 받음)
+     if (!BIZ.fields) box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
+     api('adm_companyGet').then((r) => {
+       if (!r.ok) { box.innerHTML = '<div class="sub" style="padding:30px">' + esc(r.msg || '불러오지 못했습니다.') + '</div>'; return; }
+       BIZ.fields = r.fields; BIZ.stamp = (r.fields.find((f) => f.key === 'branchStamp') || {}).value || ''; BIZ.logo = (r.fields.find((f) => f.key === 'courierLogo') || {}).value || '';
+       cfgBizPaint();
+-    }).catch(() => {});
++    }).catch(() => { if (!BIZ.fields) box.innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div>'; }); // (S280)
+   }
+   function cfgBizPaint() {
+     const F = BIZ.fields || [], row = (f) => '<div class="co-row"><label>' + esc(f.label.replace(/^영업점\s*/, '').replace(/^명$/, '상호')) + '</label><input class="inp" data-co="' + esc(f.key) + '" value="' + esc(f.value) + '"' + (f.key === 'branchBizNo' ? ' inputmode="numeric" placeholder="000-00-00000"' : '') + '></div>';
+@@ -18034,10 +18055,11 @@
+   const cfgSw = (on, attr) => '<button type="button" class="cfg-tg' + (on ? ' on' : '') + '" ' + attr + ' role="switch" aria-checked="' + (on ? 'true' : 'false') + '"></button>';
+   function cfgAppLoad() {
+     if (!CFGT.app) $('#cfgApp').innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
+-    return api('adm_appCfg').then((r) => { if (!r.ok) return toast(r.msg);
++    const cfFail = () => { if (!CFGT.app) $('#cfgApp').innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div>'; }; // (S280)
++    return api('adm_appCfg').then((r) => { if (!r.ok) { cfFail(); return toast(r.msg); }
+       const q = (k) => PQ.get('cfg:' + k); // 방금 누른 스위치 (저장 중이거나 서버가 아직 옛 값을 줄 때)
+       if (q('menu')) r.menu = Object.assign({}, r.menu, q('menu').v); if (q('show')) r.appShow = !!q('show').v; if (q('post')) r.postOn = !!q('post').v; if (q('offer')) r.offerOn = !!q('offer').v;
+-      CFGT.app = r; cfgAppPaint(); }).catch(() => {});
++      CFGT.app = r; cfgAppPaint(); }).catch(cfFail);
+   }
+   function cfgAppPaint() {
+     const r = CFGT.app; if (!r) return;
+@@ -18247,7 +18269,7 @@
+   function uiPopOpen(el, key, guide) {
+     uiPopClose();
+     const d = UI.defs[key] || {}, o = UI.map[key] || {};
+-    const def = guide ? uiGuideDef(guide) : d.def || o.def || '';
++    const def = guide ? uiGuideDef(guide) : d.def || o.def || (el && el.dataset && el.dataset.uidef) || (el && !o.text ? String(el.textContent || '').trim() : '') || ''; // (S283) 목록에 없는 문구도 「기본:」이 비지 않게
+     const cur = o.text || def;
+     const p = document.createElement('div'); p.id = 'uiPop';
+     p.innerHTML = '<div class="sub" style="font-size:12px">' + esc(guide ? '설명서 · ' + uiGuideWhere(guide) : (d.kind || '문구') + ' · 기본: ' + def) + '</div>' +
+@@ -18406,11 +18428,13 @@
+     }
+     const spanRows = (tb) => [...tb.tBodies].some((b) => [...b.rows].some((r) => [...r.cells].some((c) => c.colSpan > 1 || c.rowSpan > 1)));
+     // 열 순서·숨김: 원래 열 번호(data-tkc)를 붙여 두고 그 순서대로 다시 놓는다 (다시 그려도 같은 결과)
++    /** (S274) 제목이 같은 칸이 둘 이상이면 둘째부터 번호를 붙여 따로 다룬다 (예전: 둘째를 끄면 첫째가 꺼짐) */
++    const tkNames = (a) => { const seen = {}; return a.map((t) => { seen[t] = (seen[t] || 0) + 1; return seen[t] > 1 ? t + '\u0001' + seen[t] : t; }); };
+     function applyCols(tb, k) {
+       const hs = headOf(tb); if (!hs) return;
+       const n = hs.length, p = pref(k);
+       hs.forEach((c, i) => { if (c.dataset.tkc == null) c.dataset.tkc = i; });
+-      const names = [...hs].sort((a, b) => a.dataset.tkc - b.dataset.tkc).map(txt);
++      const names = tkNames([...hs].sort((a, b) => a.dataset.tkc - b.dataset.tkc).map(txt));
+       const order = (p.order || []).map((t) => names.indexOf(t)).filter((i) => i >= 0);
+       names.forEach((t, i) => { if (!order.includes(i)) order.push(i); });
+       const hide = new Set((p.hide || []).map((t) => names.indexOf(t)).filter((i) => i >= 0));
+@@ -18462,7 +18486,7 @@
+     /** 엑셀(.xlsx)로: 금액·숫자는 숫자 칸 (쉼표 빼고), 번호·날짜·앞자리 0 은 글자 칸 */
+     function xlsxOf(rows, sheet) {
+       const head = rows[0] || [];
+-      const textHead = head.map((h) => /번호|코드|아이디|ID|전화|연락처|주민|사업자|계좌|우편|차량|일자|날짜|일$|월$|기간|시간/i.test(String(h)) && !/금액|합계|단가|수량|건수|원$|보수|공제|납부|세액|공급가/.test(String(h)));
++      const textHead = head.map((h) => /번호|코드|아이디|ID|전화|연락처|주민|사업자|계좌|우편|차량|일자|날짜|(입사|퇴사|가입|등록|신청|작성|적용|입금|지급|배차|시작|종료|수정|마감|발행|납부|생년월|기준|만료|반환)일$|(정산|귀속|기준|적용|지급)월$|기간|시간/i.test(String(h)) && !/금액|합계|단가|수량|건수|원$|보수|공제|납부|세액|공급가/.test(String(h)));
+       const num = (v, ci) => {
+         const t = String(v == null ? '' : v).replace(/[▸▾]/g, '').replace(/\s+/g, ' ').trim(); // 펼치기 표시는 빼고
+         if (textHead[ci] || !t) return t;
+@@ -18499,7 +18523,7 @@
+     }
+     function panel(b) {
+       const tb = b._tb, k = b._k, hs = headOf(tb); if (!hs) return;
+-      const p = pref(k), names = [...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt);
++      const p = pref(k), names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt));
+       const cur = [...hs].map((c) => names[+c.dataset.tkc]);
+       const hide = new Set(p.hide || []);
+       b.querySelector('.tk-panel').innerHTML = '<div class="tk-ph"><b>열</b><button type="button" data-tka="all">모두 보기</button><button type="button" data-tka="reset">처음대로</button></div>' +
+@@ -18507,7 +18531,7 @@
+           const isCk = (c) => !!(c && c.querySelector('input[type=checkbox]'));
+           if (isCk(hs[i])) return ''; // 선택 칸은 늘 맨 앞
+           const first = i === 0 || isCk(hs[i - 1]);
+-          return '<div class="tk-row"><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t || '(제목 없음)') + '</label>' +
++          return '<div class="tk-row"><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t.split('\u0001')[0] || '(제목 없음)') + '</label>' +
+             '<button type="button" data-tkm="' + i + '" data-d="-1" title="왼쪽으로"' + (first ? ' disabled' : '') + '>◀</button><button type="button" data-tkm="' + i + '" data-d="1" title="오른쪽으로"' + (i < cur.length - 1 ? '' : ' disabled') + '>▶</button></div>';
+         }).join('');
+     }
+@@ -18599,6 +18623,8 @@
+     function refresh(tb) {
+       const hs = headOf(tb); if (!hs) return;
+       const k = tb._tkKey;
++      // (S272) 목록이 새로 그려졌으면(정렬 표시가 없는 새 줄) 골라 둔 정렬을 다시 한다 — 예전엔 정렬은 풀리고 화살표만 남았음 (다시 놓인 줄은 표시가 있어 한 번만 돈다)
++      if (tb.dataset.tsb === '1' && TSORT[tb.id] && tb.tBodies[0] && [...tb.tBodies[0].rows].some((r) => r.dataset.tso == null && !r.querySelector('td[colspan]'))) tsApply(tb);
+       applyCols(tb, k);
+       applyQ(tb, k, tb._tkBar);
+       applyCard(tb, k);
+@@ -18650,7 +18676,7 @@
+       if (e.target.closest('.tk-card-b')) { const p = pref(k); p.card = p.card === false; savePref(k, p); applyCard(tb, k); return; }
+       const mv = e.target.closest('[data-tkm]'), act = e.target.closest('[data-tka]');
+       if (mv || act) {
+-        const hs = headOf(tb), names = [...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt), p = pref(k);
++        const hs = headOf(tb), names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt)), p = pref(k);
+         let cur = [...hs].map((c) => names[+c.dataset.tkc]);
+         if (mv) { const i = +mv.dataset.tkm, j = i + +mv.dataset.d; if (j >= 0 && j < cur.length) { [cur[i], cur[j]] = [cur[j], cur[i]]; p.order = cur; } }
+         else if (act.dataset.tka === 'all') p.hide = [];
+diff --git a/src/AppCfg.gs b/src/AppCfg.gs
+index 5b01eba..74d52a5 100644
+--- a/src/AppCfg.gs
++++ b/src/AppCfg.gs
+@@ -6,7 +6,7 @@ const APP_MENUS = [['sched', '스케줄'], ['settle', '정산서'], ['pm', '품
+ /** 서버 함수 → 메뉴 (끈 메뉴면 pmUser_ 에서 막음) */
+ const APP_MENU_FN = {
+   api_mySettle: 'settle', api_mySlip: 'settle',
+-  api_pmList: 'pm', api_pmJob: 'pm', api_pmApply: 'pm', api_pmSave: 'pm', api_pmDecide: 'pm', api_pmAvailSave: 'pm', api_pmMine: 'pm', api_pmOffDay: 'pm', api_pmAvailList: 'pm', api_pmQuick: 'pm', api_pmGive: 'pm', api_pmApplyMany: 'pm', api_pmPick: 'pm', // (S176) 코드 묶음 지원 · 맡긴 기사가 고르기 · (S163) 그날 쉬는 기사 · 일할 기사 찾기도 품앗이 메뉴를 끄면 막음
++  api_pmList: 'pm', api_pmJob: 'pm', api_pmApply: 'pm', api_pmSave: 'pm', api_pmDecide: 'pm', api_pmAvailSave: 'pm', api_pmMine: 'pm', api_pmOffDay: 'pm', api_pmAvailList: 'pm', api_pmQuick: 'pm', api_pmGive: 'pm', api_pmApplyMany: 'pm', api_pmPick: 'pm', api_pmAttach: 'pm', api_pmForm: 'pm', api_pmPrice: 'pm', api_pmCancelApply: 'pm', api_pmCancelMany: 'pm', api_pmClose: 'pm', api_pmAvailMine: 'pm', api_pmOfferReply: 'pm', // (S292) 빠져 있던 품앗이 기능 8개 · (S176) 코드 묶음 지원 · 맡긴 기사가 고르기 · (S163) 그날 쉬는 기사 · 일할 기사 찾기도 품앗이 메뉴를 끄면 막음
+  
+   api_myPerf: 'my', api_myFb: 'my'
+ };
+diff --git a/src/Code.gs b/src/Code.gs
+index 0bd3d5b..7758de8 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -838,7 +838,7 @@ function run0_(fn, t0) {
+   }
+ }
+ /** 데이터를 바꾸지 않는 함수 (Firestore 사본을 오래된 것으로 표시하지 않음). 여기에 없는 함수는 저장으로 보고 표시한다. */
+-const FS_READ_FNS = ['adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_dash', 'adm_dashStl', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
++const FS_READ_FNS = ['adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
+   'adm_check', 'adm_companyGet', 'adm_fsStatus', 'adm_fsToken', 'adm_fsRebuild', 'adm_getDoc', 'adm_getDriver', 'adm_listDrivers', 'adm_login', 'adm_logout', 'adm_changePassword',
+   'adm_memoMonth', 'api_memoMonth', 'adm_memoPastUndone', 'adm_noticeList', 'adm_perf', 'adm_perfDrv', 'adm_perfStats', 'adm_pmJob', 'adm_pmList', 'adm_cpFixList', 'adm_rcList', 'adm_reveal',
+   'adm_routeAll', 'adm_routeVolumes', 'adm_myVol', 'api_myVol', 'adm_schRange', 'adm_schUploadTable', 'adm_schWeek', 'adm_schYear', 'adm_stlDrivers', 'adm_stlFund', 'adm_stlIdsView',
+@@ -6273,7 +6273,7 @@ function api_campSchedule(token, month, campId) {
+             const c = h.dates[d]; if (c === undefined) return;
+             const v = str_(block[i][c - c0]); if (!v) return;
+             x.cells[d] = v;
+-            const oc = campInCell(v); if (oc && oc !== cid) x.away[d] = campNameOf(oc); // 소속 기사가 그날 다른 캠프로
++            const oc = campInCell(v.split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/)[0]); if (oc && oc !== cid) x.away[d] = campNameOf(oc); // 소속 기사가 그날 다른 캠프로 · (S287) 「출근, 강서1 527B」 는 내 캠프 출근 + 추가 배정이라 목록에 그대로 (한 달 화면 S230 과 같게)
+           });
+         });
+         try { backup = schMyCampBackup_(me.id, dates, h, c0, c1, { drivers: all, ids: ids.map(function (x) { return [x]; }), block: block, campId: cid }).list; } catch (e) { backup = {}; }
+@@ -6290,6 +6290,7 @@ function api_campSchedule(token, month, campId) {
+     })() : buildCamp(myCampId, false);
+     out.drivers = home.drivers; out.backup = home.backup; out.pm = home.pm;
+     try { out.pumasi = pmScheduleOf_(String(me.id), dates); } catch (e) { out.pumasi = {}; }
++    try { const mc = {}; if (hasSheet) dates.forEach(function (d) { const v = cellAt(String(me.id), d); if (v) mc[d] = v; }); out.pmDone = pmDoneOf_(String(me.id), mc, out.camp || ''); } catch (e) { out.pmDone = {}; } // (S296) 한 달 화면처럼 「맡겨서 확정 완료」는 겹쳐 보이지 않게
+     // (S268) 주 6일을 넘어 서브아이디로 올라가는 품앗이 날 → 기사앱에 「이 날은 서브아이디 ○○ 로 출근」
+     { const up = schUpIdsOf_(me, out.pumasi); Object.keys(up).forEach(function (d) { (out.pumasi[d] || []).forEach(function (x) { if (x.role === '수행' && x.status === '확정') { x.upId = up[d]; x.text += ' · 서브아이디 ' + up[d] + ' 로 출근'; } }); }); out.upId = up; }
+     stg_('build');
+diff --git a/src/Dash.gs b/src/Dash.gs
+index a7712f5..4fb06c9 100644
+--- a/src/Dash.gs
++++ b/src/Dash.gs
+@@ -1,19 +1,7 @@
+ /**
+- * 관리자 대시보드: 메뉴별 요약을 한 번에.
+- *  adm_dash     — 기사·스케줄·품앗이·배번호·노선·업무스케줄·공지·게시판 (시트 몇 개만 읽어 빠름)
+- *  adm_dashStl  — 정산서·매입매출·세금계산서 (정산 계산이 들어가 따로 · 결과는 5분 캐시를 씀)
+- * 읽기만 한다 (데이터를 바꾸지 않음).
++ * 홈 요약 결과 캐시 (Home.gs 가 씀).
++ * (S284) 예전 대시보드 계산(adm_dash · adm_dashStl)은 화면이 부르지 않아 지웠다 — 지금 홈은 Home.gs 의 adm_home · adm_homeStl.
+  */
+-function dashCellKind_(v) {
+-  const s = String(v || '').trim();
+-  if (!s) return '';
+-  if (/미입차/.test(s)) return 'mi';
+-  if (/병가/.test(s)) return 'sick';
+-  if (/휴무|휴가/.test(s)) return 'off';
+-  if (/용차/.test(s)) return 'yong';
+-  return 'work';
+-}
+-
+ /** 요약 결과는 2~5분 캐시 (여러 관리자·탭이 열어도 시트를 다시 읽지 않음). 화면의 [새로고침]은 fresh=true 로 바로 다시 읽는다 */
+ function dashCached_(key, ttl, fresh, make) {
+   const c = cache_();
+@@ -22,161 +10,3 @@ function dashCached_(key, ttl, fresh, make) {
+   try { const j = JSON.stringify(out); if (j.length < 95000) c.put(key, j, ttl); } catch (e) { /* 무시 */ }
+   return out;
+ }
+-function adm_dash(token, fresh) {
+-  return run_(function () {
+-    requireAdmin_(token);
+-    return dashCached_('dash:a', 120, fresh, dashMain_);
+-  });
+-}
+-function dashMain_() {
+-    const today = todayText_(), t0 = parseYmd_(today), out = { ok: true, today: today };
+-    const drvAll = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.name; });
+-    const isWork = function (o) { return o.status === ST.ACTIVE && o.workStatus !== '퇴사'; };
+-
+-    // ── 기사 정보관리
+-    const cnt = function (list, f) { const m = {}; list.forEach(function (o) { const k = f(o) || '(없음)'; m[k] = (m[k] || 0) + 1; }); return m; };
+-    const ym = today.slice(0, 7);
+-    out.drivers = {
+-      total: drvAll.length,
+-      byStatus: cnt(drvAll, function (o) { return o.status; }),
+-      byWork: cnt(drvAll.filter(function (o) { return o.status === ST.ACTIVE; }), function (o) { return o.workStatus || '재직'; }),
+-      byType: cnt(drvAll.filter(isWork), function (o) { return o.driverType; }),
+-      noCamp: drvAll.filter(function (o) { return isWork(o) && !o.schCampId; }).map(function (o) { return o.name; }),
+-      newThisMonth: drvAll.filter(function (o) { return String(o.createdAt).slice(0, 7) === ym; }).length,
+-      pending: drvAll.filter(function (o) { return o.status === ST.PENDING; }).map(function (o) { return o.name; })
+-    };
+-
+-    // ── 기사 스케줄 (오늘부터 7일)
+-    try {
+-      const s = schRead_(t0, addDays_(t0, 6));
+-      const days = s.dates.map(function (d) {
+-        const c = { date: d, work: 0, off: 0, sick: 0, mi: 0, yong: 0, empty: 0, holiday: s.holidays[d] || '' };
+-        s.drivers.forEach(function (dr) {
+-          if (dr.ex) { const v = (s.cells[dr.id] || {})[d]; if (v) c[dashCellKind_(v)]++; return; }
+-          if (dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || !dr.campId) return;
+-          const k = dashCellKind_((s.cells[dr.id] || {})[d]);
+-          if (k) c[k]++; else c.empty++;
+-        });
+-        return c;
+-      });
+-      out.sched = { days: days, issues: (s.issues || []).filter(function (x) { return x.date >= today; }).length, rcWait: (s.rcMoves || []).length };
+-    } catch (e) { out.sched = { err: String(e && e.message || e).slice(0, 120) }; }
+-
+-    // ── 품앗이
+-    const jobs = readAll_(SH.PJOB).filter(function (j) { return j.id; });
+-    const apps = readAll_(SH.PAPP).filter(function (a) { return a.id; });
+-    const live = jobs.filter(function (j) { return j.date >= today; });
+-    out.pumasi = {
+-      open: live.filter(function (j) { return j.status === PST.OPEN; }).length,
+-      talk: live.filter(function (j) { return j.status === PST.TALK; }).length,
+-      done: live.filter(function (j) { return j.status === PST.DONE; }).length,
+-      waitApps: apps.filter(function (a) { return a.status === PAST.APPLY && a.date >= today; }).length,
+-      monthDone: jobs.filter(function (j) { return j.status === PST.DONE && String(j.date).slice(0, 7) === ym; }).length,
+-      next: live.filter(function (j) { return j.status !== PST.CANCEL && j.status !== PST.CLOSED; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); })
+-        .slice(0, 4).map(function (j) { return { date: j.date, camp: j.camp, route: j.route, status: j.status, who: j.accepted || j.poster }; })
+-    };
+-
+-    // ── 배번호
+-    const bibs = readAll_(SH.BIB).filter(function (b) { return b.id; });
+-    out.bib = { total: bibs.length, byStatus: cnt(bibs, function (b) { return b.status; }) };
+-
+-    // ── 노선
+-    const camps = readAll_(SH.CAMPS).filter(function (c) { return c.id && !isStaffCamp_(c.name); });
+-    const routes = readAll_(SH.ROUTES).filter(function (r) { return r.id; });
+-    let rcWait = 0;
+-    try { rcWait = readAll_(SH.RCHG).filter(function (c) { return c.status === RCS.WAIT; }).length; } catch (e) { rcWait = 0; }
+-    const assigned = {};
+-    drvAll.filter(isWork).forEach(function (o) { if (o.schCampId) assigned[o.schCampId] = (assigned[o.schCampId] || 0) + 1; });
+-    out.route = {
+-      camps: camps.length,
+-      routes: routes.filter(function (r) { return r.status !== RST.OFF && r.status !== '중지'; }).length,
+-      routesOff: routes.filter(function (r) { return r.status === RST.OFF || r.status === '중지'; }).length,
+-      rcWait: rcWait,
+-      byCamp: camps.map(function (c) { return { name: c.name, routes: routes.filter(function (r) { return r.campId === c.id && r.status !== RST.OFF && r.status !== '중지'; }).length, drivers: assigned[c.id] || 0 }; })
+-        .sort(function (a, b) { return b.routes - a.routes; })
+-    };
+-    try { out.route.perf = rpfSummary_(); } catch (e) { out.route.perf = null; }
+-    try { out.route.sla = slaSummary_(); } catch (e) { out.route.sla = null; }
+-    try { out.route.fb = fbSummary_(); } catch (e) { out.route.fb = null; }
+-
+-    // ── 업무스케줄 (메모)
+-    const memos = [], pinnedM = [];
+-    readAll_(SH.MEMO).map(function (o) { o.date = normDate_(o.date) || o.date; return o; }).filter(function (o) { return o.id && o.date; })
+-      .forEach(function (o) {
+-        const m = memoView_(o);
+-        if (m.rep) { // 반복: 오늘~일주일 안에 걸리는 날짜만 펼침
+-          [today.slice(0, 7), ymd_(addDays_(t0, 6)).slice(0, 7)].filter(function (x, i, l) { return l.indexOf(x) === i; }).forEach(function (ym) {
+-            memoRepDates_(m.rep, o.date, m.until, ym).forEach(function (d) { if (d >= today) { const x = memoOcc_(m, o.repDone, d); x._date = d; memos.push(x); } });
+-          });
+-          return;
+-        }
+-        if (memoPinnedNow_(m, today)) pinnedM.push(m);
+-        m._date = o.date; memos.push(m);
+-      });
+-    const wk = ymd_(addDays_(t0, 6));
+-    out.memo = {
+-      today: memos.filter(function (m) { return m._date === today && !m.note; }).sort(memoSort_).map(function (m) { return { time: m.time || '', text: String(m.content || '').slice(0, 60), done: !!m.done }; }),
+-      week: memos.filter(function (m) { return m._date > today && m._date <= wk && !m.done && !m.note; }).length,
+-      overdue: memos.filter(function (m) { return m._date < today && !m.done && !m.note; }).length,
+-      pinned: pinnedM.sort(memoSort_).map(function (m) { return { text: String(m.content || '').slice(0, 60), until: m.until, color: m.color }; })
+-    };
+-
+-    // ── 공지사항
+-    const nts = readAll_(SH.NOTICE).filter(function (n) { return n.id; });
+-    const showing = nts.filter(function (n) { return n.status !== NST.OFF && (!n.start || n.start <= today) && (!n.end || n.end >= today); });
+-    out.notice = {
+-      showing: showing.length, important: showing.filter(function (n) { return String(n.important).toUpperCase() === 'Y'; }).length,
+-      hidden: nts.length - showing.length,
+-      latest: nts.slice().sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).slice(0, 3).map(function (n) { return { title: n.title, at: String(n.createdAt).slice(0, 10) }; })
+-    };
+-
+-    // ── 소통 게시판
+-    try {
+-      const posts = readAll_(SH.BPOST).filter(function (p) { return p.id; });
+-      const wkAgo = ymd_(addDays_(t0, -6));
+-      out.board = {
+-        posts: posts.filter(function (p) { return p.status !== '삭제'; }).length,
+-        week: posts.filter(function (p) { return String(p.createdAt).slice(0, 10) >= wkAgo && p.status !== '삭제'; }).length,
+-        reports: readAll_(SH.BREP).filter(function (r) { return r.id && r.status !== '처리'; }).length,
+-        latest: posts.filter(function (p) { return p.status === '공개'; }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).slice(0, 3)
+-          .map(function (p) { return { title: p.title, author: p.author, at: String(p.createdAt).slice(0, 10), cmts: Number(p.cmts) || 0 }; })
+-      };
+-    } catch (e) { out.board = { err: '게시판 없음' }; }
+-    return out;
+-}
+-
+-/** 정산 · 매입매출 · 세금계산서 요약 (지금 정산월 + 지난달) */
+-function adm_dashStl(token, fresh) {
+-  return run_(function () {
+-    requireAdmin_(token);
+-    return dashCached_('dash:s', 300, fresh, dashStl_);
+-  });
+-}
+-function dashStl_() {
+-    const cur = stlMonthNow_(), prev = stlAddMonth_(cur, -1), out = { ok: true, cur: cur, prev: prev, months: [] };
+-    [prev, cur].forEach(function (m) {
+-      let sum = null, err = '';
+-      try { sum = stlResult_(m, false).summary; } catch (e) { err = String(e && e.message || e).slice(0, 120); }
+-      const p = stlPnl_(m, sum), closed = stlClosedInfo_(m);
+-      const warn = sum && sum.warnings ? sum.warnings.filter(function (w) { return w.level !== 'info'; }) : [];
+-      out.months.push({
+-        month: m, closed: closed ? closed.at : '', hasData: p.hasData, err: err, period: sum ? sum.period : null,
+-        round: sum ? sum.round : '', roundAt: sum ? sum.roundAt : '', drivers: sum ? (sum.drivers || []).length : 0,
+-        qty: p.qty, salesSupply: p.salesSupply, drvSupply: p.drvSupply, profit: p.profit, cost: p.cost, staff: p.staff, net: p.net,
+-        warnN: warn.reduce(function (a, w) { return a + (w.count || 0); }, 0), warnKinds: warn.slice(0, 4).map(function (w) { return w.label + ' ' + w.count; })
+-      });
+-    });
+-    // 세금계산서 역발행: 지난달(최근 정산월) 기준
+-    try {
+-      const list = readAll_(SH.TAXINV).filter(function (t) { return t.id; });
+-      const by = function (m) {
+-        const l = list.filter(function (t) { return t.month === m; });
+-        return { n: l.length, pub: l.filter(function (t) { return t.pub !== 'N'; }).length,
+-          nts: l.filter(function (t) { return t.nts === '등록'; }).length,
+-          total: l.reduce(function (a, t) { return a + (Number(String(t.total).replace(/[^\d-]/g, '')) || 0); }, 0) };
+-      };
+-      const tiOn = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.tiOn === 'Y' && o.workStatus !== '퇴사'; }).length;
+-      out.tax = { prev: by(prev), cur: by(cur), targets: tiOn };
+-    } catch (e) { out.tax = { err: String(e && e.message || e).slice(0, 120) }; }
+-    return out;
+-}
+diff --git a/src/Home.gs b/src/Home.gs
+index 7b21b23..95038b3 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -33,6 +33,7 @@ function homeMain_() {
+   const drv = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.name; });
+   const isWork = function (o) { return o.status === ST.ACTIVE && str_(o.workStatus) !== '퇴사'; };
+   const work = drv.filter(isWork);
++  let miToday = null; // (S294) 오늘 미입차 · 노쇼 칸 { ids, names } — 이슈 쪽에서 겹치는 것만 빼려고
+ 
+   // ── 기사스케줄: 이번 주(일~토) + 내일
+   part('스케줄', function () {
+@@ -40,7 +41,7 @@ function homeMain_() {
+     const s = schRead_(sun, end), by = {}, staffNo = {};
+     drv.forEach(function (o) { if (isStaff_(o)) staffNo[o.id] = 1; });
+     s.dates.forEach(function (d) {
+-      const c = by[d] = { date: d, work: 0, off: 0, sick: 0, mi: 0, yong: 0, empty: 0, holiday: s.holidays[d] || '', miL: [], yongL: [], emptyBy: {} };
++      const c = by[d] = { date: d, work: 0, off: 0, sick: 0, mi: 0, yong: 0, empty: 0, holiday: s.holidays[d] || '', miL: [], miId: [], yongL: [], emptyBy: {} };
+       s.drivers.forEach(function (dr) {
+         const v = (s.cells[dr.id] || {})[d];
+         if (dr.ex) { const k0 = homeKind_(v); if (k0) c[k0]++; return; }
+@@ -51,11 +52,12 @@ function homeMain_() {
+         const k = homeKind_(v), cp = homeShort_(dr.camp);
+         if (!k) { if (dr.campId) { c.empty++; c.emptyBy[cp] = (c.emptyBy[cp] || 0) + 1; } return; } // 소속 캠프 없는 백업 기사의 빈 칸은 '쉬는 날'이라 세지 않음
+         c[k]++;
+-        if (k === 'mi') c.miL.push(dr.name + ' ' + cp + ' ' + str_(dr.baseRoute));
++        if (k === 'mi') { c.miL.push(dr.name + ' ' + cp + ' ' + str_(dr.baseRoute)); c.miId.push(String(dr.id)); }
+         if (k === 'yong') c.yongL.push(cp + ' ' + str_(dr.baseRoute));
+       });
+     });
+     const td = by[today], tm = by[tom];
++    if (td) miToday = { ids: td.miId, names: td.miL };
+     if (td) { out.tiles.work = td.work; out.tiles.off = td.off + td.sick; out.tiles.sick = td.sick; out.tiles.miss = td.mi + td.empty; out.tiles.mi = td.mi; out.tiles.empty = td.empty; }
+     if (tm) out.tiles.workTom = tm.work;
+     out.week = schDateRange_(sun, sat).map(function (d) { const c = by[d] || {}; return { date: d, work: c.work || 0, empty: c.empty || 0, mi: c.mi || 0, holiday: c.holiday || '' }; });
+@@ -75,7 +77,11 @@ function homeMain_() {
+     const week = all.filter(function (x) { return x.date <= today && (x.end || x.date) >= from; });
+     const noReason = week.filter(function (x) { return x.date >= ISS.RULE_FROM && !str_(x.reason); });
+     const next = all.filter(function (x) { return x.date > today; });
+-    if (now.length) out.todo = out.todo.filter(function (x) { return x.k !== 'mi'; }); // 같은 내용(오늘 미입차 칸)을 두 줄로 보이지 않게
++    if (now.length && miToday) { // 같은 내용(오늘 미입차 칸)을 두 줄로 보이지 않게 — (S294) 오늘 이슈가 있는 기사의 칸만 뺌 (예전: 누구든 이슈가 하나라도 있으면 줄이 통째로 빠져, 이슈 줄이 없는 미입차 · 노쇼 칸이 안 보였음)
++      const has = {}; now.forEach(function (x) { if (x.driverId) has[String(x.driverId)] = 1; });
++      const rest = miToday.names.filter(function (_, i) { return !has[miToday.ids[i]]; }), cut = miToday.names.length - rest.length;
++      out.todo = out.todo.map(function (x) { return x.k !== 'mi' ? x : x.n - cut > 0 ? Object.assign({}, x, { n: x.n - cut, sub: str_(homeNames_(rest)).slice(0, 140) }) : null; }).filter(Boolean);
++    }
+     todo('issNow', 'r', now.length, '오늘 이슈', homeNames_(now.map(line), 3), 'issue');
+     todo('issReason', 'b', noReason.length, '이슈 사유 미입력', homeNames_(noReason.map(function (x) { return x.date.slice(5).replace('-', '/') + ' ' + x.name; })), 'issue');
+     next.forEach(function (x) { soon(x.date, '이슈 예정 · ' + x.name, what(x) + (x.end && x.end > x.date ? ' ~ ' + x.end.slice(5).replace('-', '/') : ''), 'issue'); });
+@@ -102,7 +108,7 @@ function homeMain_() {
+     const field = work.filter(function (o) { return !titleOf_(o); });
+     const noDoc = field.filter(function (o) { return !str_(o.docQual) || !str_(o.docLicense); });
+     todo('doc', 'b', noDoc.length, '서류 미제출 기사 (자격증 · 면허증)', homeNames_(noDoc.map(function (o) { return o.name; })), 'drivers');
+-    const enr = work.filter(function (o) { return str_(o.enr) === '대상'; });
++    const enr = work.filter(function (o) { return str_(o.enr) === '대상' || str_(o.enr) === '신고중'; }); // (S282) 「신고중」도 아직 안 끝난 것 — 산재/고용 신고 상황의 「입직신고 대상」과 같게
+     todo('enr', 'b', enr.length, '산재·고용 입직신고 안 된 기사', homeNames_(enr.map(function (o) { return o.name; })), 'insrep'); // (S246) 입직신고 목록은 「산재/고용 신고 상황」 메뉴에 있음
+     drv.forEach(function (o) {
+       const ld = normDate_(o.leaveDate) || '';
+diff --git a/src/Index.html b/src/Index.html
+index 0d92a69..06ff318 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -249,7 +249,7 @@
+   .pqrow.done { background: #f8f9fa; }
+   /* (S176) 품앗이 3칸 (내부용): 일감 주기 · 일감 받기 · 품앗이 확인 */
+   body.pm-in .pmo-ext { display: none !important; } body:not(.pm-in) .pmo-int { display: none !important; }
+-  .pmtabs { margin: 0 0 12px; } .pmtabs button { font-size: 14px; white-space: nowrap; } .pmtabs em, #pmmSeg em { font-style: normal; }
++  .pmtabs { margin: 0 0 12px; max-width: 100%; } .pmtabs button { font-size: 14px; white-space: nowrap; } .segm.pmtabs button { flex: 1 1 auto; min-width: 0; padding-left: 6px; padding-right: 6px; overflow: hidden; text-overflow: ellipsis; } /* (S297) 글씨를 크게 쓰는 폰에서도 셋째 탭이 화면 밖으로 나가지 않게 (넘치면 줄여 보임) */ .pmtabs em, #pmmSeg em { font-style: normal; }
+   .pmtb:not(:empty), #pmmSeg em:not(:empty) { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; border-radius: 9px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 800; margin-left: 4px; padding: 0 5px; }
+   #v-pmform:not(.pmtab) [data-pmtabs] { display: none !important; } #v-pmmine:not(.pmck) [data-pmtabs], #v-pmmine:not(.pmck) #pmmSeg { display: none !important; }
+   #v-pmmine.pmck #pmmHint { display: none; } #pmmSeg { margin-bottom: 10px; } #pmmSeg button { font-size: 13.5px; }
+@@ -1865,7 +1865,7 @@
+   // (S240) 로그아웃하면 마이페이지 · 내 정보 · 품앗이 확인 숫자에 남은 앞 기사 내용을 비움 (다음 기사에게 답이 올 때까지 보이던 것)
+   function myReset() {
+     try { const c = $('#myCard'); if (c) c.innerHTML = '<div style="text-align:center;color:var(--sub)">불러오는 중…</div>'; ['#miBody', '#myPerf', '#myFb', '#myFk', '#myCa'].forEach((q) => { const el = $(q); if (el) el.innerHTML = ''; }); ['#myPerf', '#myFb', '#myFk', '#myCa'].forEach((q) => { const el = $(q); if (el) el.classList.add('hidden'); }); } catch (e) { /* 무시 */ }
+-    try { PMC = { posted: [], applied: [] }; pmSel = {}; PMT = { jobs: [] }; pmFormData = null; } catch (e) { /* 아직 선언 전 */ }
++    try { PMC = { posted: [], applied: [] }; pmSel = {}; PMT = { jobs: [] }; pmFormData = null; PMN = { w: 0, of: 0 }; } catch (e) { /* 아직 선언 전 */ }
+   }
+   function clearSession() { try { if (store.get(TOKEN) && window.pmAlertStop) window.pmAlertStop(''); } catch (e) { /* 무시 */ } store.del(TOKEN); store.del(USER); swrClear(); if (window.scReset) window.scReset(); if (window.peakReset) window.peakReset(); if (window.seenReset) window.seenReset(); try { $('#pkBan').classList.add('hidden'); } catch (e) { /* 무시 */ } try { SLC.tok = ''; SLC.months = null; SLC.slips = {}; SLC.at = 0; } catch (e) { /* 아직 선언 전 */ } try { localStorage.removeItem('runner.slUsed'); localStorage.removeItem('runner.slPreAt'); } catch (e) { /* 무시 */ } myReset(); } // 다음 로그인(공용 폰의 다른 기사)에 고른 캠프가 남지 않게
+ 
+@@ -2272,6 +2272,7 @@
+     }
+     return '';
+   }
++  const scWeekEnd = (today) => { const t = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10)); t.setDate(t.getDate() - t.getDay() + 6); return ymdOf(t); }; // 이번 주 토요일
+   let scMode = 'month', scMonth = '', scSel = '';
+   const ymdOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+   const pddOf = (today) => { const p = String(today || '').split('-'); return p.length === 3 ? ymdOf(new Date(+p[0], +p[1] - 1, +p[2] + 1)) : ''; };
+@@ -2368,21 +2369,21 @@
+       const C = campFor(dd);
+       const day = +dd.slice(8), dow = (lead + day - 1) % 7, w = onDay(C, dd).filter((x) => isWork(x.cells[dd], x)).length + pmMore(C, dd), nb = ((C.backup || {})[dd] || []).length, mv = me ? schOwn(me.cells[dd] || '', schIdsOf(me)) : '';
+       // 칸 글자가 잘리지 않게: 캠프명(다른 캠프일 때만 작은 꼬리표) · 노선은 529A,529B → 529AB 로 줄임 · 회전(D1,D2)은 아래 요약에만
+-      const pc = mv ? schParse(mv, rtAt(me, dd)) : null;
+-      const chip = !pc ? '' : pc.routes
++      const pc = mv ? schParse(mv, rtAt(me, dd)) : null, pps = mv ? schParts(mv, rtAt(me, dd)) : null; // (S287) 내 캠프 출근 + 다른 캠프 추가 배정 (S230)
++      const chip = pps ? '<span class="v ' + (schKind(mv.split(',')[0], schIdsOf(me), rtAt(me, dd), C.camp) || 'k-work') + ' long">' + pps.map((q) => ((q.camp || C.camp) ? '<i class="cp">' + escH(q.camp || C.camp) + '</i>' : '') + escH(q.routes || q.raw)).join(' ') + '</span>' : !pc ? '' : pc.routes
+         ? '<span class="v ' + (schKind(mv, schIdsOf(me), rtAt(me, dd), C.camp) || 'k-work') + (pc.routes.length > 5 ? ' long' : '') + '">' + ((pc.camp || C.camp) && (r.multi || (pc.camp && pc.camp !== r.camp)) ? '<i class="cp">' + escH(pc.camp || C.camp) + '</i>' : '') + escH(pc.routes) + '</span>'
+         : '<span class="v ' + schKind(mv, schIdsOf(me)) + (pc.raw.length > 4 ? ' long' : '') + '">' + escH(pc.raw) + '</span>';
+       const hasInst = (me && (me.inst || {})[dd]) || r.drivers.some((x) => (x.inst || {})[dd]);
+       cells.push('<button type="button" class="mc' + (dow === 0 || r.holidays[dd] ? ' sun' : dow === 6 ? ' sat' : '') + (dd === pdd ? ' pdd' : '') + (dd === r.today ? ' td' : '') + (dd === scCampDay ? ' sel' : '') + '" data-cd="' + dd + '">' +
+-        '<span class="n"><span>' + day + '</span>' + (peakIn(dd) ? '<span title="피크데이">🔥</span>' : '') + (hasInst ? '<span class="instdot" title="지시사항">📌</span>' : '') + '</span>' + (dd === pdd ? '<em class="pddt">PDD</em>' : dd === r.today ? '<em class="tdt">오늘</em>' : '') +
+-        (pmCell(r, dd).work && (!mv || /휴무|휴가/.test(mv)) ? '' : chip) + pmCell(r, dd).html +
++        '<span class="n"><span>' + day + '</span>' + (peakIn(dd) ? '<span title="피크데이">🔥</span>' : '') + (hasInst ? '<span class="instdot" title="지시사항">📌</span>' : '') + (((r.pmDone || {})[dd] || []).length ? '<span title="품앗이 배차 확정 완료">✅</span>' : '') + '</span>' + (dd === pdd ? '<em class="pddt">PDD</em>' : dd === r.today ? '<em class="tdt">오늘</em>' : '') +
++        (pmCell(r, dd).work && (!mv || /휴무|휴가/.test(mv)) ? '' : chip) + pmCell(r, dd, pc).html + // (S286) 한 달 화면처럼 내 칸 노선과 같은 품앗이는 한 번만
+         ((w || nb) ? '<span class="cwk">' + (w ? '<span>근무 ' + w + '</span>' : '') + (nb ? '<b class="bkdot">백업 ' + nb + '</b>' : '') + '</span>' : '') + '</button>');
+     });
+     const chips = '<div class="mcal"><div class="mnav"><button type="button" data-cmv="-1" aria-label="이전 달">◀</button><b>' + yy + '년 ' + mo + '월 · ' + (r.noHome ? '소속 없음 <small style="font-size:12px;color:var(--sub);font-weight:600">(백업)</small>' : escH(r.camp) + (r.multi ? ' <small style="font-size:12px;color:var(--sub);font-weight:600">(소속)</small>' : '')) + '</b><button type="button" data-cmv="1" aria-label="다음 달">▶</button></div>' +
+       '<div class="msum">' + (r.noHome ? '소속 캠프 없음 · 칸의 캠프 = <b style="color:var(--brand)">그날 입차 캠프</b> · 날짜를 누르면 그 캠프 기사·백업이 보입니다' : r.multi ? '백업 기사: 칸의 캠프 = <b style="color:var(--brand)">그날 입차 캠프</b> · 근무/백업 인원도 그 캠프 기준' : '기사 ' + r.drivers.length + '명 · 칸: 내 스케줄 / 근무 인원 / 백업 인원') + '</div>' +
+       '<div class="mgrid">' + DOWK.map((wd, i) => '<div class="wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + wd + '</div>').join('') + cells.join('') + '</div></div>';
+     const d = scCampDay, p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+-    const sunThis = (() => { const t = new Date(+r.today.slice(0, 4), +r.today.slice(5, 7) - 1, +r.today.slice(8, 10)); t.setDate(t.getDate() - t.getDay() + 6); return ymdOf(t); })();
++    const sunThis = scWeekEnd(r.today);
+     const est = d > sunThis; // 이번 주(토요일)까지는 확정, 그 뒤는 예상
+     const D = campFor(d), guest = D !== home, list = onDay(D, d);
+     const pmD = pmDay(D, d), pmX = pmExtra(D, d);
+@@ -2396,10 +2397,10 @@
+         takes.map((j) => '<div class="pmx r-수행"><b>' + PMI + ' 품앗이 수행</b>' + escH(j.route || '') + ' (' + escH(j.fromId ? j.from + ' 기사님 일' : '러너 노선') + ')</div>').join('');
+       // 왼쪽: 노선(크게) → 이름 → 단가코드. 노선이 눈에 먼저 들어오게
+       const pmOn = takes.length && (!v || /휴무|휴가/.test(v)); // 본인 칸은 휴무·빈칸인데 이 캠프 품앗이를 뛰는 날 → 품앗이 노선으로 보여 줌
+-      const xr = rtAt(x, d), pc = v ? schParse(v, xr) : null, rtTxt = pmOn ? takes.map((j) => j.route).filter(Boolean).join(',') : pc && pc.routes ? pc.routes : (xr ? schParse(xr, '').routes || xr : '');
++      const xr = rtAt(x, d), pc = v ? schParse(v, xr) : null, pps = v ? schParts(v, xr) : null, rtTxt = pmOn ? takes.map((j) => j.route).filter(Boolean).join(',') : pps ? pps.map((q) => q.routes || q.raw).join(' + ') : pc && pc.routes ? pc.routes : (xr ? schParse(xr, '').routes || xr : '');
+       return '<div class="day cmate' + (x.me ? ' me' : '') + '"><div class="dt">' + (rtTxt ? '<b class="rt">' + escH(rtTxt) + '</b>' : '<b class="rt none">—</b>') +
+         '<span class="nm">' + escH(x.name) + (x.me ? ' <small style="display:inline;color:#b7791f">(나)</small>' : '') + '</span>' + (x.type || x.guest ? '<small>' + escH(x.type || '') + (x.guest && x.homeCamp ? ' · 소속 ' + escH(x.homeCamp) : '') + '</small>' : '') + '</div>' +
+-        '<div class="vc"><div class="val ' + (pmOn ? 'k-work' : v ? (schKind(v, schIdsOf(x), xr, x.guest ? x.homeCamp : D.camp) || (pc && pc.routes ? 'k-work' : '')) : 'none') + '">' + (pmOn ? '품앗이 근무' : v ? escH(schRegId(v, schIdsOf(x)) && !(pc && pc.routes) ? '출근' : schNice(v, D.camp, xr)) : gives.length ? '품앗이로 맡김' : '미정') + '</div>' + (x.me && !pmOn && schRegId(v, schIdsOf(x)) ? '<div class="idp">🆔 <b>' + escH(schRegId(v, schIdsOf(x))) + '</b> 아이디로 등록</div>' : '') + pmLine +
++        '<div class="vc"><div class="val ' + (pmOn ? 'k-work' : v ? (schKind(pps ? v.split(',')[0] : v, schIdsOf(x), xr, x.guest ? x.homeCamp : D.camp) || (pc && pc.routes ? 'k-work' : '')) : 'none') + '">' + (pmOn ? '품앗이 근무' : v ? escH(schRegId(v, schIdsOf(x)) && !(pc && pc.routes) ? '출근' : (pps ? pps.map((q) => (q.camp || D.camp) + ' ' + (q.routes || q.raw)).join(' + ') : schNice(v, D.camp, xr))) : gives.length ? '품앗이로 맡김' : '미정') + '</div>' + (x.me && !pmOn && schRegId(v, schIdsOf(x)) ? '<div class="idp">🆔 <b>' + escH(schRegId(v, schIdsOf(x))) + '</b> 아이디로 등록</div>' : '') + pmLine +
+         ((x.inst || {})[d] ? '<div class="inst"><b>📌 지시사항</b>' + escH(x.inst[d]) + '</div>' : '') + '</div></div>';
+     }).join('');
+     const bk = (D.backup || {})[d] || [];
+@@ -3031,7 +3032,7 @@
+     const pm = pmOfDay(r, d).map((x) => '<button type="button" class="pmx r-' + escH(x.role) + '" data-pm="' + escH(x.id) + '"><b>' + PMI + ' 품앗이 ' + escH(x.role) + (x.status && x.status !== '확정' ? ' (' + escH(x.status) + ')' : x.status === '확정' ? ' 확정' : '') + '</b>' + escH(x.text) + '</button>').join('');
+     const extra = pmDoneRow(r, d) + pm + volBox(r, d) + peakBox(r, d) + pmGiveBtn(r, d);
+     const pl = !r.cells[d] ? (r.plan || {})[d] : null; // 예정 (빈칸)
+-    return dselCard({ d, pdd: pddOf(r.today), today: r.today, holiday: r.holidays[d], cell: r.cells[d] || (pl && pl.v) || '', est: pl && pl.v ? 1 : undefined, noneTxt: pl && pl.k === 'tbd' ? (r.planCamp ? r.planCamp + ' 캠프 · ' : '') + '아직 배정 전 (미정)' : '', planNote: pl && pl.v ? '아직 확정 전입니다. ' + (pl.k === 'pat' ? '최근 근무 패턴으로' : '고정 휴무 요일과 담당 노선으로') + ' 미리 보여 드려요.' : '', pmWork: pmCell(r, d).work && (!r.cells[d] || /휴무|휴가/.test(r.cells[d])), baseRoute: brAt(r, d), camp: cpAt(r, d), ids: schIdsOf(r), instLbl: instLbl(), inst: (r.inst || {})[d] || '',
++    return dselCard({ d, pdd: pddOf(r.today), today: r.today, holiday: r.holidays[d], cell: r.cells[d] || (pl && pl.v) || '', est: pl && pl.v ? 1 : r.cells[d] ? (d > scWeekEnd(r.today) ? 1 : 0) : undefined, /* (S288) 적힌 날도 내 캠프 화면처럼 「확정 / 예상」 */ noneTxt: pl && pl.k === 'tbd' ? (r.planCamp ? r.planCamp + ' 캠프 · ' : '') + '아직 배정 전 (미정)' : '', planNote: pl && pl.v ? '아직 확정 전입니다. ' + (pl.k === 'pat' ? '최근 근무 패턴으로' : '고정 휴무 요일과 담당 노선으로') + ' 미리 보여 드려요.' : '', pmWork: pmCell(r, d).work && (!r.cells[d] || /휴무|휴가/.test(r.cells[d])), baseRoute: brAt(r, d), camp: cpAt(r, d), ids: schIdsOf(r), instLbl: instLbl(), inst: (r.inst || {})[d] || '',
+       sum: (r.camp ? escH(r.camp) + ' 캠프' + (bk.length ? ' · 들어오는 백업 <b>' + bk.length + '</b>명' : ' · 이 날 들어오는 백업 없음') : ''), extra });
+   }
+   $('#scBody').addEventListener('change', (e) => {
+@@ -3065,6 +3066,8 @@
+       const ds = $('#scDsel'); if (ds) ds.innerHTML = monthDsel(scLast);
+     }
+   });
++  // (S293) 아이폰 설치 순서 (설치 안내 창 · 알림 켜기 창 공용 — 문구는 여기 한 곳)
++  const INST_IOS = ['사파리 아래쪽 <b>공유 버튼(□↑)</b>을 누릅니다', '<b>홈 화면에 추가</b>를 누릅니다', '오른쪽 위 <b>추가</b>를 누른 뒤, 홈 화면의 러너 아이콘으로 엽니다'];
+   // ───── 앱 설치 (깃허브 페이지에서 열렸을 때만) ─────
+   // 안드로이드 크롬·삼성 인터넷: 설치 창을 바로 띄움 / 아이폰: 사파리 '공유 → 홈 화면에 추가' 안내
+   (function installer() {
+@@ -3114,7 +3117,7 @@
+     const wait = (t, done) => { const w = $('#instWait'); $('#instWaitT').textContent = t || ''; w.classList.toggle('hidden', !t); w.classList.toggle('done', !!done); $('#instGo').disabled = !!t && !done; };
+     const popOpen = () => !$('#instPop').classList.contains('hidden');
+     const steps = () => inApp ? ['오른쪽 아래(또는 위) <b>⋮</b> 또는 <b>공유</b> 버튼을 누릅니다', '<b>다른 브라우저로 열기</b>(크롬·사파리)를 누릅니다', '열린 화면에서 설치 버튼을 다시 누릅니다']
+-      : ios ? ['아래쪽 <b>공유 버튼(□↑)</b>을 누릅니다', '<b>홈 화면에 추가</b>를 누릅니다', '오른쪽 위 <b>추가</b>를 누르면 끝']
++      : ios ? INST_IOS
+       : samsung ? ['주소창 오른쪽의 <b>설치(⬇) 아이콘</b>을 누르거나, 아래 <b>≡ 메뉴</b>를 누릅니다', '<b>현재 페이지 추가</b> → <b>홈 화면</b>을 누릅니다', '<b>추가</b>를 누르면 홈 화면에 아이콘이 생깁니다']
+       : ['오른쪽 위 <b>⋮</b> 메뉴를 누릅니다', '<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누릅니다', '<b>설치</b>를 누르면 끝'];
+     const finished = () => { W.done = true; clearTimeout(W.t); if (popOpen()) { wait('설치가 끝났습니다 ✅ 홈 화면의 「러너」 아이콘으로 열어 주세요', true); $('#instGo').textContent = '확인'; } else { $('#instHelp').classList.add('hidden'); loading(false); toast('설치가 끝났습니다. 홈 화면의 러너 아이콘으로 열어 주세요'); } };
+@@ -3161,10 +3164,7 @@
+     window.addEventListener('appinstalled', () => { try { const tk = store.get(TOKEN); if (tk && !PVT) api('api_appState', tk, 'inst', deviceName()).catch(() => {}); } catch (e) { /* 무시 */ } }); // (S97) 설치한 순간을 서버에 알림 (안드로이드)
+     btn.addEventListener('click', () => {
+       if (deferred || android || samsung) return install();
+-      if (inApp) return help(['오른쪽 아래(또는 위) <b>⋮</b> 또는 <b>공유</b> 버튼을 누릅니다', '<b>다른 브라우저로 열기</b>(크롬·사파리)를 누릅니다', '열린 화면에서 이 버튼을 다시 누릅니다']);
+-      if (ios) return help(['아래쪽 <b>공유 버튼(□↑)</b>을 누릅니다', '<b>홈 화면에 추가</b>를 누릅니다', '오른쪽 위 <b>추가</b>를 누르면 끝']);
+-      if (samsung) return help(['주소창 오른쪽의 <b>설치(⬇) 아이콘</b>을 누르거나, 아래 <b>≡ 메뉴</b>를 누릅니다', '<b>현재 페이지 추가</b> → <b>홈 화면</b>을 누릅니다', '<b>추가</b>를 누르면 홈 화면에 아이콘이 생깁니다']);
+-      help(['오른쪽 위 <b>⋮</b> 메뉴를 누릅니다', '<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누릅니다', '<b>설치</b>를 누르면 끝']);
++      help(steps()); // (S293) 설치 순서 글은 steps() 한 곳에만 (예전: 같은 순서가 두 군데에 다른 문구로)
+     });
+     $('#instClose').addEventListener('click', () => $('#instHelp').classList.add('hidden'));
+   })();
+@@ -3281,7 +3281,7 @@
+   let slipPending = false;
+   function slipPop(x) {
+     if (!x || !x.month) return;
+-    const k = 'runner.slipPop.' + x.month + '.' + x.at;
++    const k = ntUk('runner.slipPop') + '.' + x.month + '.' + x.at; // (S289) 계정별로 기억 (공지와 같게 · 예전: 한 폰에서 한 기사가 닫으면 다른 기사에게 안 뜸)
+     try { if (localStorage.getItem(k)) return; } catch (e) { return; }
+     slipPending = true; paintAlertBadges(); // 휴대폰 러너 아이콘에 숫자
+     const m = Number(String(x.month).slice(5, 7));
+@@ -3402,7 +3402,7 @@
+       r.jobs = allJobs.filter((j) => !pmDateSel || j.date === pmDateSel); // 날짜 검색 (화면에서 거름)
+       pmPostOn = r.postOn !== false; pmOfferOn = r.offerOn !== false; pmExt = r.ext === true; pmModeSync(); paintPostOn();
+       pmCalPaint(allJobs, r.today); // (S166) 내부용: 당월 · 익월 달력에 날짜별 일감 수
+-      if (!pmExt) { PMT.jobs = allJobs; pmMeAvailPaint(r.gives); pmChkBadges(r.waiting); return pmTakePaint(); } // (S176) 일감 받기: 묶음 카드
++      if (!pmExt) { PMT.jobs = allJobs; pmMeAvailPaint(r.gives); pmChkBadges(r.chk); return pmTakePaint(); } // (S176) 일감 받기: 묶음 카드
+       const gives = $('#pmAvail').checked ? [] : (r.gives || []).filter((g) => !pmDateSel || g.date === pmDateSel);
+       pmGives = gives;
+       const bits = (pmDateSel ? [pmDay(pmDateSel)] : []).concat(['일감 ' + r.jobs.length + '건']);
+@@ -3482,7 +3482,10 @@
+   const pmQtyTxt = (j) => { const v = j.vq || String(j.qty || '').replace(/^약\s*/, '').trim(); return v ? escH(/^\d[\d,]*$/.test(v) ? v + '개' : v) : ''; };
+   const pmQtyNum = (j) => { const m = /^([\d,]+)개$/.exec(String(pmQtyTxt(j))); return m ? Number(m[1].replace(/,/g, '')) : 0; };
+   /** (S177) 맡을 수 있는 코드인가 (모집 중 · 아직 지원 안 함) · 고른 코드 = 처음엔 모두 고른 상태 (pmSel[id] === false 면 뺀 것) */
+-  const pmCanTake = (j) => (j.status === '모집 중' || j.status === '배차 협의중') && !(j.accepted && j.status === '배차 확정') && j.myApp !== '지원' && j.myApp !== '협의 중' && !j.work; // (S183) 그날 출근이면 지원 불가
++  const pmCanTake = (j) => (j.status === '모집 중' || j.status === '배차 협의중') && !(j.accepted && j.status === '배차 확정') && j.myApp !== '지원' && j.myApp !== '협의 중' && !j.work && !j.canApply; // (S183) 그날 출근이면 지원 불가 · (S295) 서버가 안 된다고 한 코드도
++  /** (S197) 같은 캠프 출근일의 추가 물량 지원 확인 글 (카드 · 상세 · 정보 창 공용) */
++  const PM_ADD_T = '⚠ 출근입니다. 추가물량 지원하시는 겁니까?';
++  const pmAddBody = (add, lab) => '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + ' 일감을 추가 물량으로 지원합니다.\n';
+   function pmTakeCard(js) {
+     const j0 = js[0], cl = pmCodeLab(js.map((j) => j.route)), selN = [], applied = [], gs = pmGrpState(js); let canN = 0, okId = '', selQ = 0;
+     const allQ = js.reduce((n, j) => n + pmQtyNum(j), 0), qN = js.filter((j) => pmQtyNum(j)).length, sub0Mix = js.some((j) => j.vq) && js.some((j) => !j.vq && pmQtyNum(j));
+@@ -3493,6 +3496,7 @@
+       else if (st !== '모집 중' && st !== '배차 협의중') { cls = 'x'; sub = escH(PM_STL[st] || st); }
+       else if (j.myApp === '지원' || j.myApp === '협의 중') { cls = 'ap'; sub = (sub ? sub + ' · ' : '') + '지원함'; applied.push(j.id); }
+       else if (j.work) { cls = 'x'; sub = '출근일'; } // (S183)
++      else if (j.canApply) { cls = 'x'; sub = j.myApp === '제안' ? '받은 제안' : '지원 불가'; } // (S295) 서버가 안 된다고 한 코드 (이미 확정된 날 · 지원 횟수 · 퇴사일 등)
+       else if (pmSel[j.id] !== false) { cls = 'on'; selN.push(lab); selQ += pmQtyNum(j); }
+       if (j.workAdd && (!cls || cls === 'on')) sub = (sub ? sub + ' · ' : '') + '출근·추가'; // (S197)
+       if (!cls || cls === 'on') canN++; if (cls === 'ok' && !okId) okId = j.id;
+@@ -3517,7 +3521,7 @@
+       '<div class="bot"><div><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small></span></div>' +
+       (!canN && !applied.length && okId ? '<button type="button" class="more" data-pmdet="' + escH(okId) + '">✅ 맡은 일감 보기</button>' : // (S177) 내가 다 맡은 카드: 고를 코드가 없으니 상세(배송지코드 · 연락처)로
+       applied.length && !selN.length ? '<button type="button" class="more" data-ccx="' + escH(applied.join(',')) + '" style="background:#f2f4f6;color:#4e5968">지원 취소</button>'
+-        : '<button type="button" class="btn gbtn" data-ccgo="' + escH(j0.grp || j0.id) + '"' + (selN.length ? '' : ' disabled') + '>' + (selN.length ? '품앗이 지원하기' : js.some((j) => j.work) && !canN ? '지원 불가 · 출근일' : '코드를 고르세요') + '</button>') + '</div></div>';
++        : '<button type="button" class="btn gbtn" data-ccgo="' + escH(j0.grp || j0.id) + '"' + (selN.length ? '' : ' disabled') + '>' + (selN.length ? '품앗이 지원하기' : js.some((j) => j.work) && !canN ? '지원 불가 · 출근일' : !canN && js.some((j) => j.canApply) ? '지원 불가' : '코드를 고르세요') + '</button>') + '</div></div>';
+   }
+   function pmTakePaint() {
+     const list = PMT.jobs.filter((j) => !j.mine && (!pmDateSel || j.date === pmDateSel));
+@@ -3534,7 +3538,7 @@
+     const js = PMT.jobs.filter((j) => (j.grp || j.id) === k && !j.mine && pmCanTake(j) && pmSel[j.id] !== false); if (!js.length) return;
+     const cl = pmCodeLab(js.map((j) => j.route)), lab = (cl.head || '') + cl.labs.join('·'), office = js[0].office, q = js.reduce((n, j) => n + pmQtyNum(j), 0);
+     const add = (js.find((j) => j.workAdd) || {}).workAdd; // (S197) 같은 캠프에 출근하는 날 → 추가 물량 지원 경고
+-    return pmAsk(add ? '⚠ 출근입니다. 추가물량 지원하시는 겁니까?' : lab + ' 품앗이 지원할까요?', (add ? '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + ' 일감을 추가 물량으로 지원합니다.\n' : '') + (q ? '최근 한 달 같은 요일 평균 합계 ' + q.toLocaleString('ko-KR') + '개\n' : '') + (office && !add ? '사무실 일감이라 바로 배차 확정됩니다.' : office ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (js.length > 1 ? ' 일부 코드만 확정될 수도 있습니다.' : '') /* (S208) 노선 1건이면 빼기 */), add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
++    return pmAsk(add ? PM_ADD_T : lab + ' 품앗이 지원할까요?', (add ? '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + ' 일감을 추가 물량으로 지원합니다.\n' : '') + (q ? '최근 한 달 같은 요일 평균 합계 ' + q.toLocaleString('ko-KR') + '개\n' : '') + (office && !add ? '사무실 일감이라 바로 배차 확정됩니다.' : office ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (js.length > 1 ? ' 일부 코드만 확정될 수도 있습니다.' : '') /* (S208) 노선 1건이면 빼기 */), add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
+       if (v === null) return;
+       loading(true);
+       api('api_pmApplyMany', pmTok(), js.map((j) => j.id), v).then((r) => {
+@@ -3597,6 +3601,7 @@
+       pmExt = r.ext === true; pmModeSync(); renderPmDetail(r.job);
+     }).catch(() => { $('#pmDet').innerHTML = ''; netErr(); });
+   }
++  let PM_DET_ADD = ''; // (S295) 같은 캠프 출근일이면 그 칸 글자 (추가 물량)
+   let PM_DET_OFFICE = false; // 사무실 일감이면 지원하면 바로 확정 (S177: 기사가 올린 일감은 내부용도 맡긴 기사가 고름)
+   /** (S166) 일감 기본 정보: 캠프 주소 · 상차지 · 평균 수량 · 입차 차량 · 사무실 필수 안내 · 노선 정보 글 · 캠프 사진 (노선관리 · 전월 정산서에서 자동) */
+   function pmInfoHtml(j) {
+@@ -3611,7 +3616,7 @@
+     return h + '</div>';
+   }
+   function renderPmDetail(j) {
+-    PM_DET_OFFICE = !!j.office;
++    PM_DET_OFFICE = !!j.office; PM_DET_ADD = j.workAdd || '';
+     const sk = PM_ST[j.status] || 'open';
+     let h = '<div class="pmd"><h3><span class="pmstat s-' + sk + '">' + escH(j.status) + '</span><span class="bdg k-' + escH(j.kind) + '">' + escH(PM_KIND[j.kind] || j.kind) + '</span>' +
+       '<span class="bdg pay' + (j.pay === '당일지급' ? '' : ' m') + '">' + (j.pay === '당일지급' ? '⭐ ' : '') + escH(j.pay) + '</span>' + (j.mine ? '<span class="bdg me">내 일감</span>' : '') + '</h3><dl>' +
+@@ -3688,7 +3693,7 @@
+     }
+     const b = e.target.closest('[data-act]'); if (!b) return;
+     const act = b.dataset.act;
+-    if (act === 'apply') { const off = PM_DET_OFFICE; return pmAsk(off || !pmExt ? '이 코드에 품앗이 지원할까요?' : '이 일감에 지원할까요?', off ? '사무실에서 올린 일감이라 바로 배차 확정됩니다. 기사스케줄에도 바로 적힙니다.' : !pmExt ? '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '올린 기사님이 전화로 연락드립니다. 하고 싶은 말을 남길 수 있습니다.', off ? '지원하고 확정' : '지원하기', '한마디 (선택) 예: 이 노선 해 봤습니다').then((v) => { if (v !== null) pmRun('api_pmApply', [pmCurId, v], off ? '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' : !pmExt ? '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.' : '지원했습니다. 연락을 기다려 주세요.'); }); }
++    if (act === 'apply') { const add = PM_DET_ADD, off = PM_DET_OFFICE && !add; return pmAsk(add ? PM_ADD_T : off || !pmExt ? '이 코드에 품앗이 지원할까요?' : '이 일감에 지원할까요?', add ? pmAddBody(add, '이') + (PM_DET_OFFICE ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.') : off ? '사무실에서 올린 일감이라 바로 배차 확정됩니다. 기사스케줄에도 바로 적힙니다.' : !pmExt ? '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '올린 기사님이 전화로 연락드립니다. 하고 싶은 말을 남길 수 있습니다.', add ? '추가물량 지원' : off ? '지원하고 확정' : '지원하기', '한마디 (선택) 예: 이 노선 해 봤습니다').then((v) => { if (v !== null) pmRun('api_pmApply', [pmCurId, v], off ? '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' : !pmExt ? '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.' : '지원했습니다. 연락을 기다려 주세요.'); }); }
+     if (act === 'offerYes') return pmAsk('제안을 수락할까요?', '수락하면 바로 배차 확정됩니다. 올린 기사님께 알림이 갑니다.', '수락').then((v) => { if (v !== null) pmRun('api_pmOfferReply', [pmCurId, true], '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.'); });
+     if (act === 'offerNo') return pmAsk('제안을 거절할까요?', '올린 기사님께 거절 알림이 갑니다.', '거절').then((v) => { if (v !== null) pmRun('api_pmOfferReply', [pmCurId, false], '거절했습니다.', () => pmBackFromDetail()); });
+     if (act === 'cancelApply') return pmAsk(pmExt ? '지원을 취소할까요?' : '품앗이 지원을 취소할까요?', '', pmExt ? '지원 취소' : '지원 취소').then((v) => { if (v !== null) pmRun('api_pmCancelApply', [pmCurId], pmExt ? '지원을 취소했습니다.' : '지원을 취소했습니다.'); });
+@@ -3820,6 +3825,7 @@
+     $('#pfDaySel').innerHTML = '<option value="">불러오는 중…</option>'; $('#pfCamp').innerHTML = '<option value="">배차일자를 먼저 고르세요</option>'; $('#pfCampHint').textContent = ''; RPK.codes = []; RPK.units = []; $('#pfRoute').value = ''; rpkPaint();
+     api('api_pmQuick', pmTok()).then((r) => {
+       if (!PMG || !pmOk(r)) return;
++      pmChkBadges(r.chk);
+       PMG.days = r.days.filter((x) => x.codes.some((c) => !c.given));
+       $('#pfDaySel').innerHTML = PMG.days.length ? '<option value="">날짜 고르기</option>' + PMG.days.map((x) => '<option value="' + escH(x.date) + '">' + escH(pmDay(x.date)) + '</option>').join('') /* (S204) 좁은 화면에서 글자가 화살표에 가리지 않게 */
+         : '<option value="">맡길 수 있는 내 근무일이 없습니다</option>';
+@@ -4013,7 +4019,7 @@
+     const im = e.target.closest('[data-pmimg]');
+     if (im) { const th = im.querySelector('img'); riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || ''); return api('api_campImage', pmTok(), im.dataset.pmimg).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.')) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || ''); }).catch(() => netErr()); }
+     const tk = e.target.closest('[data-sheettake]');
+-    if (tk) { const sj = (PMT.jobs || []).find((x) => x.id === tk.dataset.sheettake), sg = sj && sj.grp ? PMT.jobs.filter((x) => x.grp === sj.grp) : []; if (sg.length > 1) { pmSheetClose(); return pmApplyGrp(sj.grp); } return pmTake(tk.dataset.sheettake, true); } // (S235) 여러 코드 묶음이면 카드에서 고른 코드대로 지원 (첫 코드만 지원되던 것)
++    if (tk) { const sj = (PMT.jobs || []).find((x) => x.id === tk.dataset.sheettake), sg = sj && sj.grp ? PMT.jobs.filter((x) => x.grp === sj.grp) : []; if (sg.length > 1) { pmSheetClose(); return pmApplyGrp(sj.grp); } return pmTake(tk.dataset.sheettake, true, tk.dataset.add || ''); } // (S235) 여러 코드 묶음이면 카드에서 고른 코드대로 지원 (첫 코드만 지원되던 것)
+     const dt = e.target.closest('[data-sheetdet]');
+     if (dt) { pmSheetClose(); return openPmDetail(dt.dataset.sheetdet, 'pumasi'); }
+     if (e.target.id !== 'pqGo') return;
+@@ -4035,7 +4041,7 @@
+     api('api_pmJob', pmTok(), id).then((r) => {
+       if (!pmOk(r, '일감을 불러오지 못했습니다.')) return;
+       pmExt = r.ext === true; pmModeSync(); const j = r.job;
+-      const can = !j.mine && !j.canApply && (j.status === '모집 중');
++      const can = !j.mine && !j.canApply && (j.status === '모집 중' || j.status === '배차 협의중'); // (S295) 서버와 같게
+       const grp = j.grp ? (PMT.jobs || []).filter((x) => x.grp === j.grp) : []; // (S202) 같은 묶음 코드
+       pmSheetOpen('<h3>' + pmDay(j.date) + ' · ' + escH(String(j.camp).replace(/\s*캠프\s*$/, '')) + ' ' + escH(grp.length > 1 ? pmCodesJoin(grp.map((x) => x.route)) : j.route) + '</h3>' +
+         '<div class="pmd"><dl><dt>상태</dt><dd>' + escH(j.status) + (j.acceptedName ? ' · ' + escH(j.acceptedName) : '') + '</dd>' + (j.time ? '<dt>입차시간</dt><dd>' + escH(j.time) + '</dd>' : '') +
+@@ -4043,13 +4049,13 @@
+         '</dl></div>' +
+         (j.desc ? '<div class="pmd"><h3 style="font-size:15px">💬 한마디</h3><div class="txt">' + escH(j.desc) + '</div></div>' : '') +
+         pmInfoHtml(j) +
+-        (can ? '<button class="btn" type="button" data-sheettake="' + escH(j.id) + '">' + (j.office ? '품앗이 지원하기 (사무실 일감)' : '품앗이 지원하기') + '</button>' : '<button class="btn ghost" type="button" data-sheetdet="' + escH(j.id) + '">자세히 보기</button>'));
++        (can ? '<button class="btn" type="button" data-sheettake="' + escH(j.id) + '" data-add="' + escH(j.workAdd || '') + '">' + (j.office ? '품앗이 지원하기 (사무실 일감)' : '품앗이 지원하기') + '</button>' : '<button class="btn ghost" type="button" data-sheetdet="' + escH(j.id) + '">자세히 보기</button>'));
+     }).catch(netErr).finally(() => loading(false));
+   }
+   /** 맡기 (목록 카드 · 팝업 공용) */
+-  function pmTake(id, fromSheet) {
++  function pmTake(id, fromSheet, add) {
+     // (S176) 선착순 없음: 지원 → 맡긴 기사가 고름 (사무실 일감만 바로 확정)
+-    return pmAsk('이 코드에 품앗이 지원할까요?', '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다. (사무실 일감은 바로 확정)', '지원하기', '한마디 (선택)').then((v) => {
++    return pmAsk(add ? PM_ADD_T : '이 코드에 품앗이 지원할까요?', add ? pmAddBody(add, '이') + '맡긴 기사님(사무실 일감은 사무실)이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다. (사무실 일감은 바로 확정)', add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
+       if (v === null) return;
+       loading(true);
+       api('api_pmApply', pmTok(), id, v).then((r) => { if (fromSheet) pmSheetClose(); if (pmOk(r)) { if (r.confirmed) { toast('배차 확정되었습니다.'); return openPmDetail(id, 'pumasi'); } toast('품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.'); } loadPmList(); }).catch(netErr).finally(() => loading(false));
+@@ -4245,7 +4251,7 @@
+       $('#myPmStat').innerHTML = '<div><b>' + r.stats.posted + '</b>올린 품앗이</div><div><b>' + r.stats.helped + '</b>도와준 품앗이</div>';
+       $('#myPmCnt').innerHTML = r.stats.waiting ? '<span class="bdg nw">' + (pmExt ? '새 지원 ' : '새 지원 ') + r.stats.waiting + '</span>' : ''; // 「내가 올린 일감」 줄과 같은 말
+       pmPostOn = r.postOn !== false; pmOfferOn = r.offerOn !== false; pmExt = r.ext === true; pmModeSync(); paintPostOn();
+-      { const n = (r.stats.waiting || 0) + (r.stats.offers || 0), c = $('#myChkN'); if (c) c.innerHTML = n ? '<span class="bdg nw">' + (r.stats.offers ? '제안 ' + r.stats.offers : (pmExt ? '새 지원 ' : '새 지원 ') + r.stats.waiting) + '</span>' : ''; } // (S176)
++      { const t = [r.stats.offers ? '제안 ' + r.stats.offers : '', r.stats.waiting ? '새 지원 ' + r.stats.waiting : ''].filter(Boolean).join(' · '), c = $('#myChkN'); if (c) c.innerHTML = t ? '<span class="bdg nw">' + t + '</span>' : ''; pmChkBadges({ waiting: r.stats.waiting, offers: r.stats.offers }); } // (S176) · (S285) 제안과 새 지원을 함께
+       const gv = $('#myGive'); if (gv) gv.textContent = [r.stats.giveDays ? r.stats.giveDays + '일' : '', r.stats.offers ? '제안 ' + r.stats.offers : ''].filter(Boolean).join(' · ');
+       $('#miBody').innerHTML = '<dl>' + [['이름', i.name], ['쿠팡 아이디', i.loginId], ['연락처', i.phone], ['기사 구분', i.type], ['소속 캠프', i.camp], ['기본노선', i.baseRoute], ['차량번호', i.carNo],
+         ['화물자격증 번호', i.qual ? '등록됨 ✓' : pmExt ? '없음 (품앗이 지원 불가)' : '없음'], ['은행', i.bank]].map((x) => '<dt>' + x[0] + '</dt><dd>' + escH(x[1] || '-') + '</dd>').join('') + '</dl>';
+@@ -4585,8 +4591,10 @@
+   }
+   $('#pmmSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-ms]'); if (b) { ssSet('runner.pmChk', b.dataset.ms); openPmCheck(b.dataset.ms); } });
+   /** 확인 칸 숫자: 맡긴 일감의 새 지원 · 받은 사무실 제안 */
+-  function pmChkBadges(waiting) {
+-    const w = waiting !== undefined ? waiting : (() => { const k = {}; PMC.posted.forEach((j) => (j.apps || []).forEach((a) => { if (a.status === '지원') k[(j.grp || j.id) + '|' + a.driverId] = 1; })); return Object.keys(k).length; })(), of = PMC.applied.filter((j) => j.myApp === '제안').length;
++  let PMN = { w: 0, of: 0 }; // (S285) 서버가 센 숫자 하나 (pmChkN_) — 화면에서 다시 세지 않음 (예전: 탭마다 다르게 셈 · 마감 · 지난 일감까지 셈)
++  function pmChkBadges(chk) {
++    if (chk) PMN = { w: Number(chk.waiting) || 0, of: Number(chk.offers) || 0 };
++    const w = PMN.w, of = PMN.of;
+     const set = (el, n) => { if (el) el.textContent = n ? String(n) : ''; };
+     set($('#pmmSeg [data-msb="posted"]'), w); set($('#pmmSeg [data-msb="applied"]'), of);
+     $$('[data-pmtb]').forEach((el) => set(el, w + of));
+@@ -4664,7 +4672,7 @@
+       const cur = k === 'posted' ? P : k === 'applied' ? A : D;
+       if (!pmOk(cur, '품앗이를 불러오지 못했습니다.')) { $('#pmmList').innerHTML = ''; return; }
+       PMC.posted = P && P.ok ? pmShown(P.jobs) : []; PMC.applied = A && A.ok ? pmShown(A.jobs) : [];
+-      pmChkBadges();
++      pmChkBadges((P && P.chk) || (A && A.chk));
+       if (k !== 'done') return pmCheckPaint();
+       const js = pmShown(D.jobs);
+       $('#pmmList').innerHTML = js.length ? js.map((j) => pmCardHtml(j, '<div class="ln">' + (j.role === '맡김' ? '맡김 → <b>' + escH(j.partner) + '</b> 기사님' : '수행 · <b>' + escH(j.partner) + '</b> 기사님 일감') + '</div>')).join('') : '<div class="pmempty">지난 품앗이가 없습니다.</div>';
+@@ -5282,7 +5290,7 @@
+   const PG_TXT = {
+     ask: ['알림을 켜야 러너 앱을 쓸 수 있습니다', '공지 · 정산서 마감 · 스케줄 변경 · 품앗이 배차를 휴대폰 알림으로 알려 드립니다.\n\n아래 [알림 켜기]를 누르고, 뜨는 창에서 「허용」을 눌러 주세요.', '알림 켜기'],
+     denied: ['휴대폰 설정에서 알림을 켜 주세요', '전에 알림을 「거부」해서 다시 묻는 창이 뜨지 않습니다.\n\n1. 휴대폰 설정 → 애플리케이션\n2. 러너(또는 크롬 · 삼성인터넷) → 알림\n3. 알림 허용 켜기\n4. 그래도 안 되면 브라우저에서도 켜기\n  · 삼성인터넷: 설정 → 사이트 및 다운로드 → 알림\n  · 크롬: 설정 → 사이트 설정 → 알림\n  → runyjh.github.io 「허용」\n\n켠 뒤 아래 버튼을 눌러 주세요.', '켰어요, 다시 확인'],
+-    ios: ['홈 화면에 러너 앱을 설치해 주세요', '아이폰은 홈 화면에 설치한 러너 앱에서만 알림을 받을 수 있습니다.\n\n1. 사파리 아래 공유 버튼(□↑)\n2. 「홈 화면에 추가」\n3. 홈 화면의 러너 아이콘으로 열기\n\n메일 · 카카오톡 · 네이버 등 다른 앱에서 열었다면 먼저 사파리로 열어 주세요 (아래 [사파리로 열기] 또는 화면 아래 나침반 버튼).', ''],
++    ios: ['홈 화면에 러너 앱을 설치해 주세요', '아이폰은 홈 화면에 설치한 러너 앱에서만 알림을 받을 수 있습니다.\n\n' + INST_IOS.map((x, i) => (i + 1) + '. ' + x.replace(/<\/?b>/g, '')).join('\n') + '\n\n메일 · 카카오톡 · 네이버 등 다른 앱에서 열었다면 먼저 사파리로 열어 주세요 (아래 [사파리로 열기] 또는 화면 아래 나침반 버튼).', ''],
+     wv: ['크롬으로 열어 주세요', '지금 화면(다른 앱 안의 브라우저)에서는 휴대폰 알림을 받을 수 없습니다.\n\n아래 [크롬으로 열기]를 누르고, 크롬에서 다시 로그인해 주세요.', '크롬으로 열기']
+   };
+   const iosNotSafari = () => { const u = navigator.userAgent; return isIOS && (!/Safari\//.test(u) || /CriOS|FxiOS|EdgiOS|KAKAOTALK|NAVER|Line\/|Instagram|FBAN|FBAV|DaumApps|GSA\//.test(u)); };
+diff --git a/src/Later.gs b/src/Later.gs
+index dc3f467..89a5af4 100644
+--- a/src/Later.gs
++++ b/src/Later.gs
+@@ -75,8 +75,7 @@ function laterLogRows_(rows) {
+  *  calls = [{ fn, args }] (args 는 그 함수에 그대로 넘김 · 맨 앞이 토큰)
+  */
+ const BATCH_OK = ['adm_uiText', 'adm_check', 'adm_peakMap', 'adm_memoMonth', 'adm_schRange', 'adm_schWeek', 'adm_pmList', 'adm_issueList', 'adm_listDrivers', 'adm_home', 'adm_homeStl',
+-  'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers', 'adm_dash', 'adm_dashStl',
+-  'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone'];
++  'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers',   'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone'];
+ const BATCH_MAX = 12;
+ function adm_batch(token, calls) {
+   const t0 = Date.now();
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index c243842..b0a966d 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -146,6 +146,11 @@ function pmWaiting_(d, me, today) {
+   });
+   return n;
+ }
++/** (S285) 품앗이 확인 숫자 (모든 화면 공용 · 끝나지 않은 일감만): 맡긴 일감의 새 지원 + 받은 제안 */
++function pmChkN_(d, me, today) {
++  const jm = pmJobMap_(d);
++  return { waiting: pmWaiting_(d, me, today), offers: d.apps.filter(function (a) { return a.driverId === me && a.status === PAST.OFFER && !pmAppPast_(a, jm, today); }).length };
++}
+ /** (S176) 묶음 열쇠: 맡긴 기사 · 배차일 · 캠프 · 구분 */
+ function pmGrpKey_(j) { return [j.posterId, j.date, j.campId, j.kind, j.byOffice ? 'O' : ''].join('|'); } // (S179) 사무실 일감(선착순)과 기사가 맡긴 일감(맡긴 기사가 고름)은 같은 날 · 같은 기사라도 다른 카드
+ /** 지원 가능한지 (안 되면 이유) */
+@@ -293,7 +298,7 @@ function api_pmList(token, f) {
+       const pa = pmPast_(a, today) ? 1 : 0, pb = pmPast_(b, today) ? 1 : 0;
+       return pa - pb || str_(b.createdAt).localeCompare(str_(a.createdAt)) || (a.date + a.time).localeCompare(b.date + b.time);
+     })
+-      .map(function (j) { return pmCard_(j, u.id, d.apps, today); });
++      .map(function (j) { const c = pmCard_(j, u.id, d.apps, today); if (!c.mine && (j.status === PST.OPEN || j.status === PST.TALK) && !pmPast_(j, today)) c.canApply = pmCanApply_(j, u.id, d.apps, today); return c; }); // (S295) 카드도 서버 판단 하나로 (상세 · 정보 창과 같은 값)
+     // (S165) 맡기는 기사 차량 (탑 정보와 함께 보이게) · 기사 탭은 한 번만 읽음
+     try { const cm = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) cm[o.id] = o.carName || ''; }); const pj = {}; d.jobs.forEach(function (j) { pj[j.id] = j.posterId; }); list.forEach(function (c) { c.car = cm[pj[c.id]] || ''; }); } catch (e) { /* 차량 표시는 없어도 됨 */ }
+     const waiting = pmWaiting_(d, u.id, today);
+@@ -308,7 +313,7 @@ function api_pmList(token, f) {
+         });
+       });
+     } catch (e) { gives = []; }
+-    return { ok: true, today: today, jobs: list, waiting: waiting, confirmed: confirmed, gives: gives, postOn: pmPostOn_(), offerOn: pmOfferOn_(), ext: pmExtOn_() };
++    return { ok: true, today: today, jobs: list, waiting: waiting, chk: pmChkN_(d, u.id, today), confirmed: confirmed, gives: gives, postOn: pmPostOn_(), offerOn: pmOfferOn_(), ext: pmExtOn_() };
+   });
+ }
+ /** 상세: 공개 항목 + (등록 기사·확정 기사에게만) 비공개 항목 + (등록 기사에게) 지원자 목록 */
+@@ -738,7 +743,7 @@ function api_pmQuick(token) {
+       });
+       return codes.length ? { date: dt, campId: c.id, camp: c.name, codes: codes, time: lastTime[c.id] || '' } : null;
+     }).filter(Boolean);
+-    return { ok: true, today: today, until: until, days: days, car: me.carName || '', top: pmTopOf_(me), price: PM_JOB_PRICE, postOn: pmPostOn_() };
++    return { ok: true, today: today, until: until, days: days, car: me.carName || '', top: pmTopOf_(me), price: PM_JOB_PRICE, postOn: pmPostOn_(), chk: pmChkN_(d, u.id, today) };
+   });
+ }
+ /** 코드별로 맡기기: g = { date, codes: [527A, 527B], time, memo } → 코드마다 일감 하나 (받는 기사가 코드를 골라 선착순으로 맡음) */
+@@ -1139,7 +1144,8 @@ function api_pmMine(token, kind) {
+     const dm = function () { if (!_dm) { _dm = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) _dm[o.id] = o; }); } return _dm; };
+     const carTop_ = function (o) { const t = pmTopOf_(o); return [o.carName || '', t && t !== '탑무관' ? t : ''].filter(Boolean).join(' · '); };
+     if (kind === 'posted') {
+-      list = d.jobs.filter(function (j) { return j.posterId === u.id && !(j.status === PST.DONE && pmPast_(j, today)); })
++      const keepFrom = ymd_(addDays_(parseYmd_(today), -7)); // (S290) 지난 일감(취소 · 마감 · 모집 실패)은 배차일 뒤 7일까지만 (예전: 끝없이 쌓임)
++      list = d.jobs.filter(function (j) { return j.posterId === u.id && !(j.status === PST.DONE && pmPast_(j, today)) && (!pmPast_(j, today) || j.date >= keepFrom); })
+         .map(function (j) {
+           const c = pmCard_(j, u.id, d.apps, today);
+           c.newApps = d.apps.filter(function (a) { return a.jobId === j.id && a.status === PAST.APPLY; }).length;
+@@ -1173,7 +1179,7 @@ function api_pmMine(token, kind) {
+         .map(function (j) { const c = pmCard_(j, u.id, d.apps, today); c.role = j.posterId === u.id ? '맡김' : '수행'; c.partner = j.posterId === u.id ? j.accepted : j.poster; return c; });
+     } else fail_('알 수 없는 목록입니다.');
+     list.sort(function (a, b) { return kind === 'done' ? (b.date + b.time).localeCompare(a.date + a.time) : (a.date + a.time).localeCompare(b.date + b.time); });
+-    return { ok: true, today: today, jobs: list };
++    return { ok: true, today: today, jobs: list, chk: pmChkN_(d, u.id, today) };
+   });
+ }
+ /** 내 정보 (보기 전용 · 바꿀 때는 사무실로) */
+@@ -1525,7 +1531,7 @@ function pmAlerts0_(u, ver) {
+       .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+     let jm = null; try { jm = pmJobMap_(pmData_()); } catch (e) { jm = null; } // (S190) 지워진 품앗이 일감 알림은 눌러도 열지 않음
+     const out = {
+-      ok: true, ver: v, unread: list.filter(function (a) { return !a.readAt; }).length,
++      ok: true, ver: v, unread: list.slice(0, 50).filter(function (a) { return !a.readAt; }).length, // (S291) 보이는 50건 기준 (예전: 안 보이는 알림까지 세어 다 읽어도 숫자가 남음)
+       alerts: list.slice(0, 50).map(function (a) {
+         const i = String(a.text).indexOf(' · ');
+         const gone = !!(jm && /^J\d/.test(String(a.jobId || '')) && !jm[a.jobId]);

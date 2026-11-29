@@ -38,6 +38,7 @@ function phone(o) {
   const said = [], toasts = [];
   let perm = o.perm;
   const env = {
+    INST_IOS: ['사파리 아래쪽 <b>공유 버튼(□↑)</b>을 누릅니다', '<b>홈 화면에 추가</b>를 누릅니다', '오른쪽 위 <b>추가</b>를 누른 뒤, 홈 화면의 러너 아이콘으로 엽니다'], /* (S293) 설치 순서 글은 한 곳 */
     $, PVT: false, isIOS: !!o.ios, standalone: () => !!o.installed, pushCapable: () => o.capable !== false, store: { get: (k) => (k === 'TOKEN' ? 't' : '{"loginId":"d0"}') }, TOKEN: 'TOKEN', USER: 'USER',
     lsGet: () => '', lsSet: () => {}, PUSH_AT: 'a', PUSH_TOK: 'b', errAdd: () => {}, toast: (m) => toasts.push(m), loading: () => {},
     getPushCfg: () => Promise.resolve({ on: true }), fbToken: () => Promise.resolve('tok'),
