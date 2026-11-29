@@ -1,0 +1,417 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 5be007c..09366be 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2994,6 +2994,7 @@
+     </div>
+     <div class="m-view" id="ivView"></div>
+     <div class="iv-desc"><textarea class="inp" id="ivDesc" placeholder="이미지 설명 (예: 정문 들어와서 왼쪽 2번 도크)"></textarea><button class="btn" id="ivSave" disabled>설명 저장</button></div>
++    <div id="ivRoutes" style="display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;padding:8px 14px 12px;font-size:13px;background:var(--card, #fff)"></div>
+   </div>
+ </div>
+ 
+@@ -7876,6 +7877,10 @@
+   }
+   const resetFilters = () => { Object.keys(rtf).forEach((k) => { rtf[k] = ''; }); };
+   const campById = (id) => RT.camps.find((c) => c.id === id);
++  // (S301) 사진 · 입차지의 노선 표시: '919C,919D,703A' → '919CD · 703A' · 노선코드('919CD') → 글자 코드들
++  function imgRtLabel(v) { const g = {}, o = []; String(v || '').split(',').filter(Boolean).forEach((u) => { const m = u.match(/^(\d+)([A-Z])$/), k = m ? m[1] : u; if (!(k in g)) { g[k] = ''; o.push(k); } if (m) g[k] += m[2]; }); return o.map((k) => k + g[k]).join(' · '); }
++  function rtUnits(code) { const out = []; String(code || '').toUpperCase().split(/[,\s]+/).filter(Boolean).forEach((p) => { const m = p.match(/^(\d+)([A-Z]+)$/); (m ? m[2].split('').map((L) => m[1] + L) : [p]).forEach((u) => { if (!out.includes(u)) out.push(u); }); }); return out; }
++  const imgHas = (im, code) => { const u = String(im.route || '').split(','); return rtUnits(code).some((x) => u.includes(x)); };
+   function routesOf(id) {
+     if (id === ORPHAN) { const ids = new Set(RT.camps.map((c) => c.id)); return RT.routes.filter((r) => !ids.has(r.campId)); }
+     return RT.routes.filter((r) => r.campId === id);
+@@ -7979,9 +7984,16 @@
+       (orphan ? '' :
+       '<div class="sec"><div class="sec-h"><h4>참고이미지<small>' + imgs.length + '장</small></h4><span style="display:flex;gap:6px">' + (imgs.length ? '<button class="btn sm ghost" data-ract="img-sel">' + (RT.imgSel ? '선택 끝내기' : '여러 장 선택') + '</button>' : '') + '<button class="btn sm" data-ract="img-add">+ 이미지 추가</button></span></div>' +
+         (RT.imgSel ? '<div class="rbulk img-bulk" id="imgBulk"><b>' + RT.imgSel.size + '장 선택</b><button type="button" class="btn sm ghost" data-ract="img-selall">' + (RT.imgSel.size === imgs.length ? '모두 풀기' : '모두 선택') + '</button><button type="button" class="btn sm ghost danger-t" data-ract="img-seldel"' + (RT.imgSel.size ? '' : ' disabled') + '>선택한 ' + RT.imgSel.size + '장 삭제</button><span class="sub" style="font-size:12px">이미지를 누르면 선택 · 해제 (Ctrl+클릭으로도 시작)</span></div>' : '') +
+-        (imgs.length ? '<div class="img-grid' + (RT.imgSel ? ' selmode' : '') + '">' + imgs.map((im) =>
++        (() => { // (S301) 캠프 공통 / 노선별로 골라 보기 · 사진이 없는 노선 표시
++          const codes = [...new Set(routesOf(curCamp).filter((r) => r.status !== '정지' && r.status !== '중지' && r.code).map((r) => r.code))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
++          if (RT.imgF && RT.imgF !== '*' && !codes.includes(RT.imgF)) RT.imgF = ''; // 다른 캠프에서 고른 노선은 풀기
++          if (!imgs.length || !codes.length) return '';
++          const f = RT.imgF || '', chip = (k, label, n, miss) => '<button type="button" class="btn sm ' + (f === k ? '' : 'ghost') + '" data-imgf="' + esc(k) + '"' + (miss ? ' style="color:var(--danger)" title="이 노선은 안내 사진이 없습니다 — 사진을 열어 노선을 지정하거나 새로 올려 주세요"' : '') + '>' + esc(label) + ' ' + (miss ? '없음' : n) + '</button>';
++          return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">' + chip('', '전체', imgs.length) + chip('*', '캠프 공통', imgs.filter((im) => !im.route).length) + codes.map((c) => { const n = imgs.filter((im) => imgHas(im, c)).length; return chip(c, c, n, !n); }).join('') + '</div>';
++        })() +
++        (imgs.length ? '<div class="img-grid' + (RT.imgSel ? ' selmode' : '') + '">' + imgs.filter((im) => !RT.imgF || (RT.imgF === '*' ? !im.route : imgHas(im, RT.imgF))).map((im) =>
+           '<button class="img-tile' + (RT.imgSel && RT.imgSel.has(im.id) ? ' sel' : '') + '" data-img="' + esc(im.id) + '">' + (RT.imgSel ? '<i class="img-ck">' + (RT.imgSel.has(im.id) ? '✓' : '') + '</i>' : '') + '<div class="ph" data-ph="' + esc(im.id) + '"><div class="spin" style="width:20px;height:20px"></div></div>' +
+-          '<span>' + (im.desc ? esc(im.desc) : '<em>설명 없음</em>') + '</span></button>').join('') + '</div>'
++          '<span>' + '<b style="font-size:11px;color:' + (im.route ? 'var(--brand)' : 'var(--faint)') + '">' + (im.route ? esc(imgRtLabel(im.route)) : '캠프 공통') + '</b> ' + (im.desc ? esc(im.desc) : '<em>설명 없음</em>') + '</span></button>').join('') + '</div>'
+           : '<div class="no-memo">참고 이미지가 없습니다. 출입구, 주차 위치, 상차 위치 사진 등을 올려 두세요.</div>') +
+       '<div class="db-note" style="margin-top:6px">참고 이미지와 설명은 기사 앱 → 내 스케줄 → 내 캠프 → 노선 정보에도 보입니다. 기사님도 지울 수 있습니다 (아래 기사가 지운 이미지에서 되살리기).</div>' +
+       (() => { const del = RT.images.filter((i) => i.campId === curCamp && i.delAt).sort((a, b) => String(b.delAt).localeCompare(String(a.delAt))); return del.length ? '<div class="sec-h" style="margin-top:14px"><h4>기사가 지운 이미지<small>' + del.length + '장</small></h4></div><div class="img-grid">' +
+@@ -9899,6 +9911,7 @@
+     }
+     const tr = e.target.closest('tr[data-rid]');
+     if (tr) return rtDetOpen(RTD.id === tr.dataset.rid ? '' : tr.dataset.rid); // 줄 = 노선 한 창 (같은 줄을 다시 누르면 닫힘 · 수정은 그 창의 [노선 수정])
++    { const fb = e.target.closest('[data-imgf]'); if (fb) { RT.imgF = fb.dataset.imgf; return renderCampMain(); } }
+     const b = e.target.closest('[data-ract]'); if (!b) return;
+     const act = b.dataset.ract, c = campById(curCamp);
+     if (act === 'camp-edit') openCampModal(c);
+@@ -9958,14 +9971,15 @@
+     const crs = String((c && c.rot) || 'D1,D2,F3').split(',');
+     $$('[data-cmrot]', $('#cmRot')).forEach((x) => { x.checked = crs.includes(x.dataset.cmrot); });
+     $('#cmAddrs').innerHTML = '';
+-    (c ? addrsOf(c.id) : []).forEach((a) => addAddrRow(a.label, a.address));
++    (c ? addrsOf(c.id) : []).forEach((a) => addAddrRow(a.label, a.address, a.route));
+     $('#campModal').classList.remove('hidden'); $('#cmName').focus();
+   }
+-  function addAddrRow(label, address) {
++  function addAddrRow(label, address, route) {
+     const d = document.createElement('div'); d.className = 'addr-row';
+     d.innerHTML = '<input class="inp" data-al maxlength="20" placeholder="이름" value="' + esc(label || '상차지') + '">' +
+       '<input class="inp" data-aa maxlength="200" placeholder="상차지 주소" value="' + esc(address || '') + '">' +
+-      '<button type="button" class="x" aria-label="빼기">×</button>';
++      '<button type="button" class="x" aria-label="빼기">×</button>' +
++      '<input class="inp" data-ar maxlength="100" style="grid-column:1 / 3;font-size:12px" placeholder="이 주소로 입차하는 노선 (빈칸 = 모든 노선 · 예: 919CD 703AB)" title="같은 캠프인데 입차지가 다른 노선만 적어 주세요. 품앗이 일감에 「이 노선 입차지」로 맨 위에 보입니다." value="' + esc(imgRtLabel(route).replace(/ · /g, ' ')) + '">';
+     $('#cmAddrs').appendChild(d);
+     return d;
+   }
+@@ -9979,7 +9993,7 @@
+   $('#campForm').addEventListener('submit', (e) => {
+     e.preventDefault();
+     const f = { name: $('#cmName').value.trim(), address: $('#cmAddr').value.trim(), memo: $('#cmMemo').value.trim(), cpCode: $('#cmCode').value.trim().toUpperCase(), guide: $('#cmGuide').value.trim(), parent: $('#cmParent').value,
+-      addresses: $$('.addr-row', $('#cmAddrs')).map((d) => ({ label: d.querySelector('[data-al]').value.trim(), address: d.querySelector('[data-aa]').value.trim() }))
++      addresses: $$('.addr-row', $('#cmAddrs')).map((d) => ({ label: d.querySelector('[data-al]').value.trim(), address: d.querySelector('[data-aa]').value.trim(), route: d.querySelector('[data-ar]').value.trim() }))
+         .filter((x) => x.address) };
+     if (!f.name) { $('#cmName').focus(); return toast('캠프명을 입력해 주세요.'); }
+     f.rot = $$('[data-cmrot]', $('#cmRot')).filter((x) => x.checked).map((x) => x.dataset.cmrot).join(',');
+@@ -10057,7 +10071,8 @@
+       '<div class="field"><span class="lb">사용여부</span><div class="radios">' + ['사용', '정지'].map((v) =>
+         '<label><input type="radio" name="rmSt" value="' + v + '"' + (r.status === v ? ' checked' : '') + '> ' + v + '</label>').join('') +
+         '<span style="color:var(--faint);font-size:12px">당분간 안 쓰는 노선은 삭제 대신 정지</span></div></div>' +
+-      '<div class="field"><label class="lb" for="rmMemo">메모</label><textarea class="inp" id="rmMemo">' + esc(r.memo) + '</textarea></div>' +
++      '<div class="field"><label class="lb" for="rmMemo">메모 <small style="font-weight:500;color:var(--faint)">사무실만 봄</small></label><textarea class="inp" id="rmMemo">' + esc(r.memo) + '</textarea></div>' +
++      '<div class="field"><label class="lb" for="rmGuide">기사 안내 <small style="font-weight:500;color:var(--faint)">기사앱 노선 정보 · 품앗이 일감에 그대로 보임</small></label><textarea class="inp" id="rmGuide" maxlength="1000" style="min-height:110px" placeholder="처음 가는 기사님이 보고 갈 기본 정보를 적어 주세요.\n· 입차 시간 / 입차지\n· 주차 · 상차 위치\n· 출입 방법 (공동현관 등)\n· 주의할 곳">' + esc(r.guide || '') + '</textarea></div>' +
+       routePriceTable(r) +
+       '<div class="meta"><span>등록</span><span>' + esc(r.createdAt || '-') + '</span><span>수정</span><span>' + esc(r.updatedAt || '-') + '</span></div>';
+     $('#rmDel').classList.remove('hidden'); $('#rmSave').textContent = '저장'; $('#rmSave').disabled = false;
+@@ -10098,6 +10113,7 @@
+     if (!camp && !campById(r0.campId)) return toast('캠프를 골라 주세요.');
+     if (st && st !== r0.status) f.status = st;
+     if (memo !== (r0.memo || '')) f.memo = memo;
++    { const ge = $('#rmGuide'); if (ge && ge.value.trim() !== (r0.guide || '')) f.guide = ge.value.trim(); }
+     if (Object.keys(f).length === 2) { $('#routeModal').classList.add('hidden'); return; }
+     b.disabled = true;
+     api('adm_routeSave', f).then((r) => {
+@@ -10263,6 +10279,7 @@
+     $('#iaList').innerHTML = (iaFiles.length ? iaFiles.map((x, i) =>
+       '<div class="ia-item' + (x.done ? ' done' : '') + '"><img src="' + x.preview + '" alt="">' +
+       '<div><textarea class="inp" data-ia="' + i + '" placeholder="이 사진 설명 (예: 정문 들어와서 왼쪽 2번 도크)"' + (x.done || iaBusy ? ' disabled' : '') + '>' + esc(x.desc) + '</textarea>' +
++      (() => { const codes = [...new Set(routesOf(curCamp).filter((r) => r.status !== '정지' && r.status !== '중지' && r.code).map((r) => r.code))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })); return codes.length ? '<select class="inp" data-iart="' + i + '" style="margin:4px 0;font-size:13px"' + (x.done || iaBusy ? ' disabled' : '') + '><option value="">캠프 공통 (입구 · 주차 · 상차 위치)</option>' + codes.map((c) => '<option value="' + esc(c) + '"' + (x.route === c ? ' selected' : '') + '>' + esc(c) + ' 노선 사진</option>').join('') + '</select>' : ''; })() +
+       '<small>' + esc(x.name) + (x.done ? ' · 올림' : '') + (x.err ? ' · <b style="color:var(--danger)">' + esc(x.err) + '</b>' : '') + '</small></div>' +
+       (iaBusy || x.done ? '<span></span>' : '<button type="button" class="x" data-iarm="' + i + '" aria-label="빼기">×</button>') + '</div>').join('')
+       : '<div class="no-memo">사진을 준비하는 중…</div>') +
+@@ -10270,6 +10287,7 @@
+     $('#iaSave').disabled = iaBusy || !iaFiles.some((x) => !x.done);
+   }
+   $('#iaList').addEventListener('input', (e) => { const t = e.target.closest('[data-ia]'); if (t) iaFiles[+t.dataset.ia].desc = t.value; });
++  $('#iaList').addEventListener('change', (e) => { const t = e.target.closest('[data-iart]'); if (t) iaFiles[+t.dataset.iart].route = t.value; });
+   $('#iaList').addEventListener('click', (e) => {
+     if (e.target.id === 'iaMore') return $('#imgFile').click();
+     const x = e.target.closest('[data-iarm]'); if (x) { iaFiles.splice(+x.dataset.iarm, 1); renderIa(); }
+@@ -10287,7 +10305,7 @@
+       $('#iaMsg').textContent = (++n) + ' / ' + todo.length + ' 올리는 중…';
+       try {
+         const thumb = await makeThumb(x.preview); // 올릴 때 미리보기도 같이 (목록은 이것만 받음)
+-        const r = await api('adm_campImageAdd', camp, { data: x.data, mime: x.mime, desc: x.desc.trim(), thumb });
++        const r = await api('adm_campImageAdd', camp, { data: x.data, mime: x.mime, desc: x.desc.trim(), thumb, route: x.route || (RT.imgF && RT.imgF !== '*' ? RT.imgF : '') });
+         if (!r.ok) { x.err = r.msg; }
+         else {
+           x.done = true; x.err = ''; okN++; RT.images.push(r.image); imgCache[r.image.fileId || r.image.id] = { src: x.preview, thumb: false };
+@@ -10316,6 +10334,7 @@
+     const im = ivList[ivIdx];
+     $('#ivTitle').textContent = (ivIdx + 1) + ' / ' + ivList.length;
+     $('#ivDesc').value = im.desc || ''; $('#ivSave').disabled = true;
++    ivRoutesPaint();
+     $('#ivDrive').href = im.url || '#';
+     $('#ivPrev').disabled = $('#ivLeft').disabled = ivIdx === 0;
+     $('#ivNext').disabled = $('#ivRight').disabled = ivIdx === ivList.length - 1;
+@@ -10323,6 +10342,22 @@
+     getImg(im, true).then((x) => { if (ivList[ivIdx] === im) v.innerHTML = '<img src="' + x.src + '" alt="">'; })
+       .catch((e) => { if (ivList[ivIdx] === im) v.innerHTML = '<p style="color:#fff;padding:24px">' + esc(e.message && e.message !== 'EXPIRED' ? e.message : '불러오지 못했습니다.') + '</p>'; });
+   }
++  /** (S301) 이 사진이 캠프 공통인지 어느 노선 것인지: 노선을 하나도 안 고르면 캠프 공통 · 고르면 바로 저장 */
++  function ivRoutesPaint() {
++    const im = ivList[ivIdx], box = $('#ivRoutes'); if (!im || !box) return;
++    const codes = [...new Set(routesOf(im.campId).filter((r) => r.status !== '정지' && r.status !== '중지' && r.code).map((r) => r.code))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
++    box.innerHTML = '<b>이 사진은</b><span class="badge" style="' + (im.route ? 'background:var(--gray-weak);color:var(--faint)' : 'background:#e8f5e9;color:#1b7a3a') + '">' + (im.route ? '노선 사진' : '캠프 공통') + '</span>' +
++      (codes.length ? '<span class="sub">노선 사진이면 그 노선을 골라 주세요 (입차지가 같은 노선은 여러 개):</span>' + codes.map((c) => '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" data-ivrt="' + esc(c) + '"' + (imgHas(im, c) ? ' checked' : '') + '>' + esc(c) + '</label>').join('') : '<span class="sub">이 캠프에 노선이 없습니다.</span>');
++  }
++  $('#ivRoutes').addEventListener('change', (e) => {
++    const t = e.target.closest('[data-ivrt]'); if (!t) return;
++    const im = ivList[ivIdx], sel = $$('[data-ivrt]', $('#ivRoutes')).filter((x) => x.checked).map((x) => x.dataset.ivrt);
++    $$('[data-ivrt]', $('#ivRoutes')).forEach((x) => { x.disabled = true; });
++    api('adm_campImageSave', im.id, { route: sel.join(','), seen: im.updatedAt }).then((r) => {
++      if (!r.ok) { toast(r.msg); return ivRoutesPaint(); }
++      Object.assign(im, r.image); ivRoutesPaint(); renderCampMain(); toast(im.route ? imgRtLabel(im.route) + ' 노선 사진으로 바꿨습니다.' : '캠프 공통 사진으로 바꿨습니다.');
++    }).catch(() => ivRoutesPaint());
++  });
+   function ivGo(d) {
+     const j = ivIdx + d; if (j < 0 || j >= ivList.length) return;
+     if (ivDirty() && !confirm('설명을 저장하지 않았습니다. 넘어갈까요?')) return;
+diff --git a/src/Code.gs b/src/Code.gs
+index 41074ee..e68dbe3 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -282,7 +282,8 @@ const CP_NOTES = {
+ // camp_images 시트: 캠프 참고 이미지 (파일은 드라이브 "캠프 참고 이미지" 폴더)
+ const CI = {
+   id: '이미지ID', campId: '캠프ID', campName: '캠프명', file: '이미지 링크', desc: '설명', order: '순서',
+-  createdAt: '등록일시', updatedAt: '수정일시', delBy: '삭제한 기사', delAt: '삭제 시각'
++  createdAt: '등록일시', updatedAt: '수정일시', delBy: '삭제한 기사', delAt: '삭제 시각',
++  route: '노선' // (S301) 빈칸 = 캠프 공통 · 919C,919D 처럼 노선 글자별 코드 (그 노선 사진)
+ };
+ const CI_NOTES = {
+   campName: '캠프명을 입력하면 캠프ID가 자동으로 채워집니다.',
+@@ -294,7 +295,8 @@ const RST = { ON: '사용', OFF: '정지' }; // 예전 값 '중지' 도 정지
+ const R = {
+   id: '노선ID', campId: '캠프ID', campName: '캠프명', code: '노선코드',
+   g1: '구분1', g2: '구분2', g3: '구분3', g4: '구분4', g5: '구분5',
+-  status: '사용여부', memo: '메모', createdAt: '등록일시', updatedAt: '수정일시'
++  status: '사용여부', memo: '메모', createdAt: '등록일시', updatedAt: '수정일시',
++  guide: '기사 안내' // (S301) 사무실이 넣는 노선 기본 안내 — 기사앱 노선 정보 · 품앗이 일감에 그대로 보임 (메모는 사무실만)
+ };
+ const R_NOTES = {
+   campName: '캠프명을 입력하면 캠프ID가 자동으로 채워집니다. 다른 캠프명으로 바꾸면 그 캠프로 옮겨집니다.',
+@@ -305,7 +307,8 @@ const R_NOTES = {
+ // camp_addresses 시트: 캠프 주소와 다른 곳 (상차지 등). 캠프 하나에 여러 개 가능
+ const CAD = {
+   id: '주소ID', campId: '캠프ID', campName: '캠프명', label: '이름', address: '주소', order: '순서',
+-  createdAt: '등록일시', updatedAt: '수정일시'
++  createdAt: '등록일시', updatedAt: '수정일시',
++  route: '쓰는 노선' // (S301) 같은 캠프인데 입차지가 다른 노선 — 빈칸 = 모든 노선 · 919C,919D 처럼 글자별 코드
+ };
+ const CAD_NOTES = {
+   campName: '캠프명을 입력하면 캠프ID가 자동으로 채워집니다.',
+@@ -4310,15 +4313,32 @@ function routeView_(o) {
+   const g = splitCode_(o.code);
+   return {
+     id: o.id, campId: o.campId, code: normCode_(o.code), g1: g.g1, g2: g.g2, g3: g.g3, g4: g.g4, g5: g.g5,
+-    status: (o.status === RST.OFF || o.status === '중지') ? RST.OFF : RST.ON, memo: o.memo, createdAt: o.createdAt, updatedAt: o.updatedAt
++    status: (o.status === RST.OFF || o.status === '중지') ? RST.OFF : RST.ON, memo: o.memo, createdAt: o.createdAt, updatedAt: o.updatedAt, guide: str_(o.guide)
+   };
+ }
+ function imageView_(o) {
+   return {
+     id: o.id, campId: o.campId, fileId: fileIdOf_(o.file), url: o.file, desc: o.desc,
+-    order: Number(o.order) || 0, createdAt: o.createdAt, updatedAt: o.updatedAt, delBy: o.delBy || '', delAt: o.delAt || ''
++    order: Number(o.order) || 0, createdAt: o.createdAt, updatedAt: o.updatedAt, delBy: o.delBy || '', delAt: o.delAt || '', route: str_(o.route)
+   };
+ }
++/** (S301) 이미지의 노선 칸: 그 캠프에 있는 노선 글자 코드만 남김 ('919CD' → '919C,919D' · 빈칸 = 캠프 공통) */
++function ciRoute_(campId, v) {
++  const ok = rnRoutes_(String(campId || ''));
++  return pmUnits_(str_(v)).filter(function (u) { return ok.indexOf(u) >= 0; }).join(',');
++}
++/** (S301) 그 캠프 노선 중 사무실이 「기사 안내」를 넣어 둔 것 [{ code, units, text }] · units 를 주면 겹치는 노선만 */
++function routeGuides_(campId, units) {
++  return master_().routes.filter(function (r) { return r.campId === campId && r.status !== RST.OFF && str_(r.guide); })
++    .map(function (r) { return { code: r.code, units: pmUnits_(r.code), text: str_(r.guide) }; })
++    .filter(function (g) { return !units || g.units.some(function (u) { return units.indexOf(u) >= 0; }); });
++}
++/** 글자 코드 묶음을 보기 좋게: '919C,919D,703A' → '919CD · 703A' */
++function ciRouteLabel_(v) {
++  const g = {}, ord = [];
++  pmUnits_(str_(v)).forEach(function (u) { const m = u.match(/^(\d+)([A-Z])$/); const k = m ? m[1] : u; if (!g[k]) { g[k] = ''; ord.push(k); } if (m) g[k] += m[2]; });
++  return ord.map(function (k) { return k + g[k]; }).join(' · ');
++}
+ function conflict_(seen, o) {
+   if (seen !== undefined && seen !== null && String(seen) !== String(o.updatedAt || '')) {
+     fail_('다른 곳(다른 관리자 또는 시트)에서 먼저 수정되었습니다. 새로고침한 뒤 다시 해 주세요.');
+@@ -4572,6 +4592,8 @@ function adm_campImageAdd(token, campId, img) {
+     const row = findRow_(SH.CAMPS, 'id', String(campId || ''));
+     if (!row) fail_('캠프를 찾을 수 없습니다. 새로고침해 주세요.');
+     const camp = readObj_(SH.CAMPS, row);
++    const rt = ciRoute_(camp.id, img.route); // (S301) 노선 사진이면 그 노선 · 빈칸 = 캠프 공통
++    if (rt) ensureColumns_([SH.CIMG]);
+     // 업로드는 잠금 밖에서
+     const id = newRid_('I');
+     const ext = /png/.test(img.mime) ? '.png' : /webp/.test(img.mime) ? '.webp' : '.jpg';
+@@ -4587,6 +4609,7 @@ function adm_campImageAdd(token, campId, img) {
+         id: id, campId: camp.id, campName: camp.name, file: file.getUrl(), desc: desc, order: String(max + 1),
+         createdAt: now, updatedAt: now
+       });
++      if (rt) writeFields_(SH.CIMG, r, { route: rt });
+       if (img.thumb) ctSave_([{ id: id, campId: camp.id, fileId: file.getId(), data: img.thumb }], now);
+       bumpMaster_();
+       return { ok: true, image: imageView_(readObj_(SH.CIMG, r)) };
+@@ -4604,14 +4627,17 @@ function adm_campImageSave(token, id, f) {
+   return run_(function () {
+     requireAdmin_(token);
+     f = f || {};
+-    const desc = cleanDesc_(f.desc);
+     const lock = scriptLock_();
+     lock.waitLock(20000);
+     try {
+       const row = findRow_(SH.CIMG, 'id', String(id || ''));
+       if (!row) fail_('이미지를 찾을 수 없습니다. 새로고침해 주세요.');
+-      conflict_(f.seen, readObj_(SH.CIMG, row));
+-      writeFields_(SH.CIMG, row, { desc: desc, updatedAt: nowText_() });
++      const cur = readObj_(SH.CIMG, row);
++      conflict_(f.seen, cur);
++      const ch = { updatedAt: nowText_() };
++      if (f.desc !== undefined || f.route === undefined) ch.desc = cleanDesc_(f.desc);
++      if (f.route !== undefined) { ensureColumns_([SH.CIMG]); ch.route = ciRoute_(cur.campId, f.route); } // (S301) 캠프 공통 ↔ 노선 사진
++      writeFields_(SH.CIMG, row, ch);
+       bumpMaster_();
+       return { ok: true, image: imageView_(readObj_(SH.CIMG, row)) };
+     } finally {
+@@ -4774,6 +4800,8 @@ function adm_routeSave(token, f) {
+     if (f.status !== undefined && f.status !== RST.ON && f.status !== RST.OFF) fail_('사용여부는 사용 또는 정지만 됩니다.');
+     const memo = f.memo === undefined ? undefined : String(f.memo || '').trim();
+     if (memo && memo.length > 1000) fail_('메모가 너무 깁니다. (1000자 이내)');
++    const guide = f.guide === undefined ? undefined : String(f.guide || '').trim(); // (S301) 기사에게 보이는 노선 기본 안내
++    if (guide && guide.length > 1000) fail_('기사 안내가 너무 깁니다. (1000자 이내)');
+     const code = f.code === undefined ? undefined : checkCode_(f.code);
+     const lock = scriptLock_();
+     lock.waitLock(20000);
+@@ -4790,6 +4818,7 @@ function adm_routeSave(token, f) {
+         if (!code) fail_('노선코드를 입력해 주세요.');
+         if (dup(camp.id, code, '')) fail_(camp.name + '에 이미 있는 노선코드입니다: ' + code);
+         row = appendObj_(SH.ROUTES, routeRowObj_(camp.id, camp.name, code, f.status, memo, now));
++        if (guide) { ensureColumns_([SH.ROUTES]); writeFields_(SH.ROUTES, row, { guide: guide }); }
+       } else {
+         const o = routes.filter(function (r) { return r.id === f.id; })[0];
+         if (!o) fail_('노선을 찾을 수 없습니다. 시트에서 지워졌을 수 있습니다. 새로고침해 주세요.');
+@@ -4808,6 +4837,7 @@ function adm_routeSave(token, f) {
+         }
+         if (f.status !== undefined) upd.status = f.status;
+         if (memo !== undefined) upd.memo = memo;
++        if (guide !== undefined && (guide || str_(o.guide))) { ensureColumns_([SH.ROUTES]); upd.guide = guide; }
+         if (dup(campId, cd, o.id)) fail_((camps[campId] ? camps[campId].name : '같은 캠프') + '에 이미 있는 노선코드입니다: ' + cd);
+         // (S133) 노선코드를 바꾸거나 다른 캠프로 옮기면 그 노선(글자)이 원래 캠프에서 없어짐 → 지우기처럼 기본노선 기사 · 대기 중 예약이 있으면 막음
+         if (campId !== o.campId || cd !== normCode_(o.code)) {
+@@ -5020,7 +5050,7 @@ function fixCampImageRow_(sh, c, o) {
+ 
+ // ── 캠프 주소와 다른 곳 (상차지 등) ──
+ function addrView_(o) {
+-  return { id: o.id, campId: o.campId, label: o.label || '상차지', address: o.address, order: Number(o.order) || 0 };
++  return { id: o.id, campId: o.campId, label: o.label || '상차지', address: o.address, order: Number(o.order) || 0, route: str_(o.route) };
+ }
+ /** 화면에서 받은 주소 목록 정리: 주소가 빈 줄은 버린다 */
+ function cleanAddrs_(list) {
+@@ -5031,18 +5061,20 @@ function cleanAddrs_(list) {
+     if (!address) return;
+     if (address.length > 200) fail_('주소가 너무 깁니다: ' + address.slice(0, 20) + '…');
+     if (label.length > 20) fail_('주소 이름은 20자 이내로 입력해 주세요: ' + label);
+-    out.push({ label: label, address: address });
++    out.push({ label: label, address: address, route: str_(x && x.route).slice(0, 200) });
+   });
+   if (out.length > CAD_MAX) fail_('주소는 캠프마다 ' + CAD_MAX + '개까지 넣을 수 있습니다.');
+   return out;
+ }
+ /** 캠프의 추가 주소를 받은 목록으로 바꾼다 (잠금 안에서만 호출). 같은 내용이면 쓰지 않는다. */
+ function saveAddrs_(camp, list, now) {
++  list.forEach(function (x) { x.route = ciRoute_(camp.id, x.route); }); // (S301) 그 캠프에 있는 노선만
++  if (list.some(function (x) { return x.route; })) ensureColumns_([SH.CADDR]);
+   const sh = sheet_(SH.CADDR);
+   const have = readAll_(SH.CADDR).filter(function (x) { return x.campId === camp.id; })
+     .sort(function (p, q) { return (Number(p.order) || 1e9) - (Number(q.order) || 1e9); });
+   const same = have.length === list.length && have.every(function (x, i) {
+-    return (x.label || '상차지') === list[i].label && x.address === list[i].address && Number(x.order) === i + 1;
++    return (x.label || '상차지') === list[i].label && x.address === list[i].address && Number(x.order) === i + 1 && str_(x.route) === list[i].route;
+   });
+   if (same) return;
+   // 이름·주소가 같은 줄은 주소ID·등록일시를 유지한다
+@@ -5055,7 +5087,7 @@ function saveAddrs_(camp, list, now) {
+     if (old) delete keep[x.label + '|' + x.address];
+     return {
+       id: old ? old.id : newRid_('A'), campId: camp.id, campName: camp.name, label: x.label, address: x.address,
+-      order: String(i + 1), createdAt: old ? old.createdAt : now, updatedAt: now
++      order: String(i + 1), createdAt: old ? old.createdAt : now, updatedAt: now, route: x.route || ''
+     };
+   }));
+ }
+diff --git a/src/Index.html b/src/Index.html
+index 420fc61..74558a5 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2476,7 +2476,14 @@
+     const opts = ['<option value="">캠프 전체</option>'].concat(mine.concat(others).concat(extra).map((c) => '<option value="' + escH(c) + '"' + (c === defRt ? ' selected' : '') + '>' + escH(c) + (mine.indexOf(c) >= 0 ? ' (내 노선)' : '') + '</option>')).join('');
+     box.innerHTML = '<div class="wk ri' + (RI.fold ? ' fold' : '') + '">' + riHead(r.camp, r.notes.length) +
+       (r.address ? '<div class="riaddr">📍 ' + escH(r.address) + '</div>' : '') +
+-      (r.images.length ? '<div class="ristrip">' + r.images.map((im) => '<button type="button" class="rimg" data-riimg="' + escH(im.id) + '"><div class="ph"' + (im.thumb ? ' style="background-image:url(data:image/jpeg;base64,' + im.thumb + ')"' : '') + '>' + (im.thumb ? '' : '🖼️') + '</div><span>' + escH(im.desc || '참고 이미지') + '</span></button>').join('') + '</div>' : '') +
++      (() => { // (S301) 노선을 고르면 그 노선 사진 먼저 + 캠프 공통 사진 · 「캠프 전체」는 공통만 · 「전체」는 모두 (사진마다 어느 노선 것인지 표시)
++        const has = (im, c) => String(im.route || '').split(',').indexOf(c) >= 0, rl = (v) => { const g = {}, o = []; String(v || '').split(',').filter(Boolean).forEach((u) => { const m = u.match(/^(\d+)([A-Z])$/), k = m ? m[1] : u; if (!(k in g)) { g[k] = ''; o.push(k); } if (m) g[k] += m[2]; }); return o.map((k) => k + g[k]).join('·'); };
++        const ims = RI.f === '' ? r.images : RI.f === '*' ? r.images.filter((im) => !im.route) : r.images.filter((im) => has(im, RI.f)).concat(r.images.filter((im) => !im.route));
++        const none = RI.f && RI.f !== '*' && !r.images.some((im) => has(im, RI.f));
++        return (ims.length ? '<div class="ristrip">' + ims.map((im) => '<button type="button" class="rimg" data-riimg="' + escH(im.id) + '"><div class="ph"' + (im.thumb ? ' style="background-image:url(data:image/jpeg;base64,' + im.thumb + ')"' : '') + '>' + (im.thumb ? '' : '🖼️') + '</div><span>' + (im.route ? '<b style="color:var(--brand)">' + escH(rl(im.route)) + '</b> ' : '') + escH(im.desc || (im.route ? '노선 사진' : '캠프 사진')) + '</span></button>').join('') + '</div>' : '') +
++          (none ? '<div class="riaddr" style="color:var(--sub)">' + escH(RI.f) + ' 노선은 아직 안내 사진이 없습니다.</div>' : '') +
++          (r.guides || []).filter((g) => RI.f === '' || (RI.f !== '*' && (g.units || []).indexOf(RI.f) >= 0)).map((g) => '<div class="riaddr" style="white-space:pre-wrap;line-height:1.5"><b>📋 ' + escH(g.code) + ' 노선 기본 안내 (사무실)</b>\n' + escH(g.text) + '</div>').join('');
++      })() +
+       '<div class="richips">' + chip('', '전체') + chip('*', '캠프 전체') + mine.map((c) => chip(c, c, true)).join('') + others.concat(extra).map((c) => chip(c, c)).join('') + '</div>' +
+       '<div class="riw"><div class="row1"><label for="riRt">' + (ed ? '✏️ 고치는 중 ·' : '✍️ 남기기 ·') + ' 노선</label><select id="riRt">' + opts + '</select></div>' +
+         '<textarea id="riTx" maxlength="1000" placeholder="아파트 출입 비번, 주차·상차 위치, 엘리베이터, 주의할 집 등 이 노선을 처음 뛰는 기사님께 도움이 될 정보를 자유롭게 남겨 주세요.">' + escH(ed ? ed.text : '') + '</textarea>' +
+@@ -3607,12 +3614,16 @@
+   /** (S166) 일감 기본 정보: 캠프 주소 · 상차지 · 평균 수량 · 입차 차량 · 사무실 필수 안내 · 노선 정보 글 · 캠프 사진 (노선관리 · 전월 정산서에서 자동) */
+   function pmInfoHtml(j) {
+     const i = j.info; if (!i) return '';
+-    let h = '<div class="pmd sec pminfo"><h3>📍 기본 정보</h3>' + (i.guide ? '<div class="gd"><b>📢 사무실 필수 안내</b>\n' + escH(i.guide) + '</div>' : '') + '<dl>' +
++    let h = '<div class="pmd sec pminfo"><h3>📍 기본 정보</h3>' + (i.guide ? '<div class="gd"><b>📢 사무실 필수 안내</b>\n' + escH(i.guide) + '</div>' : '') + (i.rguide || []).map((g) => '<div class="gd"><b>📋 ' + escH(g.code) + ' 노선 기본 안내</b>\n' + escH(g.text) + '</div>').join('') + '<dl>' +
+       '<dt>캠프</dt><dd>' + escH(i.camp) + (i.address ? '<br><small>' + escH(i.address) + '</small>' : '') + '</dd>' +
+-      (i.addrs || []).map((a) => '<dt>' + escH(a.label) + '</dt><dd>' + escH(a.address) + '</dd>').join('') +
++      (i.addrs || []).map((a) => '<dt>' + escH(a.label) + '</dt><dd>' + (a.mine ? '<b style="color:#b45309">이 노선 입차지</b><br>' : '') + escH(a.address) + '</dd>').join('') +
+       '<dt>평균 수량</dt><dd>' + (i.qty ? escH(i.qty) + ' <small style="color:var(--sub)">' + (i.qtySrc === 'typed' ? '올린 쪽이 적은 수량 (정산 자료 없음)' : '최근 한 달 같은 요일 평균') + '</small>' : '<small style="color:var(--sub)">최근 한 달 자료 없음</small>') + '</dd>' +
+       '<dt>입차 차량</dt><dd>' + escH(carTop(j.car, j.top) || '정보 없음') + ' <small style="color:var(--sub)">맡기는 기사</small></dd></dl>';
+-    if ((i.images || []).length) h += '<div class="ims" style="margin-top:10px">' + i.images.map((m) => '<button type="button" data-pmimg="' + escH(m.id) + '" data-desc="' + escH(m.desc) + '">' + (m.thumb ? '<img alt="' + escH(m.desc || '캠프 사진') + '" src="data:image/jpeg;base64,' + m.thumb + '">' : '🖼') + '</button>').join('') + '</div>';
++    // (S301) 처음 가는 길 안내: 이 노선 사진 먼저 · 그 다음 캠프 공통 사진 (노선관리에서 사진마다 캠프 공통 / 노선을 나눠 둠)
++    const ims = (list) => '<div class="ims" style="margin-top:6px">' + list.map((m) => '<button type="button" data-pmimg="' + escH(m.id) + '" data-desc="' + escH(m.desc) + '">' + (m.thumb ? '<img alt="' + escH(m.desc || '사진') + '" src="data:image/jpeg;base64,' + m.thumb + '">' : '🖼') + '</button>').join('') + '</div>';
++    const rIm = (i.images || []).filter((m) => m.route), cIm = (i.images || []).filter((m) => !m.route);
++    h += '<div style="margin-top:12px"><b style="font-size:14px">🛣 ' + escH(i.routeLabel || j.route || '이') + ' 노선 사진' + (rIm.length ? ' <small style="color:var(--sub);font-weight:500">' + rIm.length + '장</small>' : '') + '</b>' + (rIm.length ? ims(rIm) : '<div style="margin-top:4px;font-size:13px;color:var(--sub)">이 노선은 아직 안내 사진이 없습니다. 아래 캠프 사진과 노선 정보 글을 확인해 주세요.</div>') + '</div>';
++    if (cIm.length) h += '<div style="margin-top:12px"><b style="font-size:14px">🏢 캠프 공통 사진 <small style="color:var(--sub);font-weight:500">' + cIm.length + '장 · 입구 · 주차 · 상차 위치</small></b>' + ims(cIm) + '</div>';
+     if ((i.notes || []).length) h += '<div style="margin-top:10px"><b style="font-size:14px">🗒 노선 정보 (기사님들이 남긴 글)</b>' + i.notes.map((n) => '<div class="nt">' + escH(n.text) + '<small>' + escH([n.route || '캠프 전체', n.author, String(n.at || '').slice(0, 10)].filter(Boolean).join(' · ')) + '</small></div>').join('') + '</div>';
+     return h + '</div>';
+   }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index b0a966d..278b501 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -677,8 +677,11 @@ function pmJobInfo_(j) {
+   let qty = '', qtySrc = '';
+   try { qty = str_(pmQtyOf_(c.name, j.route, j.date)).replace(/^약\s*/, ''); } catch (e) { qty = ''; }
+   if (qty) qtySrc = 'stl'; else { qty = str_(j.qty).replace(/^약\s*/, ''); if (/^\d[\d,]*$/.test(qty)) qty += '개'; qtySrc = qty ? 'typed' : ''; }
+-  const addrs = (master_().addresses || []).filter(function (a) { return a.campId === c.id && a.address; }).map(function (a) { return { label: a.label || '상차지', address: a.address }; });
+-  const units = pmUnits_(j.route), nums = units.map(function (u) { return u.replace(/[A-Z]+$/, ''); });
++  const units = pmUnits_(j.route);
++  // (S301) 같은 캠프라도 노선마다 입차지가 다를 수 있음: 이 노선이 쓰는 입차지를 맨 위에(표시) · 노선 지정이 없는 주소는 그대로 · 다른 노선 전용 입차지는 뺌
++  const addrs = (master_().addresses || []).filter(function (a) { return a.campId === c.id && a.address && (!str_(a.route) || pmUnits_(a.route).some(function (u) { return units.indexOf(u) >= 0; })); })
++    .map(function (a) { return { label: a.label || '상차지', address: a.address, mine: !!str_(a.route) }; }).sort(function (a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0); });
++  const nums = units.map(function (u) { return u.replace(/[A-Z]+$/, ''); });
+   let notes = [];
+   try {
+     notes = rnNotes_(c.id).filter(function (o) { if (o.status === RN_ST.HIDE) return false; const r = str_(o.route).toUpperCase(); return !r || units.indexOf(r) >= 0 || nums.indexOf(r) >= 0; })
+@@ -687,11 +690,14 @@ function pmJobInfo_(j) {
+   let images = [];
+   try {
+     const th = {}; readAll_(SH.CTHUMB).forEach(function (x) { if (x.campId === c.id && x.data) th[x.id] = x.data; });
+-    images = master_().images.filter(function (im) { return im.campId === c.id && !im.delAt; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).slice(0, 4)
+-      .map(function (im) { return { id: im.id, desc: im.desc || '', thumb: th[im.id] || '' }; });
++    // (S301) 이 노선 사진을 먼저(모두) · 그 뒤로 캠프 공통 사진 · 다른 노선 사진은 뺌 → 처음 가는 기사가 자기 노선 것만 보고 가게
++    const all = master_().images.filter(function (im) { return im.campId === c.id && !im.delAt; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
++    const mineR = all.filter(function (im) { return pmUnits_(im.route).some(function (u) { return units.indexOf(u) >= 0; }); }), common = all.filter(function (im) { return !str_(im.route); });
++    images = mineR.slice(0, 8).map(function (im) { return { id: im.id, desc: im.desc || '', thumb: th[im.id] || '', route: ciRouteLabel_(im.route) }; })
++      .concat(common.slice(0, 6).map(function (im) { return { id: im.id, desc: im.desc || '', thumb: th[im.id] || '', route: '' }; }));
+   } catch (e) { images = []; }
+   const guide = [str_(c.guide), pc ? str_(pc.guide) : ''].filter(Boolean).join('\n\n');
+-  return { camp: c.name, address: c.address || '', addrs: addrs, guide: guide, qty: qty, qtySrc: qtySrc, notes: notes, images: images };
++  return { camp: c.name, address: c.address || '', addrs: addrs, guide: guide, qty: qty, qtySrc: qtySrc, notes: notes, images: images, routeLabel: ciRouteLabel_(units.join(',')), rguide: (function () { try { return routeGuides_(c.id, units).map(function (g) { return { code: g.code, text: g.text }; }); } catch (e) { return []; } })() };
+ }
+ 
+ // ───────────────────────── (S165) 내부용 맡기기: 내 스케줄 라우트를 코드별로 ─────────────────────────
+diff --git a/src/RouteInfo.gs b/src/RouteInfo.gs
+index b8ae547..e479bb5 100644
+--- a/src/RouteInfo.gs
++++ b/src/RouteInfo.gs
+@@ -85,9 +85,9 @@ function api_routeInfo(token, campId) {
+     try { readAll_(SH.CTHUMB).forEach(function (x) { if (x.campId === c.id && x.data) thumbs[x.id] = x.data; }); } catch (e) { /* 미리보기 없음 */ }
+     const images = master_().images.filter(function (im) { return im.campId === c.id && !im.delAt; })
+       .sort(function (a, b) { return (a.order || 0) - (b.order || 0); })
+-      .map(function (im) { return { id: im.id, desc: im.desc || '', thumb: thumbs[im.id] || '' }; });
++      .map(function (im) { return { id: im.id, desc: im.desc || '', thumb: thumbs[im.id] || '', route: str_(im.route) }; }); // (S301) route = 그 노선 사진 (빈칸 = 캠프 공통)
+     const notes = rnNotes_(c.id).filter(function (o) { return o.status !== RN_ST.HIDE; }).slice(0, 300).map(function (o) { return rnView_(o, u.id); });
+-    return { ok: true, campId: c.id, camp: String(c.name).replace(/\s*캠프\s*$/, '').trim(), address: c.address || '', routes: rnRoutes_(c.id), images: images, notes: notes };
++    return { ok: true, campId: c.id, camp: String(c.name).replace(/\s*캠프\s*$/, '').trim(), address: c.address || '', routes: rnRoutes_(c.id), images: images, notes: notes, guides: (function () { try { return routeGuides_(c.id); } catch (e) { return []; } })() };
+   });
+ }
+ /** 기사 앱: 참고 이미지 크게 */
