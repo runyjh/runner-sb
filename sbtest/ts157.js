@@ -51,10 +51,10 @@ const adjOf = (s, nm) => { const d = ((s && s.drivers) || []).find((x) => x.name
 let MON = '2026-11';
 let s = call('adm_stlMonth', [tok, '2026-11', true]).summary;
 ok(!/보류금 반환/.test(adjOf(s, '기사A')), '1 11월: 기사A 는 퇴사 후 배송이 있어 보류금 반환 안 함 (미룸)');
-ok(/보류금 반환/.test(adjOf(s, '기사C')) || !(s.drivers || []).some((x) => x.name === '기사C'), '2 11월: 기사C 는 배송 없음 → 원래대로 반환 (정산서가 있으면 반환 줄)');
+ok(!/보류금 반환/.test(adjOf(s, '기사C')), '2 11월: 기사C 도 반환 안 함 (S265: 반환은 퇴사월 다다음 달부터)');
 ok(!/보류금 반환/.test(adjOf(s, '기사B')), '2b 11월: 기사B(9월 퇴사 · 10월 예전 방식 마감) 는 반환 다시 안 줌 (두 번 주지 않음)');
 const wl = (s.warnings || []).find((w) => w.key === 'leaveHold');
-ok(wl && /기사A/.test(JSON.stringify(wl.items)) && !/기사C/.test(JSON.stringify(wl.items)), '3 경고 「반환 다음 달로 미룸」에 기사A만 (' + (wl ? JSON.stringify(wl.items) : '없음') + ')');
+ok(!wl || !(wl.items || []).length, '3 퇴사월 다음 달은 늘 잡아 두는 달 → 「퇴사 후 근무로 미룸」 경고 없음 (S265) (' + (wl ? JSON.stringify(wl.items) : '없음') + ')');
 // 12월 정산 (11/26~12/25): 기사A 배송 없음 → 미뤘던 반환
 const datesD = []; for (let t = Date.parse('2026-11-26T00:00:00Z'); t <= Date.parse('2026-12-25T00:00:00Z'); t += 864e5) datesD.push(new Date(t).toISOString().slice(0, 10));
 const rawD = datesD.map((d) => row('배송', 'bdrv01', '212B', d, 120, 1100, 0));
@@ -62,12 +62,12 @@ im = call('adm_stlImport', [tok, { month: '2026-12', round: 1, file: 't2.xlsx', 
 MON = '2026-12';
 const r12 = call('adm_stlMonth', [tok, '2026-12', true]); if (!r12.summary) console.log('12월', r12.msg || JSON.stringify(r12).slice(0, 200));
 s = call('adm_stlMonth', [tok, '2026-12', true]).summary;
-ok(/보류금 반환/.test(adjOf(s, '기사A')) && /미뤘던/.test(adjOf(s, '기사A')), '4 12월: 기사A 미뤘던 보류금 반환 ' + (adjOf(s, '기사A').match(/[^"]*보류금 반환[^"]*/) || [''])[0]);
-ok(!/보류금 반환/.test(adjOf(s, '기사C')), '5 12월: 기사C 는 11월에 이미 반환 → 다시 안 줌');
+ok(/보류금 반환/.test(adjOf(s, '기사A')) && !/미뤘던/.test(adjOf(s, '기사A')), '4 12월(다다음 달): 기사A 보류금 반환 ' + (adjOf(s, '기사A').match(/[^"]*보류금 반환[^"]*/) || [''])[0]);
+ok((adjOf(s, '기사C').match(/"보류금 반환"/g) || []).length === 1 || !(s.drivers || []).some((x) => x.name === '기사C'), '5 12월(다다음 달): 기사C 도 반환 (한 번)');
 // 11월을 마감(미룸 기록 남음)한 뒤에도 12월에 기사A 반환
 const cl = call('adm_stlClose', [tok, '2026-11', true]); if (!cl.ok) console.log('마감', cl.msg);
 MON = '2026-12'; s = call('adm_stlMonth', [tok, '2026-12', true]).summary;
-ok(cl.ok && /보류금 반환/.test(adjOf(s, '기사A')) && !/보류금 반환/.test(adjOf(s, '기사C')), '5b 11월 마감 뒤에도 12월 기사A 반환 · 기사C 는 안 줌');
+ok(cl.ok && /보류금 반환/.test(adjOf(s, '기사A')), '5b 11월 마감(잡아 둠 기록) 뒤에도 12월 기사A 반환');
 // 앱 자동 정지: 기사C 는 12/27(11월 지급 12/20 + 7) · 기사A 는 퇴사 후 11월 근무 → 12월 지급(1/20) + 7 = 1/27
 KDate.__setClock(() => Date.parse('2027-01-02T05:00:00+09:00'));
 let st = J("leaveAutoStop_()");

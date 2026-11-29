@@ -19903,7 +19903,7 @@ const STL_CFG = [
   ['invDay', '세금계산서 발행기한 (익월, 일)', '10', '', '지급일 · 입금일 · 세금계산서'],
   ['email', '세금계산서 수신 이메일', '', '기사 명세서의 공급받는자 이메일', '지급일 · 입금일 · 세금계산서'],
   ['leaveAmt', '퇴사 보류금 기본 금액', '100000', '', '퇴사 보류금'],
-  ['leaveAuto', '퇴사 보류금 자동 (Y/N)', 'N', 'Y = 기사 정보관리에서 퇴사 처리하면 등록하지 않아도 퇴사월 보류 · 다음 달 반환 (퇴사자 보류금 설정의 스위치로 켜고 끕니다)', '퇴사 보류금'],
+  ['leaveAuto', '퇴사 보류금 자동 (Y/N)', 'N', 'Y = 기사 정보관리에서 퇴사 처리하면 등록하지 않아도 퇴사월 보류 · 다다음 달 반환 (퇴사자 보류금 설정의 스위치로 켜고 끕니다)', '퇴사 보류금'],
   ['leaveAutoFrom', '퇴사 보류금 자동 시작일 (퇴사일이 이 날부터인 기사만)', '', '스위치를 켤 때 정해집니다 — 그 전에 퇴사한 기사는 자동으로 걸지 않음', '퇴사 보류금'],
   ['earlyPay', '15일 선지급 기사 (운영자 · 쿠팡 입금일에 바로)', '', '기사로도 일하는 운영자·관리자 이름 또는 정산 아이디 (여러 명은 콤마) · 이 기사 정산금은 기사정산 통장으로 보내지 않고 쿠팡정산 통장에서 15일에 바로 지급', '지급일 · 입금일 · 세금계산서'],
   ['appShow', '기사 앱 정산서 공개 (마감한 달만 / 계산 중인 달도)', '마감한 달만', '계산 중인 달도 = 마감 전에도 기사 앱에 \'확정 전\' 으로 보임', '기사 앱'],
@@ -19925,7 +19925,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외�
 let _stlSS = null, _stlTv = null, _stlFresh = false;
 const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
 // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
-const STL_CALC_VER = '20261128a'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+const STL_CALC_VER = '20261129a'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
 const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
 const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules'];
 // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
@@ -21599,7 +21599,7 @@ function stlCompute_(month, opts) {
   const leaveRet = function (id, m, amt, name) {
     const rt = stlLeaveReturn_(m, month, id, X, ctx, kinds, !!(S[id] && S[id].rows > 0));
     if (rt.pay) addAdj(id, '보류금 반환', amt, Number(m.slice(5)) + '월 퇴사 보류금 반환 (분실파손·미차감분 정산 끝' + (rt.late ? ' · 퇴사 후 근무로 미뤘던 것' : '') + ')', true);
-    if (rt.hold || rt.cap) leaveHold[id] = { m: m, amt: amt, name: name, cap: !!rt.cap };
+    if (rt.hold || rt.cap) leaveHold[id] = { m: m, amt: amt, name: name, cap: !!rt.cap, wait: !!rt.wait };
   };
   stlRead_('stl_leave').forEach(function (a) {
     const id = stlAcct_(X, D, a.name, a.acct), m = str_(a.month).slice(0, 7), amt = stlNum_(a.amt) || cfg.leaveAmt;
@@ -21782,13 +21782,13 @@ function stlCompute_(month, opts) {
   W('stopped', '정지된 아이디에 배송 기록 (퇴사자면 [퇴사 처리]로 퇴사 보류금 등록)', stKeys.map(function (c) {
     const lm = leaveOf[warn.stopped[c]];
     const gk0 = warn.stopped[c], hd = leaveHold[gk0];
-    return cidNm(c) + (lm ? ' ✓ ' + Number(lm.slice(5)) + '월 퇴사 등록됨' : '') + (hd ? (hd.cap ? ' · 퇴사 후 근무 6달째 → 이 달 반환' : ' · 퇴사 후 근무 → 보류금 반환 다음 달로 미룸') : ''); // (S157)
+    return cidNm(c) + (lm ? ' ✓ ' + Number(lm.slice(5)) + '월 퇴사 등록됨' : '') + (hd ? (hd.cap ? ' · 퇴사 후 근무 6달째 → 이 달 반환' : hd.wait ? ' · 보류금은 다음 달 정산에서 반환' : ' · 퇴사 후 근무 → 보류금 반환 다음 달로 미룸') : ''); // (S157)
   }), 'info', stKeys.map(function (c) {
     const gk = warn.stopped[c];
     return leaveOf[gk] ? null : { kind: 'stopped', key: stlLogin_(c), cid: c, acct: X.groups[gk] ? X.groups[gk].cid : '', label: cidNm(c), name: ownerNm(gk) };
   }));
   // (S157) 퇴사 후 근무로 보류금 반환을 미룬 기사 (정지 아이디 경고에 안 잡히는 경우까지 한 번 더) · 6달째면 더 미루지 않고 알림
-  const hKeys = Object.keys(leaveHold);
+  const hKeys = Object.keys(leaveHold).filter(function (k) { return !leaveHold[k].wait; }); // (S265) 퇴사월 다음 달이라 잡아 두는 것은 경고가 아님
   W('leaveHold', '퇴사 후 근무가 있어 퇴사 보류금 반환을 다음 달로 미룸 (그 달 분실파손이 다음 달에 들어옴)', hKeys.map(function (k) {
     const h = leaveHold[k]; return (ownerNm(k) || h.name) + ' · ' + Number(h.m.slice(5)) + '월 퇴사 · ' + won_(h.amt) + '원' + (h.cap ? ' · 퇴사월에서 6달째라 더 미루지 않고 이 달에 반환함 (계속 일하면 보류금을 다시 걸지 확인해 주세요)' : '');
   }), 'info');
@@ -21838,7 +21838,7 @@ function stlCompute_(month, opts) {
     const ids = (d.cids && d.cids.length ? d.cids : [d.id]).map(function (x) { return stlLogin_(x); }), acfg = stlCfg_();
     const due = stlRead_('stl_advance').filter(function (r) { return ids.indexOf(stlLogin_(r.acct)) >= 0 && stlNum_(r.amt) - stlNum_(r.paid) > 0 && r.due && stlAdvMonth_(r.due, acfg) === month; });
     const advAmt = due.reduce(function (a, r) { return a + stlNum_(r.amt) - stlNum_(r.paid); }, 0), advTxt = advAmt ? ' · 가불 상환 ' + won_(advAmt) + ' (' + due.length + '건 · 상계 예정 ' + stlYmd_(due[0].due).slice(5).replace('-', '/') + ')' : '';
-    return d.name + ' ' + won_(d.net) + ' (받을 돈 ' + won_((d.invoice || 0) + (d.taxDed || 0) + (d.depAdd || 0)) + ' · 공제 ' + won_((d.depDed || 0) + (d.san || 0) + (d.goy || 0) + (d.taxDed || 0)) + advTxt + (d.qty ? '' : ' · 이 달 근무 아직 없음') + ')'; // (S91) 왜 마이너스인지
+    return d.name + ' ' + won_(d.net) + ' (받을 돈 ' + won_((d.invoice || 0) + (d.taxDed || 0) + (d.depAdd || 0)) + ' · 공제 ' + won_((d.depDed || 0) + (d.san || 0) + (d.goy || 0) + (d.taxDed || 0)) + advTxt + (d.qty ? '' : ' · 이 달 근무 아직 없음') + ')' + (leaveOf[d.id] && !d.qty ? ' → 퇴사자: 보류금 반환 뒤에 늦게 들어온 공제 · [조정 › 공제 · 가감]에서 회사 부담(기타 공제에 −금액)으로 넣거나 따로 입금받기' : ''); // (S91) 왜 마이너스인지 · (S265) 퇴사자 안내
   }), 'bad');
   W('round', '이번 차수 변동 ID', rounds.changed.map(function (x) { return cidNm(x.cid) + ' ' + (x.diff > 0 ? '+' : '') + won_(x.diff); }), 'info');
   W('yong', '용차내역 방식인데 이 달 용차 기록 없음', drivers.filter(function (d) { return d.mode === '용차내역' && !S[d.id].yongLines.length && S[d.id].qty; }).map(function (d) { return d.name + ' ' + won_(S[d.id].qty) + '건'; }));
@@ -21922,15 +21922,19 @@ function stlLeaveReturn_(m, month, gid, X, ctx, kinds, curDel) {
   if (!(month > m)) return { pay: false };
   // (S160) 퇴사 번복(지금 재직) 기사는 미루지 않는다 → 원래 반환 달(퇴사월 다음 달)에 반환 · 이미 '미룸'으로 마감한 달이 있으면 그 다음 첫 달에 반환
   const g = X.groups[gid], ow = g && g.ownerId && ctx.D && ctx.D.byId ? ctx.D.byId[g.ownerId] : null, left = !ow || str_(ow.workStatus) === '퇴사';
+  // (S265) 반환은 퇴사월 다다음 달부터 (대표 결정 2026-11-29): 분실파손이 두 달 뒤 정산에도 들어오므로 퇴사월 다음 달에는 돌려주지 않고 한 달 더 잡아 둔다
+  //  · 퇴사 번복(지금 재직)은 예전대로 다음 달 반환 · 예전 규칙으로 이미 마감한 다음 달(미룸 기록 없음)은 그때 반환한 것으로 봄 → 두 번 주지 않음
+  if (left && month === stlAddMonth_(m, 1)) return { pay: false, hold: true, wait: true };
   let k = stlAddMonth_(m, 1), n = 1;
   while (k < month) {
     if (n >= 6) return { pay: false };
     if (stlClosedInfo_(k)) { if (!stlLeaveHeldIn_(k, gid)) return { pay: false }; } // 마감한 달: 그 달에 미뤘다고 기록돼 있을 때만 이어서 봄
-    else if (!left || !stlOwnDel_(k, gid, X, ctx, kinds)) return { pay: false }; // 마감 안 한 달: 그 달 본인 배송이 없었으면(번복이면 무조건) 그 달에 반환했음
+    else if (!left) return { pay: false }; // 번복이면 그 달에 반환했음
+    else if (n > 1 && !stlOwnDel_(k, gid, X, ctx, kinds)) return { pay: false }; // 마감 안 한 달: 그 달 본인 배송이 없었으면 그 달에 반환했음 (퇴사월 다음 달은 늘 잡아 두는 달)
     k = stlAddMonth_(k, 1); n++;
   }
   if (curDel && left) return n >= 6 ? { pay: true, late: true, cap: true } : { pay: false, hold: true };
-  return { pay: true, late: n > 1 };
+  return { pay: true, late: n > 2 }; // (S265) 다다음 달 반환이 기본 → 그보다 늦을 때만 '미뤘던 것'
 }
 function stlLeaveAutoDrv_(D, cfg) {
   if (!cfg.leaveAuto || !cfg.leaveAutoFrom) return [];
@@ -21944,9 +21948,9 @@ function stlLeaveAutoDrv_(D, cfg) {
   });
   return out;
 }
-/** 퇴사 보류금 기본 안내: 다음 달 정산까지 늦게 오는 분실파손·미차감분을 빼고, 없으면 반환 지급일에 돌려줌 */
+/** 퇴사 보류금 기본 안내: 다다음 달 정산까지 늦게 오는 분실파손·미차감분을 빼고, 없으면 반환 지급일에 돌려줌 */
 function stlLeaveMemo_(m, cfg) {
-  const pay = stlDates_(stlAddMonth_(m, 1), cfg || stlCfg_()).pay;
+  const pay = stlDates_(stlAddMonth_(m, 2), cfg || stlCfg_()).pay; // (S265) 반환 = 퇴사월 다다음 달 정산
   return '퇴사 보류 · 익월·익익월 분실파손·미차감분 정산용 · 없으면 ' + Number(pay.slice(5, 7)) + '/' + Number(pay.slice(8, 10)) + ' 반환';
 }
 function stlYongCamp_(ctx, route) { return route ? ctx.price.campOf(route) : ''; }
@@ -23527,7 +23531,9 @@ function stlTableView_(name, month) {
       calc = {};
       rows.forEach(function (r) {
         const k = stlAcct_(X, D, r.name, r.acct), g = k ? X.groups[k] : null, m = str_(r.month).slice(0, 7);
-        const back = stlMonthOk_(m) ? stlAddMonth_(m, 1) : '';
+        // (S265) 반환 = 퇴사월 다다음 달 정산 (예전 규칙으로 다음 달을 이미 마감해 그때 반환한 것은 그 달 그대로)
+        const n1 = stlMonthOk_(m) ? stlAddMonth_(m, 1) : '';
+        const back = !n1 ? '' : (stlClosedInfo_(n1) && !(k && stlLeaveHeldIn_(n1, k)) ? n1 : stlAddMonth_(m, 2));
         calc[r._row] = { cidName: g ? String(g.cid).replace(/@.*$/, '') + ' (' + (g.ownerId && D.byId[g.ownerId] ? D.byId[g.ownerId].name : (g.vendor || '명의자 없음')) + ')' : '', back: back, pay: back ? stlDates_(back, cfg).pay : '', memo: stlMonthOk_(m) ? stlLeaveMemo_(m, cfg) : '' };
       });
     }
