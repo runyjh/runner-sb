@@ -1,0 +1,40 @@
+// (S299) 기사앱 직함자 공지 관리에도 「다시 알리기」 (대표 2026-11-29 "넣어라") — 예전: 올인원 공지사항에만 있어, 휴대폰에서 중요 공지를 고치면 이미 본 기사에게 다시 띄울 수 없었음
+//  사용: node sbtest/ts299.js <runner-allinone 폴더>
+const fs = require('fs'), path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src'), ix = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8');
+let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+ok(/<label class="check hidden" id="neReW"[^>]*><input type="checkbox" id="neRe"> 다시 알리기/.test(ix), '1 공지 고치는 창에 「다시 알리기」 칸');
+ok(/\$\('#neReW'\)\.classList\.toggle\('hidden', !n\); \$\('#neRe'\)\.checked = false;/.test(ix), '2 고칠 때만 보이고 늘 꺼진 채로 열림 (새 공지에는 없음)');
+ok(/renotify: !!\(NA\.edit && \$\('#neRe'\)\.checked\)/.test(ix), '3 켜고 저장하면 서버에 「다시 알리기」로 보냄');
+// 서버: 직함자가 고치며 다시 알리기를 켜면 「봤음」 기록이 지워져 다시 뜸
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate; const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src), J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+KDate.__setClock(() => Date.parse('2026-11-24T11:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '삼성1캠프' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+call('adm_createDriver', [tok, { name: '실장', loginId: 'boss01', driverType: '고정', phone: '010-4300-1019', schCampId: C1, baseRoute: '' }]);
+call('adm_createDriver', [tok, { name: '기사X', loginId: 'kx01', driverType: '고정', phone: '010-4300-1011', schCampId: C1, baseRoute: '' }]);
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { D[d.name] = d.id; });
+ev("writeFields_(SH.DRIVERS, findRow_(SH.DRIVERS, 'id', '" + D['실장'] + "'), { title: '운영자' }); 1");
+const TK = (n) => ev("createSession_('" + D[n] + "', true).token");
+const r1 = call('api_ntAdmSave', [TK('실장'), { id: '', title: '중요 공지', body: '내용', important: true, target: '', targetDrv: '', start: '', end: '', status: '게시', keep: [], add: [] }]);
+const nid = J("noticeAll_().map(function (x) { return x.id; })")[0];
+ok(r1.ok && nid, '4 직함자가 공지를 올림');
+ev("appendObj_(SH.SEEN, { kind: SEEN_KIND.NOTICE, key: '" + nid + "', driverId: '" + D['기사X'] + "', at: nowText_() }); 1");
+const seenN = () => J("readAll_(SH.SEEN).filter(function (o) { return o.kind === SEEN_KIND.NOTICE && String(o.key) === '" + nid + "'; }).length");
+const base = { id: nid, title: '중요 공지 (고침)', body: '내용2', important: true, target: '', targetDrv: '', start: '', end: '', status: '게시', keep: [], add: [] };
+call('api_ntAdmSave', [TK('실장'), Object.assign({}, base, { renotify: false })]);
+ok(seenN() === 1, '5 「다시 알리기」를 끄고 고치면 본 기록 그대로 (오타 수정)');
+call('api_ntAdmSave', [TK('실장'), Object.assign({}, base, { renotify: true })]);
+ok(seenN() === 0, '6 켜고 고치면 본 기록이 지워져 기사에게 다시 뜸');
+console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
