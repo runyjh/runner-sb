@@ -9162,12 +9162,14 @@ function schBuildUpload_(data, opt) {
   }).map(function (d) {
     // 소속 캠프가 없거나 직원(관리자·운영자·대표) 캠프인 사람은 '백업'으로 두고, 그날 칸에 적힌 캠프·노선·회전으로 출력한다
     const staff = TITLES.indexOf(str_(d.type)) >= 0 || TITLES.indexOf(str_(d.title)) >= 0 || isStaffCamp_(campById[d.campId] || d.camp || '');
-    const campOf = function (id) { return staff ? '백업' : campById[id] || ((d.type === '백업' || d.type === '외부용차') ? '백업' : ''); };
-    const base = { key: d.id, camp: campOf(d.campId), name: d.name, id: d.loginId, defRt: d.baseRoute || '', cells: pmGaveCells_(d, data.cells[d.id] || {}), leaveFrom: d.leaveDate || '' };
+    // (S267) 소속 캠프가 없고 기본노선이 「백업」(또는 빈칸)이면 단가코드가 고정이어도 백업으로 본다 → 그날 칸에 적힌 캠프 · 노선으로 출력
+    //  (예전: 단가코드가 백업 · 외부용차일 때만 → 노선 변경 예약으로 「캠프 없음 · 백업」이 된 고정 기사의 칸이 통째로 빠져 그 노선이 미입차로 잡힘)
+    const campOf = function (id, br) { return staff ? '백업' : campById[id] || ((d.type === '백업' || d.type === '외부용차' || /^(백업|용차|외부용차)?$/.test(str_(br).trim())) ? '백업' : ''); };
+    const base = { key: d.id, camp: campOf(d.campId, d.baseRoute), name: d.name, id: d.loginId, defRt: d.baseRoute || '', cells: pmGaveCells_(d, data.cells[d.id] || {}), leaveFrom: d.leaveDate || '' };
     // 노선 변경 예약이 걸린 기사: 날짜마다 그날의 캠프·기본노선으로
     if (d.segs) base.at = function (date) {
       const sg = d.segs.filter(function (x) { return x.from <= date && date <= x.to; })[0];
-      return sg ? Object.assign({}, base, { camp: campOf(sg.campId), defRt: sg.baseRoute || '' }) : base;
+      return sg ? Object.assign({}, base, { camp: campOf(sg.campId, sg.baseRoute), defRt: sg.baseRoute || '' }) : base;
     };
     return base;
   });
@@ -9192,7 +9194,7 @@ function schBuildUpload_(data, opt) {
   const weeks = [];
   for (let i = 0; i < data.dates.length; i += 7) weeks.push(data.dates.slice(i, i + 7));
   while (weeks.length < 2) weeks.push([]);
-  const res = { bizNo: opt.bizNo, wave: opt.wave, target: opt.target, dates: data.dates, weeks: weeks.map(function () { return []; }), keys: weeks.map(function () { return []; }), missing: [], dups: [], over7: [], badId: [] };
+  const res = { bizNo: opt.bizNo, wave: opt.wave, target: opt.target, dates: data.dates, weeks: weeks.map(function () { return []; }), keys: weeks.map(function () { return []; }), missing: [], dups: [], over7: [], badId: [], subMoved: [] };
 
   weeks.forEach(function (dates, widx) {
     const baseRouteSet = {}, baseOwner = {}, vendorOwner = {}, vacant = {}, entries = [], present = {}, dupe = {}, explicitMi = [];
@@ -9438,6 +9440,34 @@ function schBuildUpload_(data, opt) {
         m.priority = Math.max(m.priority, e.priority); m.mark = m.mark || e.mark;
       });
       entries.length = 0; merged.forEach(function (e) { entries.push(e); });
+    }
+    // (S267) 주 6일을 넘는 아이디: 품앗이로 받은 날은 그 기사의 서브아이디로 올린다 (대표 2026-11-29 · 예: 월~토 근무 + 일요일 품앗이 = 7일 → 일요일은 서브아이디)
+    //  · 서브아이디가 없거나, 서브아이디도 그날 이미 올라가거나 그 주에 꽉 찼으면 그대로 두고 「주7일」 경고로 남긴다 · 늦은 날의 품앗이부터 옮긴다
+    {
+      const maxD = opt.maxDays || 6, low = function (x) { return String(x || '').toLowerCase(); };
+      const subOf = {}, pmDay = {};
+      data.drivers.forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
+      (data.pmRows || []).forEach(function (pr) {
+        const d = data.drivers.filter(function (x) { return x.id === pr.driverId; })[0]; if (!d || !d.loginId) return;
+        const cs = pmNoUp_(d.id, data.cells[pr.id] || {});
+        dates.forEach(function (dt) { if (str_(cs[dt]).trim()) pmDay[low(d.loginId) + '|' + dt] = 1; });
+      });
+      Object.keys(idDays).forEach(function (k) {
+        const w = idDays[k], subs = subOf[k] || [];
+        if (!subs.length || Object.keys(w.dates).length <= maxD) return;
+        Object.keys(w.dates).sort().reverse().forEach(function (dt) {
+          if (Object.keys(w.dates).length <= maxD || !pmDay[k + '|' + dt]) return;
+          const sub = subs.filter(function (sid) { const sw = idDays[low(sid)]; return !sw || (!sw.dates[dt] && Object.keys(sw.dates).length < maxD); })[0];
+          if (!sub) return;
+          const sw = idDays[low(sub)] || (idDays[low(sub)] = { id: sub, name: w.name, dates: {}, camps: {} });
+          entries.forEach(function (e) {
+            if (e.row[0] !== dt || low(e.row[4]) !== k) return;
+            e.row[4] = sub; if (e.row[2]) sw.camps[e.row[2]] = 1;
+            res.subMoved.push([dt, e.row[2], w.id, sub, w.name, e.row[7]]);
+          });
+          delete w.dates[dt]; sw.dates[dt] = 1;
+        });
+      });
     }
     entries.sort(function (p, q) {
       if (p.row[0] !== q.row[0]) return p.row[0] < q.row[0] ? -1 : 1;
