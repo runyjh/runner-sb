@@ -1,0 +1,66 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c842899..4e9b315 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -322,6 +322,7 @@
+   .p-모집중 { background: var(--brand-weak); color: var(--brand); } .p-배차협의중 { background: var(--ok-weak); color: var(--ok); }
+   .p-배차확정 { background: #e6f4ea; color: #0b6b3a; } .p-완료 { background: var(--gray-weak); color: var(--sub); }
+   .p-모집마감, .p-취소 { background: var(--gray-weak); color: var(--faint); }
++  .p-모집실패 { background: #fde8e8; color: #b42318; }
+   .pa-d { display: grid; grid-template-columns: 110px 1fr 110px 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+   .pa-d > div { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+   .pa-d > div:nth-child(odd) { background: #fafbfc; color: var(--sub); font-weight: 600; }
+@@ -5007,7 +5008,7 @@
+ 
+   // ───── 품앗이 관리 (기사 앱 품앗이 일감) ─────
+   const PA = { jobs: [], count: {}, status: '전체', cur: '', ext: false }; // ext = (S182) 외부용 품앗이 켜짐 (끄면 러너 내부용 말 · 칸)
+-  const PA_ST = ['전체', '모집 중', '배차 협의중', '배차 확정', '완료', '모집 마감', '취소'];
++  const PA_ST = ['전체', '모집 중', '배차 협의중', '배차 확정', '완료', '모집 실패', '모집 마감', '취소']; // (S270) 모집 실패 = 기사를 못 구한 채 배차일이 지난 일감
+   const paKind = { '주간': '주간 ☀️', '야간': '야간 🌙', '일택': '일택 📦' };
+   const paBadge = (st) => '<span class="badge p-' + esc(String(st).replace(/\s/g, '')) + '">' + esc(st) + '</span>';
+   // (S182) 러너 내부용 말: 지원 → 신청함 · 지원 취소 → 신청 취소 (색은 원래 상태 그대로)
+@@ -6471,7 +6472,7 @@
+     if (e.target.id === 'paSelNone') { paSel.clear(); return renderPumasi(); }
+     if (e.target.id !== 'paDel' || PA.deleting) return;
+     const ids = [...paSel], jobs = PA.jobs.filter((j) => paSel.has(j.id));
+-    const live = jobs.filter((j) => ['모집 중', '배차 협의중', '배차 확정'].includes(j.status)).length;
++    const live = jobs.filter((j) => ['모집 중', '배차 협의중', '배차 확정', '모집 실패'].includes(j.status)).length;
+     if (!confirm(ids.length + '건의 품앗이 일감을 삭제할까요?\n신청 기록도 같이 지워지고 되돌릴 수 없습니다.' + (live ? '\n\n진행 중인 일감 ' + live + '건은 신청한 기사님께 취소 알림이 가고, 배차 확정된 일감은 기사스케줄 품앗이 칸도 지웁니다.' : ''))) return;
+     PA.deleting = true; paPaintBulk();
+     api('adm_pmDelete', ids).then((r) => {
+diff --git a/src/Index.html b/src/Index.html
+index bc1b15f..ea6d83a 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3327,8 +3327,8 @@
+   // 배송 아이디 (일감 올리는 기사 기준 문구) / 근무 가능일 올리는 기사 기준 문구
+   const PM_USE_LABEL = { '받는 기사 아이디': '받는 기사님 아이디로 배송', '주는 기사 아이디': '내(일감 주는 기사) 아이디로 배송', '협의': '협의해서 정함' };
+   const PM_USE_GV = { '받는 기사 아이디': '내 아이디로 배송', '주는 기사 아이디': '일감 주는 기사님 아이디로 배송', '협의': '상관없음 (협의)' };
+-  const PM_ST = { '모집 중': 'open', '배차 협의중': 'talk', '배차 확정': 'done', '모집 마감': 'closed', '취소': 'cancel', '완료': 'end' };
+-  const PM_STL = { '모집 마감': '모집 마감', '취소': '취소된 일감', '완료': '완료', '배차 확정': '배차 확정', '배차 협의중': '배차 협의중' };
++  const PM_ST = { '모집 중': 'open', '배차 협의중': 'talk', '배차 확정': 'done', '모집 마감': 'closed', '취소': 'cancel', '완료': 'end', '모집 실패': 'closed' };
++  const PM_STL = { '모집 실패': '모집 실패', '모집 마감': '모집 마감', '취소': '취소된 일감', '완료': '완료', '배차 확정': '배차 확정', '배차 협의중': '배차 협의중' };
+   let pmFrom = 'home', pmDetFrom = 'pumasi', pmCurId = '', pmMineKind = 'posted', pmFormData = null, pmEditId = '', pmAttach = null, pmRemoveAttach = false;
+   const won = (v) => (v === '' || v == null) ? '' : Number(v).toLocaleString('ko-KR') + '원';
+   const pmDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return d || ''; return (+p[1]) + '/' + (+p[2]) + ' (' + DOWK[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 83ebd55..acd1406 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -107,12 +107,14 @@ function pmPast_(x, today) {
+ /** 지원 줄이 끝난 일인지 (그 일감의 구분으로) */
+ function pmAppPast_(a, byId, today) { return pmPast_(byId[a.jobId] || a, today); }
+ function pmJobMap_(d) { if (!d._byId) { d._byId = {}; d.jobs.forEach(function (j) { d._byId[j.id] = j; }); } return d._byId; }
++const PM_FAIL = '모집 실패'; // (S270) 화면에만 쓰는 상태 (시트에는 저장하지 않음)
+ const PM_DONE_SHOW = 10; // (S202) 일감 받기 목록에 보이는 배차 확정 카드(묶음) 수 · 내 것은 따로 더 보임
+-/** 화면 상태: 배차 확정이고 배차일이 지났으면(야간은 그날 7시) '완료' */
++/** 화면 상태: 배차 확정이고 배차일이 지났으면(야간은 그날 7시) '완료' · (S270) 기사를 못 구한 채(모집 중 · 협의중) 배차일이 지났으면 '모집 실패' — 저장된 상태는 그대로, 이력으로만 */
+ function pmView_(j, today) {
+   const known = Object.keys(PST).some(function (k) { return PST[k] === j.status; });
+   const st = known ? j.status : PST.OPEN;
+-  return st === PST.DONE && pmPast_(j, today) ? '완료' : st;
++  if (!pmPast_(j, today)) return st;
++  return st === PST.DONE ? '완료' : st === PST.OPEN || st === PST.TALK ? PM_FAIL : st;
+ }
+ /** 목록 카드 (공개 항목만) */
+ function pmCard_(j, me, apps, today) {

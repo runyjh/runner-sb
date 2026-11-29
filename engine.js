@@ -14592,12 +14592,14 @@ function pmPast_(x, today) {
 /** 지원 줄이 끝난 일인지 (그 일감의 구분으로) */
 function pmAppPast_(a, byId, today) { return pmPast_(byId[a.jobId] || a, today); }
 function pmJobMap_(d) { if (!d._byId) { d._byId = {}; d.jobs.forEach(function (j) { d._byId[j.id] = j; }); } return d._byId; }
+const PM_FAIL = '모집 실패'; // (S270) 화면에만 쓰는 상태 (시트에는 저장하지 않음)
 const PM_DONE_SHOW = 10; // (S202) 일감 받기 목록에 보이는 배차 확정 카드(묶음) 수 · 내 것은 따로 더 보임
-/** 화면 상태: 배차 확정이고 배차일이 지났으면(야간은 그날 7시) '완료' */
+/** 화면 상태: 배차 확정이고 배차일이 지났으면(야간은 그날 7시) '완료' · (S270) 기사를 못 구한 채(모집 중 · 협의중) 배차일이 지났으면 '모집 실패' — 저장된 상태는 그대로, 이력으로만 */
 function pmView_(j, today) {
   const known = Object.keys(PST).some(function (k) { return PST[k] === j.status; });
   const st = known ? j.status : PST.OPEN;
-  return st === PST.DONE && pmPast_(j, today) ? '완료' : st;
+  if (!pmPast_(j, today)) return st;
+  return st === PST.DONE ? '완료' : st === PST.OPEN || st === PST.TALK ? PM_FAIL : st;
 }
 /** 목록 카드 (공개 항목만) */
 function pmCard_(j, me, apps, today) {
