@@ -1,0 +1,31 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 09366be..4ce386c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7090,7 +7090,8 @@
+     api('adm_memoSave', { date: date, time: time, content: content, cat: cat, pin: pin, rep: rp, until: until, color: color }).then((r) => {
+       if (!r.ok) return toast(r.msg);
+       $('#memoText').value = ''; $('#memoTime').value = ''; // 글자색은 이어서 쓸 수 있게 그대로 둠
+-      if (rp || pin) { $('#memoPin').checked = false; $('#memoRep').value = ''; $('#memoUntil').value = ''; memoOptSync($('#memoAdd'), selDate); toast(rp ? '🔁 ' + repTxt(rp) + ' 반복 메모를 추가했습니다.' : '📌 항상 보기 메모를 추가했습니다.'); return openMonth(memoMonth, selDate); }
++      if (rp || pin) { HM.at = 0; DSB.memos = null; $('#memoPin').checked = false; $('#memoRep').value = ''; $('#memoUntil').value = ''; memoOptSync($('#memoAdd'), selDate); toast(rp ? '🔁 ' + repTxt(rp) + ' 반복 메모를 추가했습니다.' : '📌 항상 보기 메모를 추가했습니다.'); return openMonth(memoMonth, selDate); }
++      HM.at = 0; DSB.memos = null; // (S303) 홈 · 대시보드의 오늘 업무도 새로 받게 (완료 · 댓글 때와 같게)
+       upsertMemo(r.memo);
+       if (r.memo.date !== selDate) toast(dateLabel(r.memo.date) + '에 추가했습니다.');
+     }).catch(() => {}).finally(() => { b.disabled = false; });
+@@ -7155,6 +7156,7 @@
+       if (!confirm((m.base ? '🔁 반복 메모입니다. 지우면 모든 날짜(' + repTxt(m.rep) + ')에서 사라집니다.\n이 날만 빼려면 삭제 대신 완료에 체크하세요.\n\n' : '이 메모를 삭제할까요?\n\n') + m.content.slice(0, 80))) return;
+       api('adm_memoDelete', id).then((r) => {
+         if (!r.ok) return toast(r.msg);
++        HM.at = 0; DSB.memos = null; // (S303)
+         if (m.base || m.pin) return openMonth(memoMonth, selDate);
+         memos = memos.filter((x) => x.id !== id); renderCal(); renderDay(); refreshLate();
+       }).catch(() => {});
+@@ -7181,7 +7183,7 @@
+       // 반복의 한 날짜를 고치면 반복 전체(시작일 포함)를 고친다 → 원본 ID 로 저장
+       api('adm_memoSave', { id: m.base || id, date: date, time: time, content: content, cat: cat, pin: pin, rep: rp, until: until, color: $('[data-o="color"]', box).dataset.v || '' }).then((r) => {
+         if (!r.ok) { toast(r.msg); e.target.disabled = false; return; }
+-        box.dataset.done = '1';
++        box.dataset.done = '1'; HM.at = 0; DSB.memos = null; // (S303)
+         if (m.base || m.pin || rp || pin) { toast(rp ? '🔁 ' + repTxt(rp) + ' 반복으로 저장했습니다.' : '저장했습니다.'); return openMonth(memoMonth, selDate); }
+         if (r.memo.date !== m.date) toast(dateLabel(r.memo.date) + '(으)로 옮겼습니다.');
+         upsertMemo(r.memo); refreshLate();
