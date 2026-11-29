@@ -53,10 +53,10 @@ const nRet = (t) => (t.match(/"보류금 반환"/g) || []).length;
 // 11월 (퇴사월 다음 달): 기사C 는 배송 없음 · 늦게 들어온 분실파손 9,800 만 있음
 let s = month('2026-11', mk('2026-10-26', '2026-11-25', (d) => [row('배송', 'bdrv01', '212B', d, 120, 1100, 0)]), [['2026-10-15', '군포1캠프', 'cdrv01', '분실', '상품', 1, 9800, '러너', 'W9', '물건']]);
 const c11 = slipOf(s, '기사C'), dC = (s.drivers || []).find((x) => x.name === '기사C');
-ok(dC && !nRet(c11) && dC.net < 0 && dC.net > -20000, '1 퇴사월 다음 달: 보류금 반환 안 함 (기사C 실입금 ' + (dC ? dC.net : '없음') + ')');
+ok(dC && !nRet(c11) && dC.net === 0, '1 퇴사월 다음 달: 보류금 반환 안 함 · 마이너스는 넘김(S266) → 실입금 ' + (dC ? dC.net : '없음'));
 const wh = (s.warnings || []).find((w) => w.key === 'leaveHold'), wm = (s.warnings || []).find((w) => w.key === 'minus');
 ok(!wh || !(wh.items || []).length, '2 「퇴사 후 근무로 미룸」 경고는 안 뜸 (잡아 두는 달)');
-ok(wm && /기사C/.test(JSON.stringify(wm.items)) && /퇴사자: 보류금 반환 뒤에 늦게 들어온 공제/.test(JSON.stringify(wm.items)), '3 실입금 마이너스 경고: 퇴사자 안내 문구');
+ok(!wm || !/기사C/.test(JSON.stringify(wm.items)), '3 보류 중 마이너스는 넘기므로 실입금 마이너스 경고에 안 뜸 (S266)');
 const tb = call('adm_stlTable', [tok, 'leave', '2026-11']);
 const rowC = ((tb && tb.rows) || []).find((r) => /기사C/.test(JSON.stringify(r)));
 ok(rowC && rowC._calc && rowC._calc.back === '2026-12' && /익월·익익월/.test(rowC._calc.memo), '4 퇴사자 보류금 설정: 반환 정산월 = 다다음 달 2026-12 (' + (rowC && rowC._calc ? rowC._calc.back : JSON.stringify(tb).slice(0, 120)) + ')');
@@ -73,6 +73,8 @@ s = month('2027-01', mk('2026-12-26', '2027-01-25', (d) => [row('배송', 'bdrv0
 const c01 = slipOf(s, '기사C'), a01 = slipOf(s, '기사A');
 ok(nRet(a01) === 1 && /미뤘던/.test(a01), '9 그다음 달: 기사A 미뤘던 보류금 반환');
 ok(!nRet(c01), '10 기사C 는 두 번 주지 않음');
+const wm01 = (s.warnings || []).find((w) => w.key === 'minus');
+ok(wm01 && /기사C/.test(JSON.stringify(wm01.items)) && /퇴사자: 보류금 반환 뒤에 늦게 들어온 공제/.test(JSON.stringify(wm01.items)), '10-1 반환 뒤에 들어온 공제 → 실입금 마이너스 경고에 퇴사자 안내 문구');
 const src = require('fs').readFileSync(path.join(SRC, 'Settle.gs'), 'utf8');
 ok(/stlDates_\(stlAddMonth_\(m, 2\)/.test(src), '11 정산서 안내 문구의 반환일 = 다다음 달 정산 지급일');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과');

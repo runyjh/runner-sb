@@ -1,0 +1,95 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index ce990c1..a2b2f01 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -176,7 +176,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외
+ let _stlSS = null, _stlTv = null, _stlFresh = false;
+ const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
+ // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
+-const STL_CALC_VER = '20261129a'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
++const STL_CALC_VER = '20261129b'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+ const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
+ const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules'];
+ // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
+@@ -1845,12 +1845,17 @@ function stlCompute_(month, opts) {
+     if (a.to && month > a.to.slice(0, 7)) return;
+     addAdj(stlAcct_(X, D, a.name, a.acct), a.item, stlNum_(a.amt), '정기 (설정)', true);
+   });
+-  const leaveReg = {}, leaveHold = {};
++  const leaveReg = {}, leaveHold = {}, leaveCarry = {}, leaveOpen = {};
+   // (S157) 퇴사 후 근무: 반환할 달에 본인 배송(쿠팡 정산 파일)이 있으면 반환을 다음 달로 미룬다 (그 달 분실파손이 다음 달에 들어오므로)
+   const leaveRet = function (id, m, amt, name) {
+     const rt = stlLeaveReturn_(m, month, id, X, ctx, kinds, !!(S[id] && S[id].rows > 0));
+     if (rt.pay) addAdj(id, '보류금 반환', amt, Number(m.slice(5)) + '월 퇴사 보류금 반환 (분실파손·미차감분 정산 끝' + (rt.late ? ' · 퇴사 후 근무로 미뤘던 것' : '') + ')', true);
+     if (rt.hold || rt.cap) leaveHold[id] = { m: m, amt: amt, name: name, cap: !!rt.cap, wait: !!rt.wait };
++    if (rt.pay) { // (S266) 보류 기간에 넘겨 둔 마이너스를 반환하는 달에 한 번에 뺀다
++      const cr = stlLeaveCarried_(m, month, id);
++      if (cr.amt > 0) addAdj(id, STL_CARRY_DED, cr.amt, '보류 기간 마이너스 (' + cr.from.join(' · ') + ') — 보류금 반환에서 정산', true);
++      if (cr.open.length) leaveOpen[id] = { name: name, open: cr.open };
++    }
+   };
+   stlRead_('stl_leave').forEach(function (a) {
+     const id = stlAcct_(X, D, a.name, a.acct), m = str_(a.month).slice(0, 7), amt = stlNum_(a.amt) || cfg.leaveAmt;
+@@ -1949,7 +1954,13 @@ function stlCompute_(month, opts) {
+   const drivers = [], slips = {};
+   const tot = { qty: 0, pay: 0, invoice: 0, supply: 0, tax: 0, san: 0, goy: 0, depDed: 0, depAdd: 0, net: 0, loss: 0, lossCp: 0, lossInc: 0, yongInc: 0, otherInc: 0, profit: 0, runnerIns: 0, fbCut: 0, fbKeep: 0, insGain: 0, sales: 0 };
+   Object.keys(S).forEach(function (id) {
+-    const s = S[id], f = fin(id, extraAdj[id]);
++    const s = S[id]; let f = fin(id, extraAdj[id]);
++    // (S266) 보류금을 잡아 두는 달(반환 전)의 마이너스 → 받지 않고 반환 달로 넘김 (실입금 0)
++    if (leaveHold[id] && !leaveHold[id].cap && f.net < 0) {
++      const cv = -f.net;
++      f = fin(id, (extraAdj[id] || []).concat([{ item: STL_CARRY_ADD, amt: cv, memo: '이 달 마이너스 ' + won_(cv) + '원은 받지 않고 퇴사 보류금 반환 때 정산', auto: true }]));
++      leaveCarry[id] = cv;
++    }
+     const o = s.owner;
+     const p = payRows[id] || {};
+     const workers = Object.keys(s.workers).map(function (w) {
+@@ -2043,6 +2054,9 @@ function stlCompute_(month, opts) {
+   W('leaveHold', '퇴사 후 근무가 있어 퇴사 보류금 반환을 다음 달로 미룸 (그 달 분실파손이 다음 달에 들어옴)', hKeys.map(function (k) {
+     const h = leaveHold[k]; return (ownerNm(k) || h.name) + ' · ' + Number(h.m.slice(5)) + '월 퇴사 · ' + won_(h.amt) + '원' + (h.cap ? ' · 퇴사월에서 6달째라 더 미루지 않고 이 달에 반환함 (계속 일하면 보류금을 다시 걸지 확인해 주세요)' : '');
+   }), 'info');
++  // (S266) 보류 기간 마이너스를 넘긴 기사 · 지난달을 마감 안 해 넘어올 금액을 모르는 기사
++  W('leaveCarry', '퇴사 보류 중 마이너스 → 이 달에 받지 않고 보류금 반환 달로 넘김 (입금 목록에 안 뜸)', Object.keys(leaveCarry).map(function (k) { return (ownerNm(k) || (leaveHold[k] || {}).name || k) + ' · ' + won_(leaveCarry[k]) + '원'; }), 'info');
++  W('leaveOpen', '퇴사 보류금 반환: 그 전 달을 아직 마감하지 않아 넘어올 마이너스를 알 수 없음 — 앞 달부터 마감해 주세요', Object.keys(leaveOpen).map(function (k) { return (ownerNm(k) || leaveOpen[k].name || k) + ' · ' + leaveOpen[k].open.map(function (x) { return Number(x.slice(5)) + '월'; }).join(' · ') + ' 미마감'; }), 'warn');
+   // 사용 중인 메인 아이디인데 정산기간 끝까지 10일 이상 배송이 없음 → 퇴사·정지 확인
+   //   기준일 = 정산서에 있는 마지막 날짜 (진행 중인 달은 정산기간 끝이 아니라 올라온 데까지)
+   const idle = [];
+@@ -2105,7 +2119,7 @@ function stlCompute_(month, opts) {
+       coupangNet: company.supplyCp - company.lossSup - company.vendorCut,
+       invSupply: stlInvoiceOf_(company.supplyCp, company.lossCp, cfg).supply, invVat: stlInvoiceOf_(company.supplyCp, company.lossCp, cfg).vat, invTotal: stlInvoiceOf_(company.supplyCp, company.lossCp, cfg).total // 쿠팡 세금계산서 = 실제 입금
+     },
+-    dates: stlDates_(month, cfg), warnings: warnings, leaveHold: Object.keys(leaveHold).filter(function (k) { return !leaveHold[k].cap; }), yong: yongOut, advAuto: advAuto, // (S157) 반환을 미룬 정산 묶음 (마감하면 그대로 남아 다음 달이 보고 반환)
++    dates: stlDates_(month, cfg), warnings: warnings, leaveHold: Object.keys(leaveHold).filter(function (k) { return !leaveHold[k].cap; }), leaveCarry: leaveCarry, yong: yongOut, advAuto: advAuto, // (S157) 반환을 미룬 정산 묶음 (마감하면 그대로 남아 다음 달이 보고 반환)
+     vendors: X.vendors.list.map(function (v) { return v.name; })
+   };
+   return { summary: summary, slips: slips };
+@@ -2347,6 +2361,8 @@ function stlFinish_(s, adjs, items, cfg, campIns) {
+   put('용차지출', s.yongCut);
+   adjs.forEach(function (a) {
+     let L = lines[a.item];
++    if (!L && a.item === STL_CARRY_ADD) L = lines[a.item] = { name: a.item, side: '지급', method: '입금가산', taxCut: false, show: '금액 있을 때', order: 2.9, amt: 0, memo: [] }; // (S266)
++    if (!L && a.item === STL_CARRY_DED) L = lines[a.item] = { name: a.item, side: '차감', method: '직접입력', taxCut: false, show: '금액 있을 때', order: 11.6, amt: 0, memo: [] };
+     if (!L) L = lines[a.item] = { name: a.item, side: '차감', method: '직접입력', taxCut: false, show: '금액 있을 때', order: 98, amt: 0, memo: [], unknown: true };
+     L.amt += a.amt;
+     if (a.memo) L.memo.push(a.memo);
+@@ -2418,6 +2434,19 @@ function stlFinish_(s, adjs, items, cfg, campIns) {
+ }
+ 
+ const STL_ADV_ITEM = '가불금 상환';
++// (S266) 퇴사 보류 기간의 마이너스는 그 달에 받지 않고 보류금 반환 달로 넘겨 한 번에 정산 (대표 결정 2026-11-29)
++//  잡아 두는 달: 「보류금에서 차감 예정」(+마이너스만큼 · 입금에만 더함) → 실입금 0 · 입금 목록에 안 뜸 / 반환 달: 「보류 기간 공제 (이월)」(−넘어온 합계)
++const STL_CARRY_ADD = '보류금에서 차감 예정', STL_CARRY_DED = '보류 기간 공제 (이월)';
++/** 퇴사월 m 다음 달부터 month 전달까지, 마감한 달에 넘겨 둔 마이너스 합계 · 아직 마감 안 한 달 목록 (그 달은 금액을 알 수 없음) */
++function stlLeaveCarried_(m, month, gid) {
++  let amt = 0; const open = [], from = [];
++  for (let k = stlAddMonth_(m, 1), n = 0; k < month && n < 8; k = stlAddMonth_(k, 1), n++) {
++    if (!stlClosedInfo_(k)) { open.push(k); continue; }
++    const c = stlClosedLoad_(k), lc = c.summary && c.summary.leaveCarry, v = lc ? stlNum_(lc[gid]) : 0;
++    if (v > 0) { amt += v; from.push(Number(k.slice(5)) + '월 ' + won_(v) + '원'); }
++  }
++  return { amt: amt, open: open, from: from };
++}
+ /** 상환일 → 그 날짜 이후(같은 날 포함) 첫 기사 지급이 있는 정산월. 예: 지급일 20일이면 11-20 → 2026-10 정산, 11-21 → 2026-11 정산 */
+ function stlAdvMonth_(due, cfg) {
+   const d = stlYmd_(due);
