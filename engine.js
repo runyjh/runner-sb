@@ -15889,6 +15889,9 @@ function pmA_(driverId, name, j, kind, who) {
 /** 알림을 시트에 쌓고 받는 기사의 알림 버전을 올린다 (앱이 다음 확인 때 바로 가져감) */
 function pmAlertAdd_(list) {
   list = (list || []).filter(function (a) { return a && a.driverId; });
+  // (S263) 그 알림의 메뉴가 꺼진 기사에게는 알림함에도 남기지 않는다 (예전: 휴대폰 알림만 안 보내고 알림함에는 저장 → 나중에 메뉴를 켜면 지난 「정산서 마감」 알림이 한꺼번에 보임)
+  //  규칙은 휴대폰 알림과 같음: 예외로 열어 둔 기사는 그대로 받음 · 게시판 · 확인 알림처럼 메뉴와 상관없는 알림은 그대로
+  if (typeof menuAlertFilter_ === 'function') list = menuAlertFilter_(list);
   if (!list.length) return;
   const now = nowText_();
   appendObjs_(SH.PALERT, list.map(function (a) { return { id: uniqId_('N'), driverId: a.driverId, name: a.name, jobId: a.jobId, kind: a.kind, text: a.title + ' · ' + a.text, createdAt: now, readAt: '' }; }));
