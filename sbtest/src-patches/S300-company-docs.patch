@@ -1,0 +1,245 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index a2b8006..5be007c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -17980,8 +17980,99 @@
+         '<div class="co-row" style="align-items:start"><label>쿠팡 로고 (그림)</label><div><div id="bizLogoBox" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"></div>' +
+           '<p class="sub" style="margin:6px 0 0;font-size:12px">쿠팡 <b>개인정보 제3자 제공 동의</b> 서류의 왼쪽 위에 올린 그림 그대로 찍힙니다. 원본 서류에서 로고 부분만 잘라 올려 주세요.</p>' +
+           '<input type="file" id="bizLogoFile" accept="image/png,image/jpeg" class="hidden"></div></div></div>' +
+-      '<div style="margin-top:14px"><button class="btn" type="button" id="bizSave">저장</button></div>';
+-    cfgBizStamp(); cfgBizLogo();
++      '<div style="margin-top:14px"><button class="btn" type="button" id="bizSave">저장</button></div>' +
++      '<div class="cfg-card" style="max-width:640px;margin-top:18px" id="coDocCard"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h4 style="margin:0">📁 회사 서류 보관</h4><button class="btn ghost" type="button" id="coDocAdd">+ 서류 추가</button></div>' +
++        '<p class="sub" style="margin:4px 0 10px;font-size:12px">계약서 · 사업자등록증 · 통장 사본 · 허가증 · 도장 · 로고 · 사무실 사진 같은 회사 서류의 원본을 보관합니다. (위의 도장 · 로고 칸은 서류에 찍히는 용도라 작게 줄여 저장되고, 여기는 원본 그대로 둡니다.) 사진(JPG · PNG)과 PDF · 한 서류에 여러 장 · 올리면 바로 저장됩니다. 관리자만 볼 수 있고 기사앱에는 보이지 않습니다.</p>' +
++        '<div id="coDocBox"><div class="sub" style="padding:14px 0;font-size:13px">불러오는 중…</div></div></div>';
++    cfgBizStamp(); cfgBizLogo(); coDocLoad();
++  }
++  // ── (S300) 회사 서류 보관: 계약서 · 사업자등록증 · 통장 사본 (사진 · PDF 여러 장 · 올리면 바로 저장)
++  const CODOC = { docs: null, busy: false, pick: null };
++  function coDocLoad() {
++    if (CODOC.docs) coDocPaint();
++    api('adm_coDocList').then((r) => { if (r.ok) { CODOC.docs = r.docs; coDocPaint(); } else if (!CODOC.docs && $('#coDocBox')) $('#coDocBox').innerHTML = '<div class="sub" style="padding:14px 0;font-size:13px">' + esc(r.msg || '불러오지 못했습니다.') + '</div>'; }).catch(() => { if (!CODOC.docs && $('#coDocBox')) $('#coDocBox').innerHTML = '<div class="sub" style="padding:14px 0;font-size:13px">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div>'; });
++  }
++  function coDocPaint() {
++    const box = $('#coDocBox'); if (!box || !CODOC.docs) return;
++    box.innerHTML = CODOC.docs.map((d, i) => {
++      const files = d.files.map((f, k) => '<span style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden"><button type="button" data-cdview="' + esc(f.id) + '" style="border:0;background:none;padding:5px 8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--brand)" title="' + esc(f.name) + ' · 눌러서 보기">' + (/pdf/.test(f.mime) ? '📄 PDF' : '🖼 ' + (k + 1) + '장') + '</button><button type="button" data-cdfdel="' + esc(f.id) + '" style="border:0;border-left:1px solid var(--line);background:none;padding:5px 7px;cursor:pointer;font-size:12px;color:var(--faint)" title="이 한 장 지우기">✕</button></span>').join('');
++      return '<div data-cdi="' + i + '" style="border-top:1px solid var(--line);padding:11px 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:14px">' + esc(d.name) + '</b> <span class="sub" style="font-size:12px">' + (d.files.length ? d.files.length + '개 · ' + esc(String(d.at || '').slice(0, 10)) + ' 올림' : '아직 없음') + '</span></div>' +
++        '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" type="button" data-cdact="up">올리기</button>' + (d.id ? '<button class="btn sm ghost" type="button" data-cdact="memo">메모</button>' + (d.base ? '' : '<button class="btn sm ghost" type="button" data-cdact="name">이름</button>') + '<button class="btn sm ghost danger-t" type="button" data-cdact="del">지우기</button>' : '') + '</div></div>' +
++        (d.memo ? '<div class="sub" style="font-size:12px;margin-top:4px;white-space:pre-wrap">📝 ' + esc(d.memo) + '</div>' : '') +
++        (files ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' + files + '</div>' : '') + '</div>';
++    }).join('') + (CODOC.busy ? '<div class="sub" style="padding:8px 0;font-size:12px">' + esc(CODOC.busy) + '</div>' : '');
++  }
++  function coDocPickEl() {
++    let i = $('#coDocPick');
++    if (!i) {
++      i = document.createElement('input'); i.type = 'file'; i.id = 'coDocPick'; i.className = 'hidden'; i.multiple = true;
++      i.accept = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf';
++      document.body.appendChild(i);
++      i.addEventListener('change', () => { const fs = [...i.files]; i.value = ''; if (fs.length && CODOC.pick) coDocUpload(CODOC.pick, fs); });
++    }
++    return i;
++  }
++  /** 파일 → { data, mime } (사진은 긴 변 3000px JPG 로 · 글씨가 읽히게 크게 · PDF 는 그대로 최대 7MB) */
++  async function coDocRead(f) {
++    const mime = DOC_TYPE(f);
++    if (!mime) throw new Error(f.name + ': jpg · png · pdf 파일만 올릴 수 있습니다.');
++    if (mime === 'application/pdf') {
++      if (f.size > 7 * 1024 * 1024) throw new Error(f.name + ': 파일이 너무 큽니다. (PDF 최대 7MB)');
++      const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => no(new Error(f.name + ': 파일을 읽지 못했습니다.')); fr.readAsDataURL(f); });
++      return { data, mime };
++    }
++    const c = await compressImage(f, 3000, 0.9);
++    return { data: c.data, mime: c.mime || 'image/jpeg' };
++  }
++  /** 고른 파일을 한 개씩 차례로 올림 (하나가 실패하면 거기서 멈추고 올라간 것까지는 남음) */
++  async function coDocUpload(doc, fs) {
++    if (CODOC.busy) return toast('올리는 중입니다. 잠시만 기다려 주세요.');
++    let id = doc.id, done = 0;
++    try {
++      for (let k = 0; k < fs.length; k++) {
++        CODOC.busy = '올리는 중… (' + (k + 1) + '/' + fs.length + ') ' + fs[k].name; coDocPaint();
++        const x = await coDocRead(fs[k]);
++        const r = await api('adm_coDocSave', { id: id || '', name: doc.name, file: { name: fs[k].name, mime: x.mime, data: x.data } });
++        if (!r.ok) throw new Error(r.msg || '올리지 못했습니다.');
++        id = r.id; CODOC.docs = r.docs; done++;
++      }
++      toast('「' + doc.name + '」 ' + done + '개를 올렸습니다.');
++    } catch (e) { toast((done ? done + '개는 올라갔고, 다음에서 멈췄습니다 — ' : '') + String(e && e.message || e)); }
++    CODOC.busy = false; coDocPaint();
++  }
++  function coDocView(d, f) {
++    $('#docTitle').textContent = d.name + ' · ' + (f.name || '');
++    $('#docView').innerHTML = '<div class="spin"></div>';
++    $('#docDl').classList.add('hidden');
++    $('#docModal').classList.remove('hidden');
++    api('adm_coDocFile', d.id, f.id).then((r) => {
++      if (!r.ok) { $('#docView').innerHTML = '<div style="color:#fff;padding:24px">' + esc(r.msg) + '</div>'; return; }
++      const bin = atob(r.data), bytes = new Uint8Array(bin.length);
++      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
++      if (docUrl) URL.revokeObjectURL(docUrl);
++      docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
++      $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
++      $('#docDl').href = docUrl; $('#docDl').download = r.name || d.name; $('#docDl').classList.remove('hidden');
++    }).catch(() => { $('#docView').innerHTML = ''; });
++  }
++  function coDocClick(e) {
++    if (e.target.closest('#coDocAdd')) {
++      const nm = (prompt('서류 이름을 적어 주세요 (예: 화재보험 증권)') || '').trim();
++      if (!nm) return true;
++      CODOC.pick = (CODOC.docs || []).find((d) => d.name === nm) || { id: '', name: nm.slice(0, 40) }; coDocPickEl().click(); return true;
++    }
++    const row = e.target.closest('[data-cdi]'); if (!row || !CODOC.docs) return false;
++    const d = CODOC.docs[+row.dataset.cdi]; if (!d) return true;
++    const v = e.target.closest('[data-cdview]'), fd = e.target.closest('[data-cdfdel]'), act = (e.target.closest('[data-cdact]') || { dataset: {} }).dataset.cdact;
++    const after = (r) => { if (!r.ok) return toast(r.msg); CODOC.docs = r.docs; coDocPaint(); };
++    if (v) { const f = d.files.find((x) => x.id === v.dataset.cdview); if (f) coDocView(d, f); return true; }
++    if (CODOC.busy) { toast('올리는 중입니다. 잠시만 기다려 주세요.'); return true; }
++    if (fd) { const f = d.files.find((x) => x.id === fd.dataset.cdfdel); if (f && confirm('「' + d.name + '」에서 이 파일을 지울까요?\n' + f.name + '\n\n지우면 되돌릴 수 없습니다.')) api('adm_coDocDel', d.id, f.id).then((r) => { after(r); if (r.ok) toast('지웠습니다.'); }).catch(() => {}); return true; }
++    if (act === 'up') { CODOC.pick = d; coDocPickEl().click(); return true; }
++    if (act === 'memo') { const m = prompt('「' + d.name + '」 메모 (예: 만기일 · 보증금 · 계좌번호 끝자리)', d.memo || ''); if (m !== null) api('adm_coDocSave', { id: d.id, memo: m.trim() }).then(after).catch(() => {}); return true; }
++    if (act === 'name') { const n = (prompt('서류 이름', d.name) || '').trim(); if (n && n !== d.name) api('adm_coDocSave', { id: d.id, name: n }).then(after).catch(() => {}); return true; }
++    if (act === 'del') { if (confirm('「' + d.name + '」 서류를 통째로 지울까요? (파일 ' + d.files.length + '개' + (d.memo ? ' · 메모' : '') + ')\n\n지우면 되돌릴 수 없습니다.')) api('adm_coDocDel', d.id).then((r) => { after(r); if (r.ok) toast('지웠습니다.'); }).catch(() => {}); return true; }
++    return true;
+   }
+   function cfgBizLogo() {
+     const b = $('#bizLogoBox'); if (!b) return;
+@@ -18011,6 +18102,7 @@
+     return c.toDataURL('image/png');
+   }
+   $('#cfgBiz').addEventListener('click', (e) => {
++    if (e.target.closest('#coDocCard')) { coDocClick(e); return; }
+     if (e.target.closest('#bizStampPick')) { $('#bizStampFile').click(); return; }
+     if (e.target.closest('#bizStampDel')) { BIZ.stamp = ''; cfgBizStamp(); toast('[저장]을 눌러야 지워집니다.'); return; }
+     if (e.target.closest('#bizLogoPick')) { $('#bizLogoFile').click(); return; }
+diff --git a/src/Code.gs b/src/Code.gs
+index 7758de8..41074ee 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -839,7 +839,7 @@ function run0_(fn, t0) {
+ }
+ /** 데이터를 바꾸지 않는 함수 (Firestore 사본을 오래된 것으로 표시하지 않음). 여기에 없는 함수는 저장으로 보고 표시한다. */
+ const FS_READ_FNS = ['adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
+-  'adm_check', 'adm_companyGet', 'adm_fsStatus', 'adm_fsToken', 'adm_fsRebuild', 'adm_getDoc', 'adm_getDriver', 'adm_listDrivers', 'adm_login', 'adm_logout', 'adm_changePassword',
++  'adm_check', 'adm_companyGet', 'adm_coDocList', 'adm_fsStatus', 'adm_fsToken', 'adm_fsRebuild', 'adm_getDoc', 'adm_getDriver', 'adm_listDrivers', 'adm_login', 'adm_logout', 'adm_changePassword',
+   'adm_memoMonth', 'api_memoMonth', 'adm_memoPastUndone', 'adm_noticeList', 'adm_perf', 'adm_perfDrv', 'adm_perfStats', 'adm_pmJob', 'adm_pmList', 'adm_cpFixList', 'adm_rcList', 'adm_reveal',
+   'adm_routeAll', 'adm_routeVolumes', 'adm_myVol', 'api_myVol', 'adm_schRange', 'adm_schUploadTable', 'adm_schWeek', 'adm_schYear', 'adm_stlDrivers', 'adm_stlFund', 'adm_stlIdsView',
+   'adm_stlMonth', 'adm_stlPayList', 'adm_stlPnl', 'adm_stlRoundInfo', 'adm_stlSlip', 'adm_stlTable', 'adm_stlTax', 'adm_tiList',
+@@ -2809,6 +2809,117 @@ function adm_setTempPasswordBulk(token, ids, opt) {
+   });
+ }
+ 
++// ───── (S300) 회사 서류 보관: 올인원 설정 › 사업자 정보 — 사무실 부동산 계약서 · 사업자등록증 · 사업자통장 사본 등 (사진 · PDF 여러 장) ─────
++//  파일 = 비공개 저장소 '회사 서류' 폴더 · 목록 = 스크립트 속성 CO_DOCS (JSON) · 관리자만 (기사앱에는 길이 없음)
++const CO_DOC_BASE = ['사무실 부동산 계약서', '사업자등록증', '사업자통장 사본', '쿠팡 원계약서', '러너 화물운송허가증', '러너 도장', '회사 로고', '사무실 전경']; // 처음부터 보이는 칸 (비어 있어도 보임)
++const CO_DOC_MAX = 40, CO_DOC_FILES = 20, CO_DOC_BYTES = 8 * 1024 * 1024;
++function coDocFolder_() {
++  const p = props_();
++  if (p.CO_DOC_FOLDER) { try { return DriveApp.getFolderById(p.CO_DOC_FOLDER); } catch (e) { /* 새로 */ } }
++  const root = DriveApp.getFolderById(p.ROOT_FOLDER_ID), it = root.getFoldersByName('회사 서류');
++  const f = it.hasNext() ? it.next() : root.createFolder('회사 서류');
++  PropertiesService.getScriptProperties().setProperty('CO_DOC_FOLDER', f.getId());
++  _props = null;
++  return f;
++}
++function coDocsRead_() {
++  let list = [];
++  try { list = JSON.parse(PropertiesService.getScriptProperties().getProperty('CO_DOCS') || '[]') || []; } catch (e) { list = []; }
++  if (!Array.isArray(list)) list = [];
++  return list.filter(function (d) { return d && d.id; }).map(function (d) { return { id: String(d.id), name: str_(d.name), memo: str_(d.memo), at: str_(d.at), files: (Array.isArray(d.files) ? d.files : []).filter(function (f) { return f && f.id; }) }; });
++}
++function coDocsWrite_(list) { PropertiesService.getScriptProperties().setProperty('CO_DOCS', JSON.stringify(list)); _props = null; }
++/** 화면용 목록: 기본 칸(계약서 · 사업자등록증 · 통장)은 비어 있어도 먼저, 그 뒤로 직접 추가한 서류 */
++function coDocsView_(list) {
++  const out = [];
++  CO_DOC_BASE.forEach(function (n) { const d = list.filter(function (x) { return x.name === n; })[0]; out.push(d ? Object.assign({ base: true }, d) : { id: '', name: n, memo: '', at: '', files: [], base: true }); });
++  list.forEach(function (d) { if (CO_DOC_BASE.indexOf(d.name) < 0) out.push(d); });
++  return out.map(function (d) { return { id: d.id, name: d.name, memo: d.memo, at: d.at, base: !!d.base, files: d.files.map(function (f) { return { id: f.id, name: str_(f.name), mime: str_(f.mime), size: +f.size || 0, at: str_(f.at) }; }) }; });
++}
++function adm_coDocList(token) {
++  return run_(function () { requireAdmin_(token); return { ok: true, docs: coDocsView_(coDocsRead_()), maxFiles: CO_DOC_FILES }; });
++}
++/** f = { id(있으면 그 서류) · name · memo · file: { name, mime, data(base64) } } — 파일은 한 번에 한 개 (여러 장은 화면이 차례로 부름) */
++function adm_coDocSave(token, f) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    f = f || {};
++    const name = safeText_(str_(f.name).slice(0, 40));
++    let blob = null, mime = '';
++    if (f.file) {
++      mime = str_(f.file.mime).toLowerCase();
++      if (['image/jpeg', 'image/png', 'application/pdf'].indexOf(mime) < 0) fail_('사진(JPG · PNG)과 PDF만 올릴 수 있습니다.');
++      const data = str_(f.file.data);
++      if (!data || !/^[A-Za-z0-9+\/=]+$/.test(data)) fail_('파일을 읽지 못했습니다. 다시 올려 주세요.');
++      if (data.length * 3 / 4 > CO_DOC_BYTES) fail_('파일이 너무 큽니다. (한 개 최대 8MB)');
++      blob = Utilities.base64Decode(data);
++    }
++    const lock = scriptLock_();
++    lock.waitLock(20000);
++    try {
++      const list = coDocsRead_(), now = nowText_();
++      let d = f.id ? list.filter(function (x) { return x.id === String(f.id); })[0] : null;
++      if (f.id && !d) fail_('서류를 찾을 수 없습니다. 새로고침해 주세요.');
++      if (!d) {
++        if (!name) fail_('서류 이름을 적어 주세요.');
++        d = list.filter(function (x) { return x.name === name; })[0]; // 같은 이름이면 그 서류에 이어 붙임
++        if (!d) { if (list.length >= CO_DOC_MAX) fail_('서류는 ' + CO_DOC_MAX + '개까지 보관할 수 있습니다.'); d = { id: uniqId_('CD'), name: name, memo: '', at: now, files: [] }; list.push(d); }
++      } else if (name && name !== d.name) {
++        if (list.some(function (x) { return x !== d && x.name === name; })) fail_('같은 이름의 서류가 이미 있습니다.');
++        d.name = name;
++      }
++      if (f.memo !== undefined) d.memo = safeText_(str_(f.memo).slice(0, 200));
++      let added = '';
++      if (blob) {
++        if (d.files.length >= CO_DOC_FILES) fail_('한 서류에 ' + CO_DOC_FILES + '장까지 올릴 수 있습니다.');
++        const ext = mime === 'application/pdf' ? '.pdf' : mime === 'image/png' ? '.png' : '.jpg';
++        const fn = (d.name + '_' + todayText_() + '_' + (d.files.length + 1)).replace(/[\\\/:*?"<>|]/g, '_').slice(0, 80) + ext;
++        const file = coDocFolder_().createFile(Utilities.newBlob(blob, mime, fn));
++        d.files.push({ id: file.getId(), name: fn, mime: mime, size: blob.length, at: now });
++        d.at = now; added = fn;
++      }
++      coDocsWrite_(list);
++      logAdmin_(a, added ? '회사 서류 올림' : '회사 서류 수정', d.name, added || '이름 · 메모');
++      return { ok: true, id: d.id, docs: coDocsView_(list) };
++    } finally { lock.releaseLock(); }
++  });
++}
++/** 파일 한 개 보기 · 내려받기 */
++function adm_coDocFile(token, docId, fileId) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    const d = coDocsRead_().filter(function (x) { return x.id === String(docId || ''); })[0];
++    const f = d ? d.files.filter(function (x) { return String(x.id) === String(fileId || ''); })[0] : null;
++    if (!f) fail_('파일을 찾을 수 없습니다. 새로고침해 주세요.');
++    let file;
++    try { file = DriveApp.getFileById(String(f.id)); } catch (e) { fail_('파일을 열 수 없습니다. 저장소에서 지워졌는지 확인해 주세요.'); }
++    const blob = file.getBlob();
++    logAdmin_(a, '회사 서류 열람', d.name, str_(f.name));
++    return { ok: true, mime: str_(f.mime) || blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()), name: str_(f.name) };
++  });
++}
++/** fileId 가 있으면 그 한 장만 · 없으면 서류 전체 (파일은 휴지통으로) */
++function adm_coDocDel(token, docId, fileId) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    const lock = scriptLock_();
++    lock.waitLock(20000);
++    try {
++      let list = coDocsRead_();
++      const d = list.filter(function (x) { return x.id === String(docId || ''); })[0];
++      if (!d) fail_('서류를 찾을 수 없습니다. 새로고침해 주세요.');
++      const gone = fileId ? d.files.filter(function (x) { return String(x.id) === String(fileId); }) : d.files.slice();
++      if (fileId && !gone.length) fail_('파일을 찾을 수 없습니다. 새로고침해 주세요.');
++      gone.forEach(function (x) { try { DriveApp.getFileById(String(x.id)).setTrashed(true); } catch (e) { /* 이미 없음 */ } });
++      if (fileId) d.files = d.files.filter(function (x) { return String(x.id) !== String(fileId); });
++      else list = list.filter(function (x) { return x !== d; });
++      coDocsWrite_(list);
++      logAdmin_(a, '회사 서류 지움', d.name, fileId ? gone.map(function (x) { return str_(x.name); }).join(', ') : '서류 전체 (' + gone.length + '장)');
++      return { ok: true, docs: coDocsView_(list) };
++    } finally { lock.releaseLock(); }
++  });
++}
++
+ /** 서류 이미지·PDF 를 화면에 보여주기 위해 내려준다 (관리자가 드라이브 권한이 없어도 볼 수 있게) */
+ function adm_getDoc(token, id, kind) {
+   return run_(function () {
