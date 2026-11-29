@@ -17,7 +17,7 @@ async function shown(url, ua) {
 }
 (async () => {
   ok(await shown('https://runyjh.github.io/runner-sb/admin/index.html') === 1, '1 관리자 화면을 보고 있으면 알림 창 뜸');
-  ok(await shown('https://runyjh.github.io/runner-sb/index.html') === 0, '2 기사앱 화면을 보고 있으면 앱 안으로만 (예전과 같음)');
+  ok(await shown('https://runyjh.github.io/runner-sb/index.html') === 1, '2 (S302) 기사앱 화면을 보고 있어도 알림 창 뜸 (아이폰처럼)');
   ok(await shown('https://runyjh.github.io/runner/index.html') === 1, '3 다른 앱(원래 앱) 화면이면 알림 창 뜸');
   ok(await shown('') === 1, '4 아무 화면도 안 보고 있으면 알림 창 뜸');
   console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);

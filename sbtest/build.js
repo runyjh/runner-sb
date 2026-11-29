@@ -105,6 +105,12 @@ fs.writeFileSync(path.join(OUT, 'index.html'), appHtml);
     if (sw.split(a).length !== 2) throw new Error('sw.js 에서 바꿀 곳을 찾지 못했습니다: ' + a.slice(0, 40));
     sw = sw.replace(a, b);
   });
+  // (S302) 안드로이드도 아이폰처럼: 앱을 보고 있을 때 온 알림도 알림 창(배너 · 소리 · 진동)을 띄움 — 예전엔 종 숫자만 올라가 화면을 안 보면 모르고 지나갔음 · 알림 창에도 안 남았음
+  {
+    const a = "    if (front && !ios) return rp; // 앱 화면에서 바로 보여 줌 (아이폰은 늘 알림 창도)\n";
+    if (sw.split(a).length !== 2) throw new Error('sw.js 에서 바꿀 곳을 찾지 못했습니다: ' + a.slice(0, 40));
+    sw = sw.replace(a, "    // (S302) 앱을 보고 있어도 알림 창을 띄움 (아이폰 · 안드로이드 같게) · 기록에는 「(앱 화면)」으로 남김\n");
+  }
   sw = "const RUNNER_FN = " + JSON.stringify(CFG.url + '/functions/v1/api') + ", RUNNER_KEY = " + JSON.stringify(CFG.key) + ";\n" +
     // (S117) 폰 도착 신호는 0~12초 사이로 흩어 보냄 (새 일감 알림 하나에 45대가 같은 순간 서버에 기록 → 저장이 서로 부딪혀 다른 요청까지 느려질 수 있음) · 누름은 바로
     "const rcv = (mid, ev) => { if (!mid) return Promise.resolve(); return (ev === 'c' ? Promise.resolve() : new Promise((ok) => setTimeout(ok, Math.floor(Math.random() * 12000)))).then(() => fetch(RUNNER_FN, { method: 'POST', headers: { apikey: RUNNER_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ fn: 'api_pushRcv', args: [String(mid), ev] }), credentials: 'omit', keepalive: true })).catch(() => {}); };\n" + sw;

@@ -99,7 +99,7 @@ const shown = (pg) => pg.evaluate(() => [...document.querySelectorAll('.ihelp, #
   };
   let W = sim(true);
   await W.push({ title: '✅ 배차 확정', body: 'x', jobId: 'J1', kind: 'accept' });
-  rep(W.NOTI.length === 0, '#29', '안드로이드 · 앱을 보고 있을 때 온 알림: 알림 창 ' + W.NOTI.length + '개 (앱 안 띠로 보여 줌 · 정상)');
+  rep(W.NOTI.length === 1, '#29', '(S302) 안드로이드 · 앱을 보고 있을 때 온 알림: 알림 창 ' + W.NOTI.length + '개 (아이폰처럼 알림 창 · 소리도)');
   W = sim(false);
   await W.push({ title: '🙋 새 지원', body: 'B 지원', jobId: 'J1', kind: 'apply' });
   await W.push({ title: '🙋 새 지원', body: 'C 지원', jobId: 'J1', kind: 'apply' });

@@ -30,7 +30,7 @@ self.addEventListener('push', (e) => {
     const front = list.find((c) => c.visibilityState === 'visible' && c.focused && String(c.url || '').indexOf(self.registration.scope) === 0 && !/\/admin\//.test(String(c.url || '').slice(self.registration.scope.length - 1)));
     list.forEach((c) => c.postMessage({ type: 'pm-push', jobId: jobId, kind: kind, title: title, body: body }));
     const rp = rcv(d.mid, front && !ios ? 'f' : 'r');
-    if (front && !ios) return rp; // 앱 화면에서 바로 보여 줌 (아이폰은 늘 알림 창도)
+    // (S302) 앱을 보고 있어도 알림 창을 띄움 (아이폰 · 안드로이드 같게) · 기록에는 「(앱 화면)」으로 남김
     // 아이콘 숫자: 알림 창에 쌓인 러너 알림 수 (앱을 열면 안 읽은 알림 수로 다시 맞춤)
     try { if (self.navigator && self.navigator.setAppBadge) self.registration.getNotifications().then((l) => self.navigator.setAppBadge(l.length + 1)).catch(() => {}); } catch (err) { /* 무시 */ }
     return Promise.all([rp, self.registration.showNotification(title, {
