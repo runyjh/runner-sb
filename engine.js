@@ -1511,7 +1511,7 @@ function adm_bankDelete(token, month, keys) {
  */
 const BIB_FINAL = [['permit', 'docPermit', '화물운송 허가증'], ['car', 'docCar', '자동차등록증'], ['qual', 'docQual', '화물운송 자격증']];
 const BIB_NOTI = {
-  mail: { title: '배번호 서류 등기 발송 안내드립니다', text: function (m) { return '서류에 서명 · 도장 후 등기로 보내 주세요. (' + m.zip + ') ' + m.addr; } },
+  mail: { title: '배번호 서류 등기 발송 안내드립니다', text: function (m) { return '서류에 서명 · 도장 후 등기로 보내 주세요. ' + (str_(m.zip) ? '(' + str_(m.zip) + ') ' : '') + m.addr; /* (S355) 우편번호가 비면 「()」가 남던 것 */ } },
   final: { title: '배번호 최종제출 서류 안내드립니다', text: function () { return '허가가 났습니다. 화물운송 허가증 · 자동차등록증 · 화물운송 자격증 3종을 앱에서 올려 주세요.'; } }
 };
 function bibMailInfo_() { const co = companyInfo_(); return { zip: str_(co.bibMailZip), addr: str_(co.bibMailAddr) }; }
@@ -1960,7 +1960,9 @@ function adm_bdList(token, f) {
     const d = bdData_(), q = str_(f.q).replace(/\s+/g, '').toLowerCase();
     const reps = readAll_(SH.BREP).filter(function (r) { return r.id; });
     const waitBy = {};
-    reps.forEach(function (r) { if (r.status !== '처리') waitBy[r.postId] = (waitBy[r.postId] || 0) + 1; });
+    // (S353) 글쓴이가 스스로 지운 글 · 댓글(또는 지운 글에 달린 댓글)에 남은 신고는 「처리 안 한 신고」로 세지 않음 — 예전: 다시 공개해야만 지울 수 있었음
+    const dead = {}; d.posts.concat(d.cmts).forEach(function (x) { if (bdStatus_(x) === BD_ST.DEL) dead[x.id] = 1; });
+    reps.forEach(function (r) { if (r.status !== '처리' && !dead[r.targetId] && !dead[r.postId]) waitBy[r.postId] = (waitBy[r.postId] || 0) + 1; });
     const count = { 전체: d.posts.length, 공개: 0, 숨김: 0, 삭제: 0, 신고: 0 };
     d.posts.forEach(function (p) { count[bdStatus_(p)]++; if (waitBy[p.id]) count.신고++; });
     const list = d.posts.filter(function (p) {
@@ -16393,7 +16395,7 @@ function pushQuietFlush() {
   sp.deleteProperty(PUSH_QUIET.PROP); _props = null;
   const open = {}; readAll_(SH.PJOB).forEach(function (j) { if (j.id && (j.status === PST.OPEN || j.status === PST.TALK) && !pmPast_(j)) open[j.id] = 1; });
   const per = {};
-  q.forEach(function (x) { if (!x || (x.j && !open[x.j])) return; (x.to || []).forEach(function (d) { (per[d] = per[d] || []).push(x); }); });
+  q.forEach(function (x) { if (!x || (x.j && !open[x.j])) return; (x.to || []).forEach(function (d) { const L = per[d] = per[d] || []; if (!x.j || !L.some(function (y) { return y.j === x.j; })) L.push(x); }); }); // (S354) 밤사이 닫았다 다시 연 일감이 두 번 들어가 「2건」으로 세던 것 → 같은 일감은 한 번
   const list = Object.keys(per).map(function (d) {
     const xs = per[d];
     if (xs.length === 1) return { driverId: d, title: xs[0].t, text: xs[0].b, jobId: xs[0].j, kind: xs[0].k || 'newjob' };

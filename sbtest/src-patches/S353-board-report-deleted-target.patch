@@ -1,0 +1,15 @@
+diff --git a/src/Board.gs b/src/Board.gs
+index 33c7493..3b8f89d 100644
+--- a/src/Board.gs
++++ b/src/Board.gs
+@@ -315,7 +315,9 @@ function adm_bdList(token, f) {
+     const d = bdData_(), q = str_(f.q).replace(/\s+/g, '').toLowerCase();
+     const reps = readAll_(SH.BREP).filter(function (r) { return r.id; });
+     const waitBy = {};
+-    reps.forEach(function (r) { if (r.status !== '처리') waitBy[r.postId] = (waitBy[r.postId] || 0) + 1; });
++    // (S353) 글쓴이가 스스로 지운 글 · 댓글(또는 지운 글에 달린 댓글)에 남은 신고는 「처리 안 한 신고」로 세지 않음 — 예전: 다시 공개해야만 지울 수 있었음
++    const dead = {}; d.posts.concat(d.cmts).forEach(function (x) { if (bdStatus_(x) === BD_ST.DEL) dead[x.id] = 1; });
++    reps.forEach(function (r) { if (r.status !== '처리' && !dead[r.targetId] && !dead[r.postId]) waitBy[r.postId] = (waitBy[r.postId] || 0) + 1; });
+     const count = { 전체: d.posts.length, 공개: 0, 숨김: 0, 삭제: 0, 신고: 0 };
+     d.posts.forEach(function (p) { count[bdStatus_(p)]++; if (waitBy[p.id]) count.신고++; });
+     const list = d.posts.filter(function (p) {
