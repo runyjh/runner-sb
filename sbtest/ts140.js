@@ -29,7 +29,7 @@ const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k
 const job = { kind: '야간', date: '2026-11-24', time: '07:00', area: '군포', campId: CAMP, route: '212A', qty: '250', price: 1100, pay: '러너 정산서', okLow: true };
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
 let r = call('api_pmSave', [T.P, Object.assign({}, job, { route: '' })]);
-ok(!r.ok && /라우트/.test(r.msg), '1 기사: 라우트 없이 올리기 막음 (' + (r.ok ? '올라감' : r.msg.slice(0, 20)) + ')');
+ok(!r.ok && /노선을 골라/.test(r.msg) /* (S341) 기사앱 안내는 「노선」 */, '1 기사: 라우트 없이 올리기 막음 (' + (r.ok ? '올라감' : r.msg.slice(0, 20)) + ')');
 r = call('adm_pmCreate', [tok, Object.assign({}, job, { route: '', posterId: D.P, mode: 'open' })]);
 ok(!r.ok && /라우트/.test(r.msg), '2 사무실: 라우트 없이 등록 막음 (' + (r.ok ? '등록됨' : r.msg.slice(0, 20)) + ')');
 ev("appendObj_(SH.PJOB, { id: 'JX1', status: PST.DONE, posterId: '" + D.P + "', poster: '기사P', acceptedId: '" + D.B + "', accepted: '기사B', kind: '야간', date: '2026-11-24', camp: '군포1캠프', route: '', area: '군포', createdAt: nowText_() }); pmTouch_(); 1");

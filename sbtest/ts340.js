@@ -1,0 +1,43 @@
+// (S340) 품앗이 사무실 등록 [바로 확정]: 받는 기사가 그날 다른 캠프 출근이면 일감을 만들기 전에 막기 — 예전: 확정만 실패하고 「모집 중」 사무실 일감이 남음
+//  사용: node sbtest/ts340.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+KDate.__setClock(() => Date.parse('2026-11-23T11:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '삼성1캠프' }]); call('adm_campSave', [tok, { name: '군포1캠프' }]);
+const CS = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { CS[c.name] = c.id; });
+['204D', '205A', '205B'].forEach((r) => call('adm_routeSave', [tok, { campId: CS['삼성1캠프'], code: r }]));
+['300A'].forEach((r) => call('adm_routeSave', [tok, { campId: CS['군포1캠프'], code: r }]));
+const NM = { G: ['맡긴G', '삼성1캠프', '205AB'], W: ['같은W', '삼성1캠프', '204D'], X: ['다른X', '군포1캠프', '300A'], O: ['휴무O', '군포1캠프', '300A'] };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k][0], loginId: k.toLowerCase() + 'wa01', driverType: '고정', phone: '010-4700-10' + (10 + i), schCampId: CS[NM[k][1]], baseRoute: NM[k][2] }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x][0] === d.name); if (k) D[k] = d.id; });
+const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+const APP = (jobId, who) => J("readAll_(SH.PAPP).filter(function (a) { return a.jobId === '" + jobId + "' && a.driverId === '" + D[who] + "' && a.status === '지원'; })[0].id");
+let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+call('adm_schSave', [tok, [{ row: D.G, date: '2026-11-27', value: '205AB', old: '' }, { row: D.W, date: '2026-11-27', value: '204D', old: '' }, { row: D.X, date: '2026-11-27', value: '300A', old: '' }, { row: D.O, date: '2026-11-27', value: '휴무', old: '' }]]);
+const jobs = () => J("readAll_(SH.PJOB).map(function (j) { return j.date + ' ' + j.status + ' ' + (j.accepted || ''); })");
+call('adm_schSave', [tok, [{ row: D.W, date: '2026-11-29', value: '204D', old: '' }]]);
+let r = call('adm_pmCreate', [tok, { posterId: D.O, date: '2026-11-29', kind: '야간', campId: CS['군포1캠프'], route: '300A', mode: 'confirm', toId: D.W, okLow: true }]);
+ok(!r.ok && /출근하는 날/.test(r.msg || ''), '1 받는 기사가 다른 캠프 출근 → 안내하고 막음 (' + (r.msg || JSON.stringify(r)) + ')');
+ok(jobs().length === 0, '2 일감이 남지 않음 (' + jobs().join(' / ') + ')');
+r = call('adm_pmCreate', [tok, { posterId: D.O, date: '2026-11-29', kind: '야간', campId: CS['군포1캠프'], route: '300A', mode: 'confirm', toId: D.W, okLow: true }]);
+ok(!r.ok, '3 바로 다시 눌러도 「등록됨」으로 나오지 않음 (' + JSON.stringify(r).slice(0, 80) + ')');
+// 예전 그대로: 쉬는 날이면 바로 확정 · 같은 캠프 출근(추가 물량)도 사무실이 고른 것이라 확정
+r = call('adm_pmCreate', [tok, { posterId: D.X, date: '2026-11-27', kind: '야간', campId: CS['군포1캠프'], route: '300A', mode: 'confirm', toId: D.O, okLow: true }]);
+ok(r.ok && jobs().join('/') === '2026-11-27 배차 확정 휴무O', '4 쉬는 날 기사는 바로 확정 (' + jobs().join(' / ') + ')');
+r = call('adm_pmCreate', [tok, { posterId: D.G, date: '2026-11-27', kind: '야간', campId: CS['삼성1캠프'], route: '205AB', mode: 'confirm', toId: D.W, okLow: true }]);
+ok(r.ok && jobs().indexOf('2026-11-27 배차 확정 같은W') >= 0, '5 같은 캠프 출근(추가 물량)은 사무실이 고르면 확정 (' + (r.msg || '') + ')');
+console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
