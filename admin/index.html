@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-31160995","vat":1796075390072,"upd":"S362 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-888d35f9","vat":1796082294057,"upd":"S367 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5123,7 +5123,8 @@
   function evSelPaint() { dcSel(EV.sel, '#evRows', '#evAll', '#evBulk', 'data-evck', '<button type="button" class="btn sm" data-evbulk="1">발행 완료로</button><button type="button" class="btn sm ghost" data-evbulk="0">미발행으로</button>'); }
   function evSave(list) {
     const pay = list.map((x) => ({ acct: x.acct, driverId: x.driverId, name: x.name, total: x.total, done: x.done, date: x.date, approvalNo: x.approvalNo, memo: x.memo }));
-    return api('adm_einvSet', EV.month, pay).then((r) => { if (!r.ok) { toast(r.msg); loadEinv(); } return r; });
+    return api('adm_einvSet', EV.month, pay).then((r) => { if (!r.ok) { toast(r.msg); loadEinv(); } return r; })
+      .catch((e) => { EV.rows = []; loadEinv(); throw e; }); /* (S366) 끊겨서 저장이 안 됐으면 화면에 「완료」로 남기지 않고 서버 값을 다시 읽음 */
   }
   $('#evMonth').addEventListener('change', (e) => { EV.rows = []; loadEinv(e.target.value); });
   $('#evReload').addEventListener('click', () => (EY.mode === 'year' ? loadEinvYear() : loadEinv()));
@@ -5179,18 +5180,23 @@
     $('#evBox').classList.toggle('hidden', mode !== 'month'); $('#eyBox').classList.toggle('hidden', mode !== 'year');
     if (mode === 'year') loadEinvYear(); else { $('#evCount').textContent = ''; loadEinv(); }
   }
+  /** (S363) 연간 보기를 못 받았을 때: 「모으는 중…」으로 남기지 않음 (받아 둔 표가 있으면 그대로) */
+  function yrFail(sel, has) { const el = $(sel); if (el && !has) el.innerHTML = '<tr><td class="sub">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</td></tr>'; }
+  /** (S367) 집계 시작월을 못 바꿨으면 고르기 칸을 저장된 값으로 되돌림 (예전: 저장 전에 「바꿨습니다」 · 칸은 새 값 그대로) */
+  function yrFromBack(S, sel) { if (!S.fromMsg) return; S.fromMsg = 0; const el = $(sel); if (el && S.info) el.value = S.info.from || ''; }
   function loadEinvYear(year, from) {
     const seq = ++EY.seq;
     if (!EY.info) $('#eyRows').innerHTML = '<tr><td class="sub">1년치 정산 결과를 모으는 중… (달마다 정산을 다시 보므로 조금 걸립니다)</td></tr>';
     const args = from === undefined ? [year || EY.year || ''] : [year || EY.year || '', from];
     api.apply(null, ['adm_einvYear'].concat(args)).then((r) => {
       if (seq !== EY.seq) return;
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { yrFail('#eyRows', EY.info); yrFromBack(EY, '#eyFrom'); return toast(r.msg); }
       EY.info = r; EY.year = r.year; EY.keep.clear();
       $('#eyYear').innerHTML = (r.years.length ? r.years : [r.year]).slice().reverse().map((y) => '<option value="' + esc(y) + '"' + (y === r.year ? ' selected' : '') + '>' + esc(y) + '년</option>').join('');
       $('#eyFrom').innerHTML = '<option value="">처음부터</option>' + r.months.map((m) => '<option value="' + esc(m) + '"' + (m === r.from ? ' selected' : '') + '>' + esc(dMon(m)) + '부터</option>').join('') + (r.from && !r.months.includes(r.from) ? '<option value="' + esc(r.from) + '" selected>' + esc(dMon(r.from)) + '부터</option>' : '');
       renderEinvYear();
-    }).catch(() => {});
+      if (EY.fromMsg) { EY.fromMsg = 0; toast('집계 시작월을 바꿨습니다.'); }
+    }).catch(() => { if (seq === EY.seq) { yrFail('#eyRows', EY.info); yrFromBack(EY, '#eyFrom'); } });
   }
   function renderEinvYear() {
     const r = EY.info; if (!r) return;
@@ -5257,7 +5263,7 @@
   }
   $('#evMode').addEventListener('click', (e) => { const b = e.target.closest('[data-evm]'); if (b && b.dataset.evm !== EY.mode) evModeSet(b.dataset.evm); });
   $('#eyYear').addEventListener('change', (e) => { EY.open = ''; loadEinvYear(e.target.value); });
-  $('#eyFrom').addEventListener('change', (e) => { loadEinvYear(EY.year, e.target.value); toast('집계 시작월을 바꿨습니다.'); });
+  $('#eyFrom').addEventListener('change', (e) => { EY.fromMsg = 1; loadEinvYear(EY.year, e.target.value); }); /* (S367) 저장된 뒤에 「바꿨습니다」 */
   $('#eyQ').addEventListener('input', (e) => { if (!e.isComposing) renderEinvYear(); });
   $('#eyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-eyt]'); if (b) { EY.tab = b.dataset.eyt; EY.keep.clear(); renderEinvYear(); } });
   $('#eyRows').addEventListener('click', (e) => {
@@ -5370,7 +5376,8 @@
   function irSelPaint() { dcSel(IR.sel, '#irRows', '#irAll', '#irBulk', 'data-irck', '<button type="button" class="btn sm" data-irbulk="1">신고 완료로</button><button type="button" class="btn sm ghost" data-irbulk="0">미신고로</button><button type="button" class="btn sm ghost" data-irbulk="x">⬇ 고른 기사만 엑셀</button><span style="width:1px;height:20px;background:var(--line);margin:0 4px"></span><button type="button" class="btn sm ghost" data-irbulk="enx">⬇ 입직신고 엑셀</button><button type="button" class="btn sm ghost" data-irbulk="e완료">입직신고 완료로</button><button type="button" class="btn sm ghost" data-irbulk="e대상">입직신고 대상으로</button>'); }
   function irSave(list) {
     const pay = list.map((x) => ({ acct: x.acct, driverId: x.driverId, name: x.name, bosu: x.bosu, san: x.sanOn, goy: x.goyOn, start: x.start, done: x.done, ex: !!x.ex && !x.skip, date: x.date, memo: x.memo }));
-    return api('adm_insRepSet', IR.month, pay).then((r) => { if (!r.ok) { toast(r.msg); loadInsRep(); } return r; });
+    return api('adm_insRepSet', IR.month, pay).then((r) => { if (!r.ok) { toast(r.msg); loadInsRep(); } return r; })
+      .catch((e) => { IR.rows = []; loadInsRep(); throw e; }); /* (S366) */
   }
   $('#irMonth').addEventListener('change', (e) => { IR.rows = []; loadInsRep(e.target.value); });
   $('#irReload').addEventListener('click', () => (IY.mode === 'year' ? loadInsYear() : loadInsRep()));
@@ -5391,13 +5398,14 @@
     const args = from === undefined ? [year || IY.year || ''] : [year || IY.year || '', from];
     api.apply(null, ['adm_insYear'].concat(args)).then((r) => {
       if (seq !== IY.seq) return;
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { yrFail('#iyRows', IY.info); yrFromBack(IY, '#iyFrom'); return toast(r.msg); }
       IY.info = r; IY.year = r.year; IY.keep.clear();
       IY.enr = r.enrolled ? new Set(r.enrolled.map(irNm)) : null;
       $('#iyYear').innerHTML = (r.years.length ? r.years : [r.year]).slice().reverse().map((y) => '<option value="' + esc(y) + '"' + (y === r.year ? ' selected' : '') + '>' + esc(y) + '년</option>').join('');
       $('#iyFrom').innerHTML = '<option value="">처음부터</option>' + r.months.map((m) => '<option value="' + esc(m) + '"' + (m === r.from ? ' selected' : '') + '>' + esc(dMon(m)) + '부터</option>').join('') + (r.from && !r.months.includes(r.from) ? '<option value="' + esc(r.from) + '" selected>' + esc(dMon(r.from)) + '부터</option>' : '');
       renderInsYear();
-    }).catch(() => {});
+      if (IY.fromMsg) { IY.fromMsg = 0; toast('집계 시작월을 바꿨습니다.'); }
+    }).catch(() => { if (seq === IY.seq) { yrFail('#iyRows', IY.info); yrFromBack(IY, '#iyFrom'); } });
   }
   /** 입직신고 안 된 기사인가 (토탈서비스 양식에 이름 없음) — 양식을 안 올렸으면 null */
   function iyNoEnr(d) {
@@ -5569,7 +5577,7 @@
     }
     if (k[0] === 'e') {
       const v = k.slice(1), ids = [...new Set(r.drivers.filter((d) => IY.sel.has(d.acct) && d.driverId).map((d) => d.driverId))];
-      if (!confirm(ids.length + '명을 ' + (v === '완료' ? '입직신고 완료(오늘 날짜)' : '입직신고 대상') + '으로 바꿀까요?')) return;
+      if (!confirm(ids.length + '명을 ' + (v === '완료' ? '입직신고 완료(오늘 날짜)로' : '입직신고 대상으로') + ' 바꿀까요?')) return;
       return Promise.resolve(irEnrSave(ids, v)).then(() => { IY.sel.clear(); renderInsYear(); });
     }
     const on = k === '1', tg = iyTargets(on);
@@ -5590,7 +5598,7 @@
   });
   $('#irMode').addEventListener('click', (e) => { const b = e.target.closest('[data-irm]'); if (b && b.dataset.irm !== IY.mode) irModeSet(b.dataset.irm); });
   $('#iyYear').addEventListener('change', (e) => { IY.open = ''; loadInsYear(e.target.value); });
-  $('#iyFrom').addEventListener('change', (e) => { loadInsYear(IY.year, e.target.value); toast('집계 시작월을 바꿨습니다.'); });
+  $('#iyFrom').addEventListener('change', (e) => { IY.fromMsg = 1; loadInsYear(IY.year, e.target.value); }); /* (S367) */
   $('#iyQ').addEventListener('input', (e) => { if (!e.isComposing) renderInsYear(); });
   $('#iyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-iyt]'); if (b) { IY.tab = b.dataset.iyt; IY.keep.clear(); renderInsYear(); } });
   $('#iyRows').addEventListener('click', (e) => {
@@ -5651,7 +5659,7 @@
     const b = e.target.closest('[data-irbulk]'); if (!b) return;
     if (b.dataset.irbulk === 'x') return irExport(Array.from(IR.sel));
     if (b.dataset.irbulk === 'enx') return irEnrExport();
-    if (b.dataset.irbulk[0] === 'e') { const v = b.dataset.irbulk.slice(1), ids = [...new Set(IR.rows.filter((x) => IR.sel.has(x.acct) && x.driverId).map((x) => x.driverId))]; if (!confirm(ids.length + '명을 ' + (v === '완료' ? '입직신고 완료(오늘 날짜)' : '입직신고 대상') + '으로 바꿀까요?')) return; IR.sel.clear(); return irEnrSave(ids, v); }
+    if (b.dataset.irbulk[0] === 'e') { const v = b.dataset.irbulk.slice(1), ids = [...new Set(IR.rows.filter((x) => IR.sel.has(x.acct) && x.driverId).map((x) => x.driverId))]; if (!confirm(ids.length + '명을 ' + (v === '완료' ? '입직신고 완료(오늘 날짜)로' : '입직신고 대상으로') + ' 바꿀까요?')) return; IR.sel.clear(); return irEnrSave(ids, v); }
     const on = b.dataset.irbulk === '1';
     const list = IR.rows.filter((x) => IR.sel.has(x.acct) && irTarget(x) && x.done !== on);
     if (!list.length) return toast('바꿀 줄이 없습니다.');
@@ -9239,9 +9247,11 @@
   function loadMail(force) {
     if (ML.loading) return ML.loading;
     if (ML.d && !force) return Promise.resolve();
-    ML.loading = api('adm_mailStatus').then((r) => { if (!r.ok) return toast(r.msg); ML.d = r; if (rpViewOn() && RP.tab === 'mail') rpRender(); }).catch(() => {}).finally(() => { ML.loading = null; });
+    ML.loading = api('adm_mailStatus').then((r) => { if (!r.ok) { toast(r.msg); return mlFail(); } ML.d = r; if (rpViewOn() && RP.tab === 'mail') rpRender(); }).catch(() => { mlFail(); }).finally(() => { ML.loading = null; });
     return ML.loading;
   }
+  /** (S363) 메일 수집 상태를 못 받았을 때: 빙글빙글 대신 안내 (탭을 다시 누르면 다시 받음) */
+  function mlFail() { if (ML.d) return; ML.err = 1; if (rpViewOn() && RP.tab === 'mail') rpRender(); }
   const mailCode = (key) => [
     '/** 러너 올인원 — 쿠팡 메일 수집기. 쿠팡 메일을 받는 구글 계정의 Apps Script 에 붙여 넣고 install 을 한 번 실행합니다. */',
     "const ALLINONE_URL = '" + "https://nlczahktyiwdbuakfncb.supabase.co/functions/v1/api" + "';",
@@ -9305,6 +9315,7 @@
   ].join('\n');
   function mailRender(box) {
     const D = ML.d;
+    if (!D && ML.err) { ML.err = 0; box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="sub">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div></div>'); return; }
     if (!D) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadMail(); return; }
     const kc = { '허위배송 의심': 'fk', '허위배송': 'fk', '주간 수행률': 'wk', 'SLA 점수': 'sla', '가중요인': 'fb', '피크 물량': 'pk', '정산서': 'st' };
     const sigCut = (t) => String(t || '').replace(/\s*#[A-Za-z0-9+\/=]{16}$/, ''), stc = (st) => st === '저장' ? 'al-ok' : st === '확인 필요' || st === '실패' ? 'al-no' : 'al-dim';
@@ -9745,7 +9756,7 @@
         '<div class="ptools"><select class="inp" data-fkf="camp" aria-label="캠프">' + opt('', '전체 캠프', f.camp) + camps.map((c) => opt(c, c, f.camp)).join('') + '</select><select class="inp" data-fkf="mode" aria-label="보기">' + opt('', '전체', f.mode) + opt('bad', '3~4등급만', f.mode) + opt('pos', '처리율 0% 초과만', f.mode) + '</select><span class="sub">' + list.length + '개</span></div>' +
         '<div class="table-wrap rt-table rp-table"><table class="fk-t"><thead><tr><th>캠프</th><th>라우트</th><th>그 주 기사</th>' + wks.map((w, i) => '<th' + (i === 0 ? ' class="wk2"' : '') + '>' + esc(rpWkLabel(w)) + '</th>').join('') + '</tr></thead><tbody>' +
         list.map((x) => { const r = x.w[lw]; return '<tr class="' + (r.grade >= 3 ? 'fk-bad' : r.rate > 0 ? 'fk-y' : '') + '"><td>' + esc(x.camp) + '</td><td><b>' + esc(x.code) + '</b>' + (caseN(x.camp + '|' + x.code, lw) ? ' <span class="fk-cn">의심 ' + caseN(x.camp + '|' + x.code, lw) + '</span>' : '') + '</td><td>' + whoTxt(x.camp + '|' + x.code) + '</td>' + wks.map((w) => '<td>' + cell(x.w[w]) + '</td>').join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
-        '<p class="al-note">· 쿠팡 「허위 배송완료처리현황 안내」 파일 (매주 · 메일 자동 수집 또는 [쿠팡 파일 올리기]). 같은 주차는 덮어씁니다. 주간 수행률과는 따로 저장합니다.<br>· 3~4등급은 빨강, 1~2등급이어도 처리율이 0%보다 높으면 노랑. 그 주 기사 = 그 주 기사스케줄에서 그 라우트를 탄 사람 (고정 기사가 아니면 뛴 날 수).<br>· 기사앱 마이페이지 「내 라우트 허위 배송완료」에 늘 보입니다. 알림을 켜 두면 3~4등급이 나온 주에 그 라우트를 탄 기사에게만 한 번, 의심 건은 그날 탄 기사에게 건마다 알림이 갑니다.</p>' + caseBox
+        '<p class="al-note">· 쿠팡 「허위 배송완료처리현황 안내」 파일 (매주 · 메일 자동 수집 또는 [쿠팡 파일 올리기]). 같은 주차는 덮어씁니다. 주간 수행률과는 따로 저장합니다.<br>· 3~4등급은 빨강, 1~2등급이어도 처리율이 0%보다 높으면 노랑. 그 주 기사 = 그 주 기사스케줄에서 그 라우트를 탄 사람 (고정 기사가 아니면 뛴 날 수).<br>· 기사앱 마이페이지 「내 노선 허위 배송완료」에 늘 보입니다. 알림을 켜 두면 3~4등급이 나온 주에 그 라우트를 탄 기사에게만 한 번, 의심 건은 그날 그 라우트를 혼자 탄 기사에게 (여러 건은 한 번에 묶어) 알림이 갑니다.</p>' + caseBox
         : caseBox + '<div class="empty">아직 올린 허위배송 자료가 없습니다. 쿠팡 「허위 배송완료처리현황 안내」 파일을 [쿠팡 파일 올리기]로 올리거나 메일 자동 수집을 켜 두세요. <button class="btn sm" id="rpUpBtn2">쿠팡 파일 올리기</button></div>') + '</div>');
   }
   function fkClick(e) {
@@ -16882,11 +16893,12 @@
       }).catch(() => toast('저장하지 못했습니다.')).finally(() => { b.disabled = false; b.textContent = '저장'; });
     });
     // ── 탭 화면: 저장된 내역 보기·분류 고치기 ──
+    const BK_FAIL = '<div class="sub" style="padding:30px">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; /* (S363) 빙글빙글 · 빈 칸으로 남기지 않음 */
     function load(want) {
       const ps = STX.paneSeq, el = $('#stPnl');
       el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>';
       const m = want || S.month || STX.month; // 위 정산월을 바꾸고 통장 탭을 열면 그 달
-      api('adm_bankList', m).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = ''; return toast(r.msg); } S.month = r.month; S.months = r.months; S.rows = r.rows; S.cats = r.cats; S.sum = r.sum; render(); }).catch(() => {});
+      api('adm_bankList', m).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = BK_FAIL; return toast(r.msg); } S.month = r.month; S.months = r.months; S.rows = r.rows; S.cats = r.cats; S.sum = r.sum; render(); }).catch(() => { if (ps === STX.paneSeq) el.innerHTML = BK_FAIL; });
     }
     function render() {
       const el = $('#stPnl'), months = [...new Set(S.months.concat([S.month]))].sort().reverse();
@@ -17507,11 +17519,13 @@
       renderTax();
     }).catch(() => { loadFail('#tiRows'); });
   }
+  /** (S364) 찾기 대상 글자 — 「-」가 든 상호 · 품목 · 아이디도 적은 그대로 찾음 (예전: 찾는 말에서만 「-」를 빼 0건) */
+  const tiHay = (t) => [t.sup.name, t.sup.ceo, t.sup.no, t.id].concat(t.loginIds || []).concat(t.items.map((i) => i.name)).join(' ').toLowerCase().replace(/\s+/g, '');
   function tiFiltered() {
     const fm = $('#tiFMonth').value, fn = $('#tiFNts').value, fs = $('#tiFSup').value, q = $('#tiQ').value.trim().toLowerCase().replace(/\s+/g, '');
     const fa = TX.app || '';
     return TX.list.filter((t) => (!fm || String(t.date).startsWith(fm)) && (!fn || t.nts === fn) && (!fs || t.sup.name === fs) && (!fa || (fa === 'on' ? t.appOn : !t.appOn)) &&
-      (!q || [t.sup.name, t.sup.ceo, t.sup.no, t.id].concat(t.loginIds || []).concat(t.items.map((i) => i.name)).join(' ').toLowerCase().replace(/\s+/g, '').includes(q.replace(/-/g, '')) || String(t.sup.no).replace(/-/g, '').includes(q.replace(/-/g, ''))));
+      (!q || tiHay(t).includes(q) || tiHay(t).includes(q.replace(/-/g, '')) || String(t.sup.no).replace(/-/g, '').includes(q.replace(/-/g, ''))));
   }
   function renderTax() {
     const list = tiFiltered();

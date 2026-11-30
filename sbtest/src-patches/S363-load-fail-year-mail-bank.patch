@@ -1,0 +1,78 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 7b83bc6..81e92d5 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -5167,18 +5167,20 @@
+     $('#evBox').classList.toggle('hidden', mode !== 'month'); $('#eyBox').classList.toggle('hidden', mode !== 'year');
+     if (mode === 'year') loadEinvYear(); else { $('#evCount').textContent = ''; loadEinv(); }
+   }
++  /** (S363) 연간 보기를 못 받았을 때: 「모으는 중…」으로 남기지 않음 (받아 둔 표가 있으면 그대로) */
++  function yrFail(sel, has) { const el = $(sel); if (el && !has) el.innerHTML = '<tr><td class="sub">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</td></tr>'; }
+   function loadEinvYear(year, from) {
+     const seq = ++EY.seq;
+     if (!EY.info) $('#eyRows').innerHTML = '<tr><td class="sub">1년치 정산 결과를 모으는 중… (달마다 정산을 다시 보므로 조금 걸립니다)</td></tr>';
+     const args = from === undefined ? [year || EY.year || ''] : [year || EY.year || '', from];
+     api.apply(null, ['adm_einvYear'].concat(args)).then((r) => {
+       if (seq !== EY.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { yrFail('#eyRows', EY.info); return toast(r.msg); }
+       EY.info = r; EY.year = r.year; EY.keep.clear();
+       $('#eyYear').innerHTML = (r.years.length ? r.years : [r.year]).slice().reverse().map((y) => '<option value="' + esc(y) + '"' + (y === r.year ? ' selected' : '') + '>' + esc(y) + '년</option>').join('');
+       $('#eyFrom').innerHTML = '<option value="">처음부터</option>' + r.months.map((m) => '<option value="' + esc(m) + '"' + (m === r.from ? ' selected' : '') + '>' + esc(dMon(m)) + '부터</option>').join('') + (r.from && !r.months.includes(r.from) ? '<option value="' + esc(r.from) + '" selected>' + esc(dMon(r.from)) + '부터</option>' : '');
+       renderEinvYear();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === EY.seq) yrFail('#eyRows', EY.info); });
+   }
+   function renderEinvYear() {
+     const r = EY.info; if (!r) return;
+@@ -5379,13 +5381,13 @@
+     const args = from === undefined ? [year || IY.year || ''] : [year || IY.year || '', from];
+     api.apply(null, ['adm_insYear'].concat(args)).then((r) => {
+       if (seq !== IY.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { yrFail('#iyRows', IY.info); return toast(r.msg); }
+       IY.info = r; IY.year = r.year; IY.keep.clear();
+       IY.enr = r.enrolled ? new Set(r.enrolled.map(irNm)) : null;
+       $('#iyYear').innerHTML = (r.years.length ? r.years : [r.year]).slice().reverse().map((y) => '<option value="' + esc(y) + '"' + (y === r.year ? ' selected' : '') + '>' + esc(y) + '년</option>').join('');
+       $('#iyFrom').innerHTML = '<option value="">처음부터</option>' + r.months.map((m) => '<option value="' + esc(m) + '"' + (m === r.from ? ' selected' : '') + '>' + esc(dMon(m)) + '부터</option>').join('') + (r.from && !r.months.includes(r.from) ? '<option value="' + esc(r.from) + '" selected>' + esc(dMon(r.from)) + '부터</option>' : '');
+       renderInsYear();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === IY.seq) yrFail('#iyRows', IY.info); });
+   }
+   /** 입직신고 안 된 기사인가 (토탈서비스 양식에 이름 없음) — 양식을 안 올렸으면 null */
+   function iyNoEnr(d) {
+@@ -9227,9 +9229,11 @@
+   function loadMail(force) {
+     if (ML.loading) return ML.loading;
+     if (ML.d && !force) return Promise.resolve();
+-    ML.loading = api('adm_mailStatus').then((r) => { if (!r.ok) return toast(r.msg); ML.d = r; if (rpViewOn() && RP.tab === 'mail') rpRender(); }).catch(() => {}).finally(() => { ML.loading = null; });
++    ML.loading = api('adm_mailStatus').then((r) => { if (!r.ok) { toast(r.msg); return mlFail(); } ML.d = r; if (rpViewOn() && RP.tab === 'mail') rpRender(); }).catch(() => { mlFail(); }).finally(() => { ML.loading = null; });
+     return ML.loading;
+   }
++  /** (S363) 메일 수집 상태를 못 받았을 때: 빙글빙글 대신 안내 (탭을 다시 누르면 다시 받음) */
++  function mlFail() { if (ML.d) return; ML.err = 1; if (rpViewOn() && RP.tab === 'mail') rpRender(); }
+   const mailCode = (key) => [
+     '/** 러너 올인원 — 쿠팡 메일 수집기. 쿠팡 메일을 받는 구글 계정의 Apps Script 에 붙여 넣고 install 을 한 번 실행합니다. */',
+     "const ALLINONE_URL = '" + (RUNNER_API || '여기에_올인원_웹앱_주소(…/exec)') + "';",
+@@ -9293,6 +9297,7 @@
+   ].join('\n');
+   function mailRender(box) {
+     const D = ML.d;
++    if (!D && ML.err) { ML.err = 0; box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="sub">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div></div>'); return; }
+     if (!D) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadMail(); return; }
+     const kc = { '허위배송 의심': 'fk', '허위배송': 'fk', '주간 수행률': 'wk', 'SLA 점수': 'sla', '가중요인': 'fb', '피크 물량': 'pk', '정산서': 'st' };
+     const sigCut = (t) => String(t || '').replace(/\s*#[A-Za-z0-9+\/=]{16}$/, ''), stc = (st) => st === '저장' ? 'al-ok' : st === '확인 필요' || st === '실패' ? 'al-no' : 'al-dim';
+@@ -16870,11 +16875,12 @@
+       }).catch(() => toast('저장하지 못했습니다.')).finally(() => { b.disabled = false; b.textContent = '저장'; });
+     });
+     // ── 탭 화면: 저장된 내역 보기·분류 고치기 ──
++    const BK_FAIL = '<div class="sub" style="padding:30px">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; /* (S363) 빙글빙글 · 빈 칸으로 남기지 않음 */
+     function load(want) {
+       const ps = STX.paneSeq, el = $('#stPnl');
+       el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>';
+       const m = want || S.month || STX.month; // 위 정산월을 바꾸고 통장 탭을 열면 그 달
+-      api('adm_bankList', m).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = ''; return toast(r.msg); } S.month = r.month; S.months = r.months; S.rows = r.rows; S.cats = r.cats; S.sum = r.sum; render(); }).catch(() => {});
++      api('adm_bankList', m).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = BK_FAIL; return toast(r.msg); } S.month = r.month; S.months = r.months; S.rows = r.rows; S.cats = r.cats; S.sum = r.sum; render(); }).catch(() => { if (ps === STX.paneSeq) el.innerHTML = BK_FAIL; });
+     }
+     function render() {
+       const el = $('#stPnl'), months = [...new Set(S.months.concat([S.month]))].sort().reverse();

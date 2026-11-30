@@ -1,0 +1,63 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e3c9137..d3fa22b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -5170,18 +5170,21 @@
+   }
+   /** (S363) 연간 보기를 못 받았을 때: 「모으는 중…」으로 남기지 않음 (받아 둔 표가 있으면 그대로) */
+   function yrFail(sel, has) { const el = $(sel); if (el && !has) el.innerHTML = '<tr><td class="sub">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</td></tr>'; }
++  /** (S367) 집계 시작월을 못 바꿨으면 고르기 칸을 저장된 값으로 되돌림 (예전: 저장 전에 「바꿨습니다」 · 칸은 새 값 그대로) */
++  function yrFromBack(S, sel) { if (!S.fromMsg) return; S.fromMsg = 0; const el = $(sel); if (el && S.info) el.value = S.info.from || ''; }
+   function loadEinvYear(year, from) {
+     const seq = ++EY.seq;
+     if (!EY.info) $('#eyRows').innerHTML = '<tr><td class="sub">1년치 정산 결과를 모으는 중… (달마다 정산을 다시 보므로 조금 걸립니다)</td></tr>';
+     const args = from === undefined ? [year || EY.year || ''] : [year || EY.year || '', from];
+     api.apply(null, ['adm_einvYear'].concat(args)).then((r) => {
+       if (seq !== EY.seq) return;
+-      if (!r.ok) { yrFail('#eyRows', EY.info); return toast(r.msg); }
++      if (!r.ok) { yrFail('#eyRows', EY.info); yrFromBack(EY, '#eyFrom'); return toast(r.msg); }
+       EY.info = r; EY.year = r.year; EY.keep.clear();
+       $('#eyYear').innerHTML = (r.years.length ? r.years : [r.year]).slice().reverse().map((y) => '<option value="' + esc(y) + '"' + (y === r.year ? ' selected' : '') + '>' + esc(y) + '년</option>').join('');
+       $('#eyFrom').innerHTML = '<option value="">처음부터</option>' + r.months.map((m) => '<option value="' + esc(m) + '"' + (m === r.from ? ' selected' : '') + '>' + esc(dMon(m)) + '부터</option>').join('') + (r.from && !r.months.includes(r.from) ? '<option value="' + esc(r.from) + '" selected>' + esc(dMon(r.from)) + '부터</option>' : '');
+       renderEinvYear();
+-    }).catch(() => { if (seq === EY.seq) yrFail('#eyRows', EY.info); });
++      if (EY.fromMsg) { EY.fromMsg = 0; toast('집계 시작월을 바꿨습니다.'); }
++    }).catch(() => { if (seq === EY.seq) { yrFail('#eyRows', EY.info); yrFromBack(EY, '#eyFrom'); } });
+   }
+   function renderEinvYear() {
+     const r = EY.info; if (!r) return;
+@@ -5248,7 +5251,7 @@
+   }
+   $('#evMode').addEventListener('click', (e) => { const b = e.target.closest('[data-evm]'); if (b && b.dataset.evm !== EY.mode) evModeSet(b.dataset.evm); });
+   $('#eyYear').addEventListener('change', (e) => { EY.open = ''; loadEinvYear(e.target.value); });
+-  $('#eyFrom').addEventListener('change', (e) => { loadEinvYear(EY.year, e.target.value); toast('집계 시작월을 바꿨습니다.'); });
++  $('#eyFrom').addEventListener('change', (e) => { EY.fromMsg = 1; loadEinvYear(EY.year, e.target.value); }); /* (S367) 저장된 뒤에 「바꿨습니다」 */
+   $('#eyQ').addEventListener('input', (e) => { if (!e.isComposing) renderEinvYear(); });
+   $('#eyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-eyt]'); if (b) { EY.tab = b.dataset.eyt; EY.keep.clear(); renderEinvYear(); } });
+   $('#eyRows').addEventListener('click', (e) => {
+@@ -5383,13 +5386,14 @@
+     const args = from === undefined ? [year || IY.year || ''] : [year || IY.year || '', from];
+     api.apply(null, ['adm_insYear'].concat(args)).then((r) => {
+       if (seq !== IY.seq) return;
+-      if (!r.ok) { yrFail('#iyRows', IY.info); return toast(r.msg); }
++      if (!r.ok) { yrFail('#iyRows', IY.info); yrFromBack(IY, '#iyFrom'); return toast(r.msg); }
+       IY.info = r; IY.year = r.year; IY.keep.clear();
+       IY.enr = r.enrolled ? new Set(r.enrolled.map(irNm)) : null;
+       $('#iyYear').innerHTML = (r.years.length ? r.years : [r.year]).slice().reverse().map((y) => '<option value="' + esc(y) + '"' + (y === r.year ? ' selected' : '') + '>' + esc(y) + '년</option>').join('');
+       $('#iyFrom').innerHTML = '<option value="">처음부터</option>' + r.months.map((m) => '<option value="' + esc(m) + '"' + (m === r.from ? ' selected' : '') + '>' + esc(dMon(m)) + '부터</option>').join('') + (r.from && !r.months.includes(r.from) ? '<option value="' + esc(r.from) + '" selected>' + esc(dMon(r.from)) + '부터</option>' : '');
+       renderInsYear();
+-    }).catch(() => { if (seq === IY.seq) yrFail('#iyRows', IY.info); });
++      if (IY.fromMsg) { IY.fromMsg = 0; toast('집계 시작월을 바꿨습니다.'); }
++    }).catch(() => { if (seq === IY.seq) { yrFail('#iyRows', IY.info); yrFromBack(IY, '#iyFrom'); } });
+   }
+   /** 입직신고 안 된 기사인가 (토탈서비스 양식에 이름 없음) — 양식을 안 올렸으면 null */
+   function iyNoEnr(d) {
+@@ -5582,7 +5586,7 @@
+   });
+   $('#irMode').addEventListener('click', (e) => { const b = e.target.closest('[data-irm]'); if (b && b.dataset.irm !== IY.mode) irModeSet(b.dataset.irm); });
+   $('#iyYear').addEventListener('change', (e) => { IY.open = ''; loadInsYear(e.target.value); });
+-  $('#iyFrom').addEventListener('change', (e) => { loadInsYear(IY.year, e.target.value); toast('집계 시작월을 바꿨습니다.'); });
++  $('#iyFrom').addEventListener('change', (e) => { IY.fromMsg = 1; loadInsYear(IY.year, e.target.value); }); /* (S367) */
+   $('#iyQ').addEventListener('input', (e) => { if (!e.isComposing) renderInsYear(); });
+   $('#iyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-iyt]'); if (b) { IY.tab = b.dataset.iyt; IY.keep.clear(); renderInsYear(); } });
+   $('#iyRows').addEventListener('click', (e) => {
