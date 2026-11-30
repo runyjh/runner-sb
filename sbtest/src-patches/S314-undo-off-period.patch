@@ -1,0 +1,34 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2736b3f..ed44f4f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13146,9 +13146,12 @@
+       const u = sUndo.pop();
+       if (!u) toast('되돌릴 것이 없습니다.');
+       else { // (S118 #21) 그 사이 다른 곳(다른 관리자 · 이슈 · 품앗이)에서 바뀐 칸은 되돌리지 않음
+-        const ok = u.filter((x) => x.after === undefined || sget(x.row, x.date) === x.after), skip = u.length - ok.length;
+-        if (ok.length) setCells(ok, { noUndo: true });
+-        if (skip) toast('그 사이 다른 곳에서 바뀐 칸 ' + skip + '개는 되돌리지 않았습니다.');
++        const r = undoPick(u, SD.dates, sget);
++        if (r.wait) { sUndo.push(u); toast('되돌릴 칸이 지금 보는 기간 밖에 있습니다 (' + r.wait + '). 그 날짜로 가서 Ctrl+Z 를 눌러 주세요.'); } // (S314) 예전: 기간을 옮긴 뒤 Ctrl+Z → 「다른 곳에서 바뀐 칸」이라고 틀리게 알리고 되돌리기 기억도 사라짐
++        else {
++          if (r.ok.length) setCells(r.ok, { noUndo: true });
++          if (r.skip) toast('그 사이 다른 곳에서 바뀐 칸 ' + r.skip + '개는 되돌리지 않았습니다.');
++        }
+       }
+       e.preventDefault();
+     }
+@@ -13156,6 +13159,13 @@
+     else if (!ctrl && !e.altKey && (k === 'Process' || e.isComposing || e.keyCode === 229)) openEdit(''); // 한글 입력(조합 중): 빈 입력칸을 열어 그대로 이어서 치게 (S19)
+   });
+   /** 선택한 칸 모두 같은 값 */
++  /** (S314) Ctrl+Z 한 묶음을 가른다: 보는 기간 밖 날짜가 섞여 있으면 되돌리지 않고 기다림(wait = 그 날짜) · 아니면 되돌릴 칸(ok)과 그새 다른 곳에서 바뀐 칸 수(skip) */
++  function undoPick(u, dates, get) {
++    const off = u.filter((x) => dates.indexOf(x.date) < 0);
++    if (off.length) { const p = String(off[0].date).split('-'); return { wait: p.length === 3 ? +p[1] + '/' + +p[2] : String(off[0].date), ok: [], skip: 0 }; }
++    const ok = u.filter((x) => x.after === undefined || get(x.row, x.date) === x.after);
++    return { wait: '', ok: ok, skip: u.length - ok.length };
++  }
+   function fillSel(v) {
+     const s = selRect(); if (!s) return;
+     const list = [];

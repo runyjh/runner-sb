@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-17396002","vat":1795976075239,"upd":"S312 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c2444420","vat":1796010522795,"upd":"S318 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6135,6 +6135,7 @@
       (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.value;
       if (!c.value) delete SD.cells[c.row][c.date];
       try { sBase[c.row + '|' + c.date] = c.value; } catch (e) { /* 아직 기사스케줄을 안 열었음 */ }
+      try { scPatch(c.row, c.date, c.value); } catch (e) { /* 아직 기사스케줄을 안 열었음 */ } // (S316) 칸 입력 창 · 이슈 · 품앗이로 바뀐 칸도 보관해 둔 다른 주 자료 · 미리 받기에 반영
     });
     try { if ($('#sGrid') && !$('#view-sched').classList.contains('hidden')) refreshAfterChange(); } catch (e) { /* 무시 */ }
   }
@@ -11238,7 +11239,14 @@
     if (!SD.dates || !SD.dates.length || !SD.start) return;
     try { const k = SD._sk || ('w|' + SD.start), o = SCACHE.get(k), c = JSON.parse(JSON.stringify(SD)); delete c._sk; scPut(k, c); if (o) SCACHE.get(k).t = o.t; } catch (e) { /* 무시 */ }
   }
-  function scPatch(row, date, v) { SCACHE.forEach((x) => { const r = x.r; if (!r || !r.dates || r.dates.indexOf(date) < 0) return; const c = r.cells[row] = r.cells[row] || {}; if (v) c[date] = v; else delete c[date]; }); }
+  let scGen = 0; // (S316) 칸을 고칠 때마다 올림 — 그 전에 떠난 미리 받기는 옛 값일 수 있어 쓰지 않는다
+  function scPatch(row, date, v) { scGen++; SCFLY.clear(); SCACHE.forEach((x) => scPatchOne(x.r, row, date, v)); }
+  /** 보관해 둔 한 기간 자료에 방금 고친 칸을 반영 */
+  function scPatchOne(r, row, date, v) {
+    if (!r || !r.dates || r.dates.indexOf(date) < 0) return;
+    const c = r.cells[row] = r.cells[row] || {}; if (v) c[date] = v; else delete c[date];
+    (r.notes || []).forEach((n) => { if (n.id !== row || n.cells === c) return; n.cells = n.cells || {}; if (v) n.cells[date] = v; else delete n.cells[date]; }); // (S317) 비고 줄은 그릴 때 notes 의 글로 덮으므로 거기도 고침 — 예전: 비고를 고치고 다른 주로 가면 새 자료가 올 때까지 옛 글
+  }
   let scPreT = 0;
   function scPrefetch() { // 2주 보기: 앞뒤 한 주를 미리 (한가할 때 · 이미 2분 안에 받은 건 건너뜀)
     clearTimeout(scPreT);
@@ -11247,7 +11255,8 @@
       [shiftDays(SD.start, 7), shiftDays(SD.start, -7)].reduce((pr, st) => pr.then(() => {
         const k = 'w|' + scSun(st), o = SCACHE.get(k);
         if (sMode === 'month' || (o && Date.now() - o.t < 120000)) return null;
-        const pr2 = api('adm_schWeek', st).then((r) => { if (r && r.ok) scPut(k, r); SCFLY.delete(k); return r; }).catch((e) => { SCFLY.delete(k); throw e; });
+        const g = scGen; // (S316) 받는 사이 칸을 고쳤으면(scGen 이 달라짐) 이 자료는 버림 — 예전: 옛 값이 보관되고, 그때 다음 주를 누르면 그대로 화면에 남음
+        const pr2 = api('adm_schWeek', st).then((r) => { if (r && r.ok && g === scGen) scPut(k, r); if (SCFLY.get(k) === pr2) SCFLY.delete(k); return r; }).catch((e) => { if (SCFLY.get(k) === pr2) SCFLY.delete(k); throw e; });
         SCFLY.set(k, pr2); return pr2.catch(() => {});
       }), Promise.resolve());
     }, 1500);
@@ -11756,7 +11765,7 @@
   const uaFull = () => { const all = unRotsOf(UA.cid); return all.every((r) => UA.rots.includes(r)); };
   /** 기사 목록: 그날 휴무·빈 칸 → 같은 캠프 → 백업 → 다른 캠프 (기사 칸 창의 '대체 인원'와 같은 순서) */
   function uaCands() {
-    return SD.drivers.filter((d) => d.status === '승인' && !d.ex && d.workStatus !== '퇴사' && d.workStatus !== '휴직').map((d) => {
+    return SD.drivers.filter((d) => d.status === '승인' && !d.ex && !drvGone(d, UA.dt)).map((d) => { // (S313) 상태가 아니라 그날 기준 — 퇴사 예정 기사는 퇴사일까지 나옴 (다른 계산과 같게 · S29 · S118)
       const v = String(sget(d.id, UA.dt) || '').trim(), bk = /백업|용차/.test(d.baseRoute || '') || d.type === '백업';
       return { d: d, v: v, free: uaFree(v), rank: (uaFree(v) ? 0 : 10) + (d.campId === UA.cid ? 0 : bk ? 2 : 4) + (v === '고정휴무' ? 1 : 0) };
     }).sort((a, b) => a.rank - b.rank || koSort(a.d.name, b.d.name));
@@ -11780,7 +11789,7 @@
       (function () { // 용차업체: 이날만 업체가 뛴 것으로 지정 (바로 저장) · 계속 맡기는 노선은 정산관리 › 용차업체로 안내
         const dayV = ((SD.vendorDays || []).find((x) => x.date === UA.dt && x.campId === UA.cid && x.code === UA.code) || {}).name || '', VS = SD.vendors || [], period = vd && !dayV;
         return '<div class="ce-ln"><span>🚚 용차업체</span><div>' +
-          (period ? '<div class="ce-hint" style="margin:0 0 6px">' + esc(vd) + ' 가 기간으로 맡은 노선입니다 (정산관리 › 용차업체 「맡은 노선」).</div>'
+          (period ? '<div class="ce-hint" style="margin:0 0 6px">' + esc(vd) + ' 용차가 기간으로 맡은 노선입니다 (정산관리 › 용차업체 「맡은 노선」).</div>'
             : VS.length ? '<div class="ce-g">' + VS.map((v) => '<button type="button" class="ce-c' + (dayV === v.name ? ' on' : '') + '" data-uavd="' + esc(v.name) + '">' + esc(v.name) + (dayV === v.name ? '<small>이날 지정됨 · 누르면 풀기</small>' : '') + '</button>').join('') + '</div>' +
               '<div class="ce-hint" style="margin:6px 0 0">업체를 누르면 <b>이날만</b> 그 업체가 뛴 것으로 표시되고 미입차에서 빠집니다 (바로 저장). 업체 정산은 업체 아이디 배송으로 자동 계산됩니다.</div>'
             : '<div class="ce-hint" style="margin:0 0 6px">등록된 용차업체가 없습니다.</div>') +
@@ -11838,7 +11847,7 @@
     const sb = t.closest('[data-uasub]'); if (sb && !sb.disabled) { UA.sub = sb.dataset.uasub; return uaPaint(); }
     const b = t.closest('[data-uadel]'); if (!b) return;
     const key = b.dataset.uadel, o = unDrvOfKey(key), now = sget(key, UA.dt);
-    if (!confirm((o ? o.d.name : '') + ' ' + ceMd(UA.dt) + ' 칸 "' + now + '" 을 비울까요?')) return;
+    if (!confirm((o ? o.d.name : '') + ' ' + ceMd(UA.dt) + ' 칸(' + now + ')을 비울까요?')) return;
     setCells([{ row: key, date: UA.dt, value: '' }]); uaOpen(UA.cid, UA.code, UA.dt);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#uaModal').classList.contains('hidden')) uaClose(); });
@@ -12150,7 +12159,7 @@
           if (rot) { // 일부 회전만 빈 날: 누가 어느 회전을 뛰었는지
             const dt = dates[i], all = String(((SD.camps.find((c) => shortCamp(c.name) === mm[1]) || {}).rot) || 'D1,D2,F3').split(',').filter(Boolean), ran = all.filter((r0) => rot.indexOf(r0) < 0);
             const who = drvRows.filter((r) => { if (r.seg && !segIn(r.seg, dt)) return false; const v = String(sget(r.row, dt) || ''); if (!v || /휴무|휴가|병가|미입차|노쇼/.test(v)) return false; const pm = v.match(/^\s*((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s+/), cp = pm ? pm[1] : shortCamp(r.camp); return cp === mm[1] && (v === '출근' ? baseU.get(r, dt) : unitsOf(v)).includes(u); }).map((r) => r.d.name);
-            if (who.length) { cz.cause = who.join(' · ') + ' — ' + (ran.length ? ran.join(' · ') + ' 만 뜀' : '일부만 뜀'); if (!cz.row) { const r0 = drvRows.find((r) => r.d.name === who[0]); if (r0) cz.row = r0.key || r0.row; } }
+            if (who.length) { cz.cause = who.join(' · ') + ' — ' + (ran.length ? ran.join(' · ') + '만 뜀' : '일부만 뜀'); if (!cz.row) { const r0 = drvRows.find((r) => r.d.name === who[0]); if (r0) cz.row = r0.key || r0.row; } }
           }
           const rm = !rot && cz.kind !== 'iss' ? RM.get(dates[i] + '|' + mm[1] + '|' + u) : null;
           if (rm) { cz.was = cz.cause; cz.kind = rm.result === '미입차' ? 'route' : 'none'; cz.cause = (rm.result === '미입차' ? '확정' : '물량 없음') + (rm.reason && rm.reason !== '물량 없음' ? ' · ' + rm.reason : '') + (rm.memo ? ' (' + rm.memo + ')' : '') + ' — ' + String(cz.was).replace(/ — 이 노선은 대신 뛴 사람 없음$/, '').replace(/ · 그날 배정된 기사도 용차업체도 없음$/, '') + (rm.by ? ' · 확인 ' + rm.by : ''); }
@@ -12168,7 +12177,7 @@
           const yg = yongParse(String(sget(r.row, dt) || '')); if (!yg || !yg.vendor) return;
           const v = vNoPerf(yg.vendor); if (!v) return;
           if (yg.id && !(v.ids || []).some((x) => String(x).replace(/@.*/, '').toLowerCase() === yg.id.toLowerCase())) return; // 러너 아이디로 뛴 날은 수행률 유지
-          baseU.get(r, dt).forEach((u) => addV(shortCamp(r.camp), u, i, { kind: 'vend', why: yg.vendor + ' 용차', names: [r.d.name], row: r.key || r.row, cause: '용차 ' + yg.vendor + ' 가 ' + r.d.name + ' 노선 수행 — 수행률 보존 안 되는 업체 (업체 아이디)' }));
+          baseU.get(r, dt).forEach((u) => addV(shortCamp(r.camp), u, i, { kind: 'vend', why: yg.vendor + ' 용차', names: [r.d.name], row: r.key || r.row, cause: yg.vendor + ' 용차가 ' + r.d.name + ' 노선 수행 — 수행률 보존 안 되는 업체 (업체 아이디)' }));
         });
         unVdM[i].forEach((x) => { if (vNoPerf(x.vendor)) x.units.forEach((u) => addV(x.camp, u, i, { kind: 'vend', why: x.vendor + ' 용차', names: ['담당 없음'], row: '', un: true, cause: '용차 ' + x.vendor + ' 수행 (담당 없는 노선) — 수행률 보존 안 되는 업체' })); });
       });
@@ -13158,9 +13167,12 @@
       const u = sUndo.pop();
       if (!u) toast('되돌릴 것이 없습니다.');
       else { // (S118 #21) 그 사이 다른 곳(다른 관리자 · 이슈 · 품앗이)에서 바뀐 칸은 되돌리지 않음
-        const ok = u.filter((x) => x.after === undefined || sget(x.row, x.date) === x.after), skip = u.length - ok.length;
-        if (ok.length) setCells(ok, { noUndo: true });
-        if (skip) toast('그 사이 다른 곳에서 바뀐 칸 ' + skip + '개는 되돌리지 않았습니다.');
+        const r = undoPick(u, SD.dates, sget);
+        if (r.wait) { sUndo.push(u); toast('되돌릴 칸이 지금 보는 기간 밖에 있습니다 (' + r.wait + '). 그 날짜로 가서 Ctrl+Z 를 눌러 주세요.'); } // (S314) 예전: 기간을 옮긴 뒤 Ctrl+Z → 「다른 곳에서 바뀐 칸」이라고 틀리게 알리고 되돌리기 기억도 사라짐
+        else {
+          if (r.ok.length) setCells(r.ok, { noUndo: true });
+          if (r.skip) toast('그 사이 다른 곳에서 바뀐 칸 ' + r.skip + '개는 되돌리지 않았습니다.');
+        }
       }
       e.preventDefault();
     }
@@ -13168,13 +13180,20 @@
     else if (!ctrl && !e.altKey && (k === 'Process' || e.isComposing || e.keyCode === 229)) openEdit(''); // 한글 입력(조합 중): 빈 입력칸을 열어 그대로 이어서 치게 (S19)
   });
   /** 선택한 칸 모두 같은 값 */
+  /** (S314) Ctrl+Z 한 묶음을 가른다: 보는 기간 밖 날짜가 섞여 있으면 되돌리지 않고 기다림(wait = 그 날짜) · 아니면 되돌릴 칸(ok)과 그새 다른 곳에서 바뀐 칸 수(skip) */
+  function undoPick(u, dates, get) {
+    const off = u.filter((x) => dates.indexOf(x.date) < 0);
+    if (off.length) { const p = String(off[0].date).split('-'); return { wait: p.length === 3 ? +p[1] + '/' + +p[2] : String(off[0].date), ok: [], skip: 0 }; }
+    const ok = u.filter((x) => x.after === undefined || get(x.row, x.date) === x.after);
+    return { wait: '', ok: ok, skip: u.length - ok.length };
+  }
   function fillSel(v) {
     const s = selRect(); if (!s) return;
     const list = [];
     let bad = 0;
-    for (let r = s.r1; r <= s.r2; r++) for (let c = s.c1; c <= s.c2; c++) if (!segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok }); }
+    for (let r = s.r1; r <= s.r2; r++) for (let c = s.c1; c <= s.c2; c++) if (!segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok, _r: srows[r] }); }
     if (bad) toast(CELL_RULE_MSG);
-    setCells(list);
+    setCells(goneBatch(list));
   }
   // 복사 · 붙여넣기 (엑셀·구글시트와 주고받기)
   function tsvCell(v) { return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
@@ -13209,10 +13228,10 @@
     if (grid.length === 1 && grid[0].length === 1 && s && (s.r1 !== s.r2 || s.c1 !== s.c2)) return fillSel(grid[0][0]);
     grid.forEach((line, i) => line.forEach((v, j) => {
       const r = s.r1 + i, c = s.c1 + j;
-      if (r < nRows() && c < nCols() && !segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok }); }
+      if (r < nRows() && c < nCols() && !segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok, _r: srows[r] }); }
     }));
     if (bad) toast('규칙에 맞지 않는 ' + bad + '칸은 붙여 넣지 않았습니다. ' + CELL_RULE_MSG);
-    setCells(list);
+    setCells(goneBatch(list));
     sAnchor = { r: s.r1, c: s.c1 }; sAct = { r: Math.min(nRows() - 1, s.r1 + grid.length - 1), c: Math.min(nCols() - 1, s.c1 + Math.max.apply(null, grid.map((g) => g.length)) - 1) };
     paintSel(); toast(list.length + '칸을 붙여 넣었습니다. (Ctrl+Z 로 되돌리기)');
   });
@@ -13264,6 +13283,19 @@
       if (!confirm(r.d.name + ' 기사님은 이날 퇴사일 이후입니다.\n\n퇴사 후 근무로 적을까요?\n(퇴사일 · 보류금 · 앱 정지일은 그대로 · 적은 날은 출근 수 · 미입차 계산 · 쿠팡 업로드에 들어감)\n\n※ 고용·산재 상실신고를 이미 했다면 이 근무는 신고와 맞지 않을 수 있습니다 (산재·고용 신고 화면에 「퇴사 후 근무」로 표시됨 · 세무사와 확인)')) return false;
     }
     return true;
+  }
+  /** (S315) 여러 칸을 한꺼번에 넣는 길(끌어 채우기 · 붙여넣기)도 같은 확인: 휴직 중 빈칸은 빼고, 퇴사일 이후 빈칸은 한 번 물어 [취소]면 그 칸만 뺀다 (S156 · S308 과 같은 규칙) */
+  function goneBatch(list) {
+    const ask = [], names = []; let hold = 0;
+    const out = list.filter((x) => {
+      const r = x._r;
+      if (!x.value || !r || r.kind !== 'd' || !r.d || !drvGone(r.d, x.date) || sget(r.row, x.date)) return true;
+      if (r.d.workStatus !== '퇴사') { hold++; return false; }
+      ask.push(x); if (names.indexOf(r.d.name) < 0) names.push(r.d.name); return false;
+    });
+    if (hold) toast('휴직 중인 기사의 빈칸 ' + hold + '개는 넣지 않았습니다. 입력하려면 기사 정보관리에서 재직 상태를 먼저 고쳐 주세요.');
+    if (ask.length && confirm('퇴사일 이후인 빈칸이 ' + ask.length + '개 들어 있습니다 (' + names.join(', ') + ').\n\n퇴사 후 근무로 적을까요?\n(퇴사일 · 보류금 · 앱 정지일은 그대로 · 적은 날은 출근 수 · 미입차 계산 · 쿠팡 업로드에 들어감)\n\n[취소]를 누르면 그 칸만 빼고 넣습니다.')) ask.forEach((x) => out.push(x));
+    return out;
   }
   function openEdit2(initial, r, dt) {
     const td = $('#sGrid').querySelector('td.c[data-r="' + sAct.r + '"][data-c="' + sAct.c + '"]'); if (!td) return;
@@ -13510,7 +13542,7 @@
   /** 그날 휴무인 기사 (같은 캠프 → 백업 → 다른 캠프 · 고정휴무는 뒤) */
   function ceAlts() {
     const c = CE, me = String(c.r.row).split('~')[0], mine = [me, c.d.mainId || ''];
-    return SD.drivers.filter((x) => x.status === '승인' && !x.ex && !mine.includes(x.id) && x.workStatus !== '퇴사' && x.workStatus !== '휴직' && CE_OFF.test(String(sget(x.id, c.dt)).trim()) && !pmMark(x.id, c.dt))
+    return SD.drivers.filter((x) => x.status === '승인' && !x.ex && !mine.includes(x.id) && !drvGone(x, c.dt) /* (S313) 그날 기준 */ && CE_OFF.test(String(sget(x.id, c.dt)).trim()) && !pmMark(x.id, c.dt))
       .map((x) => { const v = String(sget(x.id, c.dt)).trim(), bk = /백업/.test(x.baseRoute || '') || x.type === '백업'; return { d: x, v: v, rank: (x.campId === c.pk.campId ? 0 : bk ? 2 : 4) + (v === '고정휴무' ? 1 : 0) }; })
       .sort((a, b) => a.rank - b.rank || koSort(a.d.name, b.d.name));
   }
@@ -13574,7 +13606,7 @@
       yongRow = '<div class="ce-ln"><span>용차 업체</span><div><div class="ce-g">' + VS.map((x) => '<button type="button" class="ce-c sm' + (c.yv === x.name ? ' on' : '') + '" data-ceyv="' + esc(x.name) + '">' + esc(x.name) + '</button>').join('') +
         '<button type="button" class="ce-c sm' + (c.yv ? '' : ' on') + '" data-ceyv="">미정</button></div>' +
         (VS.length ? '' : '<div class="ce-hint">등록된 용차업체가 없습니다. 정산관리 › 용차업체에서 먼저 등록해 주세요.</div>') +
-        (c.yv && !vOn ? '<div class="ce-hint" style="color:#b45309">「' + esc(c.yv) + '」 는 용차업체 목록에 없습니다.</div>' : '') + '</div></div>';
+        (c.yv && !vOn ? '<div class="ce-hint" style="color:#b45309">「' + esc(c.yv) + '」 업체는 용차업체 목록에 없습니다.</div>' : '') + '</div></div>';
       if (c.yv) yongRow += '<div class="ce-ln"><span>아이디</span><div><div class="ce-g"><button type="button" class="ce-c sm' + (c.yrun ? '' : ' on') + '" data-ceyrun="0">업체 아이디</button><button type="button" class="ce-c sm' + (c.yrun ? ' on' : '') + '" data-ceyrun="1">러너 아이디</button></div>' +
         (c.yrun ? '<input class="inp" id="ceYid" list="ceYidList" maxlength="40" placeholder="업체에 준 러너 아이디 (예: runyjg)" value="' + esc(c.yid) + '" style="margin-top:6px" autocomplete="off"><datalist id="ceYidList">' +
           Array.from(new Set(SD.drivers.reduce((a, x) => a.concat([x.loginId || ''], x.subIds || []), []).filter(Boolean))).sort().map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>' +

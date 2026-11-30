@@ -1,0 +1,49 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index ed44f4f..9a23a93 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13170,9 +13170,9 @@
+     const s = selRect(); if (!s) return;
+     const list = [];
+     let bad = 0;
+-    for (let r = s.r1; r <= s.r2; r++) for (let c = s.c1; c <= s.c2; c++) if (!segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok }); }
++    for (let r = s.r1; r <= s.r2; r++) for (let c = s.c1; c <= s.c2; c++) if (!segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok, _r: srows[r] }); }
+     if (bad) toast(CELL_RULE_MSG);
+-    setCells(list);
++    setCells(goneBatch(list));
+   }
+   // 복사 · 붙여넣기 (엑셀·구글시트와 주고받기)
+   function tsvCell(v) { return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+@@ -13207,10 +13207,10 @@
+     if (grid.length === 1 && grid[0].length === 1 && s && (s.r1 !== s.r2 || s.c1 !== s.c2)) return fillSel(grid[0][0]);
+     grid.forEach((line, i) => line.forEach((v, j) => {
+       const r = s.r1 + i, c = s.c1 + j;
+-      if (r < nRows() && c < nCols() && !segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok }); }
++      if (r < nRows() && c < nCols() && !segOff(r, c)) { const ok = cellCheck(srows[r], SD.dates[c], v); if (ok === null) bad++; else list.push({ row: srows[r].row, date: SD.dates[c], value: ok, _r: srows[r] }); }
+     }));
+     if (bad) toast('규칙에 맞지 않는 ' + bad + '칸은 붙여 넣지 않았습니다. ' + CELL_RULE_MSG);
+-    setCells(list);
++    setCells(goneBatch(list));
+     sAnchor = { r: s.r1, c: s.c1 }; sAct = { r: Math.min(nRows() - 1, s.r1 + grid.length - 1), c: Math.min(nCols() - 1, s.c1 + Math.max.apply(null, grid.map((g) => g.length)) - 1) };
+     paintSel(); toast(list.length + '칸을 붙여 넣었습니다. (Ctrl+Z 로 되돌리기)');
+   });
+@@ -13263,6 +13263,19 @@
+     }
+     return true;
+   }
++  /** (S315) 여러 칸을 한꺼번에 넣는 길(끌어 채우기 · 붙여넣기)도 같은 확인: 휴직 중 빈칸은 빼고, 퇴사일 이후 빈칸은 한 번 물어 [취소]면 그 칸만 뺀다 (S156 · S308 과 같은 규칙) */
++  function goneBatch(list) {
++    const ask = [], names = []; let hold = 0;
++    const out = list.filter((x) => {
++      const r = x._r;
++      if (!x.value || !r || r.kind !== 'd' || !r.d || !drvGone(r.d, x.date) || sget(r.row, x.date)) return true;
++      if (r.d.workStatus !== '퇴사') { hold++; return false; }
++      ask.push(x); if (names.indexOf(r.d.name) < 0) names.push(r.d.name); return false;
++    });
++    if (hold) toast('휴직 중인 기사의 빈칸 ' + hold + '개는 넣지 않았습니다. 입력하려면 기사 정보관리에서 재직 상태를 먼저 고쳐 주세요.');
++    if (ask.length && confirm('퇴사일 이후인 빈칸이 ' + ask.length + '개 들어 있습니다 (' + names.join(', ') + ').\n\n퇴사 후 근무로 적을까요?\n(퇴사일 · 보류금 · 앱 정지일은 그대로 · 적은 날은 출근 수 · 미입차 계산 · 쿠팡 업로드에 들어감)\n\n[취소]를 누르면 그 칸만 빼고 넣습니다.')) ask.forEach((x) => out.push(x));
++    return out;
++  }
+   function openEdit2(initial, r, dt) {
+     const td = $('#sGrid').querySelector('td.c[data-r="' + sAct.r + '"][data-c="' + sAct.c + '"]'); if (!td) return;
+     const wrap = $('#sWrap'), rc = td.getBoundingClientRect(), wc = wrap.getBoundingClientRect();

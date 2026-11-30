@@ -1,0 +1,37 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 9a23a93..d41f580 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6123,6 +6123,7 @@
+       (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.value;
+       if (!c.value) delete SD.cells[c.row][c.date];
+       try { sBase[c.row + '|' + c.date] = c.value; } catch (e) { /* 아직 기사스케줄을 안 열었음 */ }
++      try { scPatch(c.row, c.date, c.value); } catch (e) { /* 아직 기사스케줄을 안 열었음 */ } // (S316) 칸 입력 창 · 이슈 · 품앗이로 바뀐 칸도 보관해 둔 다른 주 자료 · 미리 받기에 반영
+     });
+     try { if ($('#sGrid') && !$('#view-sched').classList.contains('hidden')) refreshAfterChange(); } catch (e) { /* 무시 */ }
+   }
+@@ -11226,7 +11227,13 @@
+     if (!SD.dates || !SD.dates.length || !SD.start) return;
+     try { const k = SD._sk || ('w|' + SD.start), o = SCACHE.get(k), c = JSON.parse(JSON.stringify(SD)); delete c._sk; scPut(k, c); if (o) SCACHE.get(k).t = o.t; } catch (e) { /* 무시 */ }
+   }
+-  function scPatch(row, date, v) { SCACHE.forEach((x) => { const r = x.r; if (!r || !r.dates || r.dates.indexOf(date) < 0) return; const c = r.cells[row] = r.cells[row] || {}; if (v) c[date] = v; else delete c[date]; }); }
++  let scGen = 0; // (S316) 칸을 고칠 때마다 올림 — 그 전에 떠난 미리 받기는 옛 값일 수 있어 쓰지 않는다
++  function scPatch(row, date, v) { scGen++; SCFLY.clear(); SCACHE.forEach((x) => scPatchOne(x.r, row, date, v)); }
++  /** 보관해 둔 한 기간 자료에 방금 고친 칸을 반영 */
++  function scPatchOne(r, row, date, v) {
++    if (!r || !r.dates || r.dates.indexOf(date) < 0) return;
++    const c = r.cells[row] = r.cells[row] || {}; if (v) c[date] = v; else delete c[date];
++  }
+   let scPreT = 0;
+   function scPrefetch() { // 2주 보기: 앞뒤 한 주를 미리 (한가할 때 · 이미 2분 안에 받은 건 건너뜀)
+     clearTimeout(scPreT);
+@@ -11235,7 +11242,8 @@
+       [shiftDays(SD.start, 7), shiftDays(SD.start, -7)].reduce((pr, st) => pr.then(() => {
+         const k = 'w|' + scSun(st), o = SCACHE.get(k);
+         if (sMode === 'month' || (o && Date.now() - o.t < 120000)) return null;
+-        const pr2 = api('adm_schWeek', st).then((r) => { if (r && r.ok) scPut(k, r); SCFLY.delete(k); return r; }).catch((e) => { SCFLY.delete(k); throw e; });
++        const g = scGen; // (S316) 받는 사이 칸을 고쳤으면(scGen 이 달라짐) 이 자료는 버림 — 예전: 옛 값이 보관되고, 그때 다음 주를 누르면 그대로 화면에 남음
++        const pr2 = api('adm_schWeek', st).then((r) => { if (r && r.ok && g === scGen) scPut(k, r); if (SCFLY.get(k) === pr2) SCFLY.delete(k); return r; }).catch((e) => { if (SCFLY.get(k) === pr2) SCFLY.delete(k); throw e; });
+         SCFLY.set(k, pr2); return pr2.catch(() => {});
+       }), Promise.resolve());
+     }, 1500);

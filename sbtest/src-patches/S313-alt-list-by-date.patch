@@ -1,0 +1,22 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index b1aef8e..2736b3f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11744,7 +11744,7 @@
+   const uaFull = () => { const all = unRotsOf(UA.cid); return all.every((r) => UA.rots.includes(r)); };
+   /** 기사 목록: 그날 휴무·빈 칸 → 같은 캠프 → 백업 → 다른 캠프 (기사 칸 창의 '대체 인원'와 같은 순서) */
+   function uaCands() {
+-    return SD.drivers.filter((d) => d.status === '승인' && !d.ex && d.workStatus !== '퇴사' && d.workStatus !== '휴직').map((d) => {
++    return SD.drivers.filter((d) => d.status === '승인' && !d.ex && !drvGone(d, UA.dt)).map((d) => { // (S313) 상태가 아니라 그날 기준 — 퇴사 예정 기사는 퇴사일까지 나옴 (다른 계산과 같게 · S29 · S118)
+       const v = String(sget(d.id, UA.dt) || '').trim(), bk = /백업|용차/.test(d.baseRoute || '') || d.type === '백업';
+       return { d: d, v: v, free: uaFree(v), rank: (uaFree(v) ? 0 : 10) + (d.campId === UA.cid ? 0 : bk ? 2 : 4) + (v === '고정휴무' ? 1 : 0) };
+     }).sort((a, b) => a.rank - b.rank || koSort(a.d.name, b.d.name));
+@@ -13498,7 +13498,7 @@
+   /** 그날 휴무인 기사 (같은 캠프 → 백업 → 다른 캠프 · 고정휴무는 뒤) */
+   function ceAlts() {
+     const c = CE, me = String(c.r.row).split('~')[0], mine = [me, c.d.mainId || ''];
+-    return SD.drivers.filter((x) => x.status === '승인' && !x.ex && !mine.includes(x.id) && x.workStatus !== '퇴사' && x.workStatus !== '휴직' && CE_OFF.test(String(sget(x.id, c.dt)).trim()) && !pmMark(x.id, c.dt))
++    return SD.drivers.filter((x) => x.status === '승인' && !x.ex && !mine.includes(x.id) && !drvGone(x, c.dt) /* (S313) 그날 기준 */ && CE_OFF.test(String(sget(x.id, c.dt)).trim()) && !pmMark(x.id, c.dt))
+       .map((x) => { const v = String(sget(x.id, c.dt)).trim(), bk = /백업/.test(x.baseRoute || '') || x.type === '백업'; return { d: x, v: v, rank: (x.campId === c.pk.campId ? 0 : bk ? 2 : 4) + (v === '고정휴무' ? 1 : 0) }; })
+       .sort((a, b) => a.rank - b.rank || koSort(a.d.name, b.d.name));
+   }
