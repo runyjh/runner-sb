@@ -15785,6 +15785,7 @@ function api_pmAvailSave(token, list, memo, info) {
     list.forEach(function (x) {
       const dt = pmDate_(x && x.date);
       if (!dt || dt > until || seen[dt] || pmPast_({ date: dt, kind: !ext ? '야간' : x.kind }, today)) return;
+      if (pmLeaveBlock_(me, dt)) return; // (S348) 퇴사일 다음 날부터는 근무 가능일로 못 올림 (화면은 이미 그 날을 안 보여 줌 · 지원 · 제안 · 확정과 같은 규칙 S142 — 예전: 서버는 받아서 그날 일하는 기사 · 사무실에 「일할 수 있다」 알림이 감)
       if (busy[dt] || leaveDay[dt]) { busyHit.push(dt); return; }
       seen[dt] = 1;
       rows.push(Object.assign({ id: uniqId_('V'), driverId: u.id, name: u.info.name, date: dt, kind: !ext ? '야간' : PM_AVAIL_KINDS.indexOf(x.kind) >= 0 ? x.kind : '무관', memo: m, createdAt: now }, inf)); // (S176) 내부용은 야간만
@@ -17152,10 +17153,14 @@ function pmAvailAdmin_(d, today, q) {
   if (!live.length) return [];
   const dm = {};
   readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) dm[o.id] = o; });
+  // (S347) 내부용: 기사앱 「일할 기사」와 같은 규칙(S176) — 당월 · 익월만 · 올린 뒤 그날 스케줄에 근무가 생긴 날은 뺌 (예전: 올인원 탭에만 남아 출근하는 기사가 「일할 기사」로 보임)
+  const ext = pmExtOn_(), until = ext ? '' : pmAvailUntil_(today), wk = {};
+  const works = function (id, date) { if (!wk[id]) { wk[id] = {}; try { schWorkDates_(id, today, until).forEach(function (v) { wk[id][v] = 1; }); } catch (e) { wk[id] = {}; } } return !!wk[id][date]; };
   return live.map(function (a) {
     const o = dm[a.driverId] || {};
     if (o.status && o.status !== ST.ACTIVE) return null;
     if (pmLeaveBlock_(o, a.date)) return null; // (S142)
+    if (!ext && (a.date > until || works(a.driverId, a.date))) return null;
     const inf = pmInfoOf_(a);
     return Object.assign(inf, { id: a.id, driverId: a.driverId, name: o.name || a.name, camp: o.schCamp || '', wantCamp: inf.camp, type: o.driverType || '', date: a.date, kind: PM_AVAIL_KINDS.indexOf(a.kind) >= 0 ? a.kind : '무관',
       memo: str_(a.memo), offered: offered[a.driverId + '|' + a.date] || 0, createdAt: str_(a.createdAt) });

@@ -1,0 +1,19 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 45a67e2..8f9f875 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2678,10 +2678,14 @@ function pmAvailAdmin_(d, today, q) {
+   if (!live.length) return [];
+   const dm = {};
+   readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) dm[o.id] = o; });
++  // (S347) 내부용: 기사앱 「일할 기사」와 같은 규칙(S176) — 당월 · 익월만 · 올린 뒤 그날 스케줄에 근무가 생긴 날은 뺌 (예전: 올인원 탭에만 남아 출근하는 기사가 「일할 기사」로 보임)
++  const ext = pmExtOn_(), until = ext ? '' : pmAvailUntil_(today), wk = {};
++  const works = function (id, date) { if (!wk[id]) { wk[id] = {}; try { schWorkDates_(id, today, until).forEach(function (v) { wk[id][v] = 1; }); } catch (e) { wk[id] = {}; } } return !!wk[id][date]; };
+   return live.map(function (a) {
+     const o = dm[a.driverId] || {};
+     if (o.status && o.status !== ST.ACTIVE) return null;
+     if (pmLeaveBlock_(o, a.date)) return null; // (S142)
++    if (!ext && (a.date > until || works(a.driverId, a.date))) return null;
+     const inf = pmInfoOf_(a);
+     return Object.assign(inf, { id: a.id, driverId: a.driverId, name: o.name || a.name, camp: o.schCamp || '', wantCamp: inf.camp, type: o.driverType || '', date: a.date, kind: PM_AVAIL_KINDS.indexOf(a.kind) >= 0 ? a.kind : '무관',
+       memo: str_(a.memo), offered: offered[a.driverId + '|' + a.date] || 0, createdAt: str_(a.createdAt) });
