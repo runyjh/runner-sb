@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-71580c7b","vat":1796025369641,"upd":"S325 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-9824fbfd","vat":1796031894581,"upd":"S329 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6141,9 +6141,10 @@
     try { if ($('#sGrid') && !$('#view-sched').classList.contains('hidden')) refreshAfterChange(); } catch (e) { /* 무시 */ }
   }
   // ── 등록 · 수정 창 ──
-  const ISM = { res: '', cut: [], cutU: [], kind: '', sub: '' };
+  const ISM = { res: '', cut: [], cutU: [], cutRaw: '', kind: '', sub: '' };
   /** 뺀 물량 글자: 노선만 → '405C' · 회전만 → 'D2,F3' · 둘 다 → '405C (D2)' (그 노선의 그 회전만) */
   function isCutStr() {
+    if (ISM.cutRaw) return ISM.cutRaw; // (S326) 노선마다 뺀 회전이 다른 기록(400A(D1),400B)은 단추로 못 나타냄 → 다시 고르기 전에는 기록 그대로
     const u = ISM.cutU.slice().sort(), r = IS_ROTS.filter((q) => ISM.cut.includes(q));
     if (u.length && r.length) return groupRoutes(u.join(',')) + ' (' + r.join(',') + ')';
     if (u.length) return groupRoutes(u.join(','));
@@ -6153,7 +6154,8 @@
   function isLeftAfterCut(base, rots) {
     const u = isUnits(base, rots); if (!u) return '';
     const cu = ISM.cutU, cr = ISM.cut;
-    Object.keys(u).forEach((rt) => {
+    if (ISM.cutRaw) { const ru = isUnits(ISM.cutRaw, rots) || {}; Object.keys(ru).forEach((rt) => { if (u[rt]) u[rt] = u[rt].filter((q) => !ru[rt].includes(q)); }); } // (S326) 기록 그대로인 뺀 물량 (서버 규칙과 같음)
+    else Object.keys(u).forEach((rt) => {
       const hitU = !cu.length || cu.includes(rt);
       if (!hitU) return;
       u[rt] = cr.length ? u[rt].filter((q) => !cr.includes(q)) : [];
@@ -6167,9 +6169,24 @@
     return g.map((x) => x.n + x.c + (x.k !== all ? '(' + x.k + ')' : '')).join(',');
   }
   function isDrvOf(id) { return IS.drivers.find((d) => d.id === id) || null; }
+  /** (S327) 연동된 물량조율 이슈를 고치는 중이고 지금 칸이 기본노선에서 줄인 글자(= 이 이슈가 넣은 값)이면 true → 뺀 물량은 기본노선에서 고름
+   *  (예전: 줄인 칸 「401A」 를 기준으로 삼아 뺀 노선 401B 단추가 안 보이고, 뺀 회전을 바꾸면 미리보기가 서버가 넣는 값과 달랐음) */
+  function isEditOwnCut(d, c) {
+    const x = IS.cur; if (!x || !d || x.result !== '물량조율' || x.link !== 'Y' || x.driverId !== d.id || !isFixedBase(d.baseRoute)) return false;
+    const dt = $('#isMDate').value; if (!c || !dt || dt < x.date || dt > (x.end || x.date)) return false;
+    if (/^(?:[A-Za-z]+_)?[가-힣]+\d{1,2}\s/.test(c)) return false; // 다른 캠프 일
+    const rots = isCampRots(d.campId), bu = isUnits(d.baseRoute, rots), cu = isUnits(c, rots);
+    if (!bu || !cu) return false;
+    // 기본노선에서 이 이슈의 뺀 물량을 빼면 지금 칸과 같아야 함 (원래 칸이 다른 글자였던 날은 지금 칸 기준 그대로)
+    const ro = /\d{3}/.test(x.cut || '') ? [] : isNormRot(x.cut), xu = ro.length ? null : (isUnits(x.cut, rots) || {});
+    const left = {}; Object.keys(bu).forEach((rt) => { const k = bu[rt].filter((q) => (ro.length ? !ro.includes(q) : !(xu[rt] || []).includes(q))); if (k.length) left[rt] = k; });
+    const key = (u) => Object.keys(u).sort().map((rt) => rt + ':' + IS_ROTS.filter((q) => u[rt].includes(q)).join('')).join('|');
+    return key(left) === key(cu);
+  }
   /** 이슈를 넣을 노선: 고른 날 칸이 노선이면 그 칸(백업 기사·다른 캠프 일), 아니면 기본노선 */
   function isSrcRoute(d) {
     const c = String(IS.cellNow || '').trim();
+    if (isEditOwnCut(d, c)) return d.baseRoute || '';
     if (c && c !== '출근' && !/미입차|노쇼|병가|휴무|휴가/.test(c) && isUnits(c, isCampRots(d.campId))) return c.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, '').replace(/추가업무등록|업무등록/g, '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
     return d.baseRoute || '';
   }
@@ -6180,7 +6197,7 @@
     const units = d ? Object.keys(isUnits(isSrcRoute(d), rots) || {}).sort() : [];
     $('#isMCut').innerHTML = (units.length > 1 ? '<div class="is-rotl">노선</div>' + units.map((u) => '<button type="button" data-unit="' + u + '" class="' + (ISM.cutU.includes(u) ? 'cut' : '') + '">' + u + (ISM.cutU.includes(u) ? ' 뺌' : '') + '</button>').join('') + '<div class="is-rotbr"></div>' : '') +
       '<div class="is-rotl">회전</div>' + rots.map((r) => '<button type="button" data-rot="' + r + '" class="' + (ISM.cut.includes(r) ? 'cut' : '') + '">' + r + (ISM.cut.includes(r) ? ' 뺌' : '') + '</button>').join('') +
-      '<div class="is-cutnow">' + (isCutStr() ? '뺀 물량: <b>' + esc(isCutStr()) + '</b>' + (ISM.cutU.length && ISM.cut.length ? ' <span class="sub">(고른 노선의 고른 회전만)</span>' : '') : '<span class="sub">뺀 노선이나 회전을 고르세요 (노선만 = 그 노선 전부 · 회전만 = 모든 노선의 그 회전)</span>') + '</div>';
+      '<div class="is-cutnow">' + (isCutStr() ? '뺀 물량: <b>' + esc(isCutStr()) + '</b>' + (ISM.cutRaw ? ' <span class="sub">(기록 그대로 · 바꾸려면 다시 고르세요)</span>' : ISM.cutU.length && ISM.cut.length ? ' <span class="sub">(고른 노선의 고른 회전만)</span>' : '') : '<span class="sub">뺀 노선이나 회전을 고르세요 (노선만 = 그 노선 전부 · 회전만 = 모든 노선의 그 회전)</span>') + '</div>';
     const reasons = IS.reasons.concat(ISM.kind && !IS.reasons.includes(ISM.kind) ? [ISM.kind] : []);
     $('#isMKind').innerHTML = reasons.map((k) => '<button type="button" data-k="' + esc(k) + '" class="' + (ISM.kind === k ? 'on' : '') + '">' + esc(k) + '</button>').join('');
     $('#isMReasonLb').textContent = '3. 사유 — 왜 그랬나' + (ISM.res === '노쇼' ? ' (노쇼는 선택)' : '');
@@ -6198,7 +6215,7 @@
     const span = a === b ? isMd0(a) : isMd0(a) + '~' + isMd0(b);
     let put = '';
     if (ISM.res === '미입차' || ISM.res === '노쇼' || ISM.res === '병가') put = ISM.res;
-    else if (ISM.res === '물량조율' && (ISM.cut.length || ISM.cutU.length)) { const src = isSrcRoute(d), mc = (src.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s/) || [])[1]; put = (mc ? mc + ' ' : '') + isLeftAfterCut(src, isCampRots(d.campId)); }
+    else if (ISM.res === '물량조율' && (ISM.cut.length || ISM.cutU.length || ISM.cutRaw)) { const src = isSrcRoute(d), mc = (src.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s/) || [])[1]; put = (mc ? mc + ' ' : '') + isLeftAfterCut(src, isCampRots(d.campId)); }
     const old = a < IS.ruleFrom;
     // 대신 뛴 우리 기사(업체백업·품앗이) 칸: PDD(내일)부터
     let subLine = '';
@@ -6225,10 +6242,12 @@
       $('#isMDrv').innerHTML = '<option value="">기사 선택</option>' + IS.drivers.map((d) => '<option value="' + esc(d.id) + '">' + esc(d.name) + (d.camp ? ' · ' + esc(shortCampSafe(d.camp)) : '') + '</option>').join('') +
         (x && !IS.drivers.some((d) => d.id === x.driverId) ? '<option value="' + esc(x.driverId) + '">' + esc(x.name) + '</option>' : '');
       $('#isMDrv').value = x ? x.driverId : (preset && preset.driverId) || IS.drv || '';
+      // (S328) 고칠 때는 기사를 못 바꿈 — 바꿔 저장하면 새 기사 칸만 바뀌고 예전 기사 칸은 이슈 값(미입차 등)으로 남아 되돌릴 길이 없었음 (지우고 새로 등록)
+      $('#isMDrv').disabled = !!x; $('#isMDrv').title = x ? '기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요' : '';
       $('#isMDate').value = x ? x.date : (preset && preset.date) || isYmd(new Date());
       $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value;
       ISM.res = x ? (x.result || (x.kind === '노쇼' ? '노쇼' : x.mi ? '미입차' : x.kind === '물량조율' ? '물량조율' : '')) : '';
-      ISM.cut = []; ISM.cutU = [];
+      ISM.cut = []; ISM.cutU = []; ISM.cutRaw = '';
       if (x && x.cut) {
         if (/\d{3}/.test(x.cut)) {
           const xd = isDrvOf(x.driverId), xr = xd ? isCampRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {};
@@ -6236,6 +6255,9 @@
           const sets = Array.from(new Set(ISM.cutU.map((u) => cu[u].join(','))));
           if (sets.length === 1 && sets[0] !== xr.join(',')) ISM.cut = sets[0].split(',');
         } else ISM.cut = isNormRot(x.cut);
+        // (S326) 단추로 다시 만든 글자가 기록과 다르면(노선마다 뺀 회전이 다름) 기록 그대로 둠 — 예전: 사유만 넣어도 「400A(D1),400B」 가 「400AB」 로 바뀌어 칸이 미입차가 됨
+        const sq = (t) => String(t || '').replace(/\s+/g, '');
+        if (sq(isCutStr()) !== sq(x.cut)) { ISM.cut = []; ISM.cutU = []; ISM.cutRaw = String(x.cut); }
       }
       ISM.kind = x ? (x.kind === '사고' ? '차량사고' : x.kind === '고장' ? '차량고장' : /^(물량조율|노쇼|미분류)$/.test(x.kind) ? '' : x.kind === IS.unset ? '' : x.kind) : '';
       ISM.sub = x ? (x.sub || '') : '';
@@ -6281,6 +6303,7 @@
   $('#isMRes').addEventListener('click', (e) => { const b = e.target.closest('[data-res]'); if (!b) return; ISM.res = b.dataset.res; if (ISM.res === '병가' && !ISM.kind) ISM.kind = '질병'; isPaintModal(); });
   $('#isMCut').addEventListener('click', (e) => {
     const b = e.target.closest('[data-rot],[data-unit]'); if (!b) return;
+    ISM.cutRaw = ''; // (S326) 다시 고름
     if (b.dataset.rot) { const r = b.dataset.rot; ISM.cut = ISM.cut.includes(r) ? ISM.cut.filter((q) => q !== r) : ISM.cut.concat(r); }
     else { const u = b.dataset.unit; ISM.cutU = ISM.cutU.includes(u) ? ISM.cutU.filter((q) => q !== u) : ISM.cutU.concat(u); }
     isPaintModal();
@@ -6313,7 +6336,7 @@
     if (!o.driverId) return toast('기사를 고르세요.');
     if (!o.date) return toast('시작일을 고르세요.');
     if (o.end < o.date) return toast('종료일이 시작일보다 빠릅니다.');
-    if (!o.result) return toast('결과(미입차 · 노쇼 · 물량조율)를 고르세요.');
+    if (!o.result) return toast('결과(미입차 · 노쇼 · 병가 · 물량조율)를 고르세요.');
     if (o.result === '물량조율' && !o.cut) return toast('뺀 노선이나 회전을 고르세요.');
     if (!o.kind) return toast('사유를 고르세요.');
     const b = $('#isMGo'); b.disabled = true; b.textContent = '저장 중…';

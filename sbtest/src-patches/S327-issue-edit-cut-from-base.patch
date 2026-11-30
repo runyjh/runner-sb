@@ -1,0 +1,29 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 7c9efb8..3721012 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6157,9 +6157,24 @@
+     return g.map((x) => x.n + x.c + (x.k !== all ? '(' + x.k + ')' : '')).join(',');
+   }
+   function isDrvOf(id) { return IS.drivers.find((d) => d.id === id) || null; }
++  /** (S327) 연동된 물량조율 이슈를 고치는 중이고 지금 칸이 기본노선에서 줄인 글자(= 이 이슈가 넣은 값)이면 true → 뺀 물량은 기본노선에서 고름
++   *  (예전: 줄인 칸 「401A」 를 기준으로 삼아 뺀 노선 401B 단추가 안 보이고, 뺀 회전을 바꾸면 미리보기가 서버가 넣는 값과 달랐음) */
++  function isEditOwnCut(d, c) {
++    const x = IS.cur; if (!x || !d || x.result !== '물량조율' || x.link !== 'Y' || x.driverId !== d.id || !isFixedBase(d.baseRoute)) return false;
++    const dt = $('#isMDate').value; if (!c || !dt || dt < x.date || dt > (x.end || x.date)) return false;
++    if (/^(?:[A-Za-z]+_)?[가-힣]+\d{1,2}\s/.test(c)) return false; // 다른 캠프 일
++    const rots = isCampRots(d.campId), bu = isUnits(d.baseRoute, rots), cu = isUnits(c, rots);
++    if (!bu || !cu) return false;
++    // 기본노선에서 이 이슈의 뺀 물량을 빼면 지금 칸과 같아야 함 (원래 칸이 다른 글자였던 날은 지금 칸 기준 그대로)
++    const ro = /\d{3}/.test(x.cut || '') ? [] : isNormRot(x.cut), xu = ro.length ? null : (isUnits(x.cut, rots) || {});
++    const left = {}; Object.keys(bu).forEach((rt) => { const k = bu[rt].filter((q) => (ro.length ? !ro.includes(q) : !(xu[rt] || []).includes(q))); if (k.length) left[rt] = k; });
++    const key = (u) => Object.keys(u).sort().map((rt) => rt + ':' + IS_ROTS.filter((q) => u[rt].includes(q)).join('')).join('|');
++    return key(left) === key(cu);
++  }
+   /** 이슈를 넣을 노선: 고른 날 칸이 노선이면 그 칸(백업 기사·다른 캠프 일), 아니면 기본노선 */
+   function isSrcRoute(d) {
+     const c = String(IS.cellNow || '').trim();
++    if (isEditOwnCut(d, c)) return d.baseRoute || '';
+     if (c && c !== '출근' && !/미입차|노쇼|병가|휴무|휴가/.test(c) && isUnits(c, isCampRots(d.campId))) return c.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, '').replace(/추가업무등록|업무등록/g, '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+     return d.baseRoute || '';
+   }
