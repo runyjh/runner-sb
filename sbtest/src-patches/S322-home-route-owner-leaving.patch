@@ -1,0 +1,22 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index a81c541..9087337 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4887,7 +4887,8 @@
+       }
+       if (rows && !RVOL && !DSB.volAsked) { DSB.volAsked = true; loadVolumes(); setTimeout(() => { if (currentView === 'dash') dsRender(); }, 4000); }
+       const sm = SL.loaded ? slaMap() : new Map(), lp = SL.loaded ? SL.periods[SL.periods.length - 1] : '';
+-      const who = (c, code) => (DSB.drv || []).filter((d) => d.schCampId === c.id && d.status === '승인' && d.workStatus !== '퇴사' && codesOf(d.baseRoute).some((x) => x === code || x === code.replace(/[A-Z]+$/, ''))).map((d) => d.name).join(', ');
++      // (S322) 퇴사 예정 기사는 마지막 근무일까지 담당 (기사스케줄 S29 · S307 과 같게 · 예전: 「퇴사」로 바꾸는 순간 담당 칸이 비었음)
++      const who = (c, code) => (DSB.drv || []).filter((d) => d.schCampId === c.id && d.status === '승인' && dsOnDuty(d, ymdLocal(new Date())) && codesOf(d.baseRoute).some((x) => x === code || x === code.replace(/[A-Z]+$/, ''))).map((d) => d.name).join(', ');
+       const pv = (x, k) => { const v = xpOrig(x, k); return v === '' || v == null ? '<span class="sub">-</span>' : dsN(v); };
+       if (!rows || rows.length) out.push(dsSec('route', '노선', rows ? rows.length : null, !rows ? dsLoad :
+         '<table class="db-tbl ds-tbl hm-rt" data-tk-off><thead><tr><th>캠프</th><th>라우트 코드</th><th>담당</th><th>고정단가</th><th>백업단가</th><th>일일평균</th><th>총물량</th><th>등급</th><th>SLA</th></tr></thead><tbody>' +
+@@ -10887,6 +10888,7 @@
+     const p = ds.split('-').map(Number), dow1 = new Date(p[0], p[1] - 1, 1).getDay();
+     return Math.floor((p[2] - 1 + dow1) / 7) + 1;
+   };
++  const dsOnDuty = (d, today) => d.workStatus !== '퇴사' || (/^\d{4}-\d{2}-\d{2}/.test(String(d.leaveDate || '')) && String(d.leaveDate).slice(0, 10) >= today); // (S322) 홈 검색 노선 줄의 「담당」
+   const ymdLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+   const shiftDays = (ds, n) => { const p = ds.split('-').map(Number); return ymdLocal(new Date(p[0], p[1] - 1, p[2] + n)); };
+   const sget = (row, date) => ((SD.cells[row] || {})[date] || '');

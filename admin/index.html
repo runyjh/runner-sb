@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c2444420","vat":1796010522795,"upd":"S318 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6e8cb0d9","vat":1796017466764,"upd":"S323 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4899,7 +4899,8 @@
       }
       if (rows && !RVOL && !DSB.volAsked) { DSB.volAsked = true; loadVolumes(); setTimeout(() => { if (currentView === 'dash') dsRender(); }, 4000); }
       const sm = SL.loaded ? slaMap() : new Map(), lp = SL.loaded ? SL.periods[SL.periods.length - 1] : '';
-      const who = (c, code) => (DSB.drv || []).filter((d) => d.schCampId === c.id && d.status === '승인' && d.workStatus !== '퇴사' && codesOf(d.baseRoute).some((x) => x === code || x === code.replace(/[A-Z]+$/, ''))).map((d) => d.name).join(', ');
+      // (S322) 퇴사 예정 기사는 마지막 근무일까지 담당 (기사스케줄 S29 · S307 과 같게 · 예전: 「퇴사」로 바꾸는 순간 담당 칸이 비었음)
+      const who = (c, code) => (DSB.drv || []).filter((d) => d.schCampId === c.id && d.status === '승인' && dsOnDuty(d, ymdLocal(new Date())) && codesOf(d.baseRoute).some((x) => x === code || x === code.replace(/[A-Z]+$/, ''))).map((d) => d.name).join(', ');
       const pv = (x, k) => { const v = xpOrig(x, k); return v === '' || v == null ? '<span class="sub">-</span>' : dsN(v); };
       if (!rows || rows.length) out.push(dsSec('route', '노선', rows ? rows.length : null, !rows ? dsLoad :
         '<table class="db-tbl ds-tbl hm-rt" data-tk-off><thead><tr><th>캠프</th><th>라우트 코드</th><th>담당</th><th>고정단가</th><th>백업단가</th><th>일일평균</th><th>총물량</th><th>등급</th><th>SLA</th></tr></thead><tbody>' +
@@ -10899,6 +10900,7 @@
     const p = ds.split('-').map(Number), dow1 = new Date(p[0], p[1] - 1, 1).getDay();
     return Math.floor((p[2] - 1 + dow1) / 7) + 1;
   };
+  const dsOnDuty = (d, today) => d.workStatus !== '퇴사' || (/^\d{4}-\d{2}-\d{2}/.test(String(d.leaveDate || '')) && String(d.leaveDate).slice(0, 10) >= today); // (S322) 홈 검색 노선 줄의 「담당」
   const ymdLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const shiftDays = (ds, n) => { const p = ds.split('-').map(Number); return ymdLocal(new Date(p[0], p[1] - 1, p[2] + n)); };
   const sget = (row, date) => ((SD.cells[row] || {})[date] || '');
@@ -11707,7 +11709,7 @@
       if (/^NOTE/.test(key)) return;
       let v = String((SD.cells[key] || {})[dt] || '').trim(); if (!v || v === '출근' || /휴무|휴가|병가|미입차|노쇼|퇴사/.test(v)) return;
       const o = unDrvOfKey(key); if (!o) return;
-      const mc = v.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s*/), vc = mc ? mc[1] : (o.pm ? '' : shortCamp(o.d.camp || ''));
+      const mc = v.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s*/), vc = mc ? mc[1] : (o.pm ? '' : shortCamp((drvAt(o.d, dt) || o.d).camp || '')); // (S321) 캠프를 안 적은 칸 = 그날의 캠프 (노선 변경 예약 앞뒤가 다름 · 다른 계산과 같게)
       if (vc !== camp) return;
       const idm = v.match(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/);
       const u = isUnits(v, rots); if (!u) return;
@@ -11772,7 +11774,7 @@
   }
   function uaValue(d) {
     const all = unRotsOf(UA.cid), camp = shortCamp((SD.camps.find((c) => c.id === UA.cid) || {}).name || '');
-    const rs = all.filter((r) => UA.rots.includes(r)), pre = shortCamp(d.camp || '') !== camp ? camp + ' ' : '';
+    const rs = all.filter((r) => UA.rots.includes(r)), pre = shortCamp((drvAt(d, UA.dt) || d).camp || '') !== camp ? camp + ' ' : ''; // (S321) 그날의 캠프와 다르면 캠프 이름을 붙임
     if (UA.sub && uaFull()) return pre + UA.code + ' (' + UA.sub + ') 업무등록';
     return pre + UA.code + (rs.length && rs.length < all.length ? ' (' + rs.join(',') + ')' : '');
   }
