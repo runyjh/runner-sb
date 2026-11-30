@@ -1,0 +1,41 @@
+// (S333) 기사앱 내 캠프: 달 중간에 퇴사한 기사가 퇴사 뒤 날에도 「미정」으로 남고 인원에 세어지던 것 → 퇴사일 다음 날부터는 칸이 적힌 날만 (S156 과 같은 규칙)
+//  사용: node sbtest/ts333.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+KDate.__setClock(() => Date.parse('2026-12-01T09:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+['212A', '213A'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+const NM = { A: '기사A', B: '기사B' };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'drv01', driverType: '고정', phone: '010-4000-20' + (10 + i), schCampId: C1, baseRoute: ['212A', '213A'][i] }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
+const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+let bad = 0; const t = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+call('adm_schSave', [tok, [{ row: D.B, date: '2026-12-05', value: '213A', old: '' }, { row: D.B, date: '2026-12-20', value: '213A', old: '' }, { row: D.A, date: '2026-12-05', value: '212A', old: '' }]]);
+ev("writeFields_(SH.DRIVERS, driverById_('" + D.B + "')._row, { workStatus: '퇴사', leaveDate: '2026-12-10' }); forgetDriver_(driverById_('" + D.B + "')); 1");
+const cs = call('api_campSchedule', [T.A, '2026-12']);
+const b = (cs.drivers || []).find((x) => x.id === D.B) || null, a = (cs.drivers || []).find((x) => x.id === D.A) || {};
+t(cs.ok && !!b, '1 달 중간 퇴사자는 목록에 있음 (퇴사 전 날이 있으니)');
+t(b && !(b.off || {})['2026-12-05'] && !(b.off || {})['2026-12-10'] && b.cells['2026-12-05'] === '213A', '2 퇴사일까지는 이 캠프 날');
+t(b && (b.off || {})['2026-12-11'] === 1 && (b.off || {})['2026-12-31'] === 1, '3 퇴사일 다음 날부터 빈칸인 날은 이 캠프에 없는 날 ' + JSON.stringify(Object.keys((b || {}).off || {}).slice(0, 3)));
+t(b && !(b.off || {})['2026-12-20'] && b.cells['2026-12-20'] === '213A', '4 퇴사 뒤라도 칸이 적힌 날은 그대로 보임');
+t(a.me && !a.off, '5 다른 기사 · 본인은 그대로');
+// 달 첫날 전에 퇴사하고 칸도 없으면 예전처럼 목록에서 빠짐 (S155)
+ev("writeFields_(SH.DRIVERS, driverById_('" + D.B + "')._row, { leaveDate: '2026-12-31' }); forgetDriver_(driverById_('" + D.B + "')); 1");
+const c2 = call('api_campSchedule', [T.A, '2027-01']);
+t(c2.ok && !(c2.drivers || []).some((x) => x.id === D.B), '6 다음 달: 이미 퇴사 · 칸 없음 → 목록에 없음 (S155 그대로)');
+console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

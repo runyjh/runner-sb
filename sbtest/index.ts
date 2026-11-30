@@ -6,7 +6,7 @@
 import postgres from 'npm:postgres@3.4.7';
 
 const ENGINE_URL = 'https://runyjh.github.io/runner-sb/engine.js';
-const ENGINE_SHA256 = 'f9bc9534e77c1cc65a7a6b4c3cfe15cf3ef1ab44144c05190be262614a90f778';
+const ENGINE_SHA256 = '9dc2f3ea4226919e6fadd504f060027874ee60a75f7914d362bff676b58ef597';
 const ENGINE_OLD: string[] = ["f9bc9534e77c1cc65a7a6b4c3cfe15cf3ef1ab44144c05190be262614a90f778"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
 const ORIGINS = ['https://runyjh.github.io'];
 const SB_URL = Deno.env.get('SUPABASE_URL')!, ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -234,6 +234,7 @@ function sbMakeHandler(deps) {
     } catch (e) {
       // 서버 오류는 원인을 찾을 수 있게 기록한다 (sb_perf · note 'ERR …' · 2026-11-18 S13)
       var em = String(e && e.message || e);
+      try { console.error('[api 500] ' + String(body && (body.fn || body.op) || '') + ' · ' + em.slice(0, 300)); } catch (e0) { /* (S337) DB 기록까지 실패해도(서버가 막 떠서 연결이 안 될 때 등) 원인이 서버 함수 기록에 남게 */ }
       try { if (deps.db && deps.db.errLog) await deps.db.errLog(String(body && (body.fn || body.op) || ''), em, String(e && e.stack || '').slice(0, 600)); } catch (e2) { /* 기록 실패는 무시 */ }
       return json(req, 500, { ok: false, msg: '서버 오류: ' + em });
     }

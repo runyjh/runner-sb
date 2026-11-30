@@ -39,6 +39,6 @@ t(up['2026-12-19'] === 'sub01' && Object.keys(up).length === 1, '4 기사앱용 
 const up2 = JSON.parse(ev(`(function () { var n = 0; schRead_ = function () { n++; return ${DATA}; }; var a = schUpIdsOf_({ id: 'D9', loginId: 'main09', subId1: '', subId2: '' }, { '2026-12-19': [{ role: '수행', status: '확정' }] }); var b = schUpIdsOf_({ id: 'D1', loginId: 'main01', subId1: 'sub01' }, { '2026-12-19': [{ role: '맡김', status: '확정' }] }); return JSON.stringify({ a: a, b: b, n: n }); })()`));
 t(!Object.keys(up2.a).length && !Object.keys(up2.b).length && up2.n === 0, '5 서브아이디가 없거나 받은 품앗이가 없으면 계산하지 않음');
 const I = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8'), A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), C = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8');
-t(/x\.upId \? '<i class="sid">서브아이디 '/.test(I) && /\.mc \.v \.sid \{/.test(I) && /x\.text \+= ' · 서브아이디 ' \+ up\[d\] \+ ' 로 출근'/.test(C), '6 기사앱 내 스케줄: 품앗이 칸에 「서브아이디 ○○」 · 설명에 「서브아이디 ○○ 로 출근」');
+t(/x\.upId \? '<i class="sid">서브아이디 '/.test(I) && /\.mc \.v \.sid \{/.test(I) && /x\.text \+= ' · 서브아이디 ' \+ up\[d\] \+ '로 출근'/.test(C), '6 기사앱 내 스케줄: 품앗이 칸에 「서브아이디 ○○」 · 설명에 「서브아이디 ○○ 로 출근」');
 t(!/a\.click\(\); setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 5000\)/.test(A) && (A.match(/a\.remove\(\); \}, 180000\)/g) || []).length >= 10, '7 내려받기: 파일 주소를 3분 동안 살려 둠 (예전 5초 · 0.5초 → 브라우저가 확인을 기다리는 사이 끊겨 「확인되지 않음」 파일로 남음)');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);

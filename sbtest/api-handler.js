@@ -110,6 +110,7 @@ function sbMakeHandler(deps) {
     } catch (e) {
       // 서버 오류는 원인을 찾을 수 있게 기록한다 (sb_perf · note 'ERR …' · 2026-11-18 S13)
       var em = String(e && e.message || e);
+      try { console.error('[api 500] ' + String(body && (body.fn || body.op) || '') + ' · ' + em.slice(0, 300)); } catch (e0) { /* (S337) DB 기록까지 실패해도(서버가 막 떠서 연결이 안 될 때 등) 원인이 서버 함수 기록에 남게 */ }
       try { if (deps.db && deps.db.errLog) await deps.db.errLog(String(body && (body.fn || body.op) || ''), em, String(e && e.stack || '').slice(0, 600)); } catch (e2) { /* 기록 실패는 무시 */ }
       return json(req, 500, { ok: false, msg: '서버 오류: ' + em });
     }

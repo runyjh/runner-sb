@@ -37,7 +37,7 @@ let bad = 0; const t = (c, m) => { if (c) console.log('통과 ' + m); else { bad
 const up = call('adm_schUploadTable', [tok, '2026-12-13', '4w']);
 t((up.subMoved || []).some((x) => x[0] === '2026-12-13' && x[2] === 'bdrv01' && x[3] === 'bsub01'), '1 업로드 표: 일요일 품앗이(7일째)는 서브아이디');
 const ms = call('api_mySchedule', [T.B, '2026-12']), p = ((ms.pumasi || {})['2026-12-13'] || [])[0] || {};
-t(ms.ok && (ms.upId || {})['2026-12-13'] === 'bsub01' && p.upId === 'bsub01' && /서브아이디 bsub01 로 출근/.test(p.text || ''), '2 기사앱 내 스케줄: 그 날 품앗이에 서브아이디 ' + JSON.stringify(ms.upId) + ' ' + (p.text || ''));
+t(ms.ok && (ms.upId || {})['2026-12-13'] === 'bsub01' && p.upId === 'bsub01' && /서브아이디 bsub01로 출근/.test(p.text || ''), '2 기사앱 내 스케줄: 그 날 품앗이에 서브아이디 ' + JSON.stringify(ms.upId) + ' ' + (p.text || ''));
 const ma = call('api_mySchedule', [T.A, '2026-12']);
 t(ma.ok && !Object.keys(ma.upId || {}).length, '3 서브아이디 없는 기사 · 품앗이 받지 않은 기사는 표시 없음');
 const cs = call('api_campSchedule', [T.B, '2026-12']);

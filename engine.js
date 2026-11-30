@@ -8235,7 +8235,7 @@ function api_mySchedule(token, month) {
     // 품앗이: 내가 뛰는 일감(수행)·맡긴 일감(맡김)·지원 중인 일감
     try { out.pumasi = pmScheduleOf_(String(s.d), dates); } catch (e) { out.pumasi = {}; }
     // (S269) 주 6일을 넘어 서브아이디로 올라가는 품앗이 날 → 내 스케줄 달력에 「서브아이디 ○○ 로 출근」 (S268 은 캠프 스케줄 쪽에만 들어가 달력에 안 나왔음)
-    try { const upMe = wkObj || driverById_(String(s.d)); const up = schUpIdsOf_(upMe, out.pumasi); Object.keys(up).forEach(function (d) { (out.pumasi[d] || []).forEach(function (x) { if (x.role === '수행' && x.status === '확정') { x.upId = up[d]; x.text += ' · 서브아이디 ' + up[d] + ' 로 출근'; } }); }); out.upId = up; } catch (e) { softFail_('출근 아이디 표시', e); }
+    try { const upMe = wkObj || driverById_(String(s.d)); const up = schUpIdsOf_(upMe, out.pumasi); Object.keys(up).forEach(function (d) { (out.pumasi[d] || []).forEach(function (x) { if (x.role === '수행' && x.status === '확정') { x.upId = up[d]; x.text += ' · 서브아이디 ' + up[d] + '로 출근'; } }); }); out.upId = up; } catch (e) { softFail_('출근 아이디 표시', e); }
     stg_('pm');
     const fsW = function (o) { splAttach_(o, wkObj, rowId, rowVals, hh); return o; }; // 빈칸 '예정' 표시 (SchPlan.gs)
     if (!props_().SCH_DB_ID || !schSS_().getSheetByName(SCH.SHEET)) return fsW(out);
@@ -8429,7 +8429,8 @@ function api_campSchedule(token, month, campId) {
         const days = {};
         let any = false, route = '';
         const rAt = {};
-        dates.forEach(function (d) { const v = rcBy[o.id] ? at(o, d) : { campId: o.schCampId, baseRoute: o.baseRoute }; if (v.campId === cid) { days[d] = 1; any = true; rAt[d] = v.baseRoute; if (!route || d === ref) route = v.baseRoute; } });
+        const lf = hasSheet && String(o.id) !== String(me.id) ? schLeaveFrom_(o) : ''; // (S333) 퇴사일 다음 날부터는 칸 · 품앗이 · 이슈가 있는 날만 이 캠프 날 (S156 과 같은 규칙 · 예전: 달 중간 퇴사자가 퇴사 뒤에도 「미정」으로 남고 인원에 셈)
+        dates.forEach(function (d) { const v = rcBy[o.id] ? at(o, d) : { campId: o.schCampId, baseRoute: o.baseRoute }; if (v.campId === cid) { if (lf && d >= lf && !cellAt(o.id, d) && !busyDay(o.id, d)) return; days[d] = 1; any = true; rAt[d] = v.baseRoute; if (!route || d === ref) route = v.baseRoute; } });
         if (any && idleIn(o, days)) return; // (S155)
         if (any) { // 같은 캠프 안에서 노선만 바뀌는 기사: 날짜별 담당 노선 (route 와 다른 날만)
           const diff = {}; Object.keys(rAt).forEach(function (d) { if (str_(rAt[d]) !== str_(route)) diff[d] = str_(rAt[d]); });
@@ -8446,7 +8447,8 @@ function api_campSchedule(token, month, campId) {
         byId[o.id] = { id: o.id, name: o.name, route: inCamp[o.id].route || '', type: o.driverType || '', loginId: str_(o.loginId), subIds: [o.subId1, o.subId2].map(str_).filter(Boolean), alias: lk.aliasOf[o.id] || [], phone: o.phone ? (function () { try { return fmtPhone_(o.phone); } catch (e) { return str_(o.phone); } })() : '', me: o.id === me.id, guest: !!inCamp[o.id].guest, homeCamp: inCamp[o.id].home || '', cells: {}, away: {}, order: 1e9 };
         if (inCamp[o.id].routeAt) byId[o.id].routeAt = inCamp[o.id].routeAt;
         // 노선 변경·이관으로 이 캠프에 없는 날 (예: 11/11부터 군포1로 간 기사는 그날부터 안양1 목록에서 빠짐)
-        if (!inCamp[o.id].guest) { const off = {}; let n = 0; dates.forEach(function (d) { if (!inCamp[o.id].days[d]) { off[d] = 1; n++; } }); if (n) byId[o.id].off = off; }
+        if (!inCamp[o.id].guest) { const off = {}; let n = 0; dates.forEach(function (d) { if (!inCamp[o.id].days[d]) { off[d] = 1; n++; } }); if (n) byId[o.id].off = off;
+          if (n && o.id === me.id && rcBy[o.id]) { const ra = Object.assign({}, byId[o.id].routeAt || {}); Object.keys(off).forEach(function (d) { const b = str_(at(o, d).baseRoute); if (b && b !== str_(inCamp[o.id].route)) ra[d] = b; }); if (Object.keys(ra).length) byId[o.id].routeAt = ra; } } // (S338) 그 날들의 담당 노선도 (「출근」 칸이 옛 노선으로 읽히지 않게)
       });
       // 이 캠프의 배차 확정 품앗이: { 날짜: [{ id, route, from, fromId, to, toId }] }
       const pm = {};
@@ -8461,7 +8463,7 @@ function api_campSchedule(token, month, campId) {
           if (!x || x.order < 1e9) return;
           x.order = i;
           dates.forEach(function (d) {
-            if (!inCamp[x.id].days[d]) return;
+            if (!inCamp[x.id].days[d] && !(x.me && !x.guest)) return; // (S338) 본인 줄은 이 캠프에 없는 날(노선 변경 예약으로 캠프가 바뀌는 달)에도 칸을 채움 — 달력의 내 칸이 비어 보였음 (그날 목록에서는 off 로 빠짐)
             const c = h.dates[d]; if (c === undefined) return;
             const v = str_(block[i][c - c0]); if (!v) return;
             x.cells[d] = v;
@@ -8484,7 +8486,7 @@ function api_campSchedule(token, month, campId) {
     try { out.pumasi = pmScheduleOf_(String(me.id), dates); } catch (e) { out.pumasi = {}; }
     try { const mc = {}; if (hasSheet) dates.forEach(function (d) { const v = cellAt(String(me.id), d); if (v) mc[d] = v; }); out.pmDone = pmDoneOf_(String(me.id), mc, out.camp || ''); } catch (e) { out.pmDone = {}; } // (S296) 한 달 화면처럼 「맡겨서 확정 완료」는 겹쳐 보이지 않게
     // (S268) 주 6일을 넘어 서브아이디로 올라가는 품앗이 날 → 기사앱에 「이 날은 서브아이디 ○○ 로 출근」
-    { const up = schUpIdsOf_(me, out.pumasi); Object.keys(up).forEach(function (d) { (out.pumasi[d] || []).forEach(function (x) { if (x.role === '수행' && x.status === '확정') { x.upId = up[d]; x.text += ' · 서브아이디 ' + up[d] + ' 로 출근'; } }); }); out.upId = up; }
+    { const up = schUpIdsOf_(me, out.pumasi); Object.keys(up).forEach(function (d) { (out.pumasi[d] || []).forEach(function (x) { if (x.role === '수행' && x.status === '확정') { x.upId = up[d]; x.text += ' · 서브아이디 ' + up[d] + '로 출근'; } }); }); out.upId = up; }
     stg_('build');
     // 백업 기사(기본노선 없음 · 직함자 캠프 선택 아님): 내 칸에 적힌 캠프가 소속과 다른 날은 그 캠프의 기사·백업을 같이 내려준다 → 앱에서 날짜마다 '그날 입차 캠프' 기준으로 보여 줌
     //  + 다른 캠프 품앗이를 받은 날(내 칸이 비었거나 휴무)은 그 캠프가 그날 입차 캠프 (고정 기사도)
@@ -8780,6 +8782,8 @@ function adm_schIssueSave(token, o) {
       const list = schIssues_();
       let hit = o.id ? list.filter(function (x) { return x.id === str_(o.id); })[0] : null;
       if (o.id && !hit) fail_('이미 지워진 이슈입니다. 새로고침해 주세요.');
+      // (S334) 스케줄과 이어진 이슈는 고치면서 기사를 바꿀 수 없다 (예전 기사 칸이 되돌아가지 않고 남음 · 화면은 S328 로 막았고, 예전 화면을 열어 둔 PC 도 여기서 막힘)
+      if (o.id && hit && hit.link === 'Y' && str_(hit.driverId) && str_(hit.driverId) !== str_(drv.id)) fail_('기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요.');
       // 두 번 눌림 · 다시 보내기: 같은 기사 · 같은 날 · 같은 결과 · 같은 뺀 회전의 이슈가 이미 있으면 새로 만들지 않고 그 이슈를 고친다
       if (!o.id && result && kind !== '지시') hit = list.filter(function (x) { return x.driverId === drv.id && x.date === date && x.result === result && str_(x.cut) === cut && x.kind !== '지시'; })[0] || null;
       // 기간: end 가 있으면 그대로, 없으면 예전 방식(mi + miDays)
@@ -14208,15 +14212,15 @@ function dataCheckMore_(out, x) {
     });
     if (a.length) out.push({ k: 'issSub', label: '이슈의 대신 뛴 기사 칸에 반영이 안 됨', list: a, hint: '이슈를 열어 다시 저장하면 그 기사 칸에 들어갑니다.' });
   });
-  // ⑭ 칸은 미입차 · 노쇼인데 이슈가 없음
+  // ⑭ 칸은 미입차 · 노쇼 · 병가인데 이슈가 없음
   soft(function () {
     const has = {}, a = [];
     iss.forEach(function (i) { issDates_(i.date, i.end || i.date).forEach(function (d) { has[i.driverId + '|' + d] = 1; }); });
     Object.keys(cell).forEach(function (id) {
       const o = byId[id]; if (!o) return;
-      x.dates.forEach(function (d) { const v = cell[id][d]; if (d >= ISS.RULE_FROM && d <= today && /^(미입차|노쇼)/.test(str_(v)) && !has[id + '|' + d]) a.push(day(d) + ' ' + o.name + ' · ' + v); });
+      x.dates.forEach(function (d) { const v = cell[id][d]; if (d >= ISS.RULE_FROM && d <= today && /^(미입차|노쇼|병가)/.test(str_(v)) && !has[id + '|' + d]) a.push(day(d) + ' ' + o.name + ' · ' + v); }); // (S335) 병가도 (칸 → 이슈 규칙은 세 가지 모두 · 예전: 병가 칸에 이슈가 없어도 안 잡힘)
     });
-    if (a.length) out.push({ k: 'miNoIss', label: '칸은 미입차 · 노쇼인데 이슈 기록이 없음', list: a, hint: '그 칸을 눌러 이슈(사유)를 등록하거나, 잘못 적힌 칸이면 고쳐 주세요.' });
+    if (a.length) out.push({ k: 'miNoIss', label: '칸은 미입차 · 노쇼 · 병가인데 이슈 기록이 없음', list: a, hint: '그 칸을 눌러 이슈(사유)를 등록하거나, 잘못 적힌 칸이면 고쳐 주세요.' });
   });
   // ⑮ 퇴사 · 앱 정지 기사에게 남은 앞으로의 근무 칸
   soft(function () {
