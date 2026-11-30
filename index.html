@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6e8cb0d9","vat":1796017466764,"upd":"S323 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-71580c7b","vat":1796025369641,"upd":"S325 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2986,7 +2986,19 @@
       escH(String(x.camp || '').replace(/\s*캠프$/, '') + ' ' + x.route) + (x.accepted ? ' → ' + escH(x.accepted) + ' 기사님' : '') + '</button>').join('');
   }
   /** (S320) 그날의 「예정」(관리자가 아직 안 적은 빈칸) — 빈칸이라도 확정된 품앗이를 뛰는 날은 예정이 아님 (달력 칸은 품앗이만 보이는데 「예정 N일」에 세고, 날짜 카드에 확정된 품앗이 근무가 「예정 · 바뀔 수 있음」으로 나오던 것) */
-  const planOf = (r, d) => (!(r.cells || {})[d] && !pmCell(r, d).work ? (r.plan || {})[d] || null : null);
+  /** (S324) 빈칸인 날의 예정(출근 · 패턴 노선)에서 품앗이로 맡긴(배차 확정) 코드를 뺌 → { all: 모두 맡김, left: 남은 칸 글자('' = 뺄 것 없음) }
+   *  배차 확정 때 칸이 빈칸이면 서버가 칸을 고치지 않아(적힌 칸은 휴무 · 남은 노선으로 고침 S121 · S200), 맡긴 날이 「예정 · 출근」으로 남고 맡긴 노선이 내 노선으로 보이던 것
+   *  (내 캠프 화면은 「품앗이로 맡김」 · 올인원 빈칸 채우기 S304 는 이런 날을 뺌) */
+  const pmGaveOf = (r, d) => {
+    const pl = (r.plan || {})[d], no = { all: false, left: '' }; if ((r.cells || {})[d] || !pl || !pl.v || /휴무|휴가/.test(pl.v)) return no;
+    const nz = (t) => String(t || '').replace(/\s|캠프$/g, ''), pc = schParse(pl.v, brAt(r, d)), cp = nz(pc.camp || cpAt(r, d)), gave = {};
+    ((r.pumasi || {})[d] || []).filter((x) => x.role === '맡김' && x.status === '확정' && x.route).forEach((x) => schParse(x.route, '').codes.forEach((c) => { gave[nz(x.camp || r.camp) + '|' + c] = 1; }));
+    const keep = pc.codes.filter((c) => !gave[cp + '|' + c]);
+    if (!pc.codes.length || keep.length === pc.codes.length) return no;
+    return keep.length ? { all: false, left: (pc.camp ? pc.camp + ' ' : '') + pmCodesJoin(keep) } : { all: true, left: '' };
+  };
+  const pmGaveAll = (r, d) => pmGaveOf(r, d).all;
+  const planOf = (r, d) => { if ((r.cells || {})[d] || pmCell(r, d).work) return null; const pl = (r.plan || {})[d] || null, g = pl ? pmGaveOf(r, d) : null; return !pl ? null : g.all ? null : g.left ? { v: g.left, k: pl.k } : pl; };
   let scLast = null;
   /** 노선 변경 안내: '11/11(수)부터 군포1캠프 212AB' (관리자가 예약한 캠프·노선 변경) */
   function rcNote(r) {
@@ -3065,7 +3077,7 @@
     const pm = pmOfDay(r, d).map((x) => '<button type="button" class="pmx r-' + escH(x.role) + '" data-pm="' + escH(x.id) + '"><b>' + PMI + ' 품앗이 ' + escH(x.role) + (x.status && x.status !== '확정' ? ' (' + escH(x.status) + ')' : x.status === '확정' ? ' 확정' : '') + '</b>' + escH(x.text) + '</button>').join('');
     const extra = pmDoneRow(r, d) + pm + volBox(r, d) + peakBox(r, d) + pmGiveBtn(r, d);
     const pl = planOf(r, d); // 예정 (빈칸) · (S320) 확정 품앗이를 뛰는 날은 예정 아님
-    return dselCard({ d, pdd: pddOf(r.today), today: r.today, holiday: r.holidays[d], cell: r.cells[d] || (pl && pl.v) || '', est: pl && pl.v ? 1 : r.cells[d] ? (d > scWeekEnd(r.today) ? 1 : 0) : undefined, /* (S288) 적힌 날도 내 캠프 화면처럼 「확정 / 예상」 */ noneTxt: pl && pl.k === 'tbd' ? (r.planCamp ? r.planCamp + ' 캠프 · ' : '') + '아직 배정 전 (미정)' : '', planNote: pl && pl.v ? '아직 확정 전입니다. ' + (pl.k === 'pat' ? '최근 근무 패턴으로' : '고정 휴무 요일과 담당 노선으로') + ' 미리 보여 드려요.' : '', pmWork: pmCell(r, d).work && (!r.cells[d] || /휴무|휴가/.test(r.cells[d])), baseRoute: brAt(r, d), camp: cpAt(r, d), ids: schIdsOf(r), instLbl: instLbl(), inst: (r.inst || {})[d] || '',
+    return dselCard({ d, pdd: pddOf(r.today), today: r.today, holiday: r.holidays[d], cell: r.cells[d] || (pl && pl.v) || '', est: pl && pl.v ? 1 : r.cells[d] ? (d > scWeekEnd(r.today) ? 1 : 0) : undefined, /* (S288) 적힌 날도 내 캠프 화면처럼 「확정 / 예상」 */ noneTxt: pl && pl.k === 'tbd' ? (r.planCamp ? r.planCamp + ' 캠프 · ' : '') + '아직 배정 전 (미정)' : pmGaveAll(r, d) ? '품앗이로 맡김' /* (S324) 내 캠프 화면과 같은 말 */ : '', planNote: pl && pl.v ? '아직 확정 전입니다. ' + (pl.k === 'pat' ? '최근 근무 패턴으로' : '고정 휴무 요일과 담당 노선으로') + ' 미리 보여 드려요.' : '', pmWork: pmCell(r, d).work && (!r.cells[d] || /휴무|휴가/.test(r.cells[d])), baseRoute: brAt(r, d), camp: cpAt(r, d), ids: schIdsOf(r), instLbl: instLbl(), inst: (r.inst || {})[d] || '',
       sum: (r.camp ? escH(r.camp) + ' 캠프' + (bk.length ? ' · 들어오는 백업 <b>' + bk.length + '</b>명' : ' · 이 날 들어오는 백업 없음') : ''), extra });
   }
   $('#scBody').addEventListener('change', (e) => {
@@ -5503,6 +5515,7 @@
   function mmLoad(force) {
     const ym = MM.day.slice(0, 7), seq = ++MM.seq, tok = store.get(TOKEN); if (!tok) return;
     if (!force && MM.months[ym] && Date.now() - MM.months[ym].at < 30000) return;
+    if (force) Object.keys(MM.months).forEach((k) => { if (k !== ym) delete MM.months[k]; }); // (S325) 새로 받기 = 반복 · 항상 보기 메모를 고침 · 지움 · 완료 → 다른 달에도 걸리므로 보관해 둔 다른 달도 버림 (예전: 30초 동안 다른 달은 고치기 전 글 · 지운 메모가 그대로)
     return api('api_memoMonth', tok, ym).then((r) => {
       if (seq !== MM.seq) return;
       if (!pmOk(r, '업무스케줄을 불러오지 못했습니다.')) { if (!MM.months[ym]) $('#mmList').innerHTML = '<div class="card" style="color:var(--sub)">' + escH((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; }
