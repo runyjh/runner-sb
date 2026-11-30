@@ -1,0 +1,142 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 64cabf3..b923ad0 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3515,6 +3515,8 @@
+     if (apiPending) { el.classList.remove('done'); el.classList.add('on'); }
+     else { el.classList.add('done'); lbarTimer = setTimeout(() => el.classList.remove('on', 'done'), 350); }
+   }
++  /** (S330) 목록을 못 받아 왔을 때: 「불러오는 중…」 줄 · 글을 그대로 두지 않음 (받아 둔 목록이 있으면 그대로) */
++  function loadFail(sel) { const el = $(sel), t = el && (el.matches('tbody') ? el.querySelector('td.sub[colspan]') : el.querySelector('.sub') || el); if (t && /불러오는 중/.test(t.textContent)) t.textContent = '불러오지 못했습니다 · 잠시 후 다시 열어 주세요'; }
+   async function api(fn, ...args) {
+     let r;
+     if (/(Save|Delete|Del|Note|Order|Move|Cancel|Action|Update|Bulk|Create|Approve|Status|Reset|Set|Import|Fill|Write)/.test(fn)) FSR.skipUntil = Date.now() + 120000; // 방금 고쳤으면 2분 동안은 서버에서 (사본이 다시 만들어질 때까지)
+@@ -3926,7 +3928,7 @@
+       if (selectedId !== id || $('#drawer').classList.contains('hidden')) return; // 그 사이 다른 기사를 열었거나 닫았으면 늦은 응답은 버림
+       if (!r.ok) { toast(r.msg); return closeDrawer(true); }
+       renderDetail(r.driver);
+-    }).catch(() => {});
++    }).catch(() => { if (selectedId === id && /불러오는 중/.test($('#dTitle').textContent)) closeDrawer(true); }); // (S330)
+   }
+   function closeDrawer(force) {
+     if (!force && Object.keys(dirty).length && !confirm('저장하지 않은 변경이 있습니다. 닫을까요?')) return;
+@@ -5064,12 +5066,12 @@
+     if (!EV.rows.length) $('#evRows').innerHTML = '<tr><td colspan="11" class="sub">정산 결과를 불러오는 중…</td></tr>';
+     api('adm_einvList', month || EV.month || '').then((r) => {
+       if (seq !== EV.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { loadFail('#evRows'); return toast(r.msg); }
+       if (r.month !== EV.month) EV.sel.clear();
+       EV.month = r.month; EV.rows = r.rows || []; EV.info = r;
+       dcMonthSel($('#evMonth'), r.months, r.month);
+       renderEinv();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === EV.seq) loadFail('#evRows'); });
+   }
+   function renderEinv() {
+     const r = EV.info || {}, all = EV.rows;
+@@ -5267,12 +5269,12 @@
+     if (!IR.rows.length) $('#irRows').innerHTML = '<tr><td colspan="14" class="sub">정산 결과를 불러오는 중…</td></tr>';
+     api('adm_insRepList', month || IR.month || '').then((r) => {
+       if (seq !== IR.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { loadFail('#irRows'); return toast(r.msg); }
+       if (r.month !== IR.month) IR.sel.clear();
+       IR.month = r.month; IR.rows = r.rows || []; IR.info = r;
+       dcMonthSel($('#irMonth'), r.months, r.month);
+       renderInsRep();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === IR.seq) loadFail('#irRows'); });
+   }
+   function renderInsRep() {
+     const r = IR.info || {}, rt = r.rates || {}, all = IR.rows, tg = all.filter(irTarget);
+@@ -5969,11 +5971,11 @@
+     const seq = ++IS.seq;
+     api('adm_issueList', { from: $('#isFrom').value, to: $('#isTo').value }).then((r) => {
+       if (seq !== IS.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { loadFail('#isRows'); return toast(r.msg); }
+       keepP.set('issue', ikey, r);
+       IS.list = r.issues || []; IS.rm = r.routeMiss || []; IS.from = r.from; IS.to = r.to; isTakeMeta(r);
+       renderIssue();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === IS.seq) loadFail('#isRows'); });
+   }
+   function isFiltered(skipTab) {
+     const q = $('#isQ').value.trim().toLowerCase(), mo = $('#isMiOnly').checked;
+@@ -6418,10 +6420,10 @@
+     const seq = PA.seq = (PA.seq || 0) + 1; // 늦게 온 예전 응답이 새 결과를 덮지 않게
+     api('adm_pmList', { from: $('#paFrom').value, to: $('#paTo').value, q: $('#paQ').value.trim() }).then((r) => {
+       if (seq !== PA.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { loadFail('#paRows'); return toast(r.msg); }
+       keepP.set('pm', pkey, r);
+       PA.jobs = r.jobs; PA.count = r.count; PA.avail = r.avail || []; paintPostSw(r.postOn !== false, r.offerOn !== false, r.extOn === true); renderPumasi();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === PA.seq) loadFail('#paRows'); });
+   }
+   function renderPumasi() {
+     const avTab = '<button class="tab pa-avtab' + (PA.status === PA_AV ? ' on' : '') + '" data-pst="' + PA_AV + '">🙋 ' + PA_AV + ' <b>' + (PA.avail || []).length + '</b></button>';
+@@ -6601,7 +6603,7 @@
+         (r.apps.length ? '<div class="table-wrap"><table class="pa-ap"><thead><tr><th>기사</th><th>상태</th><th>연락처</th><th>캠프 · 차량</th><th>자격증 번호</th><th>한마디</th><th>' + who + '</th><th></th></tr></thead><tbody>' + apps + '</tbody></table></div>' : '<div class="sub" style="font-size:13px">아직 ' + who + '자가 없습니다.</div>') +
+         '<div class="pa-acts">' + acts.join('') + '<span class="sub" style="font-size:12px;align-self:center;margin-left:auto">처리하면 ' + (ext ? '올린 기사·지원 기사' : '맡긴 기사·지원 기사') + '에게 알림이 갑니다.</span></div>';
+       $('#paBody').dataset.jid = id;
+-    }).catch(() => {});
++    }).catch(() => { if (PA.cur === id && /불러오는 중/.test($('#paTitle').textContent)) $('#paModal').classList.add('hidden'); }); // (S330)
+   }
+   $('#paBody').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-paact]'); if (!b) return;
+@@ -7669,7 +7671,7 @@
+     $('#bTitle').textContent = '불러오는 중…'; $('#bBadge').innerHTML = '';
+     $('#bBody').innerHTML = '<div style="padding:40px"><div class="spin"></div></div>';
+     setBDirty({});
+-    api('adm_bibGet', id).then((r) => { if (!r.ok) { toast(r.msg); return closeBib(true); } renderBib(r); }).catch(() => {});
++    api('adm_bibGet', id).then((r) => { if (!r.ok) { toast(r.msg); return closeBib(true); } renderBib(r); }).catch(() => { if (/불러오는 중/.test($('#bTitle').textContent)) closeBib(true); }); // (S330)
+   }
+   function closeBib(force) {
+     if (!force && Object.keys(bdirty).length && !confirm('저장하지 않은 변경이 있습니다. 닫을까요?')) return;
+@@ -14345,7 +14347,7 @@
+   function openRc(tab) {
+     RC.tab = tab || 'list'; RC.plan = null;
+     $('#rcModal').classList.remove('hidden'); $('#rcBody').innerHTML = '<div class="sub">불러오는 중…</div>';
+-    return api('adm_rcList').then((r) => { if (!r.ok) return toast(r.msg); RC.data = r; renderRc(); }).catch(() => {});
++    return api('adm_rcList').then((r) => { if (!r.ok) { loadFail('#rcBody'); return toast(r.msg); } RC.data = r; renderRc(); }).catch(() => { loadFail('#rcBody'); });
+   }
+   function renderRc() {
+     $$('#rcTabs [data-rct]').forEach((b) => b.classList.toggle('on', b.dataset.rct === RC.tab));
+@@ -15980,7 +15982,7 @@
+       $('#stSlip').innerHTML = slipHtml(r);
+       $('#stSlipTitle').textContent = r.slip.row.name + ' · ' + ymTitle(r.month) + ' 정산서';
+       $('#stSlipPrev').disabled = STX.slipAt <= 0; $('#stSlipNext').disabled = STX.slipAt < 0 || STX.slipAt >= STX.slipIds.length - 1;
+-    }).catch(() => {});
++    }).catch(() => { if (seq === STX.slipSeq && /불러오는 중/.test($('#stSlipTitle').textContent)) $('#stSlipModal').classList.add('hidden'); }); // (S330)
+   }
+   /** 근무일수: 아이디가 하나면 '26일', 여럿이면 'dykimboho/26일, eeiei7llss/2일' */
+   function wdTxt(d) {
+@@ -17469,7 +17471,7 @@
+     if (!$('#tiMonth').value) { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() - 1); $('#tiMonth').value = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2); }
+     if (!TX.list.length) $('#tiRows').innerHTML = '<tr><td colspan="12" class="sub">불러오는 중…</td></tr>'; // 받은 목록이 있으면 그대로 두고 뒤에서 갱신
+     return api('adm_tiList').then((r) => {
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { loadFail('#tiRows'); return toast(r.msg); }
+       TX.list = r.list; TX.sups = r.suppliers; TX.buyer = r.buyer;
+       const have = new Set(TX.list.map((t) => t.id)); [...TX.sel].forEach((id) => { if (!have.has(id)) TX.sel.delete(id); });
+       const months = [...new Set(TX.list.map((t) => String(t.date).slice(0, 7)))].sort().reverse(), fm = $('#tiFMonth').value;
+@@ -17479,7 +17481,7 @@
+       const ys = [...new Set(TX.list.map((t) => String(t.date).slice(0, 4)))].sort().reverse(), fy = $('#tiYear').value || ys[0] || String(new Date().getFullYear());
+       $('#tiYear').innerHTML = (ys.length ? ys : [fy]).map((y) => '<option' + (y === fy ? ' selected' : '') + '>' + y + '</option>').join('');
+       renderTax();
+-    }).catch(() => {});
++    }).catch(() => { loadFail('#tiRows'); });
+   }
+   function tiFiltered() {
+     const fm = $('#tiFMonth').value, fn = $('#tiFNts').value, fs = $('#tiFSup').value, q = $('#tiQ').value.trim().toLowerCase().replace(/\s+/g, '');
+@@ -17776,7 +17778,7 @@
+         (reps.length ? '<h4 style="margin:14px 0 6px">신고 ' + reps.length + '건</h4><div class="table-wrap"><table><thead><tr><th>대상</th><th>신고자</th><th>사유</th><th>처리</th><th>일시</th></tr></thead><tbody>' +
+           reps.map((x) => '<tr><td>' + esc(x.kind) + (x.kind === '댓글' ? ' <span class="sub">' + esc((cms.find((c) => c.id === x.targetId) || {}).author || '') + '</span>' : '') + '</td><td>' + esc(x.reporter) + '</td><td>' + esc(x.reason || '-') + '</td><td>' + esc(x.status) + '</td><td class="sub">' + esc(String(x.at || '').slice(0, 16)) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+         '<h4 style="margin:14px 0 6px">댓글 ' + cms.length + '</h4>' + (roots.map((c) => cm(c, false) + cms.filter((x) => x.parentId === c.id).map((x) => cm(x, true)).join('')).join('') || '<div class="sub">댓글이 없습니다.</div>') + '</div>';
+-    }).catch(() => {});
++    }).catch(() => { if (BM.cur === id && /불러오는 중/.test($('#bmTitle').textContent)) $('#bmModal').classList.add('hidden'); }); // (S330)
+   }
+   $('#bmBody').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-bma]');

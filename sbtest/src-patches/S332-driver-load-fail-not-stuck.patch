@@ -1,0 +1,45 @@
+diff --git a/src/Index.html b/src/Index.html
+index 596dd76..6859be5 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3857,7 +3857,7 @@
+     if (!on) return;
+     $('#pfDaySel').innerHTML = '<option value="">불러오는 중…</option>'; $('#pfCamp').innerHTML = '<option value="">배차일자를 먼저 고르세요</option>'; $('#pfCampHint').textContent = ''; RPK.codes = []; RPK.units = []; $('#pfRoute').value = ''; rpkPaint();
+     api('api_pmQuick', pmTok()).then((r) => {
+-      if (!PMG || !pmOk(r)) return;
++      if (!PMG) return; if (!pmOk(r)) return stuckFail('#pfDaySel');
+       pmChkBadges(r.chk);
+       PMG.days = r.days.filter((x) => x.codes.some((c) => !c.given));
+       $('#pfDaySel').innerHTML = PMG.days.length ? '<option value="">날짜 고르기</option>' + PMG.days.map((x) => '<option value="' + escH(x.date) + '">' + escH(pmDay(x.date)) + '</option>').join('') /* (S204) 좁은 화면에서 글자가 화살표에 가리지 않게 */
+@@ -3865,7 +3865,7 @@
+       $('#pfCampHint').textContent = PMG.days.length ? '기사스케줄에 등록된 내 근무일 · ' + pmDay(r.today) + ' ~ ' + pmDay(r.until) : '기사스케줄에 내 노선이 있는 날만 맡길 수 있습니다.';
+       const pick = preDate && PMG.days.some((x) => x.date === preDate) ? preDate : '';
+       if (pick) { $('#pfDaySel').value = pick; pmDayPick(pick); }
+-    }).catch(netErr);
++    }).catch(() => { stuckFail('#pfDaySel'); netErr(); });
+   }
+   function pmDayPick(date) {
+     const d = PMG && PMG.days.find((x) => x.date === date);
+@@ -4510,10 +4510,12 @@
+     const n = Object.keys(ch).length + Object.keys(ME.files).length;
+     $('#meSave').textContent = n ? '저장 (' + n + '개 바뀜)' : '저장';
+   }
++  /** (S332) 못 받아 왔을 때 「불러오는 중…」을 그대로 두지 않음 (받아 둔 내용이 있으면 그대로) */
++  function stuckFail(sel) { const el = $(sel); if (el && /불러오는 중/.test(el.textContent)) el.innerHTML = el.tagName === 'SELECT' ? '<option value="">불러오지 못했습니다 · 다시 열어 주세요</option>' : '<div class="pmempty" style="padding:40px 0">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; }
+   function openMyEdit() {
+     show('myedit'); ME.files = {};
+     $('#meBody').innerHTML = '<div class="pmempty" style="padding:40px 0">불러오는 중…</div>'; $('#meSave').textContent = '저장';
+-    api('api_myProfile', pmTok()).then((r) => { if (!pmOk(r)) return; ME.v = r; meRender(); }).catch(netErr);
++    api('api_myProfile', pmTok()).then((r) => { if (!pmOk(r)) return stuckFail('#meBody'); ME.v = r; meRender(); }).catch(() => { stuckFail('#meBody'); netErr(); });
+   }
+   $('#miEdit').addEventListener('click', openMyEdit);
+   $('#meBack').addEventListener('click', () => {
+@@ -5561,7 +5563,7 @@
+   function naLoad() {
+     const tok = store.get(TOKEN); if (!tok) return Promise.resolve();
+     if (!NA.list.length) $('#naList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+-    return api('api_ntAdmList', tok).then((r) => { if (!pmOk(r, '공지를 불러오지 못했습니다.')) return; NA.list = r.notices || []; NA.camps = (r.camps || []).map((c) => String(c).replace(/\s*캠프\s*$/, '')); NA.drivers = r.drivers || []; NA.today = r.today; naPaint(); }).catch(() => netErr());
++    return api('api_ntAdmList', tok).then((r) => { if (!pmOk(r, '공지를 불러오지 못했습니다.')) return stuckFail('#naList'); NA.list = r.notices || []; NA.camps = (r.camps || []).map((c) => String(c).replace(/\s*캠프\s*$/, '')); NA.drivers = r.drivers || []; NA.today = r.today; naPaint(); }).catch(() => { stuckFail('#naList'); netErr(); });
+   }
+   function naPaint() {
+     if (!NA.list.length) { if (NA.today) $('#naList').innerHTML = '<div class="pmempty">공지가 없습니다. ＋ 새 공지로 올려 주세요.</div>'; return; }
