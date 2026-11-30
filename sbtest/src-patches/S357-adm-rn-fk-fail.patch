@@ -1,0 +1,30 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index fcc631c..7809aa1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8065,7 +8065,7 @@
+       if (seq !== RN.seq || curCamp !== campId) return;
+       if (!r.ok) { box.innerHTML = '<div class="sec-h"><h4>기사 노선 정보</h4></div><div class="sub">' + esc(r.msg || '불러오지 못했습니다.') + '</div>'; return; }
+       RN.notes = r.notes || []; rnPaint();
+-    }).catch(() => {});
++    }).catch(() => { if (seq === RN.seq && box.isConnected && box.querySelector('.spin')) box.innerHTML = '<div class="sec-h"><h4>기사 노선 정보</h4></div><div class="sub">불러오지 못했습니다 · 캠프를 다시 눌러 주세요</div>'; }); // (S357) 끊겼을 때 빙글빙글로 남기지 않음
+   }
+   function rnPaint() {
+     const box = $('#rnSec'); if (!box) return;
+@@ -9697,11 +9697,14 @@
+   function loadFk(force) {
+     if (FK.loading) return FK.loading;
+     if (FK.loaded && !force) return Promise.resolve(FK);
+-    FK.loading = api('adm_fakeList').then((r) => { if (!r.ok) { toast(r.msg); return FK; } Object.assign(FK, { weeks: r.weeks || [], rows: r.rows || [], who: r.who || {}, cases: r.cases || [], notiOn: !!r.notiOn, stained: r.stained || [], loaded: true }); if (rpViewOn() && RP.tab === 'fk') rpRender(); return FK; })
+-      .catch(() => FK).finally(() => { FK.loading = null; });
++    FK.loading = api('adm_fakeList').then((r) => { if (!r.ok) { toast(r.msg); fkFail(); return FK; } Object.assign(FK, { weeks: r.weeks || [], rows: r.rows || [], who: r.who || {}, cases: r.cases || [], notiOn: !!r.notiOn, stained: r.stained || [], loaded: true }); if (rpViewOn() && RP.tab === 'fk') rpRender(); return FK; })
++      .catch(() => { fkFail(); return FK; }).finally(() => { FK.loading = null; });
+     return FK.loading;
+   }
++  /** (S357) 허위배송 목록을 못 받았을 때: 빙글빙글 대신 안내 (탭을 다시 누르면 다시 받음) */
++  function fkFail() { if (FK.loaded) return; FK.err = 1; if (rpViewOn() && RP.tab === 'fk') rpRender(); }
+   function fkRender(box) {
++    if (!FK.loaded && FK.err) { FK.err = 0; box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="sub">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div></div>'); return; }
+     if (!FK.loaded) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadFk(); return; }
+     const wks = FK.weeks.slice().reverse(), lw = wks[0] || '', by = new Map();
+     // 의심 건 (쿠팡 사진 검수 · 최근 90일): 그 주 라우트 칸에 개수 · 아래에 건별 목록 · 기사별 합계

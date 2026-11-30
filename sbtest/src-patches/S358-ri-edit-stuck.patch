@@ -1,0 +1,30 @@
+diff --git a/src/Index.html b/src/Index.html
+index 5941f8f..930380f 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2471,6 +2471,7 @@
+     const chip = (k, label, my) => { const n = k === '' ? r.notes.length : cnt(k); return '<button type="button" data-rif="' + escH(k) + '" class="' + (RI.f === k ? 'on' : '') + (my ? ' my' : '') + '">' + escH(label) + (n ? ' ' + n : '') + '</button>'; };
+     const extra = Array.from(new Set(r.notes.map((n) => n.route).filter((x) => x && r.routes.indexOf(x) < 0))); // 지금은 없는 노선에 남은 글
+     const list = r.notes.filter((n) => RI.f === '' || (RI.f === '*' ? !n.route : n.route === RI.f));
++    if (RI.edit && !r.notes.some((n) => n.id === RI.edit)) { RI.edit = ''; RI.ph = []; } // (S358) 고치던 글이 지워졌으면(내가 · 사무실이) 고치기 상태를 풂 — 안 풀면 다음 글이 「글을 찾을 수 없습니다」로 막힘
+     const ed = RI.edit ? r.notes.find((n) => n.id === RI.edit) : null;
+     const defRt = ed ? ed.route : (RI.f && RI.f !== '*' ? RI.f : (RI.f === '*' ? '' : (mine[0] || '')));
+     const opts = ['<option value="">캠프 전체</option>'].concat(mine.concat(others).concat(extra).map((c) => '<option value="' + escH(c) + '"' + (c === defRt ? ' selected' : '') + '>' + escH(c) + (mine.indexOf(c) >= 0 ? ' (내 노선)' : '') + '</option>')).join('');
+@@ -2564,7 +2565,7 @@
+       if (!CT_FOLD) cf.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+       return;
+     }
+-    const f = e.target.closest('[data-rif]'); if (f) { RI.f = f.dataset.rif; RI.edit = ''; return riPaint(); }
++    const f = e.target.closest('[data-rif]'); if (f) { if (RI.edit) RI.ph = []; RI.f = f.dataset.rif; RI.edit = ''; return riPaint(); } // (S358) 고치던 글의 사진이 새 글 칸에 남지 않게
+     const im = e.target.closest('[data-riimg]'); if (im) return riImg(im.dataset.riimg);
+     const pd = e.target.closest('[data-riphdel]'); if (pd) { RI.ph.splice(+pd.dataset.riphdel, 1); return riPhPaint(); }
+     const np = e.target.closest('[data-rinph]');
+@@ -2586,7 +2587,7 @@
+       const id = dl.dataset.ridel;
+       return pmAsk('이 정보를 지울까요?', '지우면 되돌릴 수 없습니다.', '지우기').then((ok) => {
+         if (ok === null) return;
+-        api('api_routeNoteDel', pmTok(), id).then((x) => { if (!pmOk(x)) return; const r = RI.cache[RI.campId]; if (r) r.notes = r.notes.filter((n) => n.id !== id); riPaint(); toast('지웠습니다.'); }).catch(() => netErr());
++        api('api_routeNoteDel', pmTok(), id).then((x) => { if (!pmOk(x)) return; const r = RI.cache[RI.campId]; if (r) r.notes = r.notes.filter((n) => n.id !== id); if (RI.edit === id) { RI.edit = ''; RI.ph = []; } riPaint(); toast('지웠습니다.'); }).catch(() => netErr());
+       });
+     }
+     if (e.target.id === 'riGo') {

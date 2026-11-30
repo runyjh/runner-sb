@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-3ba4b878","vat":1796068226414,"upd":"S355 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-31160995","vat":1796075390072,"upd":"S362 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2474,7 +2474,7 @@
       if (!r || !r.ok) { if (r && (r.code === 'EXPIRED' || r.code === 'MUST_CHANGE')) return pmOk(r); const b = $('#riBox'); if (b && !RI.cache[campId]) b.innerHTML = '<div class="wk ri"><h3>🗺️ 노선 정보</h3><div style="color:var(--sub)">' + escH((r && r.msg) || '불러오지 못했습니다.') + '</div></div>'; return; }
       r.at = Date.now(); RI.cache[campId] = r;
       if (RI.campId === campId) riPaint();
-    }).catch(() => { netErr(); });
+    }).catch(() => { netErr(); const b = $('#riBox'); if (seq === RI.seq && b && !RI.cache[campId] && /불러오는 중/.test(b.textContent)) b.innerHTML = '<div class="wk ri"><h3>🗺️ 노선 정보</h3><div style="color:var(--sub)">불러오지 못했습니다. 날짜를 다시 눌러 주세요.</div></div>'; }); // (S356) 끊겼을 때 「불러오는 중…」으로 남기지 않음
   }
   // (S239) 내 캠프에서 날짜를 누르면(화면을 다시 그림) 쓰던 노선 메모가 지워지던 것 → 다시 그리기 전에 들고 있다가 되돌림
   const riDraftGet = () => { const t = $('#riTx'), s = $('#riRt'); return t ? { v: t.value, rt: s ? s.value : '', e: RI.edit, c: RI.campId } : null; };
@@ -2487,6 +2487,7 @@
     const chip = (k, label, my) => { const n = k === '' ? r.notes.length : cnt(k); return '<button type="button" data-rif="' + escH(k) + '" class="' + (RI.f === k ? 'on' : '') + (my ? ' my' : '') + '">' + escH(label) + (n ? ' ' + n : '') + '</button>'; };
     const extra = Array.from(new Set(r.notes.map((n) => n.route).filter((x) => x && r.routes.indexOf(x) < 0))); // 지금은 없는 노선에 남은 글
     const list = r.notes.filter((n) => RI.f === '' || (RI.f === '*' ? !n.route : n.route === RI.f));
+    if (RI.edit && !r.notes.some((n) => n.id === RI.edit)) { RI.edit = ''; RI.ph = []; } // (S358) 고치던 글이 지워졌으면(내가 · 사무실이) 고치기 상태를 풂 — 안 풀면 다음 글이 「글을 찾을 수 없습니다」로 막힘
     const ed = RI.edit ? r.notes.find((n) => n.id === RI.edit) : null;
     const defRt = ed ? ed.route : (RI.f && RI.f !== '*' ? RI.f : (RI.f === '*' ? '' : (mine[0] || '')));
     const opts = ['<option value="">캠프 전체</option>'].concat(mine.concat(others).concat(extra).map((c) => '<option value="' + escH(c) + '"' + (c === defRt ? ' selected' : '') + '>' + escH(c) + (mine.indexOf(c) >= 0 ? ' (내 노선)' : '') + '</option>')).join('');
@@ -2580,7 +2581,7 @@
       if (!CT_FOLD) cf.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
-    const f = e.target.closest('[data-rif]'); if (f) { RI.f = f.dataset.rif; RI.edit = ''; return riPaint(); }
+    const f = e.target.closest('[data-rif]'); if (f) { if (RI.edit) RI.ph = []; RI.f = f.dataset.rif; RI.edit = ''; return riPaint(); } // (S358) 고치던 글의 사진이 새 글 칸에 남지 않게
     const im = e.target.closest('[data-riimg]'); if (im) return riImg(im.dataset.riimg);
     const pd = e.target.closest('[data-riphdel]'); if (pd) { RI.ph.splice(+pd.dataset.riphdel, 1); return riPhPaint(); }
     const np = e.target.closest('[data-rinph]');
@@ -2602,7 +2603,7 @@
       const id = dl.dataset.ridel;
       return pmAsk('이 정보를 지울까요?', '지우면 되돌릴 수 없습니다.', '지우기').then((ok) => {
         if (ok === null) return;
-        api('api_routeNoteDel', pmTok(), id).then((x) => { if (!pmOk(x)) return; const r = RI.cache[RI.campId]; if (r) r.notes = r.notes.filter((n) => n.id !== id); riPaint(); toast('지웠습니다.'); }).catch(() => netErr());
+        api('api_routeNoteDel', pmTok(), id).then((x) => { if (!pmOk(x)) return; const r = RI.cache[RI.campId]; if (r) r.notes = r.notes.filter((n) => n.id !== id); if (RI.edit === id) { RI.edit = ''; RI.ph = []; } riPaint(); toast('지웠습니다.'); }).catch(() => netErr());
       });
     }
     if (e.target.id === 'riGo') {
@@ -2906,7 +2907,7 @@
     if (b.dataset.fk === 'see') { openAlertTarget('FK-', 'home'); return; }
     const token = store.get(TOKEN); if (!token) return;
     b.disabled = true; b.textContent = '보내는 중…';
-    api('api_fakeAck', token, L.map((x) => x.key)).then((r) => { if (r && r.ok) { SEEN.fk = []; fkPaint(); seenAlertsRead(); } else { b.disabled = false; b.textContent = '확인했습니다'; } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; });
+    api('api_fakeAck', token, L.map((x) => x.key)).then((r) => { if (r && r.ok) { SEEN.fk = []; fkPaint(); seenAlertsRead(); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
   });
   function chgPaint() {
     const box = $('#chgBox'); if (!box) return;
@@ -2925,7 +2926,7 @@
     const token = store.get(TOKEN); if (!token) return;
     b.disabled = true; b.textContent = '보내는 중…';
     // (S100) 본 내용(바뀐 시각)까지만 확인 → 그 사이 또 바뀐 칸은 서버가 돌려준 대로 다시 띄움
-    api('api_seenAck', token, L.map((x) => ({ d: x.date, at: x.at || '' }))).then((r) => { if (r && r.ok) { SEEN.chg = Array.isArray(r.changes) ? r.changes : []; chgPaint(); seenAlertsRead(); if (SEEN.chg.length) toast('그 사이 스케줄이 또 바뀌었습니다. 다시 확인해 주세요.'); } else { b.disabled = false; b.textContent = '확인했습니다'; } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; });
+    api('api_seenAck', token, L.map((x) => ({ d: x.date, at: x.at || '' }))).then((r) => { if (r && r.ok) { SEEN.chg = Array.isArray(r.changes) ? r.changes : []; chgPaint(); seenAlertsRead(); if (SEEN.chg.length) toast('그 사이 스케줄이 또 바뀌었습니다. 다시 확인해 주세요.'); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
   });
   window.seenReset = () => { SEEN.q = []; SEEN.chg = []; SEEN.boot = ''; try { chgPaint(); } catch (e) { /* 무시 */ } try { SEEN.fk = []; fkPaint(); BIBA.items = []; BIBA.cur = null; bibPaint(); } catch (e) { /* 무시 */ } }; // (S228) 로그아웃하면 앞 기사의 허위 배송 안내 · 배번호 상자도 비움
   function loadPeakHome() {
