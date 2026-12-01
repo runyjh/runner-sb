@@ -1,0 +1,41 @@
+diff --git a/src/Seen.gs b/src/Seen.gs
+index ea1c838..19cd1ff 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -344,9 +344,10 @@ function seenRemindItems_(a, kind, rk, menu, driverId) {
+   const list = Object.keys(I).map(function (id) {
+     const x = I[id], its = x.items.filter(function (y) { return kind === 'drv' || menu === 'all' || y.m === menu || y.g === menu; }); // (S97) menu = need · info 묶음도
+     if (!its.length) return null;
+-    if (kind === 'menu' && menu !== 'all' && menu !== 'need' && menu !== 'info') { const g = seenMenuMsg_(menu, its, x.name); return Object.assign({ driverId: id, name: x.name }, g); }
++    const nd = its.some(function (y) { return y.g === 'need'; }) ? 1 : 0;
++    if (kind === 'menu' && menu !== 'all' && menu !== 'need' && menu !== 'info') { const g = seenMenuMsg_(menu, its, x.name); return Object.assign({ nd: nd, driverId: id, name: x.name }, g); }
+     const j = (its.length === 1 && its[0].j) || SEEN_HOME_JOB;
+-    return { driverId: id, name: x.name, title: '🔔 확인할 것이 ' + its.length + '건 있습니다', text: its.map(function (y) { return y.t; }).join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: j, kind: 'seen' };
++    return { nd: nd, driverId: id, name: x.name, title: '🔔 확인할 것이 ' + its.length + '건 있습니다', text: its.map(function (y) { return y.t; }).join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: j, kind: 'seen' };
+   }).filter(Boolean);
+   if (!list.length) return { ok: true, target: 0, pushed: 0, people: 0, off: [] };
+   const R = seenPushOut_(list);
+@@ -364,7 +365,8 @@ const SEEN_HOME_JOB = 'SC-CHK'; // 기사앱: 누르면 홈으로 가서 [확인
+ const SEEN_MAN = 'SEEN_MAN_DAY'; // (S110) 오늘 사무실이 직접 다시 알림을 보낸 기사 → 그날 18:05 자동 다시 알림은 건너뜀 (같은 내용 하루 두 번)
+ function seenManToday_() { try { const m = JSON.parse(PropertiesService.getScriptProperties().getProperty(SEEN_MAN) || '{}') || {}; return m.d === todayText_() ? (m.ids || {}) : {}; } catch (e) { return {}; } }
+ function seenPushOut_(list, auto) {
+-  if (!auto) { try { const ids = seenManToday_(); list.forEach(function (x) { ids[String(x.driverId)] = 1; }); PropertiesService.getScriptProperties().setProperty(SEEN_MAN, JSON.stringify({ d: todayText_(), ids: ids })); _props = null; } catch (e) { /* 무시 */ } }
++  if (!auto) { try { const ids = seenManToday_(); list.forEach(function (x) { if (x.nd) ids[String(x.driverId)] = 1; }); /* (S398) 꼭 확인(스케줄 · 지시사항 · 허위 배송 · 서류)을 직접 알린 기사만 그날 저녁 자동 알림을 건너뜀 (예전: 공지 · 정산서만 알려도 건너뜀) */ PropertiesService.getScriptProperties().setProperty(SEEN_MAN, JSON.stringify({ d: todayText_(), ids: ids })); _props = null; } catch (e) { /* 무시 */ } }
++  list.forEach(function (x) { delete x.nd; });
+   const PO = pushOffMap_(list.map(function (x) { return x.driverId; }));
+   const off = list.filter(function (x) { return PO[x.driverId]; }).map(function (x) { return x.name; });
+   try {
+@@ -394,10 +396,10 @@ function adm_seenRemind(token, p) {
+       const x = U[id], n = { notice: x.notice.length, slip: x.slip.length, sch: x.sch.length, fake: x.fake.length };
+       if (kind === 'notice') return { driverId: id, name: x.d.name, title: '📢 공지를 확인해 주세요', text: x.lab['notice|' + x.notice[0]], jobId: SEEN_HOME_JOB, kind: 'seen' };
+       if (kind === 'slip') return { driverId: id, name: x.d.name, title: '🧾 ' + +x.slip[0].slice(5, 7) + '월 정산서를 확인해 주세요', text: '정산서 보기에서 지급 금액과 내역을 확인해 주세요.', jobId: 'SL-' + x.slip[0], kind: 'slip' };
+-      if (kind === 'sch') return { driverId: id, name: x.d.name, title: '📅 스케줄 변경을 확인해 주세요', text: x.sch.sort().map(md).join(', ') + ' 스케줄이 바뀌었습니다. 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' };
+-      if (kind === 'fake') return { driverId: id, name: x.d.name, title: '🚫 허위 배송완료 안내를 확인해 주세요', text: x.fake[0] + (n.fake > 1 ? ' 외 ' + (n.fake - 1) + '건' : '') + ' · 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'fake' };
++      if (kind === 'sch') return { nd: 1, driverId: id, name: x.d.name, title: '📅 스케줄 변경을 확인해 주세요', text: x.sch.sort().map(md).join(', ') + ' 스케줄이 바뀌었습니다. 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' };
++      if (kind === 'fake') return { nd: 1, driverId: id, name: x.d.name, title: '🚫 허위 배송완료 안내를 확인해 주세요', text: x.fake[0] + (n.fake > 1 ? ' 외 ' + (n.fake - 1) + '건' : '') + ' · 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'fake' };
+       const parts = []; if (n.notice) parts.push('공지 ' + n.notice + '건'); if (n.slip) parts.push(+x.slip[0].slice(5, 7) + '월 정산서'); if (n.sch) parts.push('스케줄 변경 ' + n.sch + '건'); if (n.fake) parts.push('허위배송 안내 ' + n.fake + '건');
+-      return parts.length ? { driverId: id, name: x.d.name, title: '🔔 확인할 것이 ' + (n.notice + n.slip + n.sch + n.fake) + '건 있습니다', text: parts.join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' } : null;
++      return parts.length ? { nd: n.sch || n.fake ? 1 : 0, driverId: id, name: x.d.name, title: '🔔 확인할 것이 ' + (n.notice + n.slip + n.sch + n.fake) + '건 있습니다', text: parts.join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' } : null;
+     }).filter(Boolean);
+     if (!list.length) return { ok: true, target: 0, pushed: 0, people: 0, off: [] };
+     const R = seenPushOut_(list);

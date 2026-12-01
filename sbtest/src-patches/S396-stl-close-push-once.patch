@@ -1,0 +1,16 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 55be4b4..0de68a2 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -3455,9 +3455,10 @@ function adm_stlClose(token, month, close) {
+         stlLastCloseSet_(month);
+         logAdmin_(a, '정산 마감', month, res.summary.drivers.length + '명');
+         // 마감을 풀었다가 다시 마감: 발행 금액이 바뀐 기사에게 알림 (예전 금액으로 세금계산서를 발행했을 수 있음) · 관리자에게도 목록
++        const again = !!PropertiesService.getScriptProperties().getProperty('STL_PREV_' + month); // (S396) 마감을 풀었다가 다시 마감 → 전원 알림은 첫 마감 한 번만 (금액이 바뀐 기사는 아래에서 따로 받음)
+         try { var changed = stlPrevNotify_(month, res); } catch (e) { softFail_('다시 마감 금액 변경 알림 실패', e); }
+         // 휴대폰 알림(앱 아이콘 숫자) — 기사 앱 사용 중인 기사 전원. 알림을 누르면 앱이 열리고 '정산서 마감' 안내 창이 뜸
+-        try {
++        if (!again) try {
+           const mm = Number(month.slice(5, 7));
+           const L = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE; }).map(function (o) {
+             return { driverId: String(o.id), name: o.name, title: mm + '월 정산서가 마감되었습니다', text: '정산서 보기에서 지급 금액과 내역을 확인해 주세요.', jobId: 'SL-' + month, kind: 'slip' }; // (S114) 누르면 그 달 정산서 · 알림함에도 (예전: 휴대폰 알림만 · 누르면 홈)

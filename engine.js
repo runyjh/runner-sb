@@ -1256,7 +1256,7 @@ function bkClassify_(r, ctx) {
   if (/캐시백/.test(m0) || kind === '캐시백') return out('이자 수익', '', '캐시백');
   if (/가불금회수|가불회수/.test(m0)) return out('가불 회수', '', bkName_(m0.replace(/가불금?회수/, '')));
   if (/가불금?/.test(m0)) return out(isIn ? '가불 회수' : '가불 지급', '', bkName_(m0.replace(/가불금?/, '')));
-  if (/쿠팡로지스틱|쿠팡풀필먼트|쿠팡\(주\)|CFS/.test(m0) && isIn) { const dm = bkDepositMonth_(r.date, amt, ctx.deposits); return out('쿠팡 입금', dm.month, '쿠팡 ' + (dm.month ? bkYm_(dm.month) + ' 정산' : ''), dm.month ? '자동' : '확인', dm.hint); }
+  if (/쿠팡로지스틱|쿠팡풀필먼트|쿠팡\(주\)|CFS/.test(m0) && isIn) { const dm = bkDepositMonth_(r.date, amt, ctx.deposits); return out('쿠팡 입금', dm.month, '쿠팡 ' + (dm.month ? bkYm_(dm.month) + ' 정산' : ''), dm.ok ? '자동' : '확인', dm.hint); } // (S399) 금액이 계산과 맞을 때만 「자동」 (예전: 「차이 큼」이어도 자동)
   if (/원천지방세|지방소득세/.test(m0)) return out('원천세 납부', '', '지방소득세');
   if (/원천세/.test(m0)) return out('원천세 납부', '', bkName_(m0.replace(/원천세.*/, '')));
   if (/사회보험|산재|고용보험|근로복지공단|건강보험공단/.test(m0) && !isIn) return out('산재·고용 납부');
@@ -1314,7 +1314,7 @@ function bkDepositMonth_(date, amt, deposits) {
   const cands = [stlAddMonth_(d, -1), d, stlAddMonth_(d, -2)];
   let best = null;
   cands.forEach(function (m) { const p = deposits[m]; if (p == null) return; const diff = Math.abs(p - amt); if (!best || diff < best.diff) best = { month: m, diff: diff, plan: p }; });
-  if (best && best.diff <= Math.max(1000, best.plan * 0.02)) return { month: best.month, hint: best.diff ? '계산 금액 ' + won_(best.plan) + '원 (차이 ' + won_(amt - best.plan) + ')' : '' };
+  if (best && best.diff <= Math.max(1000, best.plan * 0.02)) return { month: best.month, ok: true, hint: best.diff ? '계산 금액 ' + won_(best.plan) + '원 (차이 ' + won_(amt - best.plan) + ')' : '' };
   return { month: cands[0], hint: best ? '계산 금액 ' + won_(best.plan) + '원과 차이 큼 — 정산월 확인' : '정산 계산 없음 — 정산월 확인' };
 }
 /** 분류에 필요한 자료 모으기 (정산월 범위는 올린 날짜 ± 3개월) */
@@ -15445,7 +15445,7 @@ function pmCancelOne_(u, id, out) {
         readAll_(SH.PAPP).forEach(function (x) {
           if (x.jobId !== j.id || x.id === a.id || x.status !== PAST.NO) return;
           if (!j.byOffice) writeFields_(SH.PAPP, x._row, { status: PAST.APPLY, updatedAt: now });
-          out.push(pmA_(x.driverId, x.name, j, 'reopen'));
+          out.push(pmA_(x.driverId, x.name, j, 'reopen', j.byOffice ? '' : 'keep'));
         });
       }
       if (j.acceptedId === u.id) writeFields_(SH.PJOB, row, { status: offerJob ? PST.CLOSED : PST.OPEN, acceptedId: '', accepted: '', updatedAt: now });
@@ -15974,7 +15974,7 @@ const PM_ALERT_TEXT = {
   newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (j.price ? ' 건당 ' + String(Number(j.price)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; },
   edit: function (j) { return ['✏️ 일감 내용 변경', pmJobLabel_(j) + ' 일감 내용이 바뀌었습니다. 확인해 주세요.']; },
   office: function (j, how) { return ['🛠 사무실 등록', '사무실에서 기사님 이름으로 ' + pmJobLabel_(j) + ' 품앗이 일감을 ' + (how || '올렸습니다.')]; },
-  reopen: function (j) { return ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '지원') + '해 주세요.']; },
+  reopen: function (j, w) { return w === 'keep' ? ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 기사님의 지원은 그대로 살아 있습니다. 못 하게 되셨으면 지원을 취소해 주세요.'] : ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '지원') + '해 주세요.']; }, // (S397) keep = 지원이 저절로 되살아난 기사 (눌러서 지원하면 「이미 지원했습니다」였음)
   autoOk: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감에 ' + (pmExtOn_() ? '지원' : '지원') + '해 바로 배차 확정되었습니다.']; },
   admin: function (j, act) { return ['🛠 사무실 처리', pmJobLabel_(j) + ' 일감을 사무실에서 ' + ({ talk: '협의 중으로', accept: '배차 확정으로', reject: pmExtOn_() ? '지원자 거절로' : '지원 거절로', back: pmExtOn_() ? '지원 상태로 되돌림으로' : '지원 상태로 되돌림으로', close: '모집 마감으로', reopen: '다시 모집으로', cancel: '취소로' }[act] || '변경') + ' 처리했습니다.']; }
 };
@@ -19527,9 +19527,10 @@ function seenRemindItems_(a, kind, rk, menu, driverId) {
   const list = Object.keys(I).map(function (id) {
     const x = I[id], its = x.items.filter(function (y) { return kind === 'drv' || menu === 'all' || y.m === menu || y.g === menu; }); // (S97) menu = need · info 묶음도
     if (!its.length) return null;
-    if (kind === 'menu' && menu !== 'all' && menu !== 'need' && menu !== 'info') { const g = seenMenuMsg_(menu, its, x.name); return Object.assign({ driverId: id, name: x.name }, g); }
+    const nd = its.some(function (y) { return y.g === 'need'; }) ? 1 : 0;
+    if (kind === 'menu' && menu !== 'all' && menu !== 'need' && menu !== 'info') { const g = seenMenuMsg_(menu, its, x.name); return Object.assign({ nd: nd, driverId: id, name: x.name }, g); }
     const j = (its.length === 1 && its[0].j) || SEEN_HOME_JOB;
-    return { driverId: id, name: x.name, title: '🔔 확인할 것이 ' + its.length + '건 있습니다', text: its.map(function (y) { return y.t; }).join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: j, kind: 'seen' };
+    return { nd: nd, driverId: id, name: x.name, title: '🔔 확인할 것이 ' + its.length + '건 있습니다', text: its.map(function (y) { return y.t; }).join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: j, kind: 'seen' };
   }).filter(Boolean);
   if (!list.length) return { ok: true, target: 0, pushed: 0, people: 0, off: [] };
   const R = seenPushOut_(list);
@@ -19547,7 +19548,8 @@ const SEEN_HOME_JOB = 'SC-CHK'; // 기사앱: 누르면 홈으로 가서 [확인
 const SEEN_MAN = 'SEEN_MAN_DAY'; // (S110) 오늘 사무실이 직접 다시 알림을 보낸 기사 → 그날 18:05 자동 다시 알림은 건너뜀 (같은 내용 하루 두 번)
 function seenManToday_() { try { const m = JSON.parse(PropertiesService.getScriptProperties().getProperty(SEEN_MAN) || '{}') || {}; return m.d === todayText_() ? (m.ids || {}) : {}; } catch (e) { return {}; } }
 function seenPushOut_(list, auto) {
-  if (!auto) { try { const ids = seenManToday_(); list.forEach(function (x) { ids[String(x.driverId)] = 1; }); PropertiesService.getScriptProperties().setProperty(SEEN_MAN, JSON.stringify({ d: todayText_(), ids: ids })); _props = null; } catch (e) { /* 무시 */ } }
+  if (!auto) { try { const ids = seenManToday_(); list.forEach(function (x) { if (x.nd) ids[String(x.driverId)] = 1; }); /* (S398) 꼭 확인(스케줄 · 지시사항 · 허위 배송 · 서류)을 직접 알린 기사만 그날 저녁 자동 알림을 건너뜀 (예전: 공지 · 정산서만 알려도 건너뜀) */ PropertiesService.getScriptProperties().setProperty(SEEN_MAN, JSON.stringify({ d: todayText_(), ids: ids })); _props = null; } catch (e) { /* 무시 */ } }
+  list.forEach(function (x) { delete x.nd; });
   const PO = pushOffMap_(list.map(function (x) { return x.driverId; }));
   const off = list.filter(function (x) { return PO[x.driverId]; }).map(function (x) { return x.name; });
   try {
@@ -19577,10 +19579,10 @@ function adm_seenRemind(token, p) {
       const x = U[id], n = { notice: x.notice.length, slip: x.slip.length, sch: x.sch.length, fake: x.fake.length };
       if (kind === 'notice') return { driverId: id, name: x.d.name, title: '📢 공지를 확인해 주세요', text: x.lab['notice|' + x.notice[0]], jobId: SEEN_HOME_JOB, kind: 'seen' };
       if (kind === 'slip') return { driverId: id, name: x.d.name, title: '🧾 ' + +x.slip[0].slice(5, 7) + '월 정산서를 확인해 주세요', text: '정산서 보기에서 지급 금액과 내역을 확인해 주세요.', jobId: 'SL-' + x.slip[0], kind: 'slip' };
-      if (kind === 'sch') return { driverId: id, name: x.d.name, title: '📅 스케줄 변경을 확인해 주세요', text: x.sch.sort().map(md).join(', ') + ' 스케줄이 바뀌었습니다. 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' };
-      if (kind === 'fake') return { driverId: id, name: x.d.name, title: '🚫 허위 배송완료 안내를 확인해 주세요', text: x.fake[0] + (n.fake > 1 ? ' 외 ' + (n.fake - 1) + '건' : '') + ' · 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'fake' };
+      if (kind === 'sch') return { nd: 1, driverId: id, name: x.d.name, title: '📅 스케줄 변경을 확인해 주세요', text: x.sch.sort().map(md).join(', ') + ' 스케줄이 바뀌었습니다. 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' };
+      if (kind === 'fake') return { nd: 1, driverId: id, name: x.d.name, title: '🚫 허위 배송완료 안내를 확인해 주세요', text: x.fake[0] + (n.fake > 1 ? ' 외 ' + (n.fake - 1) + '건' : '') + ' · 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'fake' };
       const parts = []; if (n.notice) parts.push('공지 ' + n.notice + '건'); if (n.slip) parts.push(+x.slip[0].slice(5, 7) + '월 정산서'); if (n.sch) parts.push('스케줄 변경 ' + n.sch + '건'); if (n.fake) parts.push('허위배송 안내 ' + n.fake + '건');
-      return parts.length ? { driverId: id, name: x.d.name, title: '🔔 확인할 것이 ' + (n.notice + n.slip + n.sch + n.fake) + '건 있습니다', text: parts.join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' } : null;
+      return parts.length ? { nd: n.sch || n.fake ? 1 : 0, driverId: id, name: x.d.name, title: '🔔 확인할 것이 ' + (n.notice + n.slip + n.sch + n.fake) + '건 있습니다', text: parts.join(' · ') + ' — 앱을 열어 확인해 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' } : null;
     }).filter(Boolean);
     if (!list.length) return { ok: true, target: 0, pushed: 0, people: 0, off: [] };
     const R = seenPushOut_(list);
@@ -23316,9 +23318,10 @@ function adm_stlClose(token, month, close) {
         stlLastCloseSet_(month);
         logAdmin_(a, '정산 마감', month, res.summary.drivers.length + '명');
         // 마감을 풀었다가 다시 마감: 발행 금액이 바뀐 기사에게 알림 (예전 금액으로 세금계산서를 발행했을 수 있음) · 관리자에게도 목록
+        const again = !!PropertiesService.getScriptProperties().getProperty('STL_PREV_' + month); // (S396) 마감을 풀었다가 다시 마감 → 전원 알림은 첫 마감 한 번만 (금액이 바뀐 기사는 아래에서 따로 받음)
         try { var changed = stlPrevNotify_(month, res); } catch (e) { softFail_('다시 마감 금액 변경 알림 실패', e); }
         // 휴대폰 알림(앱 아이콘 숫자) — 기사 앱 사용 중인 기사 전원. 알림을 누르면 앱이 열리고 '정산서 마감' 안내 창이 뜸
-        try {
+        if (!again) try {
           const mm = Number(month.slice(5, 7));
           const L = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE; }).map(function (o) {
             return { driverId: String(o.id), name: o.name, title: mm + '월 정산서가 마감되었습니다', text: '정산서 보기에서 지급 금액과 내역을 확인해 주세요.', jobId: 'SL-' + month, kind: 'slip' }; // (S114) 누르면 그 달 정산서 · 알림함에도 (예전: 휴대폰 알림만 · 누르면 홈)

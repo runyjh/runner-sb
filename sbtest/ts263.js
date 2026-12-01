@@ -60,9 +60,9 @@ ev("pmAlertAdd_([{ driverId: '" + A.id + "', name: '기사A', title: '공지', t
 const a2 = alerts().slice(n1);
 ok(a2.length === 2 && !a2.some((x) => x.k === 'slip'), '3 게시판 · 품앗이 알림은 그대로 저장, 정산 알림만 빠짐 (' + a2.map((x) => x.k).join(',') + ')');
 // 메뉴를 다시 켜면 그때부터는 저장
-call('adm_stlClose', [tok, '2026-11', false]);
+// (S396) 같은 달을 풀었다가 다시 마감하면 전원 알림은 다시 안 감(금액이 바뀐 기사만) → 처음 마감하는 다른 달로 봄
 call('adm_appCfgSet', [tok, { menu: { settle: true } }]);
-const n2 = alerts().length; call('adm_stlClose', [tok, '2026-11', true]);
+const n2 = alerts().length; call('adm_stlClose', [tok, '2026-10', true]);
 const a3 = alerts().slice(n2).filter((x) => x.k === 'slip');
 ok(a3.some((x) => x.d === String(A.id)) && a3.length >= 3, '4 메뉴를 켠 뒤 마감하면 모든 기사에게 저장 (' + a3.length + '건)');
 // 서버: 정산월 색인으로 바로 찾기

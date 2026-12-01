@@ -1,0 +1,43 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index d7214e4..e7f4222 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -17048,8 +17048,9 @@
+       // 시트마다 통장 하나 (은행 엑셀을 시트별로 붙여 넣은 파일도 됨). 계좌번호는 ****-**-***6179 처럼 가려져 있어도 보이는 숫자로 구분
+       const all = [];
+       let acct = '', bank = '';
++      let si = 0;
+       for (const sh of sheets) {
+-        const R = sh.rows;
++        const R = sh.rows; si++;
+         let sAcct = '', sBank = '';
+         for (let i = 0; i < Math.min(R.length, 15); i++) {
+           const cells = (R[i] || []).map((v) => String(v == null ? '' : v));
+@@ -17078,14 +17079,16 @@
+           if (io && !/입금|출금/.test(io)) { if (!kind) kind = io.trim(); io = ''; } // '거래구분' 열이 구분 자리에 잡힌 경우(우리은행)
+           if (map.inn >= 0 || map.out >= 0) { const a = map.inn >= 0 ? num(r[map.inn]) : 0, b = map.out >= 0 ? num(r[map.out]) : 0; if (!a && !b) continue; io = a ? '입금' : '출금'; amt = a || b; }
+           else { amt = num(r[map.amt]); if (!amt) continue; if (!/입금|출금/.test(io)) io = amt > 0 ? '입금' : '출금'; amt = Math.abs(amt); }
+-          rows.push({ date: d.slice(0, 10), time: tm, io: /입금/.test(io) ? '입금' : '출금', amt, bal: map.bal >= 0 ? num(r[map.bal]) : 0, memo: map.memo >= 0 ? String(r[map.memo] || '').trim() : '', kind, acct: sAcct || acct, bank: sBank || bank || sh.name });
++          rows.push({ date: d.slice(0, 10), time: tm, io: /입금/.test(io) ? '입금' : '출금', amt, bal: map.bal >= 0 ? num(r[map.bal]) : 0, memo: map.memo >= 0 ? String(r[map.memo] || '').trim() : '', kind, acct: sAcct || acct, bank: sBank || bank || sh.name, _sh: si });
+         }
+         rows.forEach((x) => all.push(x));
+       }
+       if (all.length) {
+         // 같은 거래가 두 시트에 있으면 한 번만 (같은 통장을 두 번 붙여 넣은 경우)
+-        const seen = new Set();
+-        const rows = all.filter((x) => { const k = [x.acct, x.date, x.time, x.io, x.amt, x.memo.slice(0, 20)].join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
++        // (S400) 한 시트 안에 똑같은 줄이 둘이면 둘 다 둠 (같은 날 같은 금액 이체 두 건 · 서버도 둘 다 둠 S130) — 다른 시트에 같은 줄이 있을 때만 겹친 것으로 뺌
++        const seen = new Map();
++        const rows = all.filter((x) => { const k = [x.acct, x.date, x.time, x.io, x.amt, x.memo.slice(0, 20)].join('|'); if (seen.has(k) && seen.get(k) !== x._sh) return false; seen.set(k, x._sh); return true; });
++        all.forEach((x) => { delete x._sh; });
+         return { bank, acct, rows, dup: all.length - rows.length };
+       }
+       // 표 머리글이 없으면(글자를 엑셀에 그대로 붙여 넣은 경우) 줄 글자로 읽는다
+@@ -17108,6 +17111,7 @@
+           const peek = (pdfDbg.lines || []).filter((l) => /\d{4}/.test(l)).slice(0, 2).map((l) => l.slice(0, 70)).join(' | ');
+           throw new Error('거래 줄을 찾지 못했습니다. ' + (peek ? '(읽은 글자: ' + peek + ') ' : 'PDF 글자를 꺼내지 못하는 파일입니다. ') + '은행 엑셀(암호 해제) 또는 은행 엑셀 내용을 붙여 넣은 엑셀 파일로 올려 주세요.');
+         }
++        if (P.dup) toast('두 시트에 똑같이 든 거래 ' + P.dup + '줄은 한 번만 넣었습니다.'); /* (S400) */
+         const r = await api('adm_bankPreview', { bank: P.bank, acct: P.acct, rows: P.rows, file: f.name });
+         if (!r.ok) return toast(r.msg);
+         S.pv = r; S.pv.file = f.name; S.pv.bank = P.bank; S.f = 'all';

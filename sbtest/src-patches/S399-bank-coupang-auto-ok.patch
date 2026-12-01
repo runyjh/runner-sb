@@ -1,0 +1,22 @@
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index 4bc913f..fb0902a 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -41,7 +41,7 @@ function bkClassify_(r, ctx) {
+   if (/캐시백/.test(m0) || kind === '캐시백') return out('이자 수익', '', '캐시백');
+   if (/가불금회수|가불회수/.test(m0)) return out('가불 회수', '', bkName_(m0.replace(/가불금?회수/, '')));
+   if (/가불금?/.test(m0)) return out(isIn ? '가불 회수' : '가불 지급', '', bkName_(m0.replace(/가불금?/, '')));
+-  if (/쿠팡로지스틱|쿠팡풀필먼트|쿠팡\(주\)|CFS/.test(m0) && isIn) { const dm = bkDepositMonth_(r.date, amt, ctx.deposits); return out('쿠팡 입금', dm.month, '쿠팡 ' + (dm.month ? bkYm_(dm.month) + ' 정산' : ''), dm.month ? '자동' : '확인', dm.hint); }
++  if (/쿠팡로지스틱|쿠팡풀필먼트|쿠팡\(주\)|CFS/.test(m0) && isIn) { const dm = bkDepositMonth_(r.date, amt, ctx.deposits); return out('쿠팡 입금', dm.month, '쿠팡 ' + (dm.month ? bkYm_(dm.month) + ' 정산' : ''), dm.ok ? '자동' : '확인', dm.hint); } // (S399) 금액이 계산과 맞을 때만 「자동」 (예전: 「차이 큼」이어도 자동)
+   if (/원천지방세|지방소득세/.test(m0)) return out('원천세 납부', '', '지방소득세');
+   if (/원천세/.test(m0)) return out('원천세 납부', '', bkName_(m0.replace(/원천세.*/, '')));
+   if (/사회보험|산재|고용보험|근로복지공단|건강보험공단/.test(m0) && !isIn) return out('산재·고용 납부');
+@@ -99,7 +99,7 @@ function bkDepositMonth_(date, amt, deposits) {
+   const cands = [stlAddMonth_(d, -1), d, stlAddMonth_(d, -2)];
+   let best = null;
+   cands.forEach(function (m) { const p = deposits[m]; if (p == null) return; const diff = Math.abs(p - amt); if (!best || diff < best.diff) best = { month: m, diff: diff, plan: p }; });
+-  if (best && best.diff <= Math.max(1000, best.plan * 0.02)) return { month: best.month, hint: best.diff ? '계산 금액 ' + won_(best.plan) + '원 (차이 ' + won_(amt - best.plan) + ')' : '' };
++  if (best && best.diff <= Math.max(1000, best.plan * 0.02)) return { month: best.month, ok: true, hint: best.diff ? '계산 금액 ' + won_(best.plan) + '원 (차이 ' + won_(amt - best.plan) + ')' : '' };
+   return { month: cands[0], hint: best ? '계산 금액 ' + won_(best.plan) + '원과 차이 큼 — 정산월 확인' : '정산 계산 없음 — 정산월 확인' };
+ }
+ /** 분류에 필요한 자료 모으기 (정산월 범위는 올린 날짜 ± 3개월) */
