@@ -1,0 +1,63 @@
+// S381 협상·수수료 탭 브라우저 시험 (로컬 시험 서버)
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const p = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage();
+  p.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
+  const dl = []; p.on('dialog', (d) => { dl.push(d.message()); d.accept(); });
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm'); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
+  await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForFunction(() => { const n = document.querySelector('.nav a[data-view="dash"]'); return n && n.offsetParent; }, null, { timeout: 20000 });
+  await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  // 정산서 원본: 2026-10 · 11 (110A 단가 900 · 12월 920 / 110B 1000)
+  console.log(await ev(p, '(function(){ var sh = stlSheet_("stl_raw"); [["2026-10",1,"배송","x1","110A","2026-10-01","군포1","","",300,0,900,0,0,0,0,0],["2026-11",1,"배송","x1","110A","2026-11-01","군포1","","",400,0,900,0,0,0,0,0],["2026-12",1,"배송","x1","110A","2026-12-01","군포1","","",500,0,920,0,0,0,0,0],["2026-11",1,"배송","x2","110B","2026-11-01","군포1","","",200,0,1000,0,0,0,0,0]].forEach(function(r){ sh.appendRow(r); }); stlTouch_(["stl_raw"]); return "raw ok"; })()'));
+  await p.click('.nav a[data-view="route"]'); await p.waitForTimeout(2500);
+  await p.evaluate(() => { const c = document.querySelector('[data-camp]'); c && c.click(); }); await p.waitForTimeout(1000);
+  await p.click('[data-rtab="prices"]'); await p.waitForTimeout(600);
+  const keys = await p.evaluate(() => [...document.querySelectorAll('#pRows tr[data-key]')].slice(0, 2).map((t) => t.dataset.key));
+  const S = (k, f) => '#pRows tr[data-key="' + k + '"] [data-pk="' + f + '"]';
+  await p.fill(S(keys[0], 'p1'), '920'); await p.fill(S(keys[0], 'p2'), '830'); await p.fill(S(keys[0], 'p3'), '850');
+  await p.fill(S(keys[1], 'p1'), '1000'); await p.fill(S(keys[1], 'p2'), '880');
+  await p.click('#pSave'); await p.waitForTimeout(2000);
+  await p.click('[data-rtv="fee"]'); await p.waitForTimeout(500);
+  await p.selectOption('#feYear', '2026'); await p.waitForTimeout(4000);
+  const rows = await p.evaluate(() => [...document.querySelectorAll('#feRows tr')].map((t) => t.innerText.replace(/\s+/g, ' ')));
+  console.log(rows, await p.$eval('#feKpi', (x) => x.innerText.replace(/\n/g, ' / ')));
+  ok(/1,200/.test(rows[0]) && /92012월/.test(rows[0]) && /평균 908.3/.test(rows[0]), '1 기준 = 2026 정산서 마지막 달(12월) 단가 920 · 수량 1,200 · 평균 908.3');
+  const ak = await p.$eval('#feRows tr', (t) => t.dataset.ak);
+  await p.fill('#feRows [data-ngp="' + ak + '"]', '950'); await p.waitForTimeout(200);
+  await p.fill('#feRows [data-ngf="' + ak + '"]', '10'); await p.waitForTimeout(300);
+  const r0 = await p.$eval('#feRows tr[data-ak="' + ak + '"]', (t) => t.innerText.replace(/\s+/g, ' '));
+  const k0 = await p.$eval('#feKpi', (x) => x.innerText.replace(/\n/g, ' / '));
+  console.log(r0, k0);
+  ok(/\+30/.test(r0) && /\+3\.3%/.test(r0) && /\+36,000원/.test(r0) && /855/.test(r0) && /← 830/.test(r0), '2 새 950 · 차이 +30 (+3.3%) · 매출 영향 +36,000원 · 수수료 10% → 새 고정 855 (← 830)');
+  await p.fill('#ngBulk', '+3%'); await p.click('#ngBulkGo'); await p.waitForTimeout(300);
+  const r2 = await p.evaluate(() => [...document.querySelectorAll('#feRows [data-ngp]')].map((x) => x.value));
+  ok(JSON.stringify(r2) === JSON.stringify(['948', '1,030']), '3 일괄 +3% → 920×1.03=948 · 1000×1.03=1,030 ' + JSON.stringify(r2));
+  await p.fill('#feRows [data-ngp="' + ak + '"]', '950'); await p.waitForTimeout(200);
+  // 110B 는 새 단가를 지움 → 반영 안 함
+  const ak2 = await p.$eval('#feRows tr:nth-child(2)', (t) => t.dataset.ak);
+  await p.fill('#feRows [data-ngp="' + ak2 + '"]', ''); await p.waitForTimeout(200);
+  await p.click('#ngSave'); await p.waitForTimeout(2500);
+  const plan = JSON.parse(JSON.parse(await ev(p, 'JSON.stringify(readAll_(SH.NEGO).map(function(o){return [o.year,o.code,o.base,o.baseMonth,o.newP1,o.fee]}))')));
+  const pr0 = JSON.parse(JSON.parse(await ev(p, 'JSON.stringify(readAll_(SH.PRICES).map(function(o){return [o.p1,o.p2,o.p3,o.fee]}))')));
+  console.log(plan, pr0);
+  ok(plan.length === 1 && plan[0].join() === '2027,110A,920,2026-12,950,10', '4 협상안 저장 = 새 단가 · 수수료 넣은 줄만 (2027 · 110A · 기준 920 · 12월 · 950 · 10%)');
+  ok(pr0.some((x) => x.join() === '920,830,850,') && pr0.some((x) => x.join() === '1000,880,,'), '5 협상안 저장은 단가표를 건드리지 않음');
+  dl.length = 0;
+  await p.click('#feApply'); await p.waitForTimeout(3000);
+  const pr1 = JSON.parse(JSON.parse(await ev(p, 'JSON.stringify(readAll_(SH.PRICES).map(function(o){return [o.p1,o.p2,o.p3,o.fee]}))')));
+  console.log(pr1, dl[0]);
+  ok(pr1.some((x) => x.join() === '950,855,850,10') && pr1.some((x) => x.join() === '1000,880,,'), '6 지금 반영: 110A 원청 950 · 수수료 10 · 고정 855 · 백업 850 그대로 / 110B 그대로');
+  ok(/2027년 협상안 1줄/.test(dl[0] || '') && /그대로 둡니다/.test(dl[0] || ''), '7 반영 전 확인 창');
+  ok(/반영 완료/.test(await p.$eval('#ngState', (x) => x.textContent)), '8 「반영 완료」 표시');
+  await p.screenshot({ path: '/tmp/s381-nego.png', clip: { x: 220, y: 60, width: 1280, height: 620 } });
+  // 자동 반영: 2028 협상안 (기준 2027 → 정산서 없음) 대신 서버 함수로 확인 — 2027 협상안을 다시 1000 으로 · 시작일 오늘 · 자동
+  const au = JSON.parse(JSON.parse(await ev(p, '(function(){ var y = "2027"; var a = { name: "t", loginId: "t" }; readAll_(SH.NEGO).forEach(function(o){ writeFields_(SH.NEGO, o._row, { newP1: "990" }); }); appSetPut_("nego:2027", JSON.stringify({ start: todayText_(), auto: true }), ""); negoAutoApply_(); return JSON.stringify({ p: readAll_(SH.PRICES).map(function(o){return [o.p1,o.p2,o.fee]}), m: negoMeta_("2027") }); })()')));
+  ok(au.p.some((x) => x.join() === '990,891,10') && au.m.appliedBy === '협상안 자동 반영' && au.m.auto === false, '9 적용 시작일 = 오늘 · 자동 → 새벽 정리 때 반영 (990 · 고정 891) · 다시 안 돌게 자동 끔');
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
