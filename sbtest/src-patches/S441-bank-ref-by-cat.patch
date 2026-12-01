@@ -1,0 +1,30 @@
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index 7d60ac7..633050a 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -166,6 +166,8 @@ function adm_bankSave(token, p) {
+     const a = requireAdmin_(token);
+     const rows = (p && Array.isArray(p.rows) ? p.rows : []).filter(function (r) { return r && r.key && r.date; });
+     if (!rows.length) fail_('저장할 줄이 없습니다.');
++    /* (S441) 이어진 값(ref)은 분류에 맞는 모양일 때만: 「기사 정산」 = 정산월|기사 · 「쿠팡 입금」 = 정산월. 올리는 창에서 「기사 정산」으로 자동 분류된 줄을 「쿠팡 입금」으로 바꾸면 예전 값(정산월|기사)이 남아, 자금 표에 「2026-10|기사」 같은 달 이름의 쿠팡 입금 줄이 생기던 것 */
++    rows.forEach(function (r) { r.ref = bkRefFor_(r.cat, r.ref); });
+     const opt = p.opt || {}, bankName = str_(p.bankName || opt.bankName), now = nowText_();
+     const lock = scriptLock_(); lock.waitLock(30000);
+     const res = { ok: true, saved: 0, replaced: 0, rules: 0, pay: 0, deposit: 0, expense: 0 };
+@@ -250,6 +252,7 @@ function adm_bankSave(token, p) {
+     return res;
+   });
+ }
++function bkRefFor_(cat, ref) { const v = str_(ref); return cat === '기사 정산' ? (/^\d{4}-\d{2}\|./.test(v) ? v : '') : cat === '쿠팡 입금' ? (/^\d{4}-\d{2}$/.test(v) ? v : '') : ''; }
+ /** 저장된 통장 내역 (월별) · 분류 고치기 */
+ function adm_bankList(token, month) {
+   return run_(function () {
+@@ -269,7 +272,7 @@ function adm_bankSetCat(token, month, list) {
+     try {
+       const cur = stlReadMonth_('stl_bankrows', month).slice(), by = {}; cur.forEach(function (x, i) { by[x.key] = i; });
+       let n = 0;
+-      (list || []).forEach(function (u) { const i = by[u.key]; if (i == null) return; cur[i] = Object.assign({}, cur[i], { cat: BK_CATS.indexOf(u.cat) >= 0 ? u.cat : cur[i].cat, refName: u.refName != null ? str_(u.refName) : cur[i].refName, note: u.note != null ? str_(u.note) : cur[i].note, status: '확인됨' }); if (cur[i].cat === '미분류') cur[i].status = '미분류'; /* (S440) 분류가 「미분류」인 줄(메모만 적었거나 미분류로 되돌린 줄)까지 「확인됨」이 되어 빨간 표시가 사라지고, 다시 올려도 자동 분류를 안 하던 것 — 올리는 창 · 저장과 같은 규칙(미분류 줄의 상태는 미분류) */ n++; });
++      (list || []).forEach(function (u) { const i = by[u.key]; if (i == null) return; cur[i] = Object.assign({}, cur[i], { cat: BK_CATS.indexOf(u.cat) >= 0 ? u.cat : cur[i].cat, refName: u.refName != null ? str_(u.refName) : cur[i].refName, note: u.note != null ? str_(u.note) : cur[i].note, status: '확인됨' }); cur[i].ref = bkRefFor_(cur[i].cat, cur[i].ref); /* (S441) 탭에서 분류를 바꾼 줄도 같은 규칙 */ if (cur[i].cat === '미분류') cur[i].status = '미분류'; /* (S440) 분류가 「미분류」인 줄(메모만 적었거나 미분류로 되돌린 줄)까지 「확인됨」이 되어 빨간 표시가 사라지고, 다시 올려도 자동 분류를 안 하던 것 — 올리는 창 · 저장과 같은 규칙(미분류 줄의 상태는 미분류) */ n++; });
+       stlReplaceMonth_('stl_bankrows', month, cur);
+       return { ok: true, n: n };
+     } finally { lock.releaseLock(); }
