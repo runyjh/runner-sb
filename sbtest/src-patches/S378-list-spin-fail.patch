@@ -1,0 +1,102 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e6b1712..81ef04b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4927,8 +4927,10 @@
+     const km = admKeep.get('memo');
+     if (km && km.ym === ym && Array.isArray(km.memos)) { DSB.memoYm = ym; DSB.memos = km.memos; dsMemoPaint(); } else $('#dsMemoList').innerHTML = dsLoad;
+     const seq = DSB.memoSeq = (DSB.memoSeq || 0) + 1;
+-    api('adm_memoMonth', ym).then((r) => { if (seq !== DSB.memoSeq) return; if (!r.ok) return toast(r.msg); DSB.memoYm = ym; DSB.memos = r.memos || []; DSB.pinned = r.pinned || []; admKeep.set('memo', { ym: ym, memos: DSB.memos }); dsMemoPaint(); }).catch(() => {});
++    api('adm_memoMonth', ym).then((r) => { if (seq !== DSB.memoSeq) return; if (!r.ok) { dsMemoFail(); return toast(r.msg); } DSB.memoYm = ym; DSB.memos = r.memos || []; DSB.pinned = r.pinned || []; admKeep.set('memo', { ym: ym, memos: DSB.memos }); dsMemoPaint(); }).catch(() => { if (seq === DSB.memoSeq) dsMemoFail(); }); /* (S378) */
+   }
++  /** (S378) 대시보드 메모를 못 받았을 때 「불러오는 중…」이 남지 않게 (받아 둔 메모를 그렸으면 그대로) */
++  function dsMemoFail() { const el = $('#dsMemoList'); if (el && el.innerHTML === dsLoad) el.innerHTML = '<div class="db-empty">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; }
+   function dsMemoPaint() {
+     PQ.memo(DSB.memos, DSB.pinned);
+     const list = (DSB.memos || []).filter((m) => m.date === DSB.memoDay), pins = (DSB.pinned || []).filter((m) => !m.done);
+@@ -7061,13 +7063,13 @@
+     const asked = memoMonth;
+     api('adm_memoMonth', memoMonth).then((r) => {
+       if (asked !== memoMonth) return; // 그 사이 다른 달로 이동함
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { spinFail('#calGrid'); return toast(r.msg); } /* (S378) */
+       memos = r.memos.slice().sort(memoSort); memoMe = r.meKey || memoMe; memoToday = r.today || memoToday; pinned = r.pinned || []; PQ.memo(memos, pinned); pinned = pinned.filter((x) => !x.done); renderPins();
+       noteLabels = r.noteLabels || []; fillCats($('#memoCat'), $('#memoCat').value || noteLabels[0]);
+       $('#lateBar').classList.toggle('hidden', !r.pastUndone);
+       $('#lateText').textContent = '지난 날짜에 완료 안 된 메모가 ' + r.pastUndone + '건 있습니다.';
+       renderCal(); renderDay();
+-    }).catch(() => {});
++    }).catch(() => { if (asked === memoMonth) spinFail('#calGrid'); }); /* (S378) */
+   }
+   $('#calPrev').addEventListener('click', () => openMonth(shiftMonth(memoMonth, -1)));
+   $('#calNext').addEventListener('click', () => openMonth(shiftMonth(memoMonth, 1)));
+@@ -7625,10 +7627,10 @@
+   function loadBib() {
+     if (!bapps.length) $('#brows').innerHTML = '<tr><td colspan="8"><div style="padding:24px"><div class="spin"></div></div></td></tr>'; // 받은 목록이 있으면 그대로 두고 뒤에서 갱신
+     return api('adm_bibList').then((r) => {
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { spinFail('#brows'); return toast(r.msg); } /* (S378) */
+       bapps = r.apps; bcounts = r.counts; bdrivers = r.drivers;
+       renderBTabs(); renderBRows();
+-    }).catch(() => {});
++    }).catch(() => { spinFail('#brows'); });
+   }
+   function renderBTabs() {
+     const mine = bOfKind(); // 개수는 고른 종류(신규 / 재허가)만
+@@ -9004,7 +9006,7 @@
+     if (AL.loading) return AL.loading;
+     if (AL.d && !force && Date.now() - AL.at < 60000) { alRender(); return Promise.resolve(); }
+     if (!AL.d) { $('#alTabs').innerHTML = ''; $('#alBody').innerHTML = '<div class="sec"><div class="spin"></div></div>'; }
+-    AL.loading = api('adm_seenList').then((r) => { if (!r.ok) return toast(r.msg); AL.d = r; AL.at = Date.now(); alRender(); }).catch(() => {}).finally(() => { AL.loading = null; });
++    AL.loading = api('adm_seenList').then((r) => { if (!r.ok) { spinFail('#alBody'); return toast(r.msg); } AL.d = r; AL.at = Date.now(); alRender(); }).catch(() => { spinFail('#alBody'); /* (S378) */ }).finally(() => { AL.loading = null; });
+     return AL.loading;
+   }
+   const alT = (t) => { const m = String(t || '').match(/^\d{4}-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? +m[1] + '/' + +m[2] + ' ' + m[3] + ':' + m[4] : String(t || ''); };
+@@ -14805,13 +14807,15 @@
+     api('adm_cpStlPaste', v).then((r) => { if (!r.ok) return toast(r.msg); CPS.d = r.sched; cpsPaint(); $('#cpsModal').classList.add('hidden'); try { SPIN.at = 0; } catch (e) { /* 무시 */ } toast(+r.sched.ym.slice(5) + '월 정산 일정 ' + r.sched.n + '건을 업무스케줄에 넣었습니다.'); })
+       .catch(() => {}).finally(() => { b.disabled = false; });
+   });
++  /** (S378) 정산 달 자료를 못 받았을 때: 그 자료를 기다리며 돌던 빙글빙글(표 · 휴대폰 요약 · 리포트)을 안내 글로 */
++  function stSpinFail() { spinFail('#stTable'); spinFail('#stMob'); if (!STX.sum || STX.sum.month !== STX.month) spinFail('#stPnl'); }
+   function loadSettle(month, fresh) {
+     try { cpsLoad(); } catch (e) { /* 정산 일정은 못 받아도 정산은 그대로 */ }
+     if (!STX.sum) $('#stTable').innerHTML = '<tr><td style="padding:40px"><div class="spin"></div></td></tr>';
+     const seq = STX.seq = (STX.seq || 0) + 1; // 다시 계산(느림) 뒤 다른 달로 바꾸면(빠름) 먼저 것의 늦은 응답은 버린다
+     return api('adm_stlMonth', month || STX.month || '', !!fresh).then((r) => {
+       if (seq !== STX.seq) return;
+-      if (!r.ok) return toast(r.msg);
++      if (!r.ok) { stSpinFail(); return toast(r.msg); } /* (S378) */
+       STX.month = r.month; STX.months = r.months; STX.sum = r.summary; STX.pnl = r.pnl || null; STX.items = r.items || []; STX.sumAt = Date.now();
+       const sel = $('#stMonth');
+       sel.innerHTML = STX.months.slice().reverse().map((m) => '<option value="' + m + '"' + (m === STX.month ? ' selected' : '') + '>' + ymTitle(m) + ' 정산</option>').join('');
+@@ -14821,7 +14825,7 @@
+       else stShowTab(STX.tab, true);
+       stRenderSteps();
+       if (fresh) toast('다시 계산했습니다.');
+-    }).catch(() => {});
++    }).catch(() => { if (seq === STX.seq) stSpinFail(); });
+   }
+   /** 휴대폰 정산 · 매입매출: 확인용 (요약 숫자 + 기사별 한 줄 · 누르면 정산서) — 계산 · 마감 · 통장 배분은 PC */
+   function paintStMob() {
+@@ -16154,10 +16158,10 @@
+   function loadPay() {
+     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
+     $('#payTable').innerHTML = '<tr><td style="padding:30px"><div class="spin"></div></td></tr>';
+-    return api('adm_stlPayList', STX.month).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) return toast(r.msg);
++    return api('adm_stlPayList', STX.month).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { spinFail('#payTable'); return toast(r.msg); } /* (S378) */
+       { const o = PQ.all(), pre = 'pay:' + STX.month + ':', td = ymdLocal(new Date()); // 방금 누른 입금확인 체크 (저장 중이거나 서버가 아직 옛 자료를 줄 때)
+         (r.list || []).forEach((x) => { const q = o[pre + x.id]; if (q) { x.checked = !!q.v; x.payDate = q.v ? (x.payDate || td) : ''; } }); }
+-      STX.pay = r; renderPay(); }).catch(() => {});
++      STX.pay = r; renderPay(); }).catch(() => { if (ps === STX.paneSeq) spinFail('#payTable'); });
+   }
+   function renderPay() {
+     const P = STX.pay; if (!P) return;
+@@ -16300,7 +16304,7 @@
+   function loadStDrivers() {
+     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
+     $('#sdTable').innerHTML = '<tr><td style="padding:30px"><div class="spin"></div></td></tr>';
+-    return api('adm_stlDrivers').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) return toast(r.msg); STX.drv = r; STX.drvDirty = {}; renderStDrivers(); }).catch(() => {});
++    return api('adm_stlDrivers').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { spinFail('#sdTable'); return toast(r.msg); } STX.drv = r; STX.drvDirty = {}; renderStDrivers(); }).catch(() => { if (ps === STX.paneSeq) spinFail('#sdTable'); }); /* (S378) */
+   }
+   function renderStDrivers() {
+     const R = STX.drv; if (!R) return;

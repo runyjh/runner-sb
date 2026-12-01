@@ -1,0 +1,94 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f588d79..e6b1712 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3522,6 +3522,8 @@
+     else { el.classList.add('done'); lbarTimer = setTimeout(() => el.classList.remove('on', 'done'), 350); }
+   }
+   /** (S330) 목록을 못 받아 왔을 때: 「불러오는 중…」 줄 · 글을 그대로 두지 않음 (받아 둔 목록이 있으면 그대로) */
++  /** (S377) 빙글빙글만 돌고 있는 자리: 못 받아 왔으면 안내 글로 바꿈 (이미 그려진 화면은 그대로) */
++  function spinFail(sel) { const el = typeof sel === 'string' ? $(sel) : sel, sp = el && el.querySelector('.spin'); if (sp) sp.outerHTML = '<div class="sub" style="text-align:center">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; }
+   function loadFail(sel) { const el = $(sel), t = el && (el.matches('tbody') ? el.querySelector('td.sub[colspan]') : el.querySelector('.sub') || el); if (t && /불러오는 중/.test(t.textContent)) t.textContent = '불러오지 못했습니다 · 잠시 후 다시 열어 주세요'; }
+   async function api(fn, ...args) {
+     let r;
+@@ -15211,7 +15213,7 @@
+     el.innerHTML = strpTabs('year') + '<div style="padding:30px"><div class="spin"></div></div>';
+     const m = STX.month;
+     if (STX.rpy && STX.rpy.month === m && STX.rpyAt === STX.sumAt) return renderReportYear();
+-    api('adm_stlReportYear', m).then((r) => { if (ps !== STX.paneSeq || STX.month !== m) return; if (!r.ok) { el.innerHTML = strpTabs('year'); return toast(r.msg); } STX.rpy = r; STX.rpyAt = STX.sumAt; renderReportYear(); }).catch(() => {});
++    api('adm_stlReportYear', m).then((r) => { if (ps !== STX.paneSeq || STX.month !== m) return; if (!r.ok) { el.innerHTML = strpTabs('year'); return toast(r.msg); } STX.rpy = r; STX.rpyAt = STX.sumAt; renderReportYear(); }).catch(() => { if (ps === STX.paneSeq && STX.month === m) spinFail(el); }); /* (S377) */
+   }
+   function renderReportYear() {
+     const R = STX.rpy, el = $('#stPnl'), n = (v) => wn(v || 0), sgn = (v) => (v < 0 ? '−' : '') + n(Math.abs(v || 0)), pct = (v) => (v ? (Math.round(v * 1000) / 10).toFixed(1) + '%' : '-');
+@@ -15363,7 +15365,7 @@
+       if (seq !== STX.taxSeq) return;
+       if (!r.ok) { el.innerHTML = ''; return toast(r.msg); }
+       STX.taxp = r; renderTaxPlan();
+-    }).catch(() => {});
++    }).catch(() => { if (ps === STX.paneSeq && seq === STX.taxSeq) spinFail(el); }); /* (S377) */
+   }
+   function renderTaxPlan() {
+     const T = STX.taxp; if (!T) return;
+@@ -15422,7 +15424,7 @@
+       if (seq !== STX.fundSeq) return;
+       if (!r.ok) { el.innerHTML = ''; return toast(r.msg); }
+       STX.fund = r; renderFund(); pqFund();
+-    }).catch(() => {});
++    }).catch(() => { if (ps === STX.paneSeq && seq === STX.fundSeq) spinFail(el); }); /* (S377) */
+   }
+   function renderFund() {
+     const F = STX.fund; if (!F) return;
+@@ -15488,7 +15490,7 @@
+     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
+     const el = $('#stPnl');
+     el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>';
+-    api('adm_stlBank').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = ''; return toast(r.msg); } STX.bank = r; renderBal(); }).catch(() => {});
++    api('adm_stlBank').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = ''; return toast(r.msg); } STX.bank = r; renderBal(); }).catch(() => { if (ps === STX.paneSeq) spinFail(el); }); /* (S377) */
+   }
+   function renderBal() {
+     const B = STX.bank; if (!B) return;
+@@ -15517,7 +15519,7 @@
+       if (seq !== STX.pnlSeq) return;
+       if (!r.ok) { el.innerHTML = ''; return toast(r.msg); }
+       STX.pnlYear = r; if (f && f.ok) STX.fund = f; renderPnl();
+-    }).catch(() => {});
++    }).catch(() => { if (ps === STX.paneSeq && seq === STX.pnlSeq) spinFail(el); }); /* (S377) */
+   }
+   function renderPnl() {
+     const R = STX.pnlYear; if (!R) return;
+@@ -15608,7 +15610,7 @@
+       if (STX.condQ) { FB.q = STX.condQ; STX.condQ = ''; }
+       if (r.moved) toast('기사 정보의 프레시백 차감 ' + r.moved + '명을 이 표로 옮겼습니다.');
+       renderFbView();
+-    }).catch(() => {});
++    }).catch(() => { if (STX.cfg === 'fbcut') spinFail('#stEditor'); }); /* (S377) */
+   }
+   /** '31000' / '13%' → 그 기사 차감액 (계산 화면 미리보기용 · 서버와 같은 규칙: 비율은 100원 반올림) */
+   function fbCutOf(x, t) {
+@@ -15704,7 +15706,7 @@
+       if (!r.ok) { $('#stEditor').innerHTML = ''; return toast(r.msg); }
+       if (r.legacy) { STX.idLegacy = true; return loadEditor('ids'); }
+       STX.idv = r; renderIdsView();
+-    }).catch(() => {});
++    }).catch(() => { if (ps === STX.paneSeq) spinFail('#stEditor'); }); /* (S377) */
+   }
+   function renderIdsView() {
+     const r = STX.idv, wn = (v) => Number(v || 0).toLocaleString('ko-KR');
+@@ -15764,7 +15766,7 @@
+       STX.table = r; STX.edRows = r.rows.map((x) => Object.assign({}, x)); STX.edDirty = false;
+       if (STX.condQ) { STX.edQ = STX.condQ; STX.condQ = ''; }
+       renderEditor();
+-    }).catch(() => {});
++    }).catch(() => { if (ps === STX.paneSeq) spinFail('#stEditor'); }); /* (S377) */
+   }
+   function ownerLabel(o, all) { return all.filter((x) => x.name === o.name).length > 1 ? o.name + ' (' + (o.loginId || o.id) + ')' : o.name; }
+   // 손익·운영비 계산 (서버 stlSplitVat_ · stlWht_ 와 같은 규칙)
+@@ -16533,7 +16535,7 @@
+       $('#sdrList').innerHTML = '<div class="sub" style="margin-bottom:6px">폴더: ' + esc(r.folder) + ' · 엑셀 ' + r.files.length + '개 <label class="check" style="display:inline-flex;margin:0 0 0 10px"><input type="checkbox" id="sdrAll" checked> 전체</label></div>' +
+         r.files.map((f, i) => '<label class="check" style="margin:3px 0"><input type="checkbox" data-sdr="' + i + '" checked> <b>' + esc(f.month ? ymTitle(f.month) : '(달 모름)') + '</b> ' + esc(f.name) + ' <small class="sub">' + Math.round(f.size / 1024) + 'KB · ' + esc(f.at) + '</small> <span class="sub" data-sdrst="' + i + '"></span></label>').join('');
+       $('#sdrAll').addEventListener('change', (e) => $$('[data-sdr]').forEach((x) => { x.checked = e.target.checked; }));
+-    }).catch(() => {});
++    }).catch(() => { spinFail('#sdrList'); }); /* (S377) */
+   }
+   $('#stDrvBtn').addEventListener('click', () => { try { if (!$('#sdrFolder').value) $('#sdrFolder').value = localStorage.getItem('runner.stl.drvFolder') || ''; } catch (e) { /* 무시 */ } $('#sdrModal').classList.remove('hidden'); if (!SDR.files.length) sdrLoad(); });
+   $('#sdrLoad').addEventListener('click', sdrLoad);

@@ -1,0 +1,52 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 81ef04b..af96e6c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8391,7 +8391,7 @@
+     $('#xpRows').innerHTML = list.map((r) => {
+       const cell = (k) => {
+         const fe = r.n.price && r.n.price.fee || '', ap = k === 'p2' && fe ? feeP2(xpCur(r, 'p1'), fe) : null; // (S376) 수수료 % 로 자동
+-        if (ap !== null || (k === 'p2' && fe)) return '<td><input class="pin auto" readonly tabindex="-1" data-xpa="1" value="' + esc(won(ap || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (100 - Number(fe)) + '% · 내림) — 바꾸려면 캠프 › 구분별 단가의 수수료 칸" aria-label="' + esc(r.c.name + ' ' + r.code + ' 고정단가 (자동)') + '"><small class="xp-fee">자동 ' + esc(fe) + '%</small></td>';
++        if (ap !== null || (k === 'p2' && fe)) return '<td><input class="pin auto" readonly tabindex="-1" data-xpa="1" value="' + esc(won(ap || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (1000 - Math.round(Number(fe) * 10)) / 10 + '% · 내림) — 바꾸려면 캠프 › 구분별 단가의 수수료 칸" aria-label="' + esc(r.c.name + ' ' + r.code + ' 고정단가 (자동)') + '"><small class="xp-fee">자동 ' + esc(fe) + '%</small></td>';
+         const v = xpCur(r, k), dirty = adirty[r.ak] && k in adirty[r.ak];
+         return '<td><input class="pin' + (dirty ? ' dirty' : '') + (v === '' ? ' empty' : '') + '" inputmode="numeric" data-xpk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(r.c.name + ' ' + r.code + ' ' + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-xpf="' + k + '">' + xpFee(xpCur(r, 'p1'), v) + '</small>') + '</td>';
+       };
+@@ -8412,7 +8412,7 @@
+   function xpFee(p1, v) { const f = xpFeeN(p1, v); return f == null ? '' : '<span' + (f < 0 ? ' style="color:var(--danger)" title="원청단가보다 높습니다 (역마진)"' : ' title="원청단가 ' + won(p1) + ' − ' + won(v) + ' = ' + won(Number(p1) - Number(v)) + '원"') + '>' + f.toFixed(1) + '%</span>'; }
+   /** (S376) 수수료 % (0~99.9 · 소수 첫째 자리) → 고정단가 = 원청 × (100 − %) ÷ 100 · 원 단위 내림 · 못 하면 null */
+   function feeP2(p1, fee) { return /^\d{1,2}(\.\d)?$/.test(String(fee)) && /^\d{1,9}$/.test(String(p1)) ? String(Math.floor(Number(p1) * (1000 - Math.round(Number(fee) * 10)) / 1000)) : null; }
+-  function xpBn() { const el = $('#xpBn'); if (!el) return; const k = $('#xpBk').value, l = xpList(); el.textContent = '대상 ' + ($('#xpBe').checked ? l.filter((r) => !xpCur(r, k)).length : l.length) + '줄'; }
++  function xpBn() { const el = $('#xpBn'); if (!el) return; const k = $('#xpBk').value, l = xpList().filter((r) => !(k === 'p2' && r.n.price && r.n.price.fee)); el.textContent = '대상 ' + ($('#xpBe').checked ? l.filter((r) => !xpCur(r, k)).length : l.length) + '줄'; }
+   function xpStatus() {
+     xpBn();
+     const n = xpDirtyN();
+@@ -8465,8 +8465,9 @@
+     if (e.target.id === 'xpBgo') {
+       const k = $('#xpBk').value, raw = moneyRaw($('#xpBv').value).replace(/^0+(?=\d)/, ''), only = $('#xpBe').checked;
+       if (raw && !/^\d{1,9}$/.test(raw)) return toast('금액은 숫자만 입력해 주세요.');
+-      const list = xpList().filter((r) => !only || !xpCur(r, k));
+-      if (!list.length) return toast('적용할 줄이 없습니다.');
++      const all = xpList().filter((r) => !only || !xpCur(r, k));
++      const list = all.filter((r) => !(k === 'p2' && r.n.price && r.n.price.fee)), auto = all.length - list.length; /* (S379) 수수료 % 로 자동인 고정단가는 건너뜀 (서버가 다시 계산해 덮으므로 바꿨다고 하면 안 됨) */
++      if (!list.length) return toast(auto ? '보이는 줄은 모두 수수료 % 로 자동 계산되는 고정단가입니다. 바꾸려면 캠프 › 구분별 단가의 수수료 칸을 고쳐 주세요.' : '적용할 줄이 없습니다.');
+       if (!raw && !confirm('보이는 ' + list.length + '줄의 ' + PLABEL[k] + '를 지울까요?')) return;
+       list.forEach((r) => {
+         const d = adirty[r.ak] || {};
+@@ -8474,7 +8475,7 @@
+         if (Object.keys(d).length) adirty[r.ak] = d; else delete adirty[r.ak];
+       });
+       xpRenderRows();
+-      return toast(list.length + '줄의 ' + PLABEL[k] + '를 ' + (raw ? won(raw) + '원으로' : '빈 칸으로') + ' 바꿨습니다. 단가 저장을 눌러야 저장됩니다.');
++      return toast(list.length + '줄의 ' + PLABEL[k] + '를 ' + (raw ? won(raw) + '원으로' : '빈 칸으로') + ' 바꿨습니다.' + (auto ? ' (수수료 % 로 자동인 ' + auto + '줄은 그대로)' : '') + ' 단가 저장을 눌러야 저장됩니다.');
+     }
+     const xm = e.target.closest('[data-xpm]');
+     if (xm) { // 💰 단가 보기 ↔ 📦 물량 보기
+@@ -10555,7 +10556,7 @@
+       const feeTd = () => '<td><input class="pin fee' + (pdirty[n.key] && 'fee' in pdirty[n.key] ? ' dirty' : '') + '" inputmode="decimal" maxlength="4" data-pk="fee" value="' + esc(fe) + '" placeholder="-" aria-label="' + esc(label + '수수료 %') + '"><span class="fee-u">%</span></td>'; // (S376)
+       const cell = (k) => {
+         const v = curVal(n, k), dirty = pdirty[n.key] && k in pdirty[n.key];
+-        if (k === 'p2' && fe !== '') return '<td><input class="pin auto" readonly tabindex="-1" data-pa="1" value="' + esc(won(feeP2(curVal(n, 'p1'), fe) || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (100 - Number(fe)) + '% · 내림) — 직접 넣으려면 수수료 칸을 비우세요" aria-label="' + esc(label + '고정단가 (자동)') + '"><small class="xp-fee">자동</small></td>';
++        if (k === 'p2' && fe !== '') return '<td><input class="pin auto" readonly tabindex="-1" data-pa="1" value="' + esc(won(feeP2(curVal(n, 'p1'), fe) || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (1000 - Math.round(Number(fe) * 10)) / 10 + '% · 내림) — 직접 넣으려면 수수료 칸을 비우세요" aria-label="' + esc(label + '고정단가 (자동)') + '"><small class="xp-fee">자동</small></td>';
+         return '<td><input class="pin' + (dirty ? ' dirty' : '') + '" inputmode="numeric" data-pk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(label + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-pf="' + k + '">' + xpFee(curVal(n, 'p1'), v) + '</small>') + '</td>';
+       };
+       const lv = n.level !== lastLv ? '<span class="lvb">구분' + n.level + '</span>' : '<span class="lvb" style="visibility:hidden">구분' + n.level + '</span>';

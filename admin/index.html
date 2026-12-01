@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-92625568","vat":1796092781356,"upd":"S376 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e54cdb8f","vat":1796096660799,"upd":"S380 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3534,6 +3534,8 @@
     else { el.classList.add('done'); lbarTimer = setTimeout(() => el.classList.remove('on', 'done'), 350); }
   }
   /** (S330) 목록을 못 받아 왔을 때: 「불러오는 중…」 줄 · 글을 그대로 두지 않음 (받아 둔 목록이 있으면 그대로) */
+  /** (S377) 빙글빙글만 돌고 있는 자리: 못 받아 왔으면 안내 글로 바꿈 (이미 그려진 화면은 그대로) */
+  function spinFail(sel) { const el = typeof sel === 'string' ? $(sel) : sel, sp = el && el.querySelector('.spin'); if (sp) sp.outerHTML = '<div class="sub" style="text-align:center">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; }
   function loadFail(sel) { const el = $(sel), t = el && (el.matches('tbody') ? el.querySelector('td.sub[colspan]') : el.querySelector('.sub') || el); if (t && /불러오는 중/.test(t.textContent)) t.textContent = '불러오지 못했습니다 · 잠시 후 다시 열어 주세요'; }
   async function api(fn, ...args) {
     let r;
@@ -4937,8 +4939,10 @@
     const km = admKeep.get('memo');
     if (km && km.ym === ym && Array.isArray(km.memos)) { DSB.memoYm = ym; DSB.memos = km.memos; dsMemoPaint(); } else $('#dsMemoList').innerHTML = dsLoad;
     const seq = DSB.memoSeq = (DSB.memoSeq || 0) + 1;
-    api('adm_memoMonth', ym).then((r) => { if (seq !== DSB.memoSeq) return; if (!r.ok) return toast(r.msg); DSB.memoYm = ym; DSB.memos = r.memos || []; DSB.pinned = r.pinned || []; admKeep.set('memo', { ym: ym, memos: DSB.memos }); dsMemoPaint(); }).catch(() => {});
+    api('adm_memoMonth', ym).then((r) => { if (seq !== DSB.memoSeq) return; if (!r.ok) { dsMemoFail(); return toast(r.msg); } DSB.memoYm = ym; DSB.memos = r.memos || []; DSB.pinned = r.pinned || []; admKeep.set('memo', { ym: ym, memos: DSB.memos }); dsMemoPaint(); }).catch(() => { if (seq === DSB.memoSeq) dsMemoFail(); }); /* (S378) */
   }
+  /** (S378) 대시보드 메모를 못 받았을 때 「불러오는 중…」이 남지 않게 (받아 둔 메모를 그렸으면 그대로) */
+  function dsMemoFail() { const el = $('#dsMemoList'); if (el && el.innerHTML === dsLoad) el.innerHTML = '<div class="db-empty">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; }
   function dsMemoPaint() {
     PQ.memo(DSB.memos, DSB.pinned);
     const list = (DSB.memos || []).filter((m) => m.date === DSB.memoDay), pins = (DSB.pinned || []).filter((m) => !m.done);
@@ -7071,13 +7075,13 @@
     const asked = memoMonth;
     api('adm_memoMonth', memoMonth).then((r) => {
       if (asked !== memoMonth) return; // 그 사이 다른 달로 이동함
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { spinFail('#calGrid'); return toast(r.msg); } /* (S378) */
       memos = r.memos.slice().sort(memoSort); memoMe = r.meKey || memoMe; memoToday = r.today || memoToday; pinned = r.pinned || []; PQ.memo(memos, pinned); pinned = pinned.filter((x) => !x.done); renderPins();
       noteLabels = r.noteLabels || []; fillCats($('#memoCat'), $('#memoCat').value || noteLabels[0]);
       $('#lateBar').classList.toggle('hidden', !r.pastUndone);
       $('#lateText').textContent = '지난 날짜에 완료 안 된 메모가 ' + r.pastUndone + '건 있습니다.';
       renderCal(); renderDay();
-    }).catch(() => {});
+    }).catch(() => { if (asked === memoMonth) spinFail('#calGrid'); }); /* (S378) */
   }
   $('#calPrev').addEventListener('click', () => openMonth(shiftMonth(memoMonth, -1)));
   $('#calNext').addEventListener('click', () => openMonth(shiftMonth(memoMonth, 1)));
@@ -7635,10 +7639,10 @@
   function loadBib() {
     if (!bapps.length) $('#brows').innerHTML = '<tr><td colspan="8"><div style="padding:24px"><div class="spin"></div></div></td></tr>'; // 받은 목록이 있으면 그대로 두고 뒤에서 갱신
     return api('adm_bibList').then((r) => {
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { spinFail('#brows'); return toast(r.msg); } /* (S378) */
       bapps = r.apps; bcounts = r.counts; bdrivers = r.drivers;
       renderBTabs(); renderBRows();
-    }).catch(() => {});
+    }).catch(() => { spinFail('#brows'); });
   }
   function renderBTabs() {
     const mine = bOfKind(); // 개수는 고른 종류(신규 / 재허가)만
@@ -8399,7 +8403,7 @@
     $('#xpRows').innerHTML = list.map((r) => {
       const cell = (k) => {
         const fe = r.n.price && r.n.price.fee || '', ap = k === 'p2' && fe ? feeP2(xpCur(r, 'p1'), fe) : null; // (S376) 수수료 % 로 자동
-        if (ap !== null || (k === 'p2' && fe)) return '<td><input class="pin auto" readonly tabindex="-1" data-xpa="1" value="' + esc(won(ap || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (100 - Number(fe)) + '% · 내림) — 바꾸려면 캠프 › 구분별 단가의 수수료 칸" aria-label="' + esc(r.c.name + ' ' + r.code + ' 고정단가 (자동)') + '"><small class="xp-fee">자동 ' + esc(fe) + '%</small></td>';
+        if (ap !== null || (k === 'p2' && fe)) return '<td><input class="pin auto" readonly tabindex="-1" data-xpa="1" value="' + esc(won(ap || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (1000 - Math.round(Number(fe) * 10)) / 10 + '% · 내림) — 바꾸려면 캠프 › 구분별 단가의 수수료 칸" aria-label="' + esc(r.c.name + ' ' + r.code + ' 고정단가 (자동)') + '"><small class="xp-fee">자동 ' + esc(fe) + '%</small></td>';
         const v = xpCur(r, k), dirty = adirty[r.ak] && k in adirty[r.ak];
         return '<td><input class="pin' + (dirty ? ' dirty' : '') + (v === '' ? ' empty' : '') + '" inputmode="numeric" data-xpk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(r.c.name + ' ' + r.code + ' ' + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-xpf="' + k + '">' + xpFee(xpCur(r, 'p1'), v) + '</small>') + '</td>';
       };
@@ -8420,7 +8424,7 @@
   function xpFee(p1, v) { const f = xpFeeN(p1, v); return f == null ? '' : '<span' + (f < 0 ? ' style="color:var(--danger)" title="원청단가보다 높습니다 (역마진)"' : ' title="원청단가 ' + won(p1) + ' − ' + won(v) + ' = ' + won(Number(p1) - Number(v)) + '원"') + '>' + f.toFixed(1) + '%</span>'; }
   /** (S376) 수수료 % (0~99.9 · 소수 첫째 자리) → 고정단가 = 원청 × (100 − %) ÷ 100 · 원 단위 내림 · 못 하면 null */
   function feeP2(p1, fee) { return /^\d{1,2}(\.\d)?$/.test(String(fee)) && /^\d{1,9}$/.test(String(p1)) ? String(Math.floor(Number(p1) * (1000 - Math.round(Number(fee) * 10)) / 1000)) : null; }
-  function xpBn() { const el = $('#xpBn'); if (!el) return; const k = $('#xpBk').value, l = xpList(); el.textContent = '대상 ' + ($('#xpBe').checked ? l.filter((r) => !xpCur(r, k)).length : l.length) + '줄'; }
+  function xpBn() { const el = $('#xpBn'); if (!el) return; const k = $('#xpBk').value, l = xpList().filter((r) => !(k === 'p2' && r.n.price && r.n.price.fee)); el.textContent = '대상 ' + ($('#xpBe').checked ? l.filter((r) => !xpCur(r, k)).length : l.length) + '줄'; }
   function xpStatus() {
     xpBn();
     const n = xpDirtyN();
@@ -8473,8 +8477,9 @@
     if (e.target.id === 'xpBgo') {
       const k = $('#xpBk').value, raw = moneyRaw($('#xpBv').value).replace(/^0+(?=\d)/, ''), only = $('#xpBe').checked;
       if (raw && !/^\d{1,9}$/.test(raw)) return toast('금액은 숫자만 입력해 주세요.');
-      const list = xpList().filter((r) => !only || !xpCur(r, k));
-      if (!list.length) return toast('적용할 줄이 없습니다.');
+      const all = xpList().filter((r) => !only || !xpCur(r, k));
+      const list = all.filter((r) => !(k === 'p2' && r.n.price && r.n.price.fee)), auto = all.length - list.length; /* (S379) 수수료 % 로 자동인 고정단가는 건너뜀 (서버가 다시 계산해 덮으므로 바꿨다고 하면 안 됨) */
+      if (!list.length) return toast(auto ? '보이는 줄은 모두 수수료 % 로 자동 계산되는 고정단가입니다. 바꾸려면 캠프 › 구분별 단가의 수수료 칸을 고쳐 주세요.' : '적용할 줄이 없습니다.');
       if (!raw && !confirm('보이는 ' + list.length + '줄의 ' + PLABEL[k] + '를 지울까요?')) return;
       list.forEach((r) => {
         const d = adirty[r.ak] || {};
@@ -8482,7 +8487,7 @@
         if (Object.keys(d).length) adirty[r.ak] = d; else delete adirty[r.ak];
       });
       xpRenderRows();
-      return toast(list.length + '줄의 ' + PLABEL[k] + '를 ' + (raw ? won(raw) + '원으로' : '빈 칸으로') + ' 바꿨습니다. 단가 저장을 눌러야 저장됩니다.');
+      return toast(list.length + '줄의 ' + PLABEL[k] + '를 ' + (raw ? won(raw) + '원으로' : '빈 칸으로') + ' 바꿨습니다.' + (auto ? ' (수수료 % 로 자동인 ' + auto + '줄은 그대로)' : '') + ' 단가 저장을 눌러야 저장됩니다.');
     }
     const xm = e.target.closest('[data-xpm]');
     if (xm) { // 💰 단가 보기 ↔ 📦 물량 보기
@@ -9014,7 +9019,7 @@
     if (AL.loading) return AL.loading;
     if (AL.d && !force && Date.now() - AL.at < 60000) { alRender(); return Promise.resolve(); }
     if (!AL.d) { $('#alTabs').innerHTML = ''; $('#alBody').innerHTML = '<div class="sec"><div class="spin"></div></div>'; }
-    AL.loading = api('adm_seenList').then((r) => { if (!r.ok) return toast(r.msg); AL.d = r; AL.at = Date.now(); alRender(); }).catch(() => {}).finally(() => { AL.loading = null; });
+    AL.loading = api('adm_seenList').then((r) => { if (!r.ok) { spinFail('#alBody'); return toast(r.msg); } AL.d = r; AL.at = Date.now(); alRender(); }).catch(() => { spinFail('#alBody'); /* (S378) */ }).finally(() => { AL.loading = null; });
     return AL.loading;
   }
   const alT = (t) => { const m = String(t || '').match(/^\d{4}-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? +m[1] + '/' + +m[2] + ' ' + m[3] + ':' + m[4] : String(t || ''); };
@@ -10563,7 +10568,7 @@
       const feeTd = () => '<td><input class="pin fee' + (pdirty[n.key] && 'fee' in pdirty[n.key] ? ' dirty' : '') + '" inputmode="decimal" maxlength="4" data-pk="fee" value="' + esc(fe) + '" placeholder="-" aria-label="' + esc(label + '수수료 %') + '"><span class="fee-u">%</span></td>'; // (S376)
       const cell = (k) => {
         const v = curVal(n, k), dirty = pdirty[n.key] && k in pdirty[n.key];
-        if (k === 'p2' && fe !== '') return '<td><input class="pin auto" readonly tabindex="-1" data-pa="1" value="' + esc(won(feeP2(curVal(n, 'p1'), fe) || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (100 - Number(fe)) + '% · 내림) — 직접 넣으려면 수수료 칸을 비우세요" aria-label="' + esc(label + '고정단가 (자동)') + '"><small class="xp-fee">자동</small></td>';
+        if (k === 'p2' && fe !== '') return '<td><input class="pin auto" readonly tabindex="-1" data-pa="1" value="' + esc(won(feeP2(curVal(n, 'p1'), fe) || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (1000 - Math.round(Number(fe) * 10)) / 10 + '% · 내림) — 직접 넣으려면 수수료 칸을 비우세요" aria-label="' + esc(label + '고정단가 (자동)') + '"><small class="xp-fee">자동</small></td>';
         return '<td><input class="pin' + (dirty ? ' dirty' : '') + '" inputmode="numeric" data-pk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(label + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-pf="' + k + '">' + xpFee(curVal(n, 'p1'), v) + '</small>') + '</td>';
       };
       const lv = n.level !== lastLv ? '<span class="lvb">구분' + n.level + '</span>' : '<span class="lvb" style="visibility:hidden">구분' + n.level + '</span>';
@@ -14815,13 +14820,15 @@
     api('adm_cpStlPaste', v).then((r) => { if (!r.ok) return toast(r.msg); CPS.d = r.sched; cpsPaint(); $('#cpsModal').classList.add('hidden'); try { SPIN.at = 0; } catch (e) { /* 무시 */ } toast(+r.sched.ym.slice(5) + '월 정산 일정 ' + r.sched.n + '건을 업무스케줄에 넣었습니다.'); })
       .catch(() => {}).finally(() => { b.disabled = false; });
   });
+  /** (S378) 정산 달 자료를 못 받았을 때: 그 자료를 기다리며 돌던 빙글빙글(표 · 휴대폰 요약 · 리포트)을 안내 글로 */
+  function stSpinFail() { spinFail('#stTable'); spinFail('#stMob'); if (!STX.sum || STX.sum.month !== STX.month) spinFail('#stPnl'); }
   function loadSettle(month, fresh) {
     try { cpsLoad(); } catch (e) { /* 정산 일정은 못 받아도 정산은 그대로 */ }
     if (!STX.sum) $('#stTable').innerHTML = '<tr><td style="padding:40px"><div class="spin"></div></td></tr>';
     const seq = STX.seq = (STX.seq || 0) + 1; // 다시 계산(느림) 뒤 다른 달로 바꾸면(빠름) 먼저 것의 늦은 응답은 버린다
     return api('adm_stlMonth', month || STX.month || '', !!fresh).then((r) => {
       if (seq !== STX.seq) return;
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { stSpinFail(); return toast(r.msg); } /* (S378) */
       STX.month = r.month; STX.months = r.months; STX.sum = r.summary; STX.pnl = r.pnl || null; STX.items = r.items || []; STX.sumAt = Date.now();
       const sel = $('#stMonth');
       sel.innerHTML = STX.months.slice().reverse().map((m) => '<option value="' + m + '"' + (m === STX.month ? ' selected' : '') + '>' + ymTitle(m) + ' 정산</option>').join('');
@@ -14831,7 +14838,7 @@
       else stShowTab(STX.tab, true);
       stRenderSteps();
       if (fresh) toast('다시 계산했습니다.');
-    }).catch(() => {});
+    }).catch(() => { if (seq === STX.seq) stSpinFail(); });
   }
   /** 휴대폰 정산 · 매입매출: 확인용 (요약 숫자 + 기사별 한 줄 · 누르면 정산서) — 계산 · 마감 · 통장 배분은 PC */
   function paintStMob() {
@@ -15223,7 +15230,7 @@
     el.innerHTML = strpTabs('year') + '<div style="padding:30px"><div class="spin"></div></div>';
     const m = STX.month;
     if (STX.rpy && STX.rpy.month === m && STX.rpyAt === STX.sumAt) return renderReportYear();
-    api('adm_stlReportYear', m).then((r) => { if (ps !== STX.paneSeq || STX.month !== m) return; if (!r.ok) { el.innerHTML = strpTabs('year'); return toast(r.msg); } STX.rpy = r; STX.rpyAt = STX.sumAt; renderReportYear(); }).catch(() => {});
+    api('adm_stlReportYear', m).then((r) => { if (ps !== STX.paneSeq || STX.month !== m) return; if (!r.ok) { el.innerHTML = strpTabs('year'); return toast(r.msg); } STX.rpy = r; STX.rpyAt = STX.sumAt; renderReportYear(); }).catch(() => { if (ps === STX.paneSeq && STX.month === m) spinFail(el); }); /* (S377) */
   }
   function renderReportYear() {
     const R = STX.rpy, el = $('#stPnl'), n = (v) => wn(v || 0), sgn = (v) => (v < 0 ? '−' : '') + n(Math.abs(v || 0)), pct = (v) => (v ? (Math.round(v * 1000) / 10).toFixed(1) + '%' : '-');
@@ -15375,7 +15382,7 @@
       if (seq !== STX.taxSeq) return;
       if (!r.ok) { el.innerHTML = ''; return toast(r.msg); }
       STX.taxp = r; renderTaxPlan();
-    }).catch(() => {});
+    }).catch(() => { if (ps === STX.paneSeq && seq === STX.taxSeq) spinFail(el); }); /* (S377) */
   }
   function renderTaxPlan() {
     const T = STX.taxp; if (!T) return;
@@ -15434,7 +15441,7 @@
       if (seq !== STX.fundSeq) return;
       if (!r.ok) { el.innerHTML = ''; return toast(r.msg); }
       STX.fund = r; renderFund(); pqFund();
-    }).catch(() => {});
+    }).catch(() => { if (ps === STX.paneSeq && seq === STX.fundSeq) spinFail(el); }); /* (S377) */
   }
   function renderFund() {
     const F = STX.fund; if (!F) return;
@@ -15500,7 +15507,7 @@
     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
     const el = $('#stPnl');
     el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>';
-    api('adm_stlBank').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = ''; return toast(r.msg); } STX.bank = r; renderBal(); }).catch(() => {});
+    api('adm_stlBank').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = ''; return toast(r.msg); } STX.bank = r; renderBal(); }).catch(() => { if (ps === STX.paneSeq) spinFail(el); }); /* (S377) */
   }
   function renderBal() {
     const B = STX.bank; if (!B) return;
@@ -15529,7 +15536,7 @@
       if (seq !== STX.pnlSeq) return;
       if (!r.ok) { el.innerHTML = ''; return toast(r.msg); }
       STX.pnlYear = r; if (f && f.ok) STX.fund = f; renderPnl();
-    }).catch(() => {});
+    }).catch(() => { if (ps === STX.paneSeq && seq === STX.pnlSeq) spinFail(el); }); /* (S377) */
   }
   function renderPnl() {
     const R = STX.pnlYear; if (!R) return;
@@ -15620,7 +15627,7 @@
       if (STX.condQ) { FB.q = STX.condQ; STX.condQ = ''; }
       if (r.moved) toast('기사 정보의 프레시백 차감 ' + r.moved + '명을 이 표로 옮겼습니다.');
       renderFbView();
-    }).catch(() => {});
+    }).catch(() => { if (STX.cfg === 'fbcut') spinFail('#stEditor'); }); /* (S377) */
   }
   /** '31000' / '13%' → 그 기사 차감액 (계산 화면 미리보기용 · 서버와 같은 규칙: 비율은 100원 반올림) */
   function fbCutOf(x, t) {
@@ -15716,7 +15723,7 @@
       if (!r.ok) { $('#stEditor').innerHTML = ''; return toast(r.msg); }
       if (r.legacy) { STX.idLegacy = true; return loadEditor('ids'); }
       STX.idv = r; renderIdsView();
-    }).catch(() => {});
+    }).catch(() => { if (ps === STX.paneSeq) spinFail('#stEditor'); }); /* (S377) */
   }
   function renderIdsView() {
     const r = STX.idv, wn = (v) => Number(v || 0).toLocaleString('ko-KR');
@@ -15776,7 +15783,7 @@
       STX.table = r; STX.edRows = r.rows.map((x) => Object.assign({}, x)); STX.edDirty = false;
       if (STX.condQ) { STX.edQ = STX.condQ; STX.condQ = ''; }
       renderEditor();
-    }).catch(() => {});
+    }).catch(() => { if (ps === STX.paneSeq) spinFail('#stEditor'); }); /* (S377) */
   }
   function ownerLabel(o, all) { return all.filter((x) => x.name === o.name).length > 1 ? o.name + ' (' + (o.loginId || o.id) + ')' : o.name; }
   // 손익·운영비 계산 (서버 stlSplitVat_ · stlWht_ 와 같은 규칙)
@@ -16164,10 +16171,10 @@
   function loadPay() {
     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
     $('#payTable').innerHTML = '<tr><td style="padding:30px"><div class="spin"></div></td></tr>';
-    return api('adm_stlPayList', STX.month).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) return toast(r.msg);
+    return api('adm_stlPayList', STX.month).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { spinFail('#payTable'); return toast(r.msg); } /* (S378) */
       { const o = PQ.all(), pre = 'pay:' + STX.month + ':', td = ymdLocal(new Date()); // 방금 누른 입금확인 체크 (저장 중이거나 서버가 아직 옛 자료를 줄 때)
         (r.list || []).forEach((x) => { const q = o[pre + x.id]; if (q) { x.checked = !!q.v; x.payDate = q.v ? (x.payDate || td) : ''; } }); }
-      STX.pay = r; renderPay(); }).catch(() => {});
+      STX.pay = r; renderPay(); }).catch(() => { if (ps === STX.paneSeq) spinFail('#payTable'); });
   }
   function renderPay() {
     const P = STX.pay; if (!P) return;
@@ -16310,7 +16317,7 @@
   function loadStDrivers() {
     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
     $('#sdTable').innerHTML = '<tr><td style="padding:30px"><div class="spin"></div></td></tr>';
-    return api('adm_stlDrivers').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) return toast(r.msg); STX.drv = r; STX.drvDirty = {}; renderStDrivers(); }).catch(() => {});
+    return api('adm_stlDrivers').then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { spinFail('#sdTable'); return toast(r.msg); } STX.drv = r; STX.drvDirty = {}; renderStDrivers(); }).catch(() => { if (ps === STX.paneSeq) spinFail('#sdTable'); }); /* (S378) */
   }
   function renderStDrivers() {
     const R = STX.drv; if (!R) return;
@@ -16506,15 +16513,17 @@
   function upRound() {
     const m = $('#stUpMonth').value; if (!m) return;
     $('#stUpNote').textContent = '확인 중…';
+    const upNo = () => { if ($('#stUpMonth').value === m && $('#stUpNote').textContent === '확인 중…') $('#stUpNote').textContent = '차수 · 정산기간을 확인하지 못했습니다 · 정산월을 다시 골라 주세요'; }; /* (S380) 못 받았는데 「확인 중…」이 남던 것 */
     api('adm_stlRoundInfo', m).then((r) => {
-      if (!r.ok) return toast(r.msg);
+      if ($('#stUpMonth').value !== m) return; /* (S380) 그 사이 다른 달을 골랐으면 늦게 온 앞 달 답은 버림 (차수 · 안내가 앞 달 것으로 덮이던 것) */
+      if (!r.ok) { upNo(); return toast(r.msg); }
       $('#stUpRound').value = String(Math.min(5, (r.latest || 0) + 1));
       const P = STX.up.P, out = P.raw.filter((a) => a[3] && (a[3] < r.period.from || a[3] > r.period.to)).length;
       $('#stUpNote').innerHTML = (r.closed ? '<b style="color:var(--danger)">' + m + ' 정산은 마감되어 올릴 수 없습니다.</b> ' : '') +
         (r.latest ? '이미 ' + r.latest + '차가 있습니다. 반영하면 이 파일 내용으로 바뀌고, ID별 변동은 차수이력에 남습니다. ' : '') +
         '정산기간 ' + r.period.from + ' ~ ' + r.period.to + (out ? ' · 기간 밖 배송일 ' + out + '줄 (소급분이면 그대로 두세요)' : '');
       $('#stUpOk').disabled = !!r.closed;
-    }).catch(() => {});
+    }).catch(upNo);
   }
   $('#stUpMonth').addEventListener('change', upRound);
   $('#stUpCancel').addEventListener('click', () => { $('#stUpModal').classList.add('hidden'); STX.up = null; });
@@ -16545,7 +16554,7 @@
       $('#sdrList').innerHTML = '<div class="sub" style="margin-bottom:6px">폴더: ' + esc(r.folder) + ' · 엑셀 ' + r.files.length + '개 <label class="check" style="display:inline-flex;margin:0 0 0 10px"><input type="checkbox" id="sdrAll" checked> 전체</label></div>' +
         r.files.map((f, i) => '<label class="check" style="margin:3px 0"><input type="checkbox" data-sdr="' + i + '" checked> <b>' + esc(f.month ? ymTitle(f.month) : '(달 모름)') + '</b> ' + esc(f.name) + ' <small class="sub">' + Math.round(f.size / 1024) + 'KB · ' + esc(f.at) + '</small> <span class="sub" data-sdrst="' + i + '"></span></label>').join('');
       $('#sdrAll').addEventListener('change', (e) => $$('[data-sdr]').forEach((x) => { x.checked = e.target.checked; }));
-    }).catch(() => {});
+    }).catch(() => { spinFail('#sdrList'); }); /* (S377) */
   }
   $('#stDrvBtn').addEventListener('click', () => { try { if (!$('#sdrFolder').value) $('#sdrFolder').value = localStorage.getItem('runner.stl.drvFolder') || ''; } catch (e) { /* 무시 */ } $('#sdrModal').classList.remove('hidden'); if (!SDR.files.length) sdrLoad(); });
   $('#sdrLoad').addEventListener('click', sdrLoad);

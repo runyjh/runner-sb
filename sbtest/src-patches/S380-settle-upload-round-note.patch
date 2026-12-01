@@ -1,0 +1,24 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index af96e6c..5163629 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16501,15 +16501,17 @@
+   function upRound() {
+     const m = $('#stUpMonth').value; if (!m) return;
+     $('#stUpNote').textContent = '확인 중…';
++    const upNo = () => { if ($('#stUpMonth').value === m && $('#stUpNote').textContent === '확인 중…') $('#stUpNote').textContent = '차수 · 정산기간을 확인하지 못했습니다 · 정산월을 다시 골라 주세요'; }; /* (S380) 못 받았는데 「확인 중…」이 남던 것 */
+     api('adm_stlRoundInfo', m).then((r) => {
+-      if (!r.ok) return toast(r.msg);
++      if ($('#stUpMonth').value !== m) return; /* (S380) 그 사이 다른 달을 골랐으면 늦게 온 앞 달 답은 버림 (차수 · 안내가 앞 달 것으로 덮이던 것) */
++      if (!r.ok) { upNo(); return toast(r.msg); }
+       $('#stUpRound').value = String(Math.min(5, (r.latest || 0) + 1));
+       const P = STX.up.P, out = P.raw.filter((a) => a[3] && (a[3] < r.period.from || a[3] > r.period.to)).length;
+       $('#stUpNote').innerHTML = (r.closed ? '<b style="color:var(--danger)">' + m + ' 정산은 마감되어 올릴 수 없습니다.</b> ' : '') +
+         (r.latest ? '이미 ' + r.latest + '차가 있습니다. 반영하면 이 파일 내용으로 바뀌고, ID별 변동은 차수이력에 남습니다. ' : '') +
+         '정산기간 ' + r.period.from + ' ~ ' + r.period.to + (out ? ' · 기간 밖 배송일 ' + out + '줄 (소급분이면 그대로 두세요)' : '');
+       $('#stUpOk').disabled = !!r.closed;
+-    }).catch(() => {});
++    }).catch(upNo);
+   }
+   $('#stUpMonth').addEventListener('change', upRound);
+   $('#stUpCancel').addEventListener('click', () => { $('#stUpModal').classList.add('hidden'); STX.up = null; });
