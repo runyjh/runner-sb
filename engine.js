@@ -20113,7 +20113,7 @@ const STL_TABS = {
   stl_vendors: {
     name: '업체명', price: '건당 단가', ins: '산재·고용 공제', bizNo: '사업자번호', ceo: '대표자', phone: '연락처', addr: '사업장 주소', bizType: '업태', bizItem: '종목',
     bank: '은행', account: '계좌번호', holder: '예금주', email: '이메일', status: '상태', memo: '메모', ids: '쿠팡 아이디',
-    routes: '맡은 노선', rFrom: '노선 시작일', rTo: '노선 종료일', perf: '수행률 보존'
+    routes: '맡은 노선', rFrom: '노선 시작일', rTo: '노선 종료일', perf: '수행률 보존', guarQty: '보장 건수', guarAmt: '보장 금액'
   },
   // 한 아이디로 여러 기사가 일할 때: 그 기간 그 아이디로 일한 기사 (지급은 명의자, 일시단가·근무일 판단에 씀)
   stl_usage: { cid: '쿠팡ID', name: '일한 기사', driverId: '기사ID', from: '시작일', to: '종료일', memo: '메모', settle: '정산' },
@@ -20156,7 +20156,7 @@ const STL_TABS = {
 };
 const STL_TAB_NOTES = {
   stl_ids: '정산의 기준. 쿠팡 아이디 한 줄 = 하나. 구분: 메인 / 서브(메인 아이디 칸에 메인 쿠팡ID). 명의자 = 정산금·세금계산서를 받는 기사(이름). 단가코드: 고정 / 백업 / 품앗이 / 외부용차 (메인 아이디는 기사 정보관리의 단가코드이 우선, 서브 아이디는 이 칸이 우선). 정산 방식: 비우면 구분별 단가 / 원청단가 / 용차내역. 쿠팡 정산서를 올릴 때 처음 보는 아이디는 자동으로 추가됩니다.',
-  stl_vendors: '용차업체 목록. 건당 단가 = 러너가 업체에 주는 지급 단가 (VAT포함, 모든 노선 같은 단가 · 비우면 노선관리 외부용차단가). 기사에게 청구하는 기본 단가는 노선관리 외부용차단가. 산재·고용 공제: Y = 기사처럼 공제 / N = 공제 안 함. 아이디 관리의 용차업체 칸에 업체명을 넣으면 그 아이디는 이 업체 정산서로 묶입니다.',
+  stl_vendors: '용차업체 목록. 건당 단가 = 러너가 업체에 주는 지급 단가 (VAT포함, 모든 노선 같은 단가 · 비우면 노선관리 외부용차단가). 하루 보장: 아이디 하나가 하루에 보장 건수보다 적게 배송하면 그날 지급액을 보장 금액으로 올림 (차액은 러너 부담). 기사에게 청구하는 기본 단가는 노선관리 외부용차단가. 산재·고용 공제: Y = 기사처럼 공제 / N = 공제 안 함. 아이디 관리의 용차업체 칸에 업체명을 넣으면 그 아이디는 이 업체 정산서로 묶입니다.',
   stl_usage: '한 아이디로 여러 기사가 일할 때, 그 아이디로 일한 기사와 기간. 기록이 없는 날은 명의자가 일한 것으로 봅니다. 정산: 비우면 일한 기사 본인 정산으로 옮김 / 명의자 = 서브 인원 (명의자 정산 그대로).',
   stl_tmp: '기사가 정해진 기간 동안 다른 단가로 일할 때. 적용 노선을 비우면 전체, 708C 또는 시흥2|708C 처럼 쉼표로 여러 개.',
   stl_raw: '쿠팡 정산 엑셀을 [정산관리 → 쿠팡 정산서 올리기]로 넣으면 자동으로 채워집니다. 한 정산월에는 마지막으로 올린 차수만 남습니다.',
@@ -20253,7 +20253,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외�
 let _stlSS = null, _stlTv = null, _stlFresh = false;
 const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
 // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
-const STL_CALC_VER = '20261201g'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+const STL_CALC_VER = '20261201h'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
 const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
 const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules'];
 // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
@@ -21223,6 +21223,7 @@ function stlVendors_() {
       ids: str_(r.ids).split(/[,\s]+/).map(function (x) { return x.trim(); }).filter(Boolean), _row: r._row,
       // 맡은 노선 (장기 용차): '인천7 919CD, 시흥2 708CD' · 기간 안에 그 노선을 배송한 모르는 아이디는 이 업체 정산으로 · 기사스케줄 담당 없음 줄 '업체 용차' · 쿠팡 업로드는 미입차
       routes: stlVendorRoutes_(r.routes), rFrom: stlYmd_(r.rFrom) || '', rTo: stlYmd_(r.rTo) || '',
+      guarQty: stlNum_(r.guarQty), guarAmt: stlNum_(r.guarAmt), // (S431) 하루 보장: 아이디 하나가 하루에 보장 건수보다 적게 배송하면 그날 그 아이디 지급액을 보장 금액으로 (보장 금액을 비우면 보장 건수 × 지급 단가)
       perf: !/^n/i.test(str_(r.perf)) // 수행률 보존: 업체 아이디로 뛰어도 우리 수행률이 유지되는 업체 (빈칸 = Y) · N 이면 러너 아이디로 뛴 날만 유지
     };
     by[k] = v; list.push(v);
@@ -22039,6 +22040,28 @@ function stlCompute_(month, opts) {
   });
   // 스케줄 계산 뒤에 생긴 묶음 (목표 매출·매출 분할 대상으로 처음 잡힌 달 등) — 출근일 정보 채움
   Object.keys(S).forEach(function (id) { if (!S[id].sched) S[id].sched = X.groups[id] ? stlGroupSched_(ctx, X.groups[id], sched, P, S[id].cidDays || {}) : { days: 0, byCid: [], src: '', cells: {} }; });
+  // (S431) 용차업체 하루 보장: 그 업체 아이디 하나가 하루에 보장 건수보다 적게 배송한 날 → 그날 그 아이디 지급액을 보장 금액까지 올림 (차액은 러너 부담 · 기사에게 청구 안 함)
+  //  그 날짜에 용차 내역의 「업체 실지급액」을 손으로 적은 줄이 있으면 그 날은 건너뜀 (손으로 넣은 것이 우선)
+  Object.keys(S).forEach(function (id) {
+    const s = S[id]; if (!s.vendor) return;
+    const g = X.groups[id], vi = g && g.main && g.main.vinfo, gq = vi ? stlNum_(vi.guarQty) : 0;
+    if (!(gq > 0)) return;
+    const G = stlNum_(vi.guarAmt) > 0 ? stlR0_(stlNum_(vi.guarAmt)) : stlR0_(gq * (stlNum_(vi.price) || 0));
+    if (!(G > 0)) return;
+    const manual = {}; (s.yongLines || []).forEach(function (y) { if (y.vendorPay > 0) manual[y.date] = 1; });
+    const list = [];
+    Object.keys(s.daily).sort().forEach(function (d) {
+      const by = s.daily[d].by || {};
+      Object.keys(by).sort().forEach(function (c) {
+        const b = by[c];
+        if (!(b.qty > 0) || b.qty >= gq) return;
+        if (manual[d]) { list.push({ date: d, cid: c, qty: b.qty, amt: b.amt, guar: G, add: 0, manual: true }); return; }
+        const add = G - b.amt; if (!(add > 0)) return;
+        b.guar = add; list.push({ date: d, cid: c, qty: b.qty, amt: b.amt, guar: G, add: add });
+      });
+    });
+    s.guarQty = gq; s.guarAmt = G; s.guarList = list; s.guar = list.reduce(function (a, x) { return a + x.add; }, 0);
+  });
   const drivers = [], slips = {};
   const tot = { qty: 0, pay: 0, invoice: 0, supply: 0, tax: 0, san: 0, goy: 0, depDed: 0, depAdd: 0, net: 0, loss: 0, lossCp: 0, lossInc: 0, yongInc: 0, otherInc: 0, profit: 0, runnerIns: 0, fbCut: 0, fbKeep: 0, insGain: 0, sales: 0 };
   Object.keys(S).forEach(function (id) {
@@ -22078,7 +22101,7 @@ function stlCompute_(month, opts) {
     drivers.push(row);
     slips[id] = { row: row, lines: f.lines, ins: f.ins, routes: Object.keys(s.routes).map(function (k) { return s.routes[k]; }).sort(function (a, b) { return koCmp_(a.camp, b.camp) || koCmp_(a.route, b.route); }),
       daily: s.daily, sched: s.sched.cells, idUse: s.idUse || {}, loss: s.lossLines, yong: s.yongLines, members: X.groups[id].cids.slice(), workers: workers,
-      movedIn: stlMoveList_(s.movedIn), movedOut: stlMoveList_(s.movedOut), adv: advSlip[id] || null };
+      movedIn: stlMoveList_(s.movedIn), movedOut: stlMoveList_(s.movedOut), adv: advSlip[id] || null, guar: s.guarList && s.guarList.length ? { qty: s.guarQty, amt: s.guarAmt, sum: s.guar, list: s.guarList } : null };
     ['qty', 'pay', 'invoice', 'supply', 'tax', 'san', 'goy', 'depDed', 'depAdd', 'net', 'loss', 'lossCp', 'lossInc', 'yongInc', 'otherInc', 'profit', 'runnerIns', 'fbCut', 'fbKeep', 'insGain', 'sales'].forEach(function (k) { tot[k] += row[k] || 0; });
   });
   drivers.sort(function (a, b) { return b.sales - a.sales || koCmp_(a.name, b.name); });
@@ -22447,6 +22470,7 @@ function stlFinish_(s, adjs, items, cfg, campIns) {
   put('분실파손', s.loss);
   put('용차수행', s.yongPay);
   put('용차지출', s.yongCut);
+  if (s.guar) lines['(용차보장)'] = { name: '하루 보장 차액 (' + won_(s.guarQty) + '건 미만)', side: '지급', method: '용차보장', taxCut: false, show: '금액 있을 때', order: 1.5, amt: s.guar, memo: [s.guarList.filter(function (x) { return x.add > 0; }).length + '일 · 하루 보장 ' + won_(s.guarAmt) + '원'] }; // (S431)
   adjs.forEach(function (a) {
     let L = lines[a.item];
     if (!L && a.item === STL_CARRY_ADD) L = lines[a.item] = { name: a.item, side: '지급', method: '입금가산', taxCut: false, show: '금액 있을 때', order: 2.9, amt: 0, memo: [] }; // (S266)
@@ -23812,7 +23836,7 @@ function fmtAccount_(d, bank) {
 const STL_EDIT = {
   ids: { sheet: 'stl_ids', scope: 'all', cols: [['owner', '명의자 (정산금 받는 기사)', 'person', 'ownerId'], ['vendor', '용차업체 (명의자 대신)', 'vendor'], ['cid', '쿠팡ID', 'cid'], ['role', '구분', STL_ROLES], ['main', '메인 아이디 (서브일 때)', 'text'],
     ['type', '단가코드', [''].concat(STL_TYPES)], ['mode', '정산 방식 (빈칸=단가코드별 노선 단가)', STL_MODES], ['insEx', '산재·고용 제외', ['', 'Y']], ['fbCut', '프레시백 차감 (13% 또는 금액)', 'text'], ['status', '상태', STL_ID_STATUS], ['memo', '메모', 'text']] },
-  vendors: { sheet: 'stl_vendors', scope: 'all', cols: [['name', '업체명', 'text'], ['ids', '쿠팡 아이디 (쉼표로 여러 개)', 'text'], ['price', '지급 단가 (러너 → 업체 · VAT포함 · 비우면 외부용차단가)', 'money'], ['ins', '산재·고용 공제', ['Y', 'N']], ['bizNo', '사업자번호', 'text'], ['ceo', '대표자', 'text'], ['phone', '연락처', 'text'], ['addr', '사업장 주소', 'text'], ['bizType', '업태', 'text'], ['bizItem', '종목', 'text'],
+  vendors: { sheet: 'stl_vendors', scope: 'all', cols: [['name', '업체명', 'text'], ['ids', '쿠팡 아이디 (쉼표로 여러 개)', 'text'], ['price', '지급 단가 (러너 → 업체 · VAT포함 · 비우면 외부용차단가)', 'money'], ['guarQty', '하루 보장 건수 (아이디 하나가 하루에 이 건수 미만이면 보장 · 비우면 없음)', 'money'], ['guarAmt', '보장 금액 (VAT포함 · 비우면 보장 건수 × 지급 단가)', 'money'], ['ins', '산재·고용 공제', ['Y', 'N']], ['bizNo', '사업자번호', 'text'], ['ceo', '대표자', 'text'], ['phone', '연락처', 'text'], ['addr', '사업장 주소', 'text'], ['bizType', '업태', 'text'], ['bizItem', '종목', 'text'],
     ['bank', '은행', 'text'], ['account', '계좌번호', 'text'], ['holder', '예금주', 'text'], ['email', '이메일 (계산서)', 'text'], ['status', '상태', STL_ID_STATUS], ['memo', '메모', 'text'],
     ['routes', '맡은 노선 (예: 인천7 919CD · 기간 안 모르는 아이디 자동 묶음 · 스케줄 업체 용차 · 쿠팡 업로드 미입차)', 'text'], ['rFrom', '노선 시작일', 'date'], ['rTo', '노선 종료일 (비우면 계속)', 'date'],
     ['perf', '수행률 보존 (Y = 업체 아이디로 뛰어도 우리 수행률 유지 · N = 러너 아이디로 뛴 날만 유지 · 빈칸 = Y)', ['', 'Y', 'N']]] },
