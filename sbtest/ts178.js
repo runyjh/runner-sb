@@ -131,7 +131,7 @@ rep(dv('기사C').workDays === 2, '14b', '(S178) 정산: 기사C 근무일에 11
 rep(!(SM.summary.warnings || []).some((w) => /^pm(Skip|NoPerf|NoPrice|Low)$/.test(w.key)), '15', '정산: 품앗이 관련 경고 없음 (' + (SM.summary.warnings || []).map((w) => w.key).join(',') + ')');
 // 기사앱 정산서 노선별 내역: 기본단가와 가중치를 나눠 보임
 { const ix2 = require('fs').readFileSync(path.join(process.argv[2], 'src', 'Index.html'), 'utf8');
-  const a0 = ix2.indexOf('    const hows = [...new Set((sl.routes'), a1 = ix2.indexOf('\n', ix2.indexOf('    const routes = (sl.routes || []).map((x) => \'<tr><td>\' + escH(x.camp)'));
+  const a0 = ix2.indexOf('    const hows = [...new Set((sl.routes'), a1 = ix2.indexOf('\n', ix2.indexOf('    const routes = (sl.routes || []).map((x) => \'<tr><td class="l">'));
   let html = '';
   try { const slWon = (n) => Math.round(n).toLocaleString('en-US'), escH = (x) => String(x); const sl = { routes: [{ camp: '강서1', route: '527B', how: '고정', unit: 850, inc: 50, qty: 10, amt: 9000 }, { camp: '강서1', route: '529A', how: '고정', unit: 970, inc: 0, qty: 5, amt: 4850 }] };
     html = eval('(() => {' + ix2.slice(a0, a1) + '; return howHead + "|" + hasInc + "|" + routes; })()'); } catch (e) { html = 'ERR ' + e.message; }
