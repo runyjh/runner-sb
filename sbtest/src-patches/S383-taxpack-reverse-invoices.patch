@@ -1,0 +1,69 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c84cb92..59f5636 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2937,7 +2937,7 @@
+     <div class="field"><span class="lb">세무사 요청 자료 (기본 · 이것만 보내면 됨)</span><div class="radios tp-sh" id="tpNeed"></div></div>
+     <details class="tp-more"><summary>추가 자료 (세무사가 따로 달라고 할 때만)</summary><div class="radios tp-sh" id="tpMore"></div></details>
+     <div class="field"><label class="check"><input type="checkbox" id="tpExtraOn"> 마지막 정산월 다음 달의 지출 기록도 <input class="inp" type="date" id="tpExtraTo" style="width:150px;height:32px;margin:0 4px"> 까지 포함 (예: 11월 1~7일)</label></div>
+-    <p class="sub" id="tpNote" style="font-size:12.5px;margin:0 0 6px">같이 보낼 것: <b>종이 세금계산서 실물 스캔</b> (엑셀 「종이 세금계산서」 목록과 같은 것) · <b>근로복지공단 납부고지서</b>(산재·고용 실고지) · 통장 내역을 올인원에 안 올렸으면 <b>은행에서 받은 사업용계좌 거래내역 엑셀</b>.</p>
++    <p class="sub" id="tpNote" style="font-size:12.5px;margin:0 0 6px"><b>역발행 세금계산서</b>(세금계산서 메뉴 · 앱 공개)는 목록과 그림이 자동으로 같이 들어갑니다 (엑셀 + 그림 묶음 파일). 같이 보낼 것: <b>종이로 받은 세금계산서 실물 스캔</b> (엑셀 「종이 세금계산서」 목록과 같은 것) · <b>근로복지공단 납부고지서</b>(산재·고용 실고지) · 통장 내역을 올인원에 안 올렸으면 <b>은행에서 받은 사업용계좌 거래내역 엑셀</b>.</p>
+     <div class="m-actions"><button type="button" class="btn ghost" id="tpCancel">닫기</button><button type="button" class="btn" id="tpGo">엑셀 만들기</button></div>
+   </div>
+ </div>
+@@ -17227,17 +17227,36 @@
+     if (!pick.length) return toast('보낼 자료를 하나 이상 골라 주세요.');
+     try { localStorage.setItem('runner.tpSheets', JSON.stringify({ v: TP_VER, k: pick })); } catch (e) { /* 기억 못 해도 그대로 */ }
+     const b = $('#tpGo'); b.disabled = true; b.textContent = '만드는 중… 잠시만 기다려 주세요';
+-    api('adm_stlTaxPack', months, extra).then((r) => {
++    api('adm_stlTaxPack', months, extra).then(async (r) => {
+       if (!r.ok) return toast(r.msg);
++      // (S383) 역발행 세금계산서 (앱 공개분) 을 세무자료에 자동으로: 목록 → 「종이 세금계산서」 시트 · 그림 → 같은 묶음 파일
++      let tis = [], tiFiles = [], tiErr = '';
++      if (pick.indexOf('paper') >= 0) {
++        try {
++          const tr = await api('adm_' + 'tiList'); // 세금계산서 메뉴와 같은 목록 (못 받으면 아래 catch → 엑셀만)
++          if (tr.ok) tis = tr.list.filter((t) => months.indexOf(t.month) >= 0 && t.appOn && t.pub).sort((a, b) => String(a.month).localeCompare(String(b.month)) || koSort(a.sup.name, b.sup.name));
++          const used = {};
++          for (let i = 0; i < tis.length; i++) {
++            b.textContent = '세금계산서 그림 만드는 중… (' + (i + 1) + '/' + tis.length + ')';
++            const t = tis[i], bl = await TAXDOC.png(t, 'buy', 2);
++            let nm = TAXDOC.fileName(t, 'buy'); if (used[nm]) nm = nm.replace(/\.png$/, '_' + t.id + '.png'); used[nm] = 1;
++            t._file = nm; tiFiles.push({ name: '역발행 세금계산서/' + nm, data: new Uint8Array(await bl.arrayBuffer()) });
++          }
++        } catch (e) { tiErr = String(e && e.message || e); tiFiles = []; tis.forEach((t) => { t._file = ''; }); }
++      }
++      r.tis = tis;
+       const all = tpSheets(r), sh = TP_SHEETS.map((t) => all.find((x) => x.k === t[0])).filter((x) => x && pick.indexOf(x.k) >= 0).map(tpFit); // (S91) 시트 순서 = 창의 순서 · 칸 너비 맞춤
+       if (!sh.length) return toast('고른 자료가 이 달에는 없습니다.');
+-      const blob = ZIPW.xlsx(sh);
++      const xlsx = ZIPW.xlsx(sh);
++      const fbase = '러너_세무자료_' + months[0].replace('-', '') + (months.length > 1 ? '~' + months[months.length - 1].replace('-', '') : '') + (extra ? '_지출' + extra.replace(/-/g, '').slice(4) : '');
++      // 역발행 그림이 있으면 엑셀 + 그림을 한 묶음(zip)으로 · 없으면 예전처럼 엑셀만
++      const blob = tiFiles.length ? ZIPW.zip([{ name: fbase + '.xlsx', data: new Uint8Array(await xlsx.arrayBuffer()) }].concat(tiFiles)) : xlsx;
+       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+-      a.download = '러너_세무자료_' + months[0].replace('-', '') + (months.length > 1 ? '~' + months[months.length - 1].replace('-', '') : '') + (extra ? '_지출' + extra.replace(/-/g, '').slice(4) : '') + '.xlsx';
++      a.download = fbase + (tiFiles.length ? '.zip' : '.xlsx');
+       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
+       $('#tpModal').classList.add('hidden');
+       const paperN = r.costs.filter((x) => x.proof === '종이 세금계산서').length;
+-      toast('세무자료 엑셀을 내려받았습니다 (' + sh.map((x) => x.name).join(' · ') + ')' + (pick.indexOf('paper') >= 0 && paperN ? ' · 종이 세금계산서 ' + paperN + '장 실물 스캔도 같이 보내 주세요' : '') + (pick.indexOf('bank') >= 0 && !(r.bankRows || []).length ? ' · 통장 내역을 안 올려서 은행 거래내역 엑셀을 따로 보내야 합니다' : ''));
++      toast('세무자료 ' + (tiFiles.length ? '묶음 파일(엑셀 + 역발행 세금계산서 그림 ' + tiFiles.length + '장)' : '엑셀') + '을 내려받았습니다 (' + sh.map((x) => x.name).join(' · ') + ')' + (tiErr ? ' · 역발행 세금계산서 그림은 만들지 못했습니다 (' + tiErr + ') — 세금계산서 메뉴에서 따로 내려받아 주세요' : '') + (pick.indexOf('paper') >= 0 && paperN ? ' · 종이 세금계산서 ' + paperN + '장 실물 스캔도 같이 보내 주세요' : '') + (pick.indexOf('bank') >= 0 && !(r.bankRows || []).length ? ' · 통장 내역을 안 올려서 은행 거래내역 엑셀을 따로 보내야 합니다' : ''));
+     }).catch(() => toast('만들지 못했습니다.')).finally(() => { b.disabled = false; b.textContent = '엑셀 만들기'; });
+   });
+   /** 서버 자료 → 시트 배열 (ZIPW.xlsx 용). 머리글 행은 .h = true */
+@@ -17324,6 +17343,14 @@
+     if (PP.length) PR.push(T(['합계', '', '', '', '', PP.reduce((a, x) => a + num(x.supply), 0), PP.reduce((a, x) => a + num(x.vat), 0), PP.reduce((a, x) => a + num(x.amt), 0)]));
+     else PR.push(['이 기간에 증빙을 「종이 세금계산서」로 적은 지출이 없습니다. (지출 기록 · 고정 운영비의 증빙 칸에서 고름)']);
+     PR.push([]); PR.push(['※ 종이로 받은 매입 세금계산서는 홈택스에 없으므로 실물 스캔을 같이 보냅니다 · 전자 세금계산서는 홈택스에서 세무사가 직접 조회']);
++    // (S383) 역발행 세금계산서 (세금계산서 메뉴 · 앱 공개 = 역발행 기사) → 목록은 여기에, 그림(공급받는자 보관용)은 같은 묶음 파일의 「역발행 세금계산서」 폴더에
++    const tis = r.tis || [];
++    if (tis.length) {
++      PR.push([]); PR.push(H(['역발행 세금계산서 ' + tis.length + '장 (러너가 만든 종이 계산서 · 그림 첨부)', '작성일', '공급자', '품목', '사업자번호', '공급가', '부가세', '합계', '국세청', '그림 파일']));
++      tis.forEach((t) => PR.push([mt(t.month), t.date, t.sup.name, (t.items[0] || {}).name || '', t.sup.no, n(t.supply), n(t.tax), n(t.total), t.nts, t._file || '']));
++      PR.push(T(['합계', '', '', '', '', tis.reduce((a, t) => a + num(t.supply), 0), tis.reduce((a, t) => a + num(t.tax), 0), tis.reduce((a, t) => a + num(t.total), 0)]));
++      PR.push(['※ 이 금액은 「기사 급여정산서」의 세금계산서 금액에 이미 들어 있습니다 (매입을 두 번 잡지 마세요) · 여기는 증빙 목록 · 국세청 「등록」은 홈택스에도 올린 것']);
++    }
+     sheets.push({ k: 'paper', name: '종이 세금계산서', rows: PR, center: true, hdrFill: hdr(10, { 5: CO, 6: CO, 7: CB }), widths: [12, 12, 18, 26, 12, 14, 12, 14, 12, 20] });
+     // ⑦ 쿠팡 입금
+     const D = [H(['정산월', '쿠팡 세금계산서 합계 (= 입금액)', '실제 입금액', '입금 예정일', '입금일', '확인', '받는 통장'])];
