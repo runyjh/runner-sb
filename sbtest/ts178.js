@@ -135,6 +135,6 @@ rep(!(SM.summary.warnings || []).some((w) => /^pm(Skip|NoPerf|NoPrice|Low)$/.tes
   let html = '';
   try { const slWon = (n) => Math.round(n).toLocaleString('en-US'), escH = (x) => String(x); const sl = { routes: [{ camp: '강서1', route: '527B', how: '고정', unit: 850, inc: 50, qty: 10, amt: 9000 }, { camp: '강서1', route: '529A', how: '고정', unit: 970, inc: 0, qty: 5, amt: 4850 }] };
     html = eval('(() => {' + ix2.slice(a0, a1) + '; return howHead + "|" + hasInc + "|" + routes; })()'); } catch (e) { html = 'ERR ' + e.message; }
-  rep(/^고정단가\|true\|/.test(html) && /<td class="n">850<\/td><td class="n">\+50<\/td>/.test(html) && /<td class="n">970<\/td><td class="n">-<\/td>/.test(html), '16', '(S178) 기사앱 정산서 노선별 내역: 「고정단가 850 · 가중치 +50」 처럼 나눠 보임 (' + html.slice(0, 60) + ')'); }
+  rep(/^단가\|true\|/.test(html) && /<td class="n">850<\/td><td class="n">\+50<\/td>/.test(html) && /<td class="n">970<\/td><td class="n">-<\/td>/.test(html), '16', '(S178) 기사앱 정산서 노선별 내역: 「단가 850 · 가중치 +50」 처럼 나눠 보임 (' + html.slice(0, 60) + ')'); }
 console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음');
 process.exit(R.every(Boolean) ? 0 : 1);
