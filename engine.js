@@ -20039,7 +20039,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외�
 let _stlSS = null, _stlTv = null, _stlFresh = false;
 const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
 // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
-const STL_CALC_VER = '20261201d'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+const STL_CALC_VER = '20261201e'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
 const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
 const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules'];
 // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
@@ -21627,8 +21627,9 @@ function stlCompute_(month, opts) {
       //  - 품앗이(우리 기사가 수행): 수행자의 단가코드(고정/백업/품앗이 …)로 본 그 라우트 단가 → 수행자가 더 받는 만큼 부담
       //  - 외부용차(용차업체·외부 수행자): 차액부담자 본인 단가 → (청구 단가 − 내 단가) × 건수를 부담
       //  - 러너 몫으로 고르면 품앗이도 차액부담자 본인 단가 기준
-      if (!payerPrice && wg && !isVendor && !toRunner && wg.main.mode !== '용차내역' && existing) payerPrice = Math.round(existing / qty);
       let cutDone = false;
+      // (S414) 품앗이: 부담 차감 = 수행자가 더 받는 금액 그대로 (청구 금액 − 기존지급). 예전에는 평소 단가를 원 단위로 반올림한 뒤 건수를 곱해 추가지급과 몇십~몇백 원 달랐음
+      if (!payerPrice && wg && !isVendor && !toRunner && wg.main.mode !== '용차내역' && existing) { payerPrice = Math.round(existing / qty); cut = stlR0_(charge - existing); cutDone = true; }
       if (!payerPrice) {
         const pm = X.groups[payerOwner].main, pw = stlWorkerOf_(ctx, payerOwner, date);
         if (!route && hits.length) {
