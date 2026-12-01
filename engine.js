@@ -1365,7 +1365,7 @@ function adm_bankPreview(token, p) {
       return Object.assign({}, r, { key: k, cat: c.cat, ref: c.ref, refName: c.refName, status: c.status, hint: c.hint, saved: !!old, bankName: accts[r.acct4].bankName });
     });
     const cnt = { total: out.length, auto: 0, check: 0, none: 0, saved: 0 };
-    out.forEach(function (r) { if (r.saved) cnt.saved++; if (r.status === '자동') cnt.auto++; else if (r.status === '확인') cnt.check++; else cnt.none++; });
+    out.forEach(function (r) { if (r.saved) cnt.saved++; if (r.status === '자동') cnt.auto++; else if (r.status === '확인') cnt.check++; else if (r.status !== '확인됨') cnt.none++; /* (S437) 이미 분류를 확인해 저장한 줄(확인됨)을 「미분류」로 세던 것 — 화면의 「미분류」 고르기(상태가 미분류인 줄)와 같은 수로 */ });
     return { ok: true, rows: out, cnt: cnt, bankName: bankName, acct4: rows[0].acct4, accts: Object.keys(accts).map(function (k) { return accts[k]; }), months: Object.keys(months).sort(), cats: BK_CATS, banks: stlBanks_().map(function (b) { return { name: b.name, role: b.role, acct4: str_(b.account).replace(/\D/g, '').slice(-4) }; }) };
   });
 }
@@ -1390,7 +1390,7 @@ function adm_bankSave(token, p) {
         byM[m].forEach(function (r) {
           if (cur[r.key]) res.replaced++; else res.saved++;
           cur[r.key] = { month: m, key: r.key, bank: str_(r.bank), acct4: str_(r.acct4), bankName: str_(r.bankName) || bankName, date: r.date, time: str_(r.time), io: r.io, amt: stlNum_(r.amt), bal: stlNum_(r.bal), memo: str_(r.memo), kind: str_(r.kind),
-            cat: BK_CATS.indexOf(r.cat) >= 0 ? r.cat : '미분류', ref: str_(r.ref), refName: str_(r.refName), status: r.cat && r.cat !== '미분류' ? (r.status === '자동' ? '자동' : '확인됨') : '미분류', note: str_(r.note), at: now };
+            cat: BK_CATS.indexOf(r.cat) >= 0 ? r.cat : '미분류', ref: str_(r.ref), refName: str_(r.refName), status: r.cat && r.cat !== '미분류' ? (r.status === '자동' ? '자동' : '확인됨') : '미분류', note: r.note === undefined || r.note === null ? str_(cur[r.key] && cur[r.key].note) : str_(r.note) /* (S436) 올리는 창의 줄에는 메모 칸이 없음 → 같은 기간을 다시 올려도 적어 둔 메모를 지키게 */, at: now };
         });
         const list = Object.keys(cur).map(function (k) { return cur[k]; }).sort(function (a, b) { return koCmp_(a.date + a.time, b.date + b.time); });
         stlReplaceMonth_('stl_bankrows', m, list);
@@ -1540,6 +1540,7 @@ function adm_bibNotify(token, id, what) {
     const f = { updatedAt: nowText_() };
     if (what === 'mail') {
       if (app.status !== BST.PRINTED && app.status !== BST.SUBMITTED) fail_('서류를 출력한 뒤에 보낼 수 있습니다.');
+      if (app.kind === '재허가') fail_('재허가 신청서에는 등기 안내 단계가 없습니다.'); /* (S435) 화면은 재허가에 이 단추를 안 보여 줌 — 서버도 같은 규칙으로 */
       const m = bibMailInfo_();
       if (!m.addr) fail_('등기 받는 주소가 비어 있습니다. 올인원 설정 › 사업자 정보에서 적어 주세요.');
       f.mailNotiAt = nowText_();
@@ -5730,8 +5731,10 @@ function accMoveCat_(from, to) {
   if (last < 2) return 0;
   const rng = sh.getRange(2, c.category + 1, last - 1, 1), vals = rng.getValues();
   let n = 0;
-  vals.forEach(function (r) { if (str_(r[0]) === from) { r[0] = to; n++; } });
-  if (n) { rng.setNumberFormat('@').setValues(vals); }
+  /* (S434) 분류 칸이 빈 계정은 화면이 「기타」로 세고 「기타 계정 N개를 옮길까요」라고 묻는다 → 「기타」를 옮길 때 빈 칸도 함께 (예전: 빈 칸은 그대로라 지운 「기타」 칸에 계속 남음) · 서비스명도 아이디도 없는 빈 줄은 건드리지 않음 */
+  const sv = from === '기타' ? sh.getRange(2, 1, last - 1, c.__w).getValues() : null;
+  vals.forEach(function (r, i) { if (str_(r[0]) === from || (sv && !str_(r[0]) && (str_(sv[i][c.service]) || str_(sv[i][c.loginId])))) { r[0] = to; n++; } });
+  if (n && from !== to) { rng.setNumberFormat('@').setValues(vals); }
   return n;
 }
 
@@ -5768,8 +5771,9 @@ function adm_accCats(token, op) {
         const name = str_(op.name);
         if (cats.indexOf(name) < 0) fail_('분류를 찾을 수 없습니다. 새로고침해 주세요.');
         const to = op.moveTo ? accCatName_(op.moveTo) : '기타';
-        if (to === name) fail_('옮길 분류를 다른 것으로 골라 주세요.');
-        const moved = accMoveCat_(name, to);
+        /* (S433) 쓰는 계정이 없는 분류는 옮길 곳을 안 물음 → 빈 「기타」도 지울 수 있게 (예전: 옮길 곳 기본값이 「기타」라 「옮길 분류를 다른 것으로」에 걸려 못 지움) */
+        if (to === name && accMoveCat_(name, name)) fail_('옮길 분류를 다른 것으로 골라 주세요.');
+        const moved = to === name ? 0 : accMoveCat_(name, to);
         cats = cats.filter(function (x) { return x !== name; });
         if (moved && cats.indexOf(to) < 0) cats.push(to);
         msg = '"' + name + '" 분류를 지웠습니다.' + (moved ? ' 계정 ' + moved + '개는 ' + josaRo_('"' + to + '"') + ' 옮겼습니다.' : '');
