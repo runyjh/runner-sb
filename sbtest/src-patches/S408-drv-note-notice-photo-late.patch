@@ -1,0 +1,38 @@
+diff --git a/src/Index.html b/src/Index.html
+index 68f0576..ee2e269 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2518,8 +2518,9 @@
+     const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)), room = RI_PH_MAX - RI.ph.length;
+     if (!files.length) return;
+     if (files.length > room) toast('사진은 ' + RI_PH_MAX + '장까지 붙일 수 있습니다.');
++    const arr = RI.ph; RI.phBusy = (RI.phBusy || 0) + 1; /* (S408) 사진을 줄이는 사이 글을 올리거나 · 취소하거나 · 다른 글을 고치면 늦게 끝난 사진이 다음 글에 붙던 것 · 줄이는 중에 [올리기]를 누르면 사진 없이 올라가던 것 */
+     Promise.all(files.slice(0, room).map((f) => Promise.all([compressImage(f), compressImage(f, 240, 0.6)]).then(([big, sm]) => ({ data: big.data, mime: big.mime, t: sm.data })).catch(() => null)))
+-      .then((list) => { list.filter(Boolean).forEach((x) => { if (RI.ph.length < RI_PH_MAX) RI.ph.push(x); }); riPhPaint(); });
++      .then((list) => { RI.phBusy--; if (arr !== RI.ph) return; list.filter(Boolean).forEach((x) => { if (RI.ph.length < RI_PH_MAX) RI.ph.push(x); }); riPhPaint(); });
+   });
+   function riImg(id) {
+     const r = RI.cache[RI.campId], im = r && r.images.find((x) => x.id === id); if (!im) return;
+@@ -2595,6 +2596,7 @@
+     }
+     if (e.target.id === 'riGo') {
+       const b = e.target, text = $('#riTx').value.trim(), route = $('#riRt').value;
++      if (RI.phBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+       if (!text && !RI.ph.length) { toast('내용이나 사진을 넣어 주세요.'); return $('#riTx').focus(); }
+       b.disabled = true;
+       const campId = RI.campId, id = RI.edit, photos = RI.ph.map((x) => (x.data ? { data: x.data, mime: x.mime, thumb: x.t } : { f: x.f })), up = photos.some((x) => x.data);
+@@ -5633,11 +5635,13 @@
+     if (e.target.id !== 'nePhIn') return;
+     const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)), room = 5 - NA.ph.length;
+     if (files.length > room) toast('사진은 5장까지 붙일 수 있습니다.');
+-    Promise.all(files.slice(0, room).map((f) => compressImage(f).catch(() => null))).then((list) => { list.filter(Boolean).forEach((x) => { if (NA.ph.length < 5) NA.ph.push({ data: x.data, mime: x.mime, preview: x.preview }); }); nePhPaint(); });
++    const arr = NA.ph; NA.phBusy = (NA.phBusy || 0) + 1; /* (S408) 공지 쓰기도 같음 */
++    Promise.all(files.slice(0, room).map((f) => compressImage(f).catch(() => null))).then((list) => { NA.phBusy--; if (arr !== NA.ph) return; list.filter(Boolean).forEach((x) => { if (NA.ph.length < 5) NA.ph.push({ data: x.data, mime: x.mime, preview: x.preview }); }); nePhPaint(); });
+   });
+   $('#neSave').addEventListener('click', () => {
+     const t = $('#neTitle').value.trim(), btn = $('#neSave'); if (!t) { toast('제목을 입력해 주세요.'); return $('#neTitle').focus(); }
+     if (btn.disabled) return;
++    if (NA.phBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+     const n = { id: NA.edit ? NA.edit.id : '', title: t, body: $('#neBody').value, important: $('#neImp').checked, renotify: !!(NA.edit && $('#neRe').checked), target: [...NA.camp].join(', '), targetDrv: NA.drv.join(', '), start: $('#neStart').value, end: $('#neEnd').value, status: NA.st,
+       keep: NA.ph.filter((x) => x.keep != null).map((x) => x.keep), add: NA.ph.filter((x) => x.data).map((x) => ({ data: x.data, mime: x.mime })) };
+     btn.disabled = true; btn.textContent = '저장 중…';

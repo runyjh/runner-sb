@@ -1,0 +1,35 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 66d66ff..f656fcf 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6955,7 +6955,7 @@
+     ntPh.forEach((p) => api('adm_ntPhoto', n.id, p.i).then((r) => { if (seq !== ntPhSeq || !r || !r.ok) return; p.preview = 'data:' + r.mime + ';base64,' + r.data; ntPhPaint(); }).catch(() => {}));
+     $('#ntModal').classList.remove('hidden'); $('#ntTitle').focus();
+   }
+-  let ntPh = [], ntPhSeq = 0;
++  let ntPh = [], ntPhSeq = 0, ntPhBusy = 0;
+   function ntPhPaint() {
+     $('#ntPhotos').innerHTML = ntPh.map((p, k) => '<div class="ntph-i">' + (p.preview ? '<img alt="" src="' + p.preview + '">' : '<span class="sub">불러오는 중…</span>') +
+       '<button type="button" data-phx="' + k + '" title="이 사진 빼기">✕</button>' + (p.data ? '<em>새 사진</em>' : '') + '</div>').join('') +
+@@ -6968,10 +6968,12 @@
+   $('#ntFile').addEventListener('change', async (e) => {
+     const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)); e.target.value = '';
+     const room = 5 - ntPh.length; if (files.length > room) toast('사진은 5장까지입니다. 앞의 ' + room + '장만 넣었습니다.');
++    const arr = ntPh; ntPhBusy++; /* (S409) 사진을 줄이는 사이 창을 닫고 다른 공지를 열면 늦게 끝난 사진이 그 공지에 붙던 것 · 줄이는 중에 [저장]하면 사진 없이 올라가던 것 (기사앱 S407 · S408 과 같은 규칙) */
+     for (const f of files.slice(0, Math.max(0, room))) {
+-      try { const c = await compressImage(f, 1600, 0.82); ntPh.push({ data: c.data, mime: c.mime, preview: c.preview }); ntPhPaint(); }
++      try { const c = await compressImage(f, 1600, 0.82); if (arr !== ntPh) break; ntPh.push({ data: c.data, mime: c.mime, preview: c.preview }); ntPhPaint(); }
+       catch (err) { toast(err.message || '사진을 읽지 못했습니다.'); }
+     }
++    ntPhBusy--;
+   });
+   function setTgtMode(m) { $$('#ntTgtMode [data-tm]').forEach((b) => b.classList.toggle('on', b.dataset.tm === m)); $('#ntPick').classList.toggle('hidden', m !== 'camp'); }
+   function ntDrvPaint() { $('#ntDrvs').innerHTML = ntDrv.length ? ntDrv.map((id) => { const d = (NT.drivers || []).find((x) => x.id === id) || { name: id }; return '<button type="button" class="on" data-ndx="' + esc(id) + '" title="빼기">' + esc(d.name) + (d.camp ? ' <small>' + esc(d.camp) + '</small>' : '') + (d.off ? ' <small>(정지·퇴사)</small>' : '') + ' ✕</button>'; }).join('') : '<span class="sub" style="font-size:12.5px">고른 기사 없음</span>'; }
+@@ -6997,6 +6999,7 @@
+   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#ntModal').classList.contains('hidden')) ntClose(); });
+   $('#ntForm').addEventListener('submit', (e) => {
+     e.preventDefault();
++    if (ntPhBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+     const campMode = $('#ntTgtMode [data-tm="camp"]').classList.contains('on');
+     const target = campMode ? $$('#ntCamps [data-nc].on').map((b) => b.dataset.nc).join(', ') : '';
+     const targetDrv = campMode ? ntDrv.join(', ') : '';

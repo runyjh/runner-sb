@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6e835da5","vat":1796116261640,"upd":"S404 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0bb998a6","vat":1796118182992,"upd":"S409 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6967,7 +6967,7 @@
     ntPh.forEach((p) => api('adm_ntPhoto', n.id, p.i).then((r) => { if (seq !== ntPhSeq || !r || !r.ok) return; p.preview = 'data:' + r.mime + ';base64,' + r.data; ntPhPaint(); }).catch(() => {}));
     $('#ntModal').classList.remove('hidden'); $('#ntTitle').focus();
   }
-  let ntPh = [], ntPhSeq = 0;
+  let ntPh = [], ntPhSeq = 0, ntPhBusy = 0;
   function ntPhPaint() {
     $('#ntPhotos').innerHTML = ntPh.map((p, k) => '<div class="ntph-i">' + (p.preview ? '<img alt="" src="' + p.preview + '">' : '<span class="sub">불러오는 중…</span>') +
       '<button type="button" data-phx="' + k + '" title="이 사진 빼기">✕</button>' + (p.data ? '<em>새 사진</em>' : '') + '</div>').join('') +
@@ -6980,10 +6980,12 @@
   $('#ntFile').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)); e.target.value = '';
     const room = 5 - ntPh.length; if (files.length > room) toast('사진은 5장까지입니다. 앞의 ' + room + '장만 넣었습니다.');
+    const arr = ntPh; ntPhBusy++; /* (S409) 사진을 줄이는 사이 창을 닫고 다른 공지를 열면 늦게 끝난 사진이 그 공지에 붙던 것 · 줄이는 중에 [저장]하면 사진 없이 올라가던 것 (기사앱 S407 · S408 과 같은 규칙) */
     for (const f of files.slice(0, Math.max(0, room))) {
-      try { const c = await compressImage(f, 1600, 0.82); ntPh.push({ data: c.data, mime: c.mime, preview: c.preview }); ntPhPaint(); }
+      try { const c = await compressImage(f, 1600, 0.82); if (arr !== ntPh) break; ntPh.push({ data: c.data, mime: c.mime, preview: c.preview }); ntPhPaint(); }
       catch (err) { toast(err.message || '사진을 읽지 못했습니다.'); }
     }
+    ntPhBusy--;
   });
   function setTgtMode(m) { $$('#ntTgtMode [data-tm]').forEach((b) => b.classList.toggle('on', b.dataset.tm === m)); $('#ntPick').classList.toggle('hidden', m !== 'camp'); }
   function ntDrvPaint() { $('#ntDrvs').innerHTML = ntDrv.length ? ntDrv.map((id) => { const d = (NT.drivers || []).find((x) => x.id === id) || { name: id }; return '<button type="button" class="on" data-ndx="' + esc(id) + '" title="빼기">' + esc(d.name) + (d.camp ? ' <small>' + esc(d.camp) + '</small>' : '') + (d.off ? ' <small>(정지·퇴사)</small>' : '') + ' ✕</button>'; }).join('') : '<span class="sub" style="font-size:12.5px">고른 기사 없음</span>'; }
@@ -7009,6 +7011,7 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#ntModal').classList.contains('hidden')) ntClose(); });
   $('#ntForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (ntPhBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     const campMode = $('#ntTgtMode [data-tm="camp"]').classList.contains('on');
     const target = campMode ? $$('#ntCamps [data-nc].on').map((b) => b.dataset.nc).join(', ') : '';
     const targetDrv = campMode ? ntDrv.join(', ') : '';
@@ -14091,7 +14094,8 @@
     if (!text) {
       if (!cur) return;
       SD.issues = SD.issues.filter((x) => x !== cur); done();
-      api('adm_schIssueDel', cur.id).then((r) => { if (!r.ok) toast(r.msg); }).catch(() => {});
+      const back = () => { if (SD.issues.indexOf(cur) < 0) { SD.issues = SD.issues.concat([cur]); done(); } }; /* (S406) 못 지웠는데(끊김 · 거절) 화면에서만 지시사항이 사라진 채 남던 것 → 되살림 */
+      api('adm_schIssueDel', cur.id).then((r) => { if (!r.ok) { toast(r.msg); back(); } }).catch(back);
       return;
     }
     api('adm_schIssueSave', { id: cur ? cur.id : '', date: dt, driverId: row, kind: '지시', reason: text }).then((r) => {
@@ -17169,6 +17173,8 @@
       const r = S.pv; if (!r) return;
       const none = r.rows.filter((x) => x.status === '미분류').length;
       if (none && !confirm('미분류 ' + none + '줄이 있습니다. 그대로 저장할까요? (나중에 통장 내역 탭에서 분류를 고칠 수 있습니다)')) return;
+      const dn = Object.keys(S.dirty || {}).length; /* (S405) 올린 파일을 저장하면 목록을 새로 받아 탭에서 고쳐 둔 분류가 묻지 않고 사라지던 것 (S388 · S392 와 같은 모양) */
+      if (dn && !confirm('통장 내역 탭에 저장하지 않은 분류 ' + dn + '줄이 있습니다. 올린 파일을 저장하면 고쳐 둔 분류는 사라집니다. 그대로 저장할까요? (먼저 [닫기] 뒤 [바뀐 분류 저장]을 눌러 주세요)')) return;
       const b = $('#bkSave'); b.disabled = true; b.textContent = '저장 중…';
       // 줄마다 통장(bankName)이 이미 들어 있음 (계좌별 은행 선택) → 공통 bankName 은 빈칸
       api('adm_bankSave', { rows: r.rows, bankName: '', opt: { learn: $('#bkLearn').checked, payCheck: $('#bkPay').checked, deposit: $('#bkDep').checked, expense: $('#bkExp').checked } }).then((x) => {

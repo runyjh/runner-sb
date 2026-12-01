@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6e835da5","vat":1796116261640,"upd":"S404 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0bb998a6","vat":1796118182992,"upd":"S409 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2534,8 +2534,9 @@
     const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)), room = RI_PH_MAX - RI.ph.length;
     if (!files.length) return;
     if (files.length > room) toast('사진은 ' + RI_PH_MAX + '장까지 붙일 수 있습니다.');
+    const arr = RI.ph; RI.phBusy = (RI.phBusy || 0) + 1; /* (S408) 사진을 줄이는 사이 글을 올리거나 · 취소하거나 · 다른 글을 고치면 늦게 끝난 사진이 다음 글에 붙던 것 · 줄이는 중에 [올리기]를 누르면 사진 없이 올라가던 것 */
     Promise.all(files.slice(0, room).map((f) => Promise.all([compressImage(f), compressImage(f, 240, 0.6)]).then(([big, sm]) => ({ data: big.data, mime: big.mime, t: sm.data })).catch(() => null)))
-      .then((list) => { list.filter(Boolean).forEach((x) => { if (RI.ph.length < RI_PH_MAX) RI.ph.push(x); }); riPhPaint(); });
+      .then((list) => { RI.phBusy--; if (arr !== RI.ph) return; list.filter(Boolean).forEach((x) => { if (RI.ph.length < RI_PH_MAX) RI.ph.push(x); }); riPhPaint(); });
   });
   function riImg(id) {
     const r = RI.cache[RI.campId], im = r && r.images.find((x) => x.id === id); if (!im) return;
@@ -2611,6 +2612,7 @@
     }
     if (e.target.id === 'riGo') {
       const b = e.target, text = $('#riTx').value.trim(), route = $('#riRt').value;
+      if (RI.phBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
       if (!text && !RI.ph.length) { toast('내용이나 사진을 넣어 주세요.'); return $('#riTx').focus(); }
       b.disabled = true;
       const campId = RI.campId, id = RI.edit, photos = RI.ph.map((x) => (x.data ? { data: x.data, mime: x.mime, thumb: x.t } : { f: x.f })), up = photos.some((x) => x.data);
@@ -3384,6 +3386,7 @@
   const PM_USE_GV = { '받는 기사 아이디': '내 아이디로 배송', '주는 기사 아이디': '일감 주는 기사님 아이디로 배송', '협의': '상관없음 (협의)' };
   const PM_ST = { '모집 중': 'open', '배차 협의중': 'talk', '배차 확정': 'done', '모집 마감': 'closed', '취소': 'cancel', '완료': 'end', '모집 실패': 'closed' };
   const PM_STL = { '모집 실패': '모집 실패', '모집 마감': '모집 마감', '취소': '취소된 일감', '완료': '완료', '배차 확정': '배차 확정', '배차 협의중': '배차 협의중' };
+  let pfSeq = 0, pfBusy = 0; /* (S407) 품앗이 일감 양식 사진 줄이기 순번 */
   let pmFrom = 'home', pmDetFrom = 'pumasi', pmCurId = '', pmMineKind = 'posted', pmFormData = null, pmEditId = '', pmAttach = null, pmRemoveAttach = false;
   const won = (v) => (v === '' || v == null) ? '' : Number(v).toLocaleString('ko-KR') + '원';
   const pmDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return d || ''; return (+p[1]) + '/' + (+p[2]) + ' (' + DOWK[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
@@ -3785,7 +3788,7 @@
     $('#pfTop').value = v.top || ''; $('#pfPay').value = v.pay || f.payDef || '러너 정산서'; $('#pfPrice').value = v.price || String(f.defPrice || 1100); $('#pfUse').value = v.useId || '협의'; // 새 일감 단가는 항상 1,100원부터 (고칠 수 있음)
     pmExt = f.ext === true; $('#pfForm').classList.toggle('pmint', !pmExt); $('#pfDesc').rows = pmExt ? 14 : 3; $('#pfSecret').rows = pmExt ? 5 : 3; $('#pfQty').dataset.auto = '';
     $('#pfDesc').value = raw ? (v.desc || '') : pmExt ? f.descTemplate : ''; $('#pfSecret').value = raw ? (v.secret || '') : pmExt ? f.secretTemplate : ''; // (S163) 내부용은 양식 없이 빈칸 (안 써도 됨)
-    pmAttach = null; pmRemoveAttach = false; $('#pfFile').value = ''; $('#pfPrev').classList.add('hidden'); $('#pfFileHint').textContent = raw ? '바꾸지 않음' : '없음';
+    pfSeq++; pfBusy = 0; pmAttach = null; pmRemoveAttach = false; $('#pfFile').value = ''; $('#pfPrev').classList.add('hidden'); $('#pfFileHint').textContent = raw ? '바꾸지 않음' : '없음';
     $('#pfPriceHint').textContent = '';
     if (!raw) pmSuggestPrice();
   }
@@ -3983,11 +3986,13 @@
   $('#pfFile').addEventListener('change', () => {
     const file = $('#pfFile').files && $('#pfFile').files[0]; if (!file) return;
     if (!/^image\//.test(file.type)) { toast('이미지 파일만 올릴 수 있습니다.'); $('#pfFile').value = ''; return; }
-    compressImage(file).then((r) => { pmAttach = { data: r.data, mime: r.mime }; $('#pfPrev').src = r.preview; $('#pfPrev').classList.remove('hidden'); $('#pfFileHint').textContent = file.name; })
-      .catch((err) => toast(err.message));
+    const q = ++pfSeq; pfBusy = q; /* (S407) */
+    compressImage(file).then((r) => { if (q !== pfSeq) return; pmAttach = { data: r.data, mime: r.mime }; $('#pfPrev').src = r.preview; $('#pfPrev').classList.remove('hidden'); $('#pfFileHint').textContent = file.name; })
+      .catch((err) => { if (q === pfSeq) toast(err.message); }).finally(() => { if (pfBusy === q) pfBusy = 0; });
   });
   $('#pfForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (pfBusy) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     const kb = $('#pfKind button.on');
     const job = {
       id: pmEditId, kind: kb ? kb.dataset.k : '', date: $('#pfDate').value, time: $('#pfTime').value, area: $('#pfArea').value.trim(), campId: $('#pfCamp').value,
@@ -5484,6 +5489,7 @@
     if (String(id).indexOf('FK-') === 0) { openMyPage(); const b = $('#myFkBtn'), bx = $('#myFk'); if (b && bx) { myGrpOpen('st'); b.classList.remove('hidden'); bx.classList.remove('hidden'); b.classList.add('open'); myStatMenuPaint(); setTimeout(() => b.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300); } return; } // (S65) 허위배송 안내 → 마이페이지 허위 배송완료
     if (String(id).indexOf('BIB-') === 0) { show('home'); return bibBoot(true); } // (S57) 배번호 안내 → 홈에서 안내 창
     if (String(id).indexOf('BD-') === 0) return openBdPost(String(id).slice(3), from === 'alerts' ? 'alerts' : 'board'); openPmDetail(id, from); }
+  let bfSeq = 0, bfBusy = 0; /* (S407) 게시판 글쓰기 사진 줄이기 순번 */
   let bdCat = '전체', bdPage = 0, bdPosts = [], bdCats = ['자유', '정보', '질문', '중고·나눔'], bdCurId = '', bdFrom = 'board', bdEditId = '', bdAttach = null, bdRemoveAttach = false, bdReply = null, bdFromHome = 'home';
   const bdAgo = (at) => { try { return agoText(at); } catch (e) { return String(at || '').slice(5, 16); } };
   function openBoard(from) {
@@ -5645,11 +5651,13 @@
     if (e.target.id !== 'nePhIn') return;
     const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)), room = 5 - NA.ph.length;
     if (files.length > room) toast('사진은 5장까지 붙일 수 있습니다.');
-    Promise.all(files.slice(0, room).map((f) => compressImage(f).catch(() => null))).then((list) => { list.filter(Boolean).forEach((x) => { if (NA.ph.length < 5) NA.ph.push({ data: x.data, mime: x.mime, preview: x.preview }); }); nePhPaint(); });
+    const arr = NA.ph; NA.phBusy = (NA.phBusy || 0) + 1; /* (S408) 공지 쓰기도 같음 */
+    Promise.all(files.slice(0, room).map((f) => compressImage(f).catch(() => null))).then((list) => { NA.phBusy--; if (arr !== NA.ph) return; list.filter(Boolean).forEach((x) => { if (NA.ph.length < 5) NA.ph.push({ data: x.data, mime: x.mime, preview: x.preview }); }); nePhPaint(); });
   });
   $('#neSave').addEventListener('click', () => {
     const t = $('#neTitle').value.trim(), btn = $('#neSave'); if (!t) { toast('제목을 입력해 주세요.'); return $('#neTitle').focus(); }
     if (btn.disabled) return;
+    if (NA.phBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     const n = { id: NA.edit ? NA.edit.id : '', title: t, body: $('#neBody').value, important: $('#neImp').checked, renotify: !!(NA.edit && $('#neRe').checked), target: [...NA.camp].join(', '), targetDrv: NA.drv.join(', '), start: $('#neStart').value, end: $('#neEnd').value, status: NA.st,
       keep: NA.ph.filter((x) => x.keep != null).map((x) => x.keep), add: NA.ph.filter((x) => x.data).map((x) => ({ data: x.data, mime: x.mime })) };
     btn.disabled = true; btn.textContent = '저장 중…';
@@ -5810,7 +5818,7 @@
 
   // 글쓰기 · 수정
   function openBdForm(p) {
-    bdEditId = p ? p.id : ''; bdAttach = null; bdRemoveAttach = false;
+    bdEditId = p ? p.id : ''; bdAttach = null; bdRemoveAttach = false; bfSeq++; bfBusy = 0; /* (S407) */
     $('#bfTitle').textContent = p ? '글 수정' : '글쓰기'; $('#bfBtn').textContent = p ? '저장' : '올리기';
     $('#bfCat').innerHTML = bdCats.map((c) => '<button type="button" data-k="' + escH(c) + '">' + escH(c) + '</button>').join('');
     const cat = p ? p.cat : (bdCat !== '전체' ? bdCat : '자유');
@@ -5826,12 +5834,14 @@
   $('#bfFile').addEventListener('change', () => {
     const file = $('#bfFile').files && $('#bfFile').files[0]; if (!file) return;
     if (!/^image\//.test(file.type)) { toast('사진(이미지)만 올릴 수 있습니다.'); $('#bfFile').value = ''; return; }
-    compressImage(file).then((r) => { bdAttach = { data: r.data, mime: r.mime }; bdRemoveAttach = false; $('#bfPrev').src = r.preview; $('#bfPrev').classList.remove('hidden'); $('#bfFileHint').textContent = file.name; $('#bfFileDel').classList.remove('hidden'); })
-      .catch((err) => toast(err.message));
+    const q = ++bfSeq; bfBusy = q; /* (S407) 사진을 줄이는 사이 창을 닫고 새 글을 열거나 사진을 지우면 늦게 끝난 앞 사진이 붙던 것 · 줄이는 중에 [올리기]를 누르면 사진 없이 올라가던 것 */
+    compressImage(file).then((r) => { if (q !== bfSeq) return; bdAttach = { data: r.data, mime: r.mime }; bdRemoveAttach = false; $('#bfPrev').src = r.preview; $('#bfPrev').classList.remove('hidden'); $('#bfFileHint').textContent = file.name; $('#bfFileDel').classList.remove('hidden'); })
+      .catch((err) => { if (q === bfSeq) toast(err.message); }).finally(() => { if (bfBusy === q) bfBusy = 0; });
   });
-  $('#bfFileDel').addEventListener('click', () => { bdAttach = null; bdRemoveAttach = true; $('#bfFile').value = ''; $('#bfPrev').classList.add('hidden'); $('#bfFileHint').textContent = '없음'; $('#bfFileDel').classList.add('hidden'); });
+  $('#bfFileDel').addEventListener('click', () => { bfSeq++; bfBusy = 0; bdAttach = null; bdRemoveAttach = true; $('#bfFile').value = ''; $('#bfPrev').classList.add('hidden'); $('#bfFileHint').textContent = '없음'; $('#bfFileDel').classList.add('hidden'); });
   $('#bfBtn').addEventListener('click', () => {
     const cb = $('#bfCat button.on'), post = { id: bdEditId, cat: cb ? cb.dataset.k : '', title: $('#bfT').value.trim(), body: $('#bfB').value.trim(), attach: bdAttach, removeAttach: bdRemoveAttach };
+    if (bfBusy) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     if (!post.cat) return toast('말머리를 골라 주세요.');
     if (!post.title) return toast('제목을 입력해 주세요.');
     if (!post.body) return toast('내용을 입력해 주세요.');
