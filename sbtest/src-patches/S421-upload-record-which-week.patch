@@ -1,0 +1,22 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 0a7df03..153062f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11677,7 +11677,7 @@
+     const w = upWk(tab); if (w < 0 || !upRes) return;
+     const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return;
+     const rows = upRows(tab).filter((r) => r && r[4] && r[4] !== '미입차' && (r[5] || '출근') === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
+-    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (r && r.ok) upDiffSet(r); }).catch(() => {});
++    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return; upDiffSet(r); const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => {}); // (S421) 어느 기간이 기록됐는지 알려 줌
+   }
+   const SPIN = { at: 0, list: null, busy: false };
+   const spinOpen = () => { try { return localStorage.getItem('runner.sch.pinOpen') !== '0'; } catch (e) { return true; } };
+@@ -14373,6 +14373,8 @@
+       .concat([['mi', '미입차', '건'], ['dup', '중복', '건']]);
+     const miReal = upRes.missing.filter((r) => !/용차업체/.test(r[8] || '')).length;
+     $('#upTabs').innerHTML = t.map(([k, l, u]) => k === 'mi' ? '<button type="button" data-up="mi" class="' + (k === upTab ? 'on' : '') + '" title="실제 빈 노선 ' + miReal + '건 · 용차업체 입차 ' + (upRows('mi').length - miReal) + '건">미입차 ' + upRows('mi').length + '건 (실제 ' + miReal + ')</button>' : '<button type="button" data-up="' + k + '" class="' + (k === upTab ? 'on' : '') + '" title="' + esc(l + ' ' + upRows(k).length + u) + '">' + l + ' ' + upRows(k).length + u + '</button>').join('');
++    // (S421) 주차 탭에 올린 기록이 있는지 표시 (기록이 있는 주차만 바뀐 칸을 알려 주므로)
++    $$('#upTabs button[data-up^="w"]').forEach((b) => { const wi = (((UPSD.r || {}).weeks) || []).find((x) => x.week === upRes.dates[(+String(b.dataset.up).slice(1) - 1) * 7]); b.insertAdjacentHTML('beforeend', wi ? ' <small style="color:#0b7285;font-weight:700">✓올림' + (wi.changed ? ' · 바뀜 ' + wi.changed : '') + '</small>' : ' <small style="color:var(--faint)">기록 없음</small>'); });
+     // (S420) 올린 뒤 바뀜 · 올린 기록
+     { const u = UPSD.r || {}, nc = (u.diffs || []).length;
+       $('#upTabs').insertAdjacentHTML('beforeend', '<button type="button" data-up="chg" class="' + (upTab === 'chg' ? 'on' : '') + '"' + (nc ? ' style="color:#b45309"' : '') + ' title="표를 복사하거나 엑셀을 받은 뒤 스케줄이 바뀌어 달라진 줄">올린 뒤 바뀜 ' + nc + '건</button><button type="button" data-up="log" class="' + (upTab === 'log' ? 'on' : '') + '">올린 기록</button>'); }
