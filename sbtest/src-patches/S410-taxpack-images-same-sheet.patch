@@ -1,0 +1,62 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f656fcf..15de46c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2937,7 +2937,7 @@
+     <div class="field"><span class="lb">세무사 요청 자료 (기본 · 이것만 보내면 됨)</span><div class="radios tp-sh" id="tpNeed"></div></div>
+     <details class="tp-more"><summary>추가 자료 (세무사가 따로 달라고 할 때만)</summary><div class="radios tp-sh" id="tpMore"></div></details>
+     <div class="field"><label class="check"><input type="checkbox" id="tpExtraOn"> 마지막 정산월 다음 달의 지출 기록도 <input class="inp" type="date" id="tpExtraTo" style="width:150px;height:32px;margin:0 4px"> 까지 포함 (예: 11월 1~7일)</label></div>
+-    <p class="sub" id="tpNote" style="font-size:12.5px;margin:0 0 6px"><b>역발행 세금계산서</b>(세금계산서 메뉴 · 앱 공개)는 목록과 그림이 엑셀 안에 자동으로 들어갑니다 (「역발행 세금계산서 그림」 시트). 같이 보낼 것: <b>종이로 받은 세금계산서 실물 스캔</b> (엑셀 「종이 세금계산서」 목록과 같은 것) · <b>근로복지공단 납부고지서</b>(산재·고용 실고지) · 통장 내역을 올인원에 안 올렸으면 <b>은행에서 받은 사업용계좌 거래내역 엑셀</b>.</p>
++    <p class="sub" id="tpNote" style="font-size:12.5px;margin:0 0 6px"><b>역발행 세금계산서</b>(세금계산서 메뉴 · 앱 공개)는 목록과 그림이 엑셀 「종이 세금계산서」 시트에 자동으로 들어갑니다 (목록 바로 아래에 그림). 같이 보낼 것: <b>종이로 받은 세금계산서 실물 스캔</b> (엑셀 「종이 세금계산서」 목록과 같은 것) · <b>근로복지공단 납부고지서</b>(산재·고용 실고지) · 통장 내역을 올인원에 안 올렸으면 <b>은행에서 받은 사업용계좌 거래내역 엑셀</b>.</p>
+     <div class="m-actions"><button type="button" class="btn ghost" id="tpCancel">닫기</button><button type="button" class="btn" id="tpGo">엑셀 만들기</button></div>
+   </div>
+ </div>
+@@ -17260,24 +17260,26 @@
+             const t = tis[i], bl = await TAXDOC.png(t, 'buy', 2);
+             let nm = TAXDOC.fileName(t, 'buy'); if (used[nm]) nm = nm.replace(/\.png$/, '_' + t.id + '.png'); used[nm] = 1;
+             const u8 = new Uint8Array(await bl.arrayBuffer()), dv = new DataView(u8.buffer, u8.byteOffset, 24); // PNG 머리에서 가로 · 세로
+-            t._file = '그림 시트 ' + (i + 1) + '번'; tiFiles.push({ t: t, data: u8, pw: dv.getUint32(16) || 1600, ph: dv.getUint32(20) || 1100 });
++            t._file = '아래 ' + (i + 1) + '번 그림'; tiFiles.push({ t: t, data: u8, pw: dv.getUint32(16) || 1600, ph: dv.getUint32(20) || 1100 });
+           }
+         } catch (e) { tiErr = String(e && e.message || e); tiFiles = []; tis.forEach((t) => { t._file = ''; }); }
+       }
+       r.tis = tis;
+       const all = tpSheets(r), sh = TP_SHEETS.map((t) => all.find((x) => x.k === t[0])).filter((x) => x && pick.indexOf(x.k) >= 0).map(tpFit); // (S91) 시트 순서 = 창의 순서 · 칸 너비 맞춤
+       if (!sh.length) return toast('고른 자료가 이 달에는 없습니다.');
+-      // (S403) 역발행 세금계산서 그림은 따로 폴더 · 묶음 파일 없이 엑셀 안 「역발행 세금계산서 그림」 시트에 한 장씩 차례로 (엑셀 파일 하나)
++      // (S410) 역발행 세금계산서 그림은 따로 시트 · 폴더 없이 「종이 세금계산서」 시트의 목록 바로 아래에 한 장씩 차례로 (한 시트에서 다 보이게)
+       if (tiFiles.length) {
+-        const W = 820, RH = 24, rows = [], imgs = []; // 화면 너비 820px 로 맞춤 · 기본 줄 높이 18pt = 24px
++        const W = 820, RH = 24; // 화면 너비 820px 로 맞춤 · 기본 줄 높이 18pt = 24px
++        let ps = sh.find((x) => x.k === 'paper');
++        if (!ps) { ps = { k: 'paper', name: '종이 세금계산서', rows: [], filter: false, widths: [118] }; sh.push(ps); }
++        const rows = ps.rows, imgs = ps.imgs = [];
++        rows.push([]);
+         tiFiles.forEach((x, i) => {
+           const t = x.t, h = Math.round(W * x.ph / x.pw), need = Math.ceil(h / RH) + 1;
+-          const sec = [(i + 1) + '. ' + t.sup.name + ' · ' + String(t.month).replace('-', '년 ') + '월분 · 작성일 ' + t.date + ' · 합계 ' + Number(t.total || 0).toLocaleString('ko-KR') + '원 · 국세청 ' + t.nts]; sec.s = 1;
++          const sec = [(i + 1) + '번 그림 · ' + t.sup.name + ' · ' + String(t.month).replace('-', '년 ') + '월분 · 작성일 ' + t.date + ' · 합계 ' + Number(t.total || 0).toLocaleString('ko-KR') + '원 · 국세청 ' + t.nts]; sec.s = 1;
+           rows.push(sec); imgs.push({ data: x.data, row: rows.length, col: 0, w: W, h: h });
+           for (let k = 0; k < need; k++) rows.push([]); // 그림이 덮는 만큼 빈 줄
+         });
+-        const note = ['※ 세금계산서 메뉴 › 역발행 (앱 공개) 계산서의 공급받는자 보관용 그림 · 목록 · 금액은 「종이 세금계산서」 시트 아래쪽']; note.n = 1; rows.unshift(note); imgs.forEach((x) => { x.row++; });
+-        sh.push({ k: 'tiimg', name: '역발행 세금계산서 그림', rows: rows, imgs: imgs, filter: false, plainGrid: true, widths: [118] });
+       }
+       const xlsx = ZIPW.xlsx(sh);
+       const fbase = '러너_세무자료_' + months[0].replace('-', '') + (months.length > 1 ? '~' + months[months.length - 1].replace('-', '') : '') + (extra ? '_지출' + extra.replace(/-/g, '').slice(4) : '');
+@@ -17372,12 +17374,12 @@
+     const PR = [H(['귀속월', '날짜', '거래처', '내용', '분류', '공급가', '부가세', '합계', '통장', '메모'])];
+     PP.forEach((x) => PR.push([mt(x.month), x.date, x.vendor, x.name, x.cat, n(x.supply), n(x.vat), n(x.amt), x.bank, x.memo]));
+     if (PP.length) PR.push(T(['합계', '', '', '', '', PP.reduce((a, x) => a + num(x.supply), 0), PP.reduce((a, x) => a + num(x.vat), 0), PP.reduce((a, x) => a + num(x.amt), 0)]));
+-    else PR.push(['이 기간에 증빙을 「종이 세금계산서」로 적은 지출이 없습니다. (지출 기록 · 고정 운영비의 증빙 칸에서 고름)']);
++    else { const none = ['이 기간에 증빙을 「종이 세금계산서」로 적은 지출이 없습니다. (지출 기록 · 고정 운영비의 증빙 칸에서 고름)']; none.n = 1; PR.push(none); } // (S410) 가운데 맞춤이면 앞 글자가 잘려서 설명 줄로
+     PR.push([]); PR.push(['※ 종이로 받은 매입 세금계산서는 홈택스에 없으므로 실물 스캔을 같이 보냅니다 · 전자 세금계산서는 홈택스에서 세무사가 직접 조회']);
+-    // (S383) 역발행 세금계산서 (세금계산서 메뉴 · 앱 공개 = 역발행 기사) → 목록은 여기에, 그림(공급받는자 보관용)은 같은 엑셀의 「역발행 세금계산서 그림」 시트에 (S403)
++    // (S383) 역발행 세금계산서 (세금계산서 메뉴 · 앱 공개 = 역발행 기사) → 목록은 여기에, 그림(공급받는자 보관용)은 이 시트 목록 바로 아래에 (S410)
+     const tis = r.tis || [];
+     if (tis.length) {
+-      PR.push([]); PR.push(H(['역발행 세금계산서 ' + tis.length + '장 (러너가 만든 종이 계산서 · 그림 첨부)', '작성일', '공급자', '품목', '사업자번호', '공급가', '부가세', '합계', '국세청', '그림']));
++      PR.push([]); PR.push(H(['역발행 세금계산서 ' + tis.length + '장 (러너가 만든 종이 계산서 · 그림은 아래)', '작성일', '공급자', '품목', '사업자번호', '공급가', '부가세', '합계', '국세청', '그림']));
+       tis.forEach((t) => PR.push([mt(t.month), t.date, t.sup.name, (t.items[0] || {}).name || '', t.sup.no, n(t.supply), n(t.tax), n(t.total), t.nts, t._file || '']));
+       PR.push(T(['합계', '', '', '', '', tis.reduce((a, t) => a + num(t.supply), 0), tis.reduce((a, t) => a + num(t.tax), 0), tis.reduce((a, t) => a + num(t.total), 0)]));
+       PR.push(['※ 이 금액은 「기사 급여정산서」의 세금계산서 금액에 이미 들어 있습니다 (매입을 두 번 잡지 마세요) · 여기는 증빙 목록 · 국세청 「등록」은 홈택스에도 올린 것']);

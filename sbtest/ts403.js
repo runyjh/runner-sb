@@ -23,7 +23,7 @@ const png = (w, h) => { const u = new Uint8Array(40); u.set([137, 80, 78, 71, 13
   ok(/image1\.png/.test(T('xl/drawings/_rels/drawing1.xml.rels')) && /image2\.png/.test(T('xl/drawings/_rels/drawing1.xml.rels')) && /Extension="png" ContentType="image\/png"/.test(T('[Content_Types].xml')) && /drawings\/drawing1\.xml" ContentType="application\/vnd\.openxmlformats-officedocument\.drawing\+xml"/.test(T('[Content_Types].xml')), '4 그림 파일 연결 · 종류 선언');
   const z0 = await unzip(ZIPW.xlsx([{ name: '요약', rows: [['가', '나'], ['x', 1]] }])), n0 = Object.keys(z0);
   ok(!n0.some((n) => /drawing|media/.test(n)) && !/png/.test(z0['[Content_Types].xml'].toString('utf8')) && n0.length === 6, '5 그림이 없는 엑셀은 예전과 같은 파일 구성 (6개)');
-  ok(/name: '역발행 세금계산서 그림', rows: rows, imgs: imgs/.test(A) && /Math\.round\(W \* x\.ph \/ x\.pw\)/.test(A) && /dv\.getUint32\(16\)/.test(A), '6 세무자료: 계산서 그림을 가로 820 에 맞춰 비율대로 · 한 장씩 차례로 시트에');
+  ok(/imgs = ps\.imgs = \[\]/.test(A) && /Math\.round\(W \* x\.ph \/ x\.pw\)/.test(A) && /dv\.getUint32\(16\)/.test(A), '6 세무자료: 계산서 그림을 가로 820 에 맞춰 비율대로 · 한 장씩 차례로 시트에');
   ok(/a\.download = fbase \+ '\.xlsx'/.test(A) && !/fbase \+ '\.zip'/.test(A), '7 내려받는 파일은 엑셀 하나 (묶음 파일 · 폴더 없음)');
   console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
 })();
