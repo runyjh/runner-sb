@@ -20242,7 +20242,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외�
 let _stlSS = null, _stlTv = null, _stlFresh = false;
 const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
 // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
-const STL_CALC_VER = '20261201e'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+const STL_CALC_VER = '20261201f'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
 const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
 const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules'];
 // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
@@ -21661,6 +21661,7 @@ function stlCompute_(month, opts) {
       const rk = camp + '|' + normCode_(r.route) + '|' + u.u + '|' + incU;
       const rl = s.routes[rk] || (s.routes[rk] = { camp: camp, route: normCode_(r.route), how: u.how, unit: u.u, inc: incU, qty: 0, amt: 0 });
       rl.qty += qty; rl.amt += pay;
+      if (s.vendor) rl.sales = (rl.sales || 0) + sales; // (S422) 용차업체 정산서: 원청(쿠팡 → 러너) 금액도 같이 (러너만 보는 비교용)
       const dl = s.daily[r.date] || (s.daily[r.date] = { qty: 0, amt: 0 });
       dl.qty += qty; dl.amt += pay;
       // (S375) 용차업체: 아이디가 여러 개라 하루 합계만 보면 누가 얼마나 뛰었는지 모름 → 그날 아이디별 건수 · 금액 · 노선도 같이

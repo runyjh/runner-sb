@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-682109d8","vat":1796128698425,"upd":"S421 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-41da5466","vat":1796130480008,"upd":"S422 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -16457,6 +16457,18 @@
         '<tr><th>합계</th>' + list.map((o) => '<th class="n">' + wn(o.qty) + '</th>').join('') + '<th class="n">' + wn(tq) + '</th></tr></tbody></table></div>';
       return '<h4>③-1 아이디별 배송 내역 (용차업체 · 쿠팡 정산서 기준)</h4>' + sum + grid;
     })();
+    // (S422) 용차업체: 원청(쿠팡이 러너에 주는 금액)과 업체 지급을 노선별로 나란히 — 러너만 보는 정산서라 표시 (금액 계산은 그대로)
+    const vendCmp = (() => {
+      if (!d.vendor) return '';
+      const L = (s.routes || []).filter((x) => x.qty && x.sales != null);
+      if (!L.length) return (s.routes || []).length ? '<h4>③-2 원청 대비 (러너 확인용)</h4><p class="sub" style="font-size:12.5px;margin:0">이 달은 마감 때 원청 금액을 따로 남기지 않아 비교할 수 없습니다.</p>' : '';
+      const pc = (a, b) => (a ? (Math.round((a - b) / a * 1000) / 10).toFixed(1) + '%' : '-'), neg = (v) => (v < 0 ? ' style="color:#c62828"' : '');
+      const tq = L.reduce((a, x) => a + x.qty, 0), ts = L.reduce((a, x) => a + x.sales, 0), ta = L.reduce((a, x) => a + x.amt, 0);
+      return '<h4>③-2 원청 대비 (러너 확인용 · 부가세 포함)</h4><div style="overflow-x:auto"><table class="rt"><thead><tr><th>노선</th><th>건수</th><th>원청단가<small>(평균)</small></th><th>업체단가</th><th>건당 차이</th><th>원청 금액</th><th>업체 지급</th><th>러너 몫</th><th>수수료율</th></tr></thead><tbody>' +
+        L.map((x) => { const u1 = Math.round(x.sales / x.qty), u2 = Math.round(x.amt / x.qty), g = x.sales - x.amt; return '<tr><td class="l">' + esc(x.camp) + ' ' + esc(x.route) + '</td><td class="n">' + wn(x.qty) + '</td><td class="n">' + wn(u1) + '</td><td class="n">' + wn(u2) + '</td><td class="n"' + neg(u1 - u2) + '>' + wn(u1 - u2) + '</td><td class="n">' + wn(x.sales) + '</td><td class="n">' + wn(x.amt) + '</td><td class="n"' + neg(g) + '><b>' + wn(g) + '</b></td><td class="n"' + neg(g) + '>' + pc(x.sales, x.amt) + '</td></tr>'; }).join('') +
+        '<tr><th>합계</th><th class="n">' + wn(tq) + '</th><th class="n">' + wn(Math.round(ts / tq)) + '</th><th class="n">' + wn(Math.round(ta / tq)) + '</th><th class="n">' + wn(Math.round(ts / tq) - Math.round(ta / tq)) + '</th><th class="n">' + wn(ts) + '</th><th class="n">' + wn(ta) + '</th><th class="n"' + neg(ts - ta) + '>' + wn(ts - ta) + '</th><th class="n">' + pc(ts, ta) + '</th></tr></tbody></table></div>' +
+        '<p class="sub" style="font-size:12px;margin:4px 0 0">원청 금액 = 쿠팡 정산서의 그 노선 배송 금액(가중치 인센티브 포함) · 업체 지급 = 건수 × 업체 단가 · 프레시백 · 용차 내역의 업체 실지급액(일당) · 수기 조정은 이 표에 없습니다 (위 ① 내역 참고)</p>';
+    })();
     const half = Math.ceil(dayRows.length / 2);
     const dayTbl = (rows, cls) => '<table' + (cls ? ' class="' + cls + '"' : '') + '><thead><tr><th>날짜</th><th>노선 · 스케줄</th><th>건수</th><th>금액</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
     const routes = s.routes.map((x) => '<tr><td class="l">' + esc(x.camp) + ' ' + esc(x.route) + (x.how ? ' <small class="sub">' + esc(x.how) + '</small>' : '') + '</td><td class="n">' + wn(x.qty) + '</td><td class="n">' + wn(x.unit) + '</td><td class="n">' + wnz(x.inc) + '</td><td class="n">' + wn(x.unit + x.inc) + '</td><td class="n">' + wn(x.amt) + '</td></tr>').join('');
@@ -16511,7 +16523,7 @@
         s.movedIn.map((m) => '<tr><td>' + esc(m.label) + '</td><td>' + esc(mdTxt(m.from)) + (m.to && m.to !== m.from ? ' ~ ' + esc(mdTxt(m.to)) : '') + '</td><td class="n">' + m.days + '일</td><td class="n">' + wn(m.qty) + '</td><td class="n">' + wn(m.amt) + '</td></tr>').join('') + '</tbody></table>' : '') +
       ((s.movedOut || []).length ? '<h4>－ 이 아이디로 다른 기사가 일한 내역 (아이디 사용 기록 → 그 기사 정산으로 · 이 명세서 금액에는 없음)</h4><table><thead><tr><th>내용</th><th>아이디</th><th>기간</th><th>일한 날</th><th>건수</th><th>금액</th></tr></thead><tbody>' +
         s.movedOut.map((m) => '<tr><td>' + esc(m.label) + '</td><td>' + esc(m.cid) + '</td><td>' + esc(mdTxt(m.from)) + (m.to && m.to !== m.from ? ' ~ ' + esc(mdTxt(m.to)) : '') + '</td><td class="n">' + m.days + '일</td><td class="n">' + wn(m.qty) + '</td><td class="n">' + wn(m.amt) + '</td></tr>').join('') + '</tbody></table>' : '') +
-      '<h4>③ 일자별 내역 (쿠팡 정산서 노선 · 없는 날은 기사스케줄)</h4><div class="cols d-only"><div>' + dayTbl(dayRows.slice(0, half)) + '</div><div>' + dayTbl(dayRows.slice(half)) + '</div></div>' + dayTbl(dayRows, 'm-only') + vendById +
+      '<h4>③ 일자별 내역 (쿠팡 정산서 노선 · 없는 날은 기사스케줄)</h4><div class="cols d-only"><div>' + dayTbl(dayRows.slice(0, half)) + '</div><div>' + dayTbl(dayRows.slice(half)) + '</div></div>' + dayTbl(dayRows, 'm-only') + vendById + vendCmp +
       '<div class="foot">스케줄 출근 ' + (d.workDays || 0) + '일 · 스케줄 기록 ' + work + '일 · 쿠팡 배송 ' + Object.keys(s.daily).length + '일. 기간 밖 날짜의 수기반영(소급분)은 일자별에서 빠지고 합계에는 포함됩니다.</div>' +
       '<h4>④ ' + (d.vendor ? '용차업체 내역' : yongHead) + '</h4><table><thead><tr><th>날짜</th><th>내용</th><th>금액</th></tr></thead><tbody>' + (yong || '<tr><td colspan="3" class="sub">' + (d.vendor ? '용차업체 내역 없음' : '품앗이·외부용차 없음') + '</td></tr>') + '</tbody></table>' +
       '<h4>⑤ 분실파손 내역</h4><table><thead><tr><th>날짜</th><th>내용</th><th>금액</th></tr></thead><tbody>' + (loss || '<tr><td colspan="3" class="sub">분실파손 없음</td></tr>') + '</tbody></table>';
