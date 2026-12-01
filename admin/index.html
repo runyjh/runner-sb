@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-92dbd2cb","vat":1796103764067,"upd":"S389 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-bfe674eb","vat":1796111193893,"upd":"S395 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7193,7 +7193,7 @@
     if (e.target.dataset.pact === 'go') return openMonth(ymOf(x.date), x.date);
     if (e.target.dataset.pact === 'done') {
       e.target.disabled = true; it.style.opacity = '.45';
-      PQ.memoSave(x.id, true).then((r) => { if (!r.ok) { e.target.checked = false; e.target.disabled = false; it.style.opacity = ''; return toast(r.msg); } HM.at = 0; DSB.memos = null; toast('완료 — 항상 보기에서 뺐습니다.'); openMonth(memoMonth, selDate); }).catch(() => { e.target.checked = false; e.target.disabled = false; });
+      PQ.memoSave(x.id, true).then((r) => { if (!r.ok) { e.target.checked = false; e.target.disabled = false; it.style.opacity = ''; return toast(r.msg); } HM.at = 0; DSB.memos = null; toast('완료 — 항상 보기에서 뺐습니다.'); openMonth(memoMonth, selDate); }).catch(() => { e.target.checked = false; e.target.disabled = false; it.style.opacity = ''; /* (S394) 끊기면 흐린 채 남던 것 */ });
     }
   });
   // (S57) 댓글 등록 (Enter 또는 [등록])
@@ -8460,7 +8460,7 @@
   function ngLogLoad(force) {
     if (NG.log && !force) return ngLogRender();
     $('#ngLog').innerHTML = '<div class="empty">이력 불러오는 중…</div>';
-    api('adm_negoLog').then((r) => { if (!r || !r.ok) { if ($('#ngLog')) $('#ngLog').innerHTML = ''; return r && toast(r.msg); } NG.log = r.rows || []; ngLogRender(); }).catch(() => { if ($('#ngLog')) $('#ngLog').innerHTML = '<div class="empty">이력을 불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; });
+    api('adm_negoLog').then((r) => { if (!r || !r.ok) { if ($('#ngLog')) $('#ngLog').innerHTML = '<div class="empty">이력을 불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; /* (S391) 서버가 거절하면 빈 칸인데 단추는 「이력 닫기」이던 것 */ return r && toast(r.msg); } NG.log = r.rows || []; ngLogRender(); }).catch(() => { if ($('#ngLog')) $('#ngLog').innerHTML = '<div class="empty">이력을 불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; });
   }
   function ngLogRender() {
     const box = $('#ngLog'); if (!box || !NG.log) return;
@@ -8540,7 +8540,8 @@
     NG.busy = true; feKpi(feList(), NG.bd[NG.base]);
     return api('adm_negoSave', t, rows, { start: NG.meta.start || '', auto: !!NG.meta.auto }).then((r) => {
       if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return false; }
-      return api('adm_negoGet', t).then((g) => { if (g && g.ok) ngSetPlan(g); NG.ed = {}; NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')'); return true; });
+      /* (S390) 저장은 됐는데 다시 받기가 끊기면 「저장 안 함 N줄」이 남고 안내도 없던 것 → 고친 표시를 지우고 알림 · 못 받은 협상안은 예전 것을 보여 주지 않고 잠금(↻ 새로고침으로 다시 받음) */
+      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } NG.ed = {}; NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
     }).catch(() => false).finally(() => { NG.busy = false; if (RTV.tab === 'fee') feRender(); });
   }
   $('#rtvFee').addEventListener('click', (e) => {
@@ -17207,7 +17208,8 @@
         });
         lr.addEventListener('click', (e) => {
           const b = e.target.closest('[data-bkdel]'); if (!b) return;
-          const x = S.rows[+b.dataset.bkdel]; if (!confirm(x.date + ' ' + x.memo + ' ' + wn(x.amt) + '원 줄을 지울까요?')) return;
+          const x = S.rows[+b.dataset.bkdel], dn = Object.keys(S.dirty).filter((k) => k !== x.key).length; /* (S392) 지우면 목록을 새로 받아 고쳐 둔 다른 줄의 분류가 묻지 않고 사라지던 것 */
+          if (!confirm(x.date + ' ' + x.memo + ' ' + wn(x.amt) + '원 줄을 지울까요?' + (dn ? '\n\n저장하지 않은 분류 ' + dn + '줄이 있습니다. 지우면 고쳐 둔 분류는 사라집니다. (먼저 [바뀐 분류 저장]을 눌러 주세요)' : ''))) return;
           api('adm_bankDelete', S.month, [x.key]).then((r) => { if (!r.ok) return toast(r.msg); toast('지웠습니다.'); load(); }).catch(() => {});
         });
         $('#bkListSave').addEventListener('click', () => {
@@ -17999,7 +18001,7 @@
   }
   function tiSet(path, v) {
     const t = TX.cur, [a, b] = path.split('.');
-    if (b) t[a][b] = v; else if (a === 'pub') t.pub = v === '1'; else if (['cash', 'check', 'bill', 'credit'].includes(a)) t[a] = Number(v) || 0; else t[a] = v;
+    if (b) t[a][b] = v; else if (a === 'pub') t.pub = v === '1'; else if (['cash', 'check', 'bill', 'credit'].includes(a)) t[a] = Number(v) || 0; else { if (a === 'date') { const o = String(t.date || '').slice(5), nw = String(v || '').slice(5); if (o && nw) t.items.forEach((it) => { if (it.md === o) it.md = nw; }); } /* (S393) 작성일자를 바꿔도 품목 「월-일」이 처음 날짜로 남던 것 (손으로 다르게 적은 줄은 그대로) */ t[a] = v; }
     TX.dirty = true;
   }
   let tiRT = 0, tiComp = false; // 한글 조합 중에는 다시 그리지 않는다 (그리면 조합 중인 글자가 끊김)
@@ -18656,7 +18658,7 @@
   $('#cfgApp').addEventListener('change', (e) => {
     const r = CFGT.app; if (!r) return;
     if (e.target.id === 'cfgExAdd' && e.target.value) return cfgAppSave({ ex: r.ex.concat([e.target.value]) }, '', null, null, '추가했습니다.');
-    if (e.target.id === 'cfgRange') { const v = e.target.value; api('adm_stlAppRangeSet', v).then((x) => { if (!x.ok) return toast(x.msg); r.appRange = v; toast('기사앱에 보이는 달: ' + (x.months.length ? x.months.join(', ') : '없음')); }).catch(() => {}); }
+    if (e.target.id === 'cfgRange') { const v = e.target.value; api('adm_stlAppRangeSet', v).then((x) => { if (!x.ok) return toast(x.msg); r.appRange = v; toast('기사앱에 보이는 달: ' + (x.months.length ? x.months.join(', ') : '없음')); }, () => null).then((x) => { if (!(x && x.ok) && r.appRange !== v) { const el = $('#cfgRange'); if (el && el.value === v) el.value = r.appRange; } }); /* (S394) 저장이 안 됐는데 고른 값이 그대로 보이던 것 */ }
   });
   function cfgLinkPaint() {
     const ml = ML.d, ping = ml && ml.ping ? ml.ping : '';

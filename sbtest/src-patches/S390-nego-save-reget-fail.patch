@@ -1,0 +1,14 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 90c6d8f..8d9882a 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8528,7 +8528,8 @@
+     NG.busy = true; feKpi(feList(), NG.bd[NG.base]);
+     return api('adm_negoSave', t, rows, { start: NG.meta.start || '', auto: !!NG.meta.auto }).then((r) => {
+       if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return false; }
+-      return api('adm_negoGet', t).then((g) => { if (g && g.ok) ngSetPlan(g); NG.ed = {}; NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')'); return true; });
++      /* (S390) 저장은 됐는데 다시 받기가 끊기면 「저장 안 함 N줄」이 남고 안내도 없던 것 → 고친 표시를 지우고 알림 · 못 받은 협상안은 예전 것을 보여 주지 않고 잠금(↻ 새로고침으로 다시 받음) */
++      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } NG.ed = {}; NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
+     }).catch(() => false).finally(() => { NG.busy = false; if (RTV.tab === 'fee') feRender(); });
+   }
+   $('#rtvFee').addEventListener('click', (e) => {
