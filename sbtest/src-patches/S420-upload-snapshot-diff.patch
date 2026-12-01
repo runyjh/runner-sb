@@ -1,0 +1,486 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 9c09bde..0a7df03 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1368,6 +1368,14 @@
+   .cpfix .it:first-of-type { margin-top: 6px; }
+   .cpfix .it b { font-size: 13.5px; } .cpfix .it .ch { color: #4e5968; } .cpfix .it .ch s { color: #9aa0a6; } .cpfix .it .due { color: #b45309; font-size: 12px; }
+   .cpfix .it .bs { display: flex; gap: 6px; }
++  /* (S420) 어드민에 올린 뒤 바뀐 칸 */
++  .updf { border: 1.5px solid #f1d9a6; background: #fffaf0; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-size: 13px; }
++  .updf .h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .updf .h b { color: #8a4b00; } .updf .h .sub { color: var(--sub); font-size: 12.5px; } .updf .h .bs { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
++  .updf .h button.tg { border: 0; background: none; padding: 0; font: inherit; font-weight: 800; color: #8a4b00; cursor: pointer; }
++  .updf .tw, .upd-tw { overflow-x: auto; margin-top: 8px; } table.updt { width: 100%; border-collapse: collapse; font-size: 13px; } table.updt th { text-align: left; color: var(--sub); font-weight: 600; font-size: 12px; padding: 4px 8px 4px 0; white-space: nowrap; }
++  table.updt td { padding: 6px 8px 6px 0; border-top: 1px solid #f0e3c4; vertical-align: top; } table.updt td.d, table.updt td.w { white-space: nowrap; } table.updt td.off { color: #c62828; font-weight: 700; } table.updt td.on { color: var(--brand); font-weight: 700; }
++  table.updt .late { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #fdecec; color: #c62828; font-size: 11px; font-weight: 700; } table.updt small { color: var(--sub); }
++  .upd-log .it { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; } .upd-log .it:first-child { border-top: 0; }
+   .schk { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; min-height: 30px; }
+   /* (S107) 이미 확정한 미입차: 회색 · 버튼 없음 */
+   .td-dn-h { margin: 12px 0 2px; font-size: 12.5px; font-weight: 800; color: var(--faint); }
+@@ -2437,6 +2445,7 @@
+     <div id="sMobBox" class="hidden"></div>
+     <div class="pin-box spin-box hidden" id="sPinBox"></div>
+     <div class="cpfix hidden" id="sCpFix" aria-live="polite"></div>
++    <div class="updf hidden" id="sUpDiff" aria-live="polite"></div>
+     <div class="schk" id="sChk"></div>
+     <div class="schk-box hidden" id="sChkBox"></div>
+     <div class="swrap" id="sWrap" tabindex="0"></div>
+@@ -11594,9 +11603,82 @@
+     const all = d.dataset.cpfDone === 'all';
+     if (!confirm(all ? '목록 ' + CPF.list.length + '건 모두 쿠팡 어드민에 반영했나요?' : '쿠팡 어드민에 반영했나요?')) return;
+     d.disabled = true;
+-    api('adm_cpFixDone', all ? 'all' : String(d.dataset.cpfDone).split(',')).then((r) => { if (!r.ok) { d.disabled = false; return toast(r.msg); } toast('반영 완료로 표시했습니다.'); loadCpFix(true); }).catch(() => { d.disabled = false; });
++    api('adm_cpFixDone', all ? 'all' : String(d.dataset.cpfDone).split(',')).then((r) => { if (!r.ok) { d.disabled = false; return toast(r.msg); } toast('반영 완료로 표시했습니다.'); loadCpFix(true); upDiffLoad(true); }).catch(() => { d.disabled = false; });
+   });
+-  setInterval(() => { if (currentView === 'sched' && !document.hidden) { paintCpFix(); loadCpFix(); } }, 60000);
++  setInterval(() => { if (currentView === 'sched' && !document.hidden) { paintCpFix(); loadCpFix(); upDiffLoad(); } }, 60000);
++  // ───── (S420) 어드민에 올린 뒤 바뀐 칸: 표 복사 · 엑셀을 받은 순간의 표를 기록해 두고, 그 뒤 스케줄이 바뀌어 업로드 표가 달라진 줄을 알려 줌 ─────
++  const UPSD = { r: null, at: 0, busy: false, again: false };
++  const updOpen = () => { try { return localStorage.getItem('runner.sch.updOpen') !== '0'; } catch (e) { return true; } };
++  const updAt = (t) => esc(String(t || '').slice(5, 16).replace('-', '/'));
++  function updTable(L) {
++    return '<table class="updt"><thead><tr><th>날짜</th><th>캠프</th><th>기사 (아이디)</th><th>올렸을 때</th><th>지금</th><th>참고</th></tr></thead><tbody>' +
++      L.map((x) => '<tr><td class="d">' + cpMd(x.date) + (x.late ? '<span class="late" title="쿠팡 어드민 수정 마감(전날 오전 10시)이 지난 날짜입니다">마감 지남</span>' : '') + '</td><td class="w">' + esc(x.camp) + '</td><td class="w">' + esc(x.name || '') + ' <small>' + esc(x.id) + '</small></td><td>' + esc(x.was) + '</td><td class="' + (x.work ? 'on' : 'off') + '">' + esc(x.now) + '</td><td class="w"><small>' + esc(x.why || '') + '</small></td></tr>').join('') + '</tbody></table>';
++  }
++  function upDiffPaint() {
++    const bx = $('#sUpDiff'); if (!bx) return;
++    const r = UPSD.r, L = (r && r.diffs) || [];
++    bx.classList.toggle('hidden', !L.length);
++    if (!L.length) { bx.innerHTML = ''; return; }
++    const last = (r.weeks || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || {}, op = updOpen(), nLate = L.filter((x) => x.late).length;
++    bx.innerHTML = '<div class="h"><button type="button" class="tg" data-upd="tog" title="접기 / 펼치기">📤 어드민에 올린 뒤 바뀐 칸 ' + L.length + '건 ' + (op ? '▴' : '▾') + '</button>' +
++      '<span class="sub">마지막 올림 ' + updAt(last.at) + ' ' + esc(last.by || '') + ' (' + esc(last.how || '') + ')' + (nLate ? ' · 마감 지난 날 ' + nLate + '건' : '') + '</span>' +
++      '<span class="bs"><button type="button" class="btn sm ghost" data-upd="copy">바뀐 줄만 복사</button><button type="button" class="btn sm ghost" data-upd="xlsx">바뀐 줄만 엑셀</button><button type="button" class="btn sm" data-upd="done">어드민에 반영함</button></span></div>' +
++      (op ? '<div class="tw">' + updTable(L) + '</div>' : '');
++  }
++  function upDiffSet(r) { UPSD.r = r; UPSD.at = Date.now(); upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
++  function upDiffLoad(force) {
++    if (UPSD.busy) { if (force) UPSD.again = true; return; }
++    if (!force && Date.now() - UPSD.at < 20000) return;
++    UPSD.busy = true;
++    api('adm_schUpDiff').then((r) => { if (r && r.ok) upDiffSet(r); }).catch(() => {}).finally(() => { UPSD.busy = false; if (UPSD.again) { UPSD.again = false; upDiffLoad(true); } });
++  }
++  let updSaveT = null;
++  function upDiffSoon() { if (!UPSD.r || !UPSD.r.has) return; clearTimeout(updSaveT); updSaveT = setTimeout(() => { if (currentView === 'sched' && !Object.keys(sPending).length) upDiffLoad(true); }, 2500); } // 칸을 고쳐 저장이 끝나면 다시 견줌
++  /** 바뀐 줄 → 쿠팡 양식 10열 (마감 지난 날은 뺌 · 출근이 없어진 줄은 휴무 줄로) */
++  function upDiffCpRows(asText) {
++    const r = UPSD.r || {}, L = (r.diffs || []).filter((x) => !x.late), vendor = r.cpVendor || '', biz = String(r.cpBizNo || '').replace(/\D/g, '');
++    const toDate = (d) => { const p = String(d).slice(0, 10).split('-'); return asText || p.length !== 3 ? String(d).slice(0, 10) : new Date(+p[0], +p[1] - 1, +p[2]); };
++    return L.map((x) => [toDate(x.date), vendor, biz, x.camp, 'WAVE1', String(x.name || '').split('(')[0].trim(), x.id, x.work ? '출근' : '휴무', x.work ? x.rots : '', x.work ? x.routes : '']);
++  }
++  function upDiffCopy() {
++    const rows = upDiffCpRows(true), skip = ((UPSD.r || {}).diffs || []).length - rows.length;
++    if (!rows.length) return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.');
++    const tsv = [CP_HEAD].concat(rows).map((r) => r.map((v) => String(v == null ? '' : v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
++    const done = () => toast('바뀐 ' + rows.length + '줄을 복사했습니다 (쿠팡 업로드 양식 · 머리글 포함)' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + '. 어드민에 고친 뒤 [어드민에 반영함]을 눌러 주세요.');
++    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(done).catch(() => upCopyFallback(tsv, done));
++    else upCopyFallback(tsv, done);
++  }
++  function upDiffXlsx() {
++    const r = UPSD.r || {}, rows = upDiffCpRows(false), skip = (r.diffs || []).length - rows.length;
++    if (!rows.length) return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.');
++    if (!r.cpVendor || !r.cpBizNo) return toast('쿠팡 벤더명 · 사업자번호가 비어 있습니다. [올인원 설정 › 🏢 사업자 정보]에서 넣어 주세요.');
++    const ds = (r.diffs || []).filter((x) => !x.late).map((x) => x.date).sort(), md = (d) => d.slice(5).replace('-', '');
++    const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx([CP_HEAD].concat(rows))); a.download = '쿠팡_기사스케줄_바뀐줄_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
++    toast('바뀐 ' + rows.length + '줄을 받았습니다' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + '. 어드민에 올린 뒤 [어드민에 반영함]을 눌러 주세요.');
++  }
++  function upDiffDone(btn) {
++    const n = ((UPSD.r || {}).diffs || []).length, nc = (CPF.list || []).length;
++    if (!n) return toast('바뀐 줄이 없습니다.');
++    if (!confirm('바뀐 ' + n + '줄을 쿠팡 어드민에 모두 고쳤나요?\n누르면 지금 스케줄이 새 기준이 되고 이 목록이 비워집니다.' + (nc ? '\n(같은 기간의 품앗이 「쿠팡 어드민 수정」 목록도 반영 완료로 표시되고 기사에게 알림이 갑니다)' : ''))) return;
++    if (btn) btn.disabled = true;
++    api('adm_schUpMark', { how: '반영 확인' }).then((r) => { if (btn) btn.disabled = false; if (!r.ok) return toast(r.msg); upDiffSet(r); toast('반영 완료로 표시했습니다.' + (r.cpDone ? ' (품앗이 수정 ' + r.cpDone + '건 포함)' : '')); if (r.cpDone) loadCpFix(true); }).catch(() => { if (btn) btn.disabled = false; });
++  }
++  document.addEventListener('click', (e) => {
++    const b = e.target.closest('[data-upd]'); if (!b) return;
++    const k = b.dataset.upd;
++    if (k === 'tog') { try { localStorage.setItem('runner.sch.updOpen', updOpen() ? '0' : '1'); } catch (er) { /* 저장 막힘 */ } return upDiffPaint(); }
++    if (k === 'copy') return upDiffCopy();
++    if (k === 'xlsx') return upDiffXlsx();
++    if (k === 'done') return upDiffDone(b);
++    if (k === 'snap') return upSnapShow(b.dataset.id);
++  });
++  /** 표 복사 · 엑셀 받기를 한 순간의 그 주차 출근 줄을 기록 (실패해도 복사 · 받기는 그대로) */
++  function upMark(how, tab) {
++    const w = upWk(tab); if (w < 0 || !upRes) return;
++    const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return;
++    const rows = upRows(tab).filter((r) => r && r[4] && r[4] !== '미입차' && (r[5] || '출근') === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
++    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (r && r.ok) upDiffSet(r); }).catch(() => {});
++  }
+   const SPIN = { at: 0, list: null, busy: false };
+   const spinOpen = () => { try { return localStorage.getItem('runner.sch.pinOpen') !== '0'; } catch (e) { return true; } };
+   function sPinPaint() {
+@@ -11623,6 +11705,7 @@
+   });
+   function loadSched(start) {
+     try { loadCpFix(); } catch (e) { /* 쿠팡 어드민 수정 목록은 못 받아도 스케줄은 그대로 */ }
++    try { upDiffLoad(); } catch (e) { /* (S420) 올린 뒤 바뀐 칸은 못 받아도 스케줄은 그대로 */ }
+     try { sPinLoad(); } catch (e) { /* 항상 보기는 못 받아도 스케줄은 그대로 */ }
+     if (!SD.dates.length) $('#sWrap').innerHTML = '<div style="padding:40px"><div class="spin"></div></div>';
+     paintModeUi();
+@@ -13272,6 +13355,7 @@
+     const el = $('#sSave');
+     el.className = 'ssave ' + st;
+     el.textContent = msg || (st === 'wait' ? '저장 대기…' : st === 'busy' ? '저장 중…' : st === 'ok' ? '모두 저장됨' : st === 'err' ? '저장 실패 · 다시 시도' : '');
++    if (st === 'ok') { try { upDiffSoon(); } catch (e) { /* (S420) */ } }
+   }
+   let sRetry = 0, sRetryT = null, sClosedOk = {};
+   const S_CHUNK = 1000, S_TIMEOUT = 60000; // (S118 #49) 한 번에 1,000칸씩 · (#7) 60초 안에 답이 없으면 실패로 보고 다시 보냄
+@@ -14267,7 +14351,7 @@
+       $('#upTitle').textContent = '어드민 업로드 테이블 · PDD ' + r.target.slice(5).replace('-', '/') + '부터 ' + (nW || 0) + '주' + (nW < 4 ? ' (스케줄이 들어간 주만)' : '');
+       if (r.sheetError) toast('화면에는 만들었지만 시트에 쓰지 못했습니다: ' + r.sheetError);
+       upTab = r.wkOn.indexOf(true) >= 0 ? 'w' + (r.wkOn.indexOf(true) + 1) : 'mi';
+-      upTabsRender(); upRender(); upRosterInfo();
++      upTabsRender(); upRender(); upRosterInfo(); upDiffLoad(true);
+       // (S267) 주 6일을 넘어 품앗이 날을 서브아이디로 올린 줄 안내
+       if ((r.subMoved || []).length) { const sm = r.subMoved.map((x) => String(x[0]).slice(5).replace('-', '/') + ' ' + x[4] + ' ' + x[2] + ' → ' + x[3]); $('#upTitle').textContent += ' · 서브아이디로 올림 ' + sm.length + '건 (' + sm.slice(0, 2).join(' · ') + (sm.length > 2 ? ' …' : '') + ')'; $('#upTitle').title = '주 ' + (SD.maxDays || 6) + '일을 넘어 품앗이 날을 서브아이디로 올린 줄\n' + sm.join('\n'); } else $('#upTitle').title = '';
+     }).catch(() => { $('#upWrap').innerHTML = ''; });
+@@ -14289,9 +14373,31 @@
+       .concat([['mi', '미입차', '건'], ['dup', '중복', '건']]);
+     const miReal = upRes.missing.filter((r) => !/용차업체/.test(r[8] || '')).length;
+     $('#upTabs').innerHTML = t.map(([k, l, u]) => k === 'mi' ? '<button type="button" data-up="mi" class="' + (k === upTab ? 'on' : '') + '" title="실제 빈 노선 ' + miReal + '건 · 용차업체 입차 ' + (upRows('mi').length - miReal) + '건">미입차 ' + upRows('mi').length + '건 (실제 ' + miReal + ')</button>' : '<button type="button" data-up="' + k + '" class="' + (k === upTab ? 'on' : '') + '" title="' + esc(l + ' ' + upRows(k).length + u) + '">' + l + ' ' + upRows(k).length + u + '</button>').join('');
++    // (S420) 올린 뒤 바뀜 · 올린 기록
++    { const u = UPSD.r || {}, nc = (u.diffs || []).length;
++      $('#upTabs').insertAdjacentHTML('beforeend', '<button type="button" data-up="chg" class="' + (upTab === 'chg' ? 'on' : '') + '"' + (nc ? ' style="color:#b45309"' : '') + ' title="표를 복사하거나 엑셀을 받은 뒤 스케줄이 바뀌어 달라진 줄">올린 뒤 바뀜 ' + nc + '건</button><button type="button" data-up="log" class="' + (upTab === 'log' ? 'on' : '') + '">올린 기록</button>'); }
+     upTabsFit();
+   }
++  function upRenderChg() {
++    const u = UPSD.r || {}, L = u.diffs || [];
++    $('#upInfo').textContent = !u.has ? '아직 올린 기록이 없습니다. 주차 탭에서 [이 표 복사]나 [쿠팡 업로드 엑셀]을 누르면 그 순간의 표가 기록됩니다.' : L.length ? '[이 표 복사]·[쿠팡 업로드 엑셀] = 바뀐 줄만 (쿠팡 양식) · 어드민에 고친 뒤 [어드민에 반영함]' : '올린 뒤 바뀐 줄이 없습니다.';
++    $('#upWrap').innerHTML = L.length ? '<div class="upd-tw" style="padding:0 4px">' + updTable(L) + '<div style="margin-top:10px;text-align:right"><button type="button" class="btn sm" data-upd="done">어드민에 반영함</button></div></div>' : '<div class="empty">' + (u.has ? '올린 뒤 바뀐 줄이 없습니다.' : '아직 올린 기록이 없습니다.') + '</div>';
++  }
++  function upRenderLog() {
++    const u = UPSD.r || {}, L = u.log || [];
++    $('#upInfo').textContent = '표를 복사하거나 엑셀을 받을 때마다 그 주차 표를 기록합니다 (주마다 최근 4번 · 2주 지난 주는 지움).';
++    $('#upWrap').innerHTML = L.length ? '<div class="upd-log" style="padding:0 4px">' + L.map((x) => '<div class="it"><span><b>' + updAt(x.at) + '</b> · ' + esc(x.by || '') + ' · ' + esc(x.how || '') + ' · ' + cpMd(x.target) + ' ~ ' + cpMd(x.to) + ' · 출근 ' + x.n + '줄</span><button type="button" class="btn sm ghost" data-upd="snap" data-id="' + esc(x.id) + '">그때 표 보기</button></div>').join('') + '</div>' : '<div class="empty">아직 올린 기록이 없습니다.</div>';
++  }
++  function upSnapShow(id) {
++    api('adm_schUpSnap', id).then((r) => {
++      if (!r.ok) return toast(r.msg);
++      $('#upInfo').textContent = updAt(r.at).replace(/&[a-z]+;/g, '') + ' ' + (r.by || '') + ' (' + (r.how || '') + ') 에 올린 표 · 출근 ' + r.rows.length + '줄 — 다시 보려면 [올린 기록] 탭';
++      $('#upWrap').innerHTML = '<table class="up"><thead><tr><th></th>' + ['업무일', '캠프명', '아이디', '회전', '업무라우트', '명단'].map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + r.rows.map((x, i) => '<tr><td class="n">' + (i + 1) + '</td>' + x.map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
++    }).catch(() => {});
++  }
+   function upRender() {
++    if (upTab === 'chg') return upRenderChg();
++    if (upTab === 'log') return upRenderLog();
+     const rows = upRows(upTab), keyOf = (w, i) => upRes.keys[w][i];
+     const cls = (r, i) => {
+       if (upTab === 'mi' || r[4] === '미입차') return /용차업체/.test(r[8] || '') ? 'mi vd' : 'mi'; // 용차업체가 실제로 들어간 노선 (쿠팡 어드민에만 미입차)
+@@ -14302,6 +14408,10 @@
+     const sepAt = -1;
+     $('#upInfo').textContent = upTab === 'dup' ? '같은 날 같은 캠프·노선·회전에 2명 이상 — 업로드 전에 정리하세요.'
+       : upTab === 'mi' ? '빨강 = 실제로 아무도 안 들어간 노선 · 파랑 = 용차업체가 들어감 (쿠팡 어드민에는 미입차로 올라감)' : '파란 줄 = 업무등록·업무·선탑·신규 등 확인이 필요한 줄';
++    if (upWk(upTab) >= 0) { // (S420) 이 주차를 마지막으로 올린 때 · 그 뒤 바뀐 줄 수
++      const wk0 = upRes.dates[upWk(upTab) * 7], wi = ((UPSD.r || {}).weeks || []).find((x) => x.week === wk0);
++      $('#upInfo').textContent += wi ? ' · 이 주차: ' + String(wi.at).slice(5, 16).replace('-', '/') + ' ' + (wi.by || '') + ' (' + wi.how + ')' + (wi.changed ? ' · 그 뒤 ' + wi.changed + '줄 바뀜' : ' · 그 뒤 바뀐 줄 없음') : ' · 이 주차는 아직 올린 기록 없음';
++    }
+     if (!rows.length) { $('#upWrap').innerHTML = '<div class="empty">' + (upTab === 'dup' ? '중복이 없습니다.' : upTab === 'mi' ? '미입차가 없습니다.' : '해당하는 줄이 없습니다.') + '</div>'; return; }
+     $('#upWrap').innerHTML = '<table class="up"><thead><tr><th></th>' + UP_HEAD.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+       rows.map((r, i) => (i === sepAt ? '<tr class="sep"><td colspan="12"></td></tr>' : '') +
+@@ -14429,6 +14539,7 @@
+   // 받을 때마다 서버에서 업로드 표를 새로 만든 뒤(지금 기사스케줄 칸 그대로 · 직원 줄 포함) 엑셀로 만든다 — 창을 연 뒤 고친 칸·업데이트도 반영
+   $('#upXlsx').addEventListener('click', () => {
+     if (!upRes) return;
++    if (upTab === 'chg') return upDiffXlsx(); // (S420) 바뀐 줄만
+     if (upWk(upTab) < 0) return toast('주차 탭(출근)을 고른 뒤 받아 주세요.');
+     if (Object.keys(sPending).length) return toast('저장 중인 칸이 있습니다. "모두 저장됨" 이 된 뒤 다시 눌러 주세요.');
+     const b = $('#upXlsx'), tab = upTab, roster = upRes.roster, keepV = upRes.cpVendor, keepB = upRes.cpBizNo;
+@@ -14463,6 +14574,7 @@
+     // (S156) 퇴사 후 근무: 퇴사자 아이디가 출근 줄에 있으면 알림 (쿠팡 벤더에서 탈퇴한 아이디면 그 줄은 올라가지 않음)
+     const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
+     const lefts = [...new Set(cp.rows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
++    upMark('엑셀', upTab); // (S420) 올린 기록
+     toast('받았습니다: 표와 같은 ' + src.length + '줄 (' + md(ds[0]) + '~' + md(ds[ds.length - 1]) + ')' + (lefts.length ? ' · 퇴사자 아이디 포함: ' + lefts.join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : ''));
+   }
+   $('#sUpload').addEventListener('click', upMake);
+@@ -14478,13 +14590,15 @@
+   if (window.ResizeObserver) new ResizeObserver(() => upTabsFit()).observe($('#upTabs')); else window.addEventListener('resize', upTabsFit);
+   $('#upTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-up]'); if (!b) return; upTab = b.dataset.up; upTabsRender(); upRender(); });
+   $('#upCopy').addEventListener('click', () => {
++    if (upTab === 'chg') return upDiffCopy(); // (S420) 바뀐 줄만
++    if (upTab === 'log') return toast('주차 탭을 고른 뒤 복사해 주세요.');
+     // 주차(출근) 탭 = 쿠팡 업로드 양식 그대로 (머리글 + 10열 · 엑셀 받기와 같은 줄) · 미입차·중복 탭 = 표 그대로
+     const wk = upWk(upTab) >= 0, cp = wk ? upCpRows(upTab, true) : null;
+     // 복사는 업무라우트 옆 칸에 비고(표시: 408A(D2,F3) 등)를 붙여 줌 — 엑셀 받기는 쿠팡 양식 10열 그대로
+     const rows = wk ? cp.rows.map((x, i) => x.concat([String(cp.src[i][8] || '')])) : upRows(upTab).map((r) => r.slice(0, 9));
+     if (!rows.length) return toast('복사할 줄이 없습니다.');
+     const tsv = (wk ? [CP_HEAD.concat(['비고'])] : []).concat(rows).map((r) => r.map((v) => String(v == null ? '' : v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+-    const done = () => toast(rows.length + '줄을 복사했습니다' + (wk ? ' (쿠팡 업로드 양식 · 머리글 포함)' : '') + '. 엑셀에 붙여넣으세요.');
++    const tab0 = upTab, done = () => { toast(rows.length + '줄을 복사했습니다' + (wk ? ' (쿠팡 업로드 양식 · 머리글 포함)' : '') + '. 엑셀에 붙여넣으세요.'); if (wk) upMark('표 복사', tab0); }; // (S420) 올린 기록
+     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(done).catch(() => upCopyFallback(tsv, done));
+     else upCopyFallback(tsv, done);
+   });
+diff --git a/src/Code.gs b/src/Code.gs
+index 8f5f92a..b2bed68 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -42,7 +42,7 @@ const ST = { PENDING: '승인대기', ACTIVE: '승인', REJECTED: '반려', STOP
+ const SH = { DRIVERS: 'drivers', SESSIONS: 'sessions', ADMINS: 'admins', ALOG: 'admin_log', MEMO: 'work_memo', MCMT: 'work_memo_comments', BIB: 'bib_applications',
+   CAMPS: 'camps', CIMG: 'camp_images', ROUTES: 'routes', CADDR: 'camp_addresses', PRICES: 'route_prices', NOTICE: 'notices', ACC: 'accounts', ACAT: 'account_categories',
+   PJOB: 'pumasi_jobs', PAPP: 'pumasi_apps', PALERT: 'pumasi_alerts', PPUSH: 'push_tokens', PLOG: 'push_log', PAVAIL: 'pumasi_avail',
+-  BPOST: 'board_posts', BCMT: 'board_comments', BREP: 'board_reports', BBAN: 'board_bans', BWORD: 'board_words', APPSET: 'app_settings', NEGO: 'price_nego', NEGOLOG: 'price_nego_log', TAXINV: 'tax_invoices', RCHG: 'route_changes', PERF: 'perf_log', ERR: 'error_log', PDAY: 'perf_daily', RPERF: 'route_perf', RSLA: 'route_sla', RLIN: 'route_lineage', RFB: 'route_fb', RFAKE: 'route_fake', RFKC: 'route_fake_case', RPK: 'route_peak', CTHUMB: 'camp_thumbs', RNOTE: 'route_notes', CPROS: 'coupang_roster', INVCHK: 'inv_checks', INSREP: 'ins_reports', SEEN: 'app_seen', MAILLOG: 'mail_log', CPFIX: 'cp_fix' };
++  BPOST: 'board_posts', BCMT: 'board_comments', BREP: 'board_reports', BBAN: 'board_bans', BWORD: 'board_words', APPSET: 'app_settings', NEGO: 'price_nego', NEGOLOG: 'price_nego_log', TAXINV: 'tax_invoices', RCHG: 'route_changes', PERF: 'perf_log', ERR: 'error_log', PDAY: 'perf_daily', RPERF: 'route_perf', RSLA: 'route_sla', RLIN: 'route_lineage', RFB: 'route_fb', RFAKE: 'route_fake', RFKC: 'route_fake_case', RPK: 'route_peak', CTHUMB: 'camp_thumbs', RNOTE: 'route_notes', CPROS: 'coupang_roster', UPSNAP: 'upload_snaps', INVCHK: 'inv_checks', INSREP: 'ins_reports', SEEN: 'app_seen', MAILLOG: 'mail_log', CPFIX: 'cp_fix' };
+ 
+ // drivers 시트 열 정의. 값 = 시트 머리글 (머리글 이름은 바꾸지 말 것, 순서는 자유)
+ const D = {
+@@ -395,7 +395,7 @@ const TI = { id: '코드', month: '정산월', date: '작성일자', book1: '권
+ // 시트가 없으면 처음 쓸 때 자동으로 만든다 (setup 을 다시 실행하지 않아도 됨)
+ const AUTO_SHEETS = ['camps', 'camp_images', 'routes', 'camp_addresses', 'route_prices'];
+ // 없으면 처음 쓸 때 만드는 시트 (노선 기준 데이터 캐시와는 무관)
+-const AUTO_CREATE = AUTO_SHEETS.concat(['price_nego', 'price_nego_log', 'notices', 'accounts', 'account_categories', 'work_memo', 'work_memo_comments', 'pumasi_jobs', 'pumasi_apps', 'pumasi_alerts', 'push_tokens', 'push_log', 'pumasi_avail', 'board_posts', 'board_comments', 'board_reports', 'board_bans', 'board_words', 'app_settings', 'tax_invoices', 'route_changes', 'perf_log', 'error_log', 'perf_daily', 'route_perf', 'route_sla', 'route_lineage', 'route_fb', 'route_fake', 'route_fake_case', 'route_peak', 'camp_thumbs', 'route_notes', 'coupang_roster', 'inv_checks', 'ins_reports', 'app_seen', 'mail_log', 'cp_fix']);
++const AUTO_CREATE = AUTO_SHEETS.concat(['upload_snaps', 'price_nego', 'price_nego_log', 'notices', 'accounts', 'account_categories', 'work_memo', 'work_memo_comments', 'pumasi_jobs', 'pumasi_apps', 'pumasi_alerts', 'push_tokens', 'push_log', 'pumasi_avail', 'board_posts', 'board_comments', 'board_reports', 'board_bans', 'board_words', 'app_settings', 'tax_invoices', 'route_changes', 'perf_log', 'error_log', 'perf_daily', 'route_perf', 'route_sla', 'route_lineage', 'route_fb', 'route_fake', 'route_fake_case', 'route_peak', 'camp_thumbs', 'route_notes', 'coupang_roster', 'inv_checks', 'ins_reports', 'app_seen', 'mail_log', 'cp_fix']);
+ 
+ /** 머리글 이름 바꿈 (예전 → 지금): 단가코드 = 고정·백업·품앗이·외부용차, 노선 단가도 같은 이름 + '단가' */
+ const HEAD_RENAME = {};
+@@ -454,6 +454,9 @@ const CTH = { id: '이미지ID', campId: '캠프ID', fileId: '파일ID', data: '
+ SCHEMA[SH.CTHUMB] = CTH;
+ SCHEMA[SH.RNOTE] = RNT;
+ SCHEMA[SH.CPROS] = CRS;
++// (S420) 어드민에 올린 표 기록 (주차마다 · 표 복사 / 엑셀 받기 / 반영 확인 때 그 순간의 출근 줄)
++const UPSN = { id: '기록ID', week: '주 시작', target: '첫 날짜', to: '끝 날짜', at: '올린 시각', by: '올린 사람', how: '방법', n: '줄 수', rows: '표' };
++SCHEMA[SH.UPSNAP] = UPSN;
+ // 계산서/산재 관리 (DocCheck.gs): 기사 전자세금계산서 발행 체크 · 산재/고용 월보수액 신고 상황 (정산월 × 정산ID 한 줄)
+ const IVC = { month: '정산월', acct: '정산ID', driverId: '기사ID', name: '이름', total: '합계금액', done: '발행', date: '발행일', approvalNo: '승인번호', memo: '메모', by: '처리자', at: '처리일시' };
+ const INR = { month: '정산월', acct: '정산ID', driverId: '기사ID', name: '이름', bosu: '월보수액', san: '산재', goy: '고용', start: '자격취득일', done: '신고', date: '신고일', memo: '메모', by: '처리자', at: '처리일시' };
+@@ -849,7 +852,7 @@ function run0_(fn, t0) {
+ const FS_READ_FNS = ['adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
+   'adm_check', 'adm_companyGet', 'adm_coDocList', 'adm_fsStatus', 'adm_fsToken', 'adm_fsRebuild', 'adm_getDoc', 'adm_getDriver', 'adm_listDrivers', 'adm_login', 'adm_logout', 'adm_changePassword',
+   'adm_memoMonth', 'api_memoMonth', 'adm_memoPastUndone', 'adm_noticeList', 'adm_perf', 'adm_perfDrv', 'adm_perfStats', 'adm_pmJob', 'adm_pmList', 'adm_cpFixList', 'adm_rcList', 'adm_reveal',
+-  'adm_routeAll', 'adm_routeVolumes', 'adm_negoBase', 'adm_negoGet', 'adm_negoLog', 'adm_myVol', 'api_myVol', 'adm_schRange', 'adm_schUploadTable', 'adm_schWeek', 'adm_schYear', 'adm_stlDrivers', 'adm_stlFund', 'adm_stlIdsView',
++  'adm_routeAll', 'adm_routeVolumes', 'adm_negoBase', 'adm_negoGet', 'adm_negoLog', 'adm_myVol', 'api_myVol', 'adm_schRange', 'adm_schUploadTable', 'adm_schUpDiff', 'adm_schUpSnap', 'adm_schWeek', 'adm_schYear', 'adm_stlDrivers', 'adm_stlFund', 'adm_stlIdsView',
+   'adm_stlMonth', 'adm_stlPayList', 'adm_stlPnl', 'adm_stlRoundInfo', 'adm_stlSlip', 'adm_stlTable', 'adm_stlTax', 'adm_tiList',
+   'api_bdList', 'api_bdPost', 'api_bdRecent', 'api_bdAttach', 'api_campSchedule', 'api_checkLoginId', 'api_checkSession', 'api_fsToken', 'api_login', 'api_logout',
+   'api_changePassword', 'api_myInfo', 'api_myProfile', 'api_mySchedule', 'api_mySettle', 'api_mySlip', 'api_notices', 'api_perf', 'api_ping', 'api_pmAlerts', 'api_pmAlertsRead',
+@@ -6678,6 +6681,194 @@ function adm_cpRosterSave(token, p) {
+   });
+ }
+ 
++// ───────────────────────── (S420) 어드민에 올린 표 기록 · 올린 뒤 바뀐 줄 ─────────────────────────
++// 「이 표 복사」·「쿠팡 업로드 엑셀」을 누른 순간의 그 주차 출근 줄을 기록해 두고, 그 뒤 스케줄(칸 수정 · 품앗이 · 이슈 · 휴무 신청 …)이 바뀌어
++// 업로드 표가 달라지면 알려 준다. 비교 단위 = 쿠팡 한 줄 (날짜 × 캠프 × 아이디 → 출근 회전 · 노선 / 줄이 없으면 휴무).
++function upsRows_(rows) {
++  return (Array.isArray(rows) ? rows : []).slice(0, 4000).map(function (r) {
++    r = Array.isArray(r) ? r : [];
++    return [str_(r[0]).slice(0, 10), str_(r[1]).trim().slice(0, 30), str_(r[2]).trim().slice(0, 40), str_(r[3]).replace(/\s+/g, '').slice(0, 20), str_(r[4]).replace(/\s+/g, '').slice(0, 300), str_(r[5]).trim().slice(0, 40)];
++  }).filter(function (r) { return /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && r[1] && r[2]; });
++}
++/** 업로드 표(한 주)에서 실제로 쿠팡에 올라가는 출근 줄만 → [날짜, 캠프, 아이디, 회전, 노선, 이름] */
++function upsFromRes_(res) {
++  return ((res.weeks || [])[0] || []).filter(function (r) { return r[4] && r[4] !== '미입차' && r[5] === '출근'; }).map(function (r) { return [r[0], r[2], r[4], r[6], r[7], r[10]]; });
++}
++/** 줄 목록 → { '날짜|캠프|아이디': { date, camp, id, name, val } } (같은 날 · 캠프 · 아이디는 한 줄로 합침 — 쿠팡 엑셀과 같은 규칙) */
++function upsMap_(rows, okCamp, isOp) {
++  const sc = function (c) { return str_(c).replace(/\s*캠프\s*$/, '').trim(); }, out = {};
++  rows.forEach(function (r) {
++    const camp = sc(r[1]), id = str_(r[2]);
++    if (!okCamp(camp) || isOp(id)) return;
++    const k = r[0] + '|' + camp + '|' + id.toLowerCase(), o = out[k] || (out[k] = { date: r[0], camp: camp, id: id, name: str_(r[5]).split('(')[0].trim(), rot: {}, rt: {} });
++    str_(r[3]).replace(/\s+/g, '').split(',').filter(Boolean).forEach(function (x) { o.rot[x.toUpperCase()] = 1; });
++    str_(r[4]).replace(/\s+/g, '').split(',').filter(Boolean).forEach(function (x) { o.rt[x.toUpperCase()] = 1; });
++  });
++  Object.keys(out).forEach(function (k) {
++    const o = out[k], ro = ['D1', 'D2', 'F3'].filter(function (x) { return o.rot[x]; }).concat(Object.keys(o.rot).filter(function (x) { return ['D1', 'D2', 'F3'].indexOf(x) < 0; }).sort());
++    const rt = Object.keys(o.rt).sort(function (a, b) { return (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || (a < b ? -1 : a > b ? 1 : 0); });
++    o.rots = ro.join(','); o.routes = rt.join(','); o.val = o.rots + '|' + o.routes; delete o.rot; delete o.rt;
++  });
++  return out;
++}
++function upsRead_() { try { return readAll_(SH.UPSNAP).filter(function (o) { return o.id && o.week; }); } catch (e) { return []; } }
++/** 주마다 가장 마지막에 올린 기록 (앞으로 올 날짜가 남은 주만) */
++function upsBase_(snaps, tmr) {
++  const by = {};
++  snaps.forEach(function (o) { const w = stlYmdSafe_(o.week); if (!w || stlYmdSafe_(o.to) < tmr) return; if (!by[w] || String(o.at) >= String(by[w].at)) by[w] = o; }); // 같은 시각이면 나중에 적힌 줄
++  return Object.keys(by).sort().slice(0, 6).map(function (w) { return by[w]; });
++}
++function stlYmdSafe_(v) { try { return v instanceof Date ? ymd_(v) : str_(v).slice(0, 10); } catch (e) { return ''; } }
++/**
++ * 기록이 있는 주들의 지금 업로드 표를 한 번에 다시 만든다 (스케줄을 한 번만 읽음) → { data, rows: { 주 시작: 출근 줄 } }
++ * 첫 날짜 = 가장 이른 기록의 첫 날짜 (주 중간부터 올린 주는 가장 앞 주뿐 — 그 뒤 주는 일요일부터)
++ */
++function upsCur_(base, co) {
++  const weeks = base.map(function (o) { return stlYmdSafe_(o.week); }).sort(), sun = parseYmd_(weeks[0]), end = addDays_(parseYmd_(weeks[weeks.length - 1]), 6);
++  const target = base.map(function (o) { return stlYmdSafe_(o.target); }).sort()[0];
++  const data = schRead_(sun, end);
++  const res = schBuildUpload_(data, { bizNo: co.branchBizNo, wave: 'WAVE1', target: target, maxDays: schMaxDays_() });
++  const rows = {};
++  (res.weeks || []).forEach(function (w, i) { rows[ymd_(addDays_(sun, i * 7))] = upsFromRes_({ weeks: [w] }); });
++  return { data: data, rows: rows };
++}
++/** 한 주: 올렸을 때 줄(was) · 지금 줄(cur) · 바뀐 줄(diffs · k = 날짜|캠프|아이디) */
++function upsWeek_(snap, cur0, tmr, pdd) {
++  const week = stlYmdSafe_(snap.week), target = stlYmdSafe_(snap.target), to = stlYmdSafe_(snap.to), from = target > tmr ? target : tmr;
++  let was = [];
++  try { was = upsRows_(JSON.parse(str_(snap.rows) || '[]')); } catch (e) { was = []; }
++  const cur = { rows: cur0.rows[week] || [] }, data = cur0.data;
++  // 화면의 「표 복사」·「쿠팡 업로드 엑셀」이 표의 출근 줄을 모두 내보내므로 여기서도 캠프 · 사람을 가리지 않고 모두 견준다
++  const okCamp = function () { return true; };
++  const drvOf = {}, drvNm = {};
++  (data.drivers || []).forEach(function (d) { if (d.name && !drvNm[d.name]) drvNm[d.name] = d; if (!d.loginId) return; const l = String(d.loginId).toLowerCase(); drvOf[l] = d; });
++  const isOp = function () { return false; };
++  const A = upsMap_(was, okCamp, isOp), B = upsMap_(cur.rows, okCamp, isOp), keys = {};
++  Object.keys(A).forEach(function (k) { keys[k] = 1; }); Object.keys(B).forEach(function (k) { keys[k] = 1; });
++  const issueBy = {};
++  (data.issues || []).forEach(function (x) {
++    if (!x.driverId || !x.date) return;
++    let ds = [x.date]; try { ds = issDates_(x.date, x.end || x.date); } catch (e) { ds = [x.date]; }
++    ds.forEach(function (d) { issueBy[d + '|' + x.driverId] = '이슈 · ' + str_(x.kind); });
++  });
++  const pmBy = {};
++  (data.pmRows || []).forEach(function (pr) { const c = data.cells[pr.id] || {}; Object.keys(c).forEach(function (d) { if (str_(c[d]).trim()) pmBy[d + '|' + pr.driverId] = 1; }); });
++  const diffs = [];
++  Object.keys(keys).sort().forEach(function (k) {
++    const a = A[k], b = B[k], o = a || b;
++    if (o.date < from || o.date > to) return;
++    if ((a ? a.val : '') === (b ? b.val : '')) return;
++    const d = drvOf[String(o.id).toLowerCase()] || drvNm[(b && b.name) || (a && a.name) || ''], did = d ? d.id : ''; // 서브아이디 줄은 이름으로 찾음
++    const txt = function (x) { return x ? '출근 · ' + x.routes + (x.rots ? ' (' + x.rots + ')' : '') : '휴무'; };
++    diffs.push({ k: k, week: week, date: o.date, camp: o.camp, id: o.id, name: (b && b.name) || (a && a.name) || (d ? d.name : ''), was: txt(a), now: txt(b), work: !!b, rots: b ? b.rots : '', routes: b ? b.routes : '', late: o.date < pdd,
++      why: did && issueBy[o.date + '|' + did] ? issueBy[o.date + '|' + did] : did && pmBy[o.date + '|' + did] ? '품앗이' : '' });
++  });
++  return { week: week, target: target, to: to, from: from, was: was, cur: cur.rows, diffs: diffs };
++}
++function upsDiff_() {
++  const snaps = upsRead_(), now = new Date(), today = ymd_(now), tmr = ymd_(addDays_(parseYmd_(today), 1)), pdd = ymd_(addDays_(parseYmd_(today), schPddGap_(now)));
++  const log = snaps.map(function (o, i) { return { o: o, i: i }; }).sort(function (a, b) { return String(a.o.at) < String(b.o.at) ? 1 : String(a.o.at) > String(b.o.at) ? -1 : b.i - a.i; }).map(function (x) { return x.o; }).slice(0, 20).map(function (o) { return { id: o.id, at: str_(o.at), by: str_(o.by), how: str_(o.how), week: stlYmdSafe_(o.week), target: stlYmdSafe_(o.target), to: stlYmdSafe_(o.to), n: Number(o.n) || 0 }; });
++  const out = { ok: true, has: snaps.length > 0, diffs: [], weeks: [], log: log, pdd: pdd, today: today };
++  const base = upsBase_(snaps, tmr);
++  if (!base.length) return out;
++  const co = companyInfo_(), aps = appSet_();
++  out.cpVendor = str_(co.branchVendor) || str_(aps.cpVendor);
++  out.cpBizNo = (str_(co.branchBizNo) || str_(aps.cpBizNo)).replace(/\D/g, '');
++  const cur = upsCur_(base, co);
++  base.forEach(function (snap) {
++    const w = upsWeek_(snap, cur, tmr, pdd);
++    w.diffs.forEach(function (x) { delete x.k; out.diffs.push(x); });
++    out.weeks.push({ week: w.week, target: w.target, to: w.to, at: str_(snap.at), by: str_(snap.by), how: str_(snap.how), n: Number(snap.n) || 0, changed: w.diffs.length });
++  });
++  out.diffs.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : koCmp_(a.camp, b.camp) || koCmp_(a.name, b.name); });
++  return out;
++}
++/**
++ * 바뀐 줄 가운데 pick(줄) 이 참인 것만 「어드민에 반영함」으로 — 그 줄만 지금 값으로 바꾼 새 기록을 남긴다 (나머지 줄은 올렸을 때 그대로).
++ * 품앗이 [반영했어요] 와 이어 쓰는 용도. 반환 = 반영한 줄 수
++ */
++function upsAck_(who, how, pick) {
++  const snaps = upsRead_(); if (!snaps.length) return 0;
++  const now = new Date(), today = ymd_(now), tmr = ymd_(addDays_(parseYmd_(today), 1)), pdd = ymd_(addDays_(parseYmd_(today), schPddGap_(now)));
++  const base = upsBase_(snaps, tmr); if (!base.length) return 0;
++  const co = companyInfo_(), at = nowText_(), adds = [];
++  let n = 0;
++  const kOf = function (r) { return r[0] + '|' + str_(r[1]).replace(/\s*캠프\s*$/, '').trim() + '|' + str_(r[2]).toLowerCase(); };
++  const cur = upsCur_(base, co);
++  base.forEach(function (snap) {
++    const w = upsWeek_(snap, cur, tmr, pdd), hit = {};
++    w.diffs.forEach(function (x) { if (pick(x)) hit[x.k] = 1; });
++    const nk = Object.keys(hit).length; if (!nk) return;
++    n += nk;
++    const rows = w.was.filter(function (r) { return !hit[kOf(r)]; }).concat(w.cur.filter(function (r) { return hit[kOf(r)]; })).filter(function (r) { return r[0] >= w.target && r[0] <= w.to; });
++    adds.push({ id: 'U' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), week: w.week, target: w.target, to: w.to, at: at, by: who, how: how, n: rows.length, rows: JSON.stringify(rows) });
++  });
++  if (adds.length) upsSave_(adds);
++  return n;
++}
++/** 기록을 더하고 오래된 것은 지운다 (주마다 최근 4개 · 2주 지난 주는 모두) */
++function upsSave_(adds) {
++  const lock = scriptLock_();
++  lock.waitLock(20000);
++  try {
++    const old = upsRead_(), lim = ymd_(addDays_(parseYmd_(todayText_()), -14)), cnt = {};
++    const all = old.map(function (o) { return { id: str_(o.id), week: stlYmdSafe_(o.week), target: stlYmdSafe_(o.target), to: stlYmdSafe_(o.to), at: str_(o.at), by: str_(o.by), how: str_(o.how), n: Number(o.n) || 0, rows: str_(o.rows) }; }).concat(adds)
++      .map(function (o, i) { o._i = i; return o; }).sort(function (a, b) { return String(a.at) < String(b.at) ? 1 : String(a.at) > String(b.at) ? -1 : b._i - a._i; })
++      .filter(function (o) { if (o.to < lim) return false; cnt[o.week] = (cnt[o.week] || 0) + 1; return cnt[o.week] <= 4; }).reverse().map(function (o) { delete o._i; return o; });
++    const sh = sheet_(SH.UPSNAP), last = sh.getLastRow();
++    if (last >= 2) sh.getRange(2, 1, last - 1, sh.getLastColumn()).clearContent();
++    if (all.length) appendObjs_(SH.UPSNAP, all);
++  } finally { lock.releaseLock(); }
++}
++function adm_schUpDiff(token) {
++  return run_(function () { requireAdmin_(token); return upsDiff_(); });
++}
++/**
++ * 올린 기록 남기기. p = { how: '표 복사' | '엑셀' | '반영 확인', week, target, to, rows: [[날짜, 캠프, 아이디, 회전, 노선, 이름]] }
++ *  - 표 복사 · 엑셀: 화면이 실제로 내보낸 줄을 그대로 기록 (그 사이 스케줄이 바뀌었어도 내보낸 것이 기준)
++ *  - 반영 확인: 바뀐 줄을 쿠팡 어드민에 고쳤다는 뜻 → 기록이 있는 주마다 지금 표를 새 기준으로
++ */
++function adm_schUpMark(token, p) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    p = p || {};
++    const how = ['표 복사', '엑셀', '반영 확인'].indexOf(str_(p.how)) >= 0 ? str_(p.how) : '표 복사', who = str_(a.name || a.loginId).slice(0, 20), at = nowText_(), adds = [];
++    const uid = function () { return 'U' + Utilities.getUuid().replace(/-/g, '').slice(0, 10); };
++    let cpDone = 0;
++    if (how === '반영 확인') {
++      const today = todayText_(), tmr = ymd_(addDays_(parseYmd_(today), 1)), co = companyInfo_();
++      const base = upsBase_(upsRead_(), tmr), cur = base.length ? upsCur_(base, co) : { rows: {} };
++      base.forEach(function (snap) {
++        const rows = cur.rows[stlYmdSafe_(snap.week)] || [], to = stlYmdSafe_(snap.to), tg = stlYmdSafe_(snap.target);
++        const keep = rows.filter(function (r) { return r[0] >= tg && r[0] <= to; });
++        adds.push({ id: uid(), week: stlYmdSafe_(snap.week), target: tg, to: to, at: at, by: who, how: how, n: keep.length, rows: JSON.stringify(keep) });
++      });
++      if (!adds.length) fail_('올린 기록이 없습니다. 먼저 어드민 업로드 테이블에서 표를 복사하거나 엑셀을 받아 주세요.');
++      // 같은 기간의 품앗이 「쿠팡 어드민 수정」 목록도 반영 완료로 (두 곳에서 따로 누르지 않게 · 기사에게 반영 완료 알림)
++      try { const rg = adds.map(function (x) { return [x.target > tmr ? x.target : tmr, x.to]; }); cpDone = cpFixDoneCore_(a, function (o) { return rg.some(function (r) { return o.date >= r[0] && o.date <= r[1]; }); }); } catch (e) { softFail_('품앗이 어드민 수정 목록 반영 완료', e); }
++    } else {
++      const week = str_(p.week).slice(0, 10), target = str_(p.target).slice(0, 10), to = str_(p.to).slice(0, 10);
++      if (!parseYmd_(week) || !parseYmd_(target) || !parseYmd_(to) || parseYmd_(week).getDay() !== 0 || to < target) fail_('주차 날짜를 확인해 주세요.');
++      const rows = upsRows_(p.rows).filter(function (r) { return r[0] >= target && r[0] <= to; });
++      adds.push({ id: uid(), week: week, target: target, to: to, at: at, by: who, how: how, n: rows.length, rows: JSON.stringify(rows) });
++    }
++    upsSave_(adds);
++    logAdmin_(a, '어드민 업로드 기록', how, adds.map(function (x) { return x.target + ' ~ ' + x.to + ' · ' + x.n + '줄'; }).join(' / ') + (cpDone ? ' · 품앗이 수정 ' + cpDone + '건 반영 완료' : ''));
++    const out = upsDiff_(); out.cpDone = cpDone;
++    return out;
++  });
++}
++/** 그때 올린 표 보기 */
++function adm_schUpSnap(token, id) {
++  return run_(function () {
++    requireAdmin_(token);
++    const o = upsRead_().filter(function (x) { return str_(x.id) === str_(id); })[0];
++    if (!o) fail_('기록을 찾지 못했습니다. (오래된 기록은 지워집니다)');
++    let rows = []; try { rows = upsRows_(JSON.parse(str_(o.rows) || '[]')); } catch (e) { rows = []; }
++    return { ok: true, id: str_(o.id), at: str_(o.at), by: str_(o.by), how: str_(o.how), target: stlYmdSafe_(o.target), to: stlYmdSafe_(o.to), rows: rows };
++  });
++}
++
+ // ───────────────────────── 스케줄 이슈 (칸별 사유: 부상·병가·차량 등) ─────────────────────────
+ // 스케줄 DB 파일의 'issues' 탭. 시트에서 직접 고쳐도 된다 (이슈ID 는 비워 두면 다음에 자동으로 채워짐).
+ const SCH_ISSUE = { SHEET: 'issues', HEAD: ['이슈ID', '날짜', '기사ID', '이름', '구분', '사유', '조치', '작성자', '작성일시', '미입차', '미입차일수', '결과', '뺀 회전', '대체', '대체 기사', '종료일', '원래 칸', '연동', '수량'],
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index e6f4c71..0a37d4c 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2075,16 +2075,28 @@ function adm_cpFixList(token) {
+ /** 관리자: [반영했어요] · ids = ['X…'] 또는 'all' (지금 목록 전부) */
+ function adm_cpFixDone(token, ids) {
+   return run_(function () {
+-    const a = requireAdmin_(token), now = nowText_(), first = cpFixFirst_();
++    const a = requireAdmin_(token), first = cpFixFirst_();
+     const all = ids === 'all', set = {}; (Array.isArray(ids) ? ids : []).forEach(function (x) { set[str_(x)] = 1; });
+-    let n = 0;
+     const done = [];
+-    readAll_(SH.CPFIX).forEach(function (o) { if (o.doneAt || !(all ? o.date >= first : set[o.id])) return; writeFields_(SH.CPFIX, o._row, { doneAt: now, doneBy: a.name }); n++; done.push(o); });
++    const n = cpFixDoneCore_(a, function (o) { return all ? o.date >= first : !!set[o.id]; }, done);
+     logAdmin_(a, '쿠팡 어드민 반영했어요', all ? '전부' : Object.keys(set).join(','), n + '건');
+-    try { const al = cpFixDoneAlerts_(done); if (al.length) { pmAlertAdd_(al); pmPushLater_(al); } } catch (e) { softFail_('쿠팡 어드민 반영 완료 알림', e); } // (S200) 기사앱 알림함 + 휴대폰
++    // (S420) 「어드민에 올린 뒤 바뀐 칸」에서도 이 품앗이 줄은 반영한 것으로 (같은 날 · 맡긴 기사 / 받은 기사 줄)
++    try {
++      const who = {}; done.forEach(function (o) { [o.out, o.inn, o.outLogin, o.innLogin].forEach(function (v) { if (str_(v)) who[o.date + '|' + str_(v).toLowerCase()] = 1; }); });
++      if (done.length) upsAck_(str_(a.name || a.loginId).slice(0, 20), '품앗이 반영', function (x) { return !!(who[x.date + '|' + str_(x.id).toLowerCase()] || who[x.date + '|' + str_(x.name).toLowerCase()]); });
++    } catch (e) { softFail_('어드민 업로드 기록에 품앗이 반영 표시', e); }
+     return { ok: true, n: n };
+   });
+ }
++/** 「쿠팡 어드민 수정」 목록에서 pick(줄) 이 참인 것을 반영 완료로 + 기사에게 알림 (S200). 반환 = 건수 */
++function cpFixDoneCore_(a, pick, doneOut) {
++  const now = nowText_(), done = doneOut || [];
++  let rows = []; try { rows = readAll_(SH.CPFIX); } catch (e) { rows = []; }
++  let n = 0;
++  rows.forEach(function (o) { if (o.doneAt || !pick(o)) return; writeFields_(SH.CPFIX, o._row, { doneAt: now, doneBy: a.name }); n++; done.push(o); });
++  if (n) { try { const al = cpFixDoneAlerts_(done); if (al.length) { pmAlertAdd_(al); pmPushLater_(al); } } catch (e) { softFail_('쿠팡 어드민 반영 완료 알림', e); } } // (S200) 기사앱 알림함 + 휴대폰
++  return n;
++}
+ /** (S200) [반영했어요] → 품앗이 맡긴 기사 · 받은 기사에게 「사무실에서 쿠팡 어드민 반영 완료」 알림 (같은 사람 · 같은 날 코드는 한 건으로) */
+ function cpFixDoneAlerts_(rows) {
+   const byLogin = {}; readAll_(SH.DRIVERS).forEach(function (d) { if (d.loginId) byLogin[str_(d.loginId)] = d; });
