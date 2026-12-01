@@ -24431,7 +24431,7 @@ function mySlip_(u, month) {
     if (!stlAppMonths_(cfg).some(function (x) { return x.month === month; })) fail_('이 달 정산서는 기사 앱에서 보여 주지 않습니다.');
     // 마감된 달: 기사 한 명 몫의 결과를 서버에 기억 (달 전체 고정본을 꺼내 푸는 데 2초 남짓) — 열쇠에 정산 버전이 들어 있어
     //  마감 풀기 · 정산 자료 · 기사 정보 · 아이디가 바뀌면 열쇠가 달라져 새로 만든다. 세금계산서 목록·회사 정보는 매번 새로.
-    const ckey = closed ? 'stl:my2:' + month + ':' + u.id + ':' + stlVer_() : ''; // my2 = (S60) 분실파손 건별 표시가 들어간 모양
+    const ckey = closed ? 'stl:my3:' + month + ':' + u.id + ':' + stlVer_() : ''; // my3 = (S411) 가불금 잔여가 들어간 모양
     let core = ckey ? stlCGet_(ckey) : null;
     if (!core) { core = mySlipCore_(u, month); if (ckey) stlCPut_(ckey, core, 21600); }
     if (!core.slips.length) fail_('이 달 정산 기록이 없습니다.');
@@ -24488,7 +24488,8 @@ function mySlipCore_(u, month) {
         },
         lines: sl.lines, routes: sl.routes, daily: sl.daily, sched: sl.sched, idUse: sl.idUse || {}, loss: stlLossDetail_(month, sl),
         yong: (sl.yong || []).map(function (y) { return { date: y.date, route: y.route, camp: y.camp, qty: y.qty, extra: y.extra, cut: y.cut, mine: y.whoId === d.id, ours: !!y.whoId && String(y.whoId).indexOf('v:') !== 0, memo: y.memo }; }),
-        movedIn: sl.movedIn, movedOut: sl.movedOut, ins: sl.ins ? { excluded: sl.ins.excluded, bosu: sl.ins.bosu } : null
+        movedIn: sl.movedIn, movedOut: sl.movedOut, ins: sl.ins ? { excluded: sl.ins.excluded, bosu: sl.ins.bosu } : null,
+        adv: sl.adv && !sl.row.ceo ? { left: sl.adv.left || 0, now: sl.adv.now || 0, rows: (sl.adv.rows || []).map(function (x) { return { date: x.date || '', amt: x.amt || 0, due: x.due || '' }; }) } : null // (S411) 가불금 잔여 (관리자 정산서와 같은 값)
       };
     });
     return { period: r.summary.period, dates: r.summary.dates, slips: slips };

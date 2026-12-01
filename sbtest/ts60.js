@@ -39,4 +39,4 @@ r = det('2026-10', { row: { id: 'jrd', legacy: true, cids: ['jrd@df'] }, loss: [
 ok(r.length === 0, '7 분실파손이 없으면 없음 그대로');
 const st = fs.readFileSync(path.join(SRC, 'Settle.gs'), 'utf8');
 ok(/s = Object\.assign\(\{\}, s, \{ loss: stlLossDetail_\(month, s\) \}\)/.test(st) && /loss: stlLossDetail_\(month, sl\),/.test(st) && /stlLossDetail_\(m, slip\)\.forEach/.test(st), '8 관리자 정산서 · 기사앱 정산서 · 분실파손 엑셀 세 곳 모두 적용 (마감 기록은 안 고침)');
-ok(/'stl:my2:'/.test(st), '9 기사앱에 기억해 둔 예전 모양은 다시 만들게 함');
+ok(/'stl:my[2-9]:'/.test(st), '9 기사앱에 기억해 둔 예전 모양은 다시 만들게 함');
