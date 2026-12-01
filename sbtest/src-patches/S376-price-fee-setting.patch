@@ -1,0 +1,196 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 538823a..f588d79 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1141,7 +1141,11 @@
+   .xp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+   .xp-head h3 { margin: 0; font-size: 17px; }
+   .xp-table { max-height: 70vh; }
+-  .pt .xp-fee { display: block; min-height: 14px; margin-top: 2px; font-size: 11px; line-height: 14px; color: var(--sub); text-align: right; white-space: nowrap; }
++  .pt .xp-fee { display: inline-block; width: 46px; margin-left: 4px; font-size: 11px; line-height: 14px; color: var(--sub); text-align: left; white-space: nowrap; vertical-align: middle; } /* (S376) 단가 칸 오른쪽 같은 줄 · 열마다 줄 맞춤 */
++  .pt td { white-space: nowrap; }
++  .pin.fee { width: 48px; }
++  .pin.auto { background: #f3f4f6; color: var(--sub); }
++  .pt .fee-u { margin-left: 4px; font-size: 12px; color: var(--sub); }
+   .xp-table table { min-width: 1100px; }
+   .xp-table th { position: sticky; top: 0; z-index: 2; background: #fafbfc; white-space: nowrap; }
+   .xp-table th.srt { cursor: pointer; user-select: none; }
+@@ -8382,6 +8386,8 @@
+     $('#xpSum').textContent = '캠프 ' + RT.camps.length + ' · 라우트 코드 ' + all.length + ' · 고정단가 입력 ' + all.filter((r) => xpCur(r, 'p2')).length + '/' + all.length;
+     $('#xpRows').innerHTML = list.map((r) => {
+       const cell = (k) => {
++        const fe = r.n.price && r.n.price.fee || '', ap = k === 'p2' && fe ? feeP2(xpCur(r, 'p1'), fe) : null; // (S376) 수수료 % 로 자동
++        if (ap !== null || (k === 'p2' && fe)) return '<td><input class="pin auto" readonly tabindex="-1" data-xpa="1" value="' + esc(won(ap || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (100 - Number(fe)) + '% · 내림) — 바꾸려면 캠프 › 구분별 단가의 수수료 칸" aria-label="' + esc(r.c.name + ' ' + r.code + ' 고정단가 (자동)') + '"><small class="xp-fee">자동 ' + esc(fe) + '%</small></td>';
+         const v = xpCur(r, k), dirty = adirty[r.ak] && k in adirty[r.ak];
+         return '<td><input class="pin' + (dirty ? ' dirty' : '') + (v === '' ? ' empty' : '') + '" inputmode="numeric" data-xpk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(r.c.name + ' ' + r.code + ' ' + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-xpf="' + k + '">' + xpFee(xpCur(r, 'p1'), v) + '</small>') + '</td>';
+       };
+@@ -8399,7 +8405,9 @@
+   }
+   /** (S374) 원청단가 대비 수수료 %: (원청 − 그 단가) ÷ 원청 · 원청보다 비싸면 빨간 글씨(역마진) · 둘 중 하나라도 없으면 빈칸 */
+   function xpFeeN(p1, v) { const a = Number(p1), b = Number(v); return p1 === '' || v === '' || !(a > 0) || !(b >= 0) ? null : Math.round((a - b) / a * 1000) / 10; }
+-  function xpFee(p1, v) { const f = xpFeeN(p1, v); return f == null ? '' : '<span' + (f < 0 ? ' style="color:var(--danger)" title="원청단가보다 높습니다 (역마진)"' : ' title="원청단가 ' + won(p1) + ' − ' + won(v) + ' = ' + won(Number(p1) - Number(v)) + '원"') + '>수수료 ' + f.toFixed(1) + '%</span>'; }
++  function xpFee(p1, v) { const f = xpFeeN(p1, v); return f == null ? '' : '<span' + (f < 0 ? ' style="color:var(--danger)" title="원청단가보다 높습니다 (역마진)"' : ' title="원청단가 ' + won(p1) + ' − ' + won(v) + ' = ' + won(Number(p1) - Number(v)) + '원"') + '>' + f.toFixed(1) + '%</span>'; }
++  /** (S376) 수수료 % (0~99.9 · 소수 첫째 자리) → 고정단가 = 원청 × (100 − %) ÷ 100 · 원 단위 내림 · 못 하면 null */
++  function feeP2(p1, fee) { return /^\d{1,2}(\.\d)?$/.test(String(fee)) && /^\d{1,9}$/.test(String(p1)) ? String(Math.floor(Number(p1) * (1000 - Math.round(Number(fee) * 10)) / 1000)) : null; }
+   function xpBn() { const el = $('#xpBn'); if (!el) return; const k = $('#xpBk').value, l = xpList(); el.textContent = '대상 ' + ($('#xpBe').checked ? l.filter((r) => !xpCur(r, k)).length : l.length) + '줄'; }
+   function xpStatus() {
+     xpBn();
+@@ -8419,7 +8427,7 @@
+     if (v === xpOrig(row, k)) delete d[k]; else d[k] = v;
+     if (Object.keys(d).length) adirty[ak] = d; else delete adirty[ak];
+     t.classList.toggle('dirty', k in d); t.classList.toggle('empty', v === '');
+-    { const tr = t.closest('tr'), p1 = xpCur(row, 'p1'); $$('[data-xpf]', tr).forEach((el) => { el.innerHTML = xpFee(p1, xpCur(row, el.dataset.xpf)); }); } // (S374) 고치는 대로 수수료 % 다시
++    { const tr = t.closest('tr'), p1 = xpCur(row, 'p1'); $$('[data-xpf]', tr).forEach((el) => { el.innerHTML = xpFee(p1, xpCur(row, el.dataset.xpf)); }); const au = tr.querySelector('[data-xpa]'), fe = row.n.price && row.n.price.fee; if (au && fe) au.value = won(feeP2(p1, fe) || ''); } // (S374) 고치는 대로 수수료 % 다시 · (S376) 자동 고정단가도
+     xpStatus();
+   });
+   $('#allPrices').addEventListener('change', (e) => {
+@@ -10519,7 +10527,7 @@
+         '<div class="grow"><span id="pMsg"></span><button class="btn sm ghost" id="pReset" disabled>되돌리기</button><button class="btn sm" id="pSave" disabled>단가 저장</button></div>' +
+       '</div>' +
+       '<div class="table-wrap rt-table pt"><table><thead><tr><th>구분</th>' +
+-        PKEYS.map((k) => '<th>' + PLABEL[k] + '</th>').join('') +
++        PKEYS.map((k) => '<th>' + PLABEL[k] + '</th>' + (k === 'p1' ? '<th title="원청단가 대비 % (소수 첫째 자리까지) · 넣으면 고정단가 = 원청 × (100 − %) ÷ 100, 원 단위 내림">수수료</th>' : '')).join('') +
+         '</tr></thead><tbody id="pRows"></tbody></table>' +
+         '<div class="empty hidden" id="pEmpty"></div></div>' +
+       '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">숫자(구분1)마다 구분2~5의 글자별로 단가를 따로 정합니다. 예: 110ABCD 는 110의 구분2 A · 구분3 B · 구분4 C · 구분5 D 단가를 씁니다. 110의 A 와 111의 A 는 따로입니다. 칸을 고치고 <b>단가 저장</b>을 누르세요. 한 줄의 단가를 모두 지우고 저장하면 그 줄은 지워집니다.</p>';
+@@ -10536,19 +10544,21 @@
+       let head = '';
+       if (n.num !== lastNum) {
+         const cnt = routesOf(curCamp).filter((r) => r.g1 === n.num).length;
+-        head = '<tr class="grp"><td class="pg"><b class="code">' + esc(n.num) + '</b><span class="pcnt">노선 ' + cnt + '</span></td><td colspan="' + PALL.length + '"></td></tr>';
++        head = '<tr class="grp"><td class="pg"><b class="code">' + esc(n.num) + '</b><span class="pcnt">노선 ' + cnt + '</span></td><td colspan="' + (PALL.length + 1) + '"></td></tr>';
+         lastNum = n.num; lastLv = null;
+       }
++      const fe = curVal(n, 'fee'), label = n.num + ' 구분' + n.level + ' ' + n.value + ' ';
++      const feeTd = () => '<td><input class="pin fee' + (pdirty[n.key] && 'fee' in pdirty[n.key] ? ' dirty' : '') + '" inputmode="decimal" maxlength="4" data-pk="fee" value="' + esc(fe) + '" placeholder="-" aria-label="' + esc(label + '수수료 %') + '"><span class="fee-u">%</span></td>'; // (S376)
+       const cell = (k) => {
+         const v = curVal(n, k), dirty = pdirty[n.key] && k in pdirty[n.key];
+-        const label = n.num + ' 구분' + n.level + ' ' + n.value + ' ';
++        if (k === 'p2' && fe !== '') return '<td><input class="pin auto" readonly tabindex="-1" data-pa="1" value="' + esc(won(feeP2(curVal(n, 'p1'), fe) || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (100 - Number(fe)) + '% · 내림) — 직접 넣으려면 수수료 칸을 비우세요" aria-label="' + esc(label + '고정단가 (자동)') + '"><small class="xp-fee">자동</small></td>';
+         return '<td><input class="pin' + (dirty ? ' dirty' : '') + '" inputmode="numeric" data-pk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(label + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-pf="' + k + '">' + xpFee(curVal(n, 'p1'), v) + '</small>') + '</td>';
+       };
+       const lv = n.level !== lastLv ? '<span class="lvb">구분' + n.level + '</span>' : '<span class="lvb" style="visibility:hidden">구분' + n.level + '</span>';
+       lastLv = n.level;
+       return head + '<tr data-key="' + esc(n.key) + '" class="lv' + n.level + '"><td class="pg"><span style="padding-left:14px">' + lv + '<b class="code">' + esc(n.value) + '</b>' +
+         (n.routes ? '<span class="pcnt">· 노선 ' + n.routes + '</span>' : '<span class="tag" title="이 글자를 쓰는 노선이 없습니다">노선 없음</span>') +
+-        '</span></td>' + PALL.map(cell).join('') + '</tr>';
++        '</span></td>' + PALL.map((k) => cell(k) + (k === 'p1' ? feeTd() : '')).join('') + '</tr>';
+     }).join('');
+     const em = $('#pEmpty');
+     em.classList.toggle('hidden', !!list.length);
+@@ -10587,8 +10597,11 @@
+     if (t.id === 'pfQ') { if (e.isComposing) return; pf.q = t.value; return renderPriceRows(); }
+     if (!t.dataset.pk) return;
+     const key = t.closest('tr[data-key]').dataset.key, k = t.dataset.pk;
+-    const v = moneyRaw(t.value).replace(/^0+(?=\d)/, '');
++    let v = moneyRaw(t.value).replace(/^0+(?=\d)/, '');
++    if (k === 'fee') { const m = String(t.value).replace(/[^\d.]/g, '').match(/^(\d{0,2})(\.\d?)?/); v = m ? m[1].replace(/^0+(?=\d)/, '') + (m[2] || '') : ''; if (t.value !== v) t.value = v; } // (S376) 0~99.9 (소수 첫째 자리까지)
+     t.classList.toggle('dirty', setPDirty(key, k, v));
++    if (k === 'fee' && (v === '') !== (t.closest('tr').querySelector('[data-pa]') == null)) { const fx = document.activeElement; renderPriceRows(); const back = $('#pRows tr[data-key="' + CSS.escape(key) + '"] [data-pk="fee"]'); if (back && fx === t) { back.focus(); back.setSelectionRange(back.value.length, back.value.length); } return; } // 자동 ↔ 직접 바뀌면 줄 다시 그림
++    { const nd = priceNodes(curCamp).find((x) => x.key === key), au = t.closest('tr').querySelector('[data-pa]'); if (nd && au) au.value = won(feeP2(curVal(nd, 'p1'), curVal(nd, 'fee')) || ''); }
+     { const nd = priceNodes(curCamp).find((x) => x.key === key), tr = t.closest('tr'); if (nd) $$('[data-pf]', tr).forEach((el) => { el.innerHTML = xpFee(curVal(nd, 'p1'), curVal(nd, el.dataset.pf)); }); } // (S374)
+     pStatus();
+   });
+@@ -10622,12 +10635,16 @@
+       const n = nodes[key], row = { num: n.num, level: n.level, value: n.value };
+       if (n.price) row.seen = n.price.updatedAt;
+       PALL.forEach((k) => { row[k] = curVal(n, k); });
++      row.fee = curVal(n, 'fee').replace(/\.$/, ''); // (S376) 「8.」처럼 점만 찍힌 것은 정수로
++      if (row.fee !== '') { const ap = feeP2(row.p1, row.fee); if (ap !== null) row.p2 = ap; }
+       return row;
+     });
+     for (const r of rows) {
+       const name = r.num + ' 구분' + r.level + ' ' + r.value;
+       const bad = PKEYS.find((k) => r[k] && !/^\d{1,9}$/.test(r[k]));
+       if (bad) return toast(name + ' ' + PLABEL[bad] + ': 숫자만 입력해 주세요.');
++      if (r.fee !== '' && !/^\d{1,2}(\.\d)?$/.test(r.fee)) return toast(name + ' 수수료: 0~99.9 사이 숫자로 입력해 주세요. (예: 8.5)');
++      if (r.fee !== '' && !r.p1) return toast(name + ' 수수료를 쓰려면 원청단가를 먼저 넣어 주세요.');
+     }
+     const b = e.target, camp = curCamp; b.disabled = true; b.textContent = '저장 중…';
+     api('adm_priceSave', camp, rows).then((r) => {
+diff --git a/src/Code.gs b/src/Code.gs
+index 5709b65..24a6797 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -321,6 +321,7 @@ const CAD_MAX = 10;
+ const RP = {
+   id: '단가ID', campId: '캠프ID', campName: '캠프명', num: '숫자(구분1)', level: '구분', value: '글자',
+   p1: '원청단가', p2: '고정단가', p3: '백업단가', p4: '품앗이단가', p5: '외부용차단가',
++  fee: '수수료(%)', // (S376) 0~99.9 (소수 첫째 자리까지) · 값이 있으면 고정단가 = 원청 × (100 − %) ÷ 100 (원 단위 내림)
+   createdAt: '등록일시', updatedAt: '수정일시'
+ };
+ const RP_PRICE_KEYS = ['p1', 'p2', 'p3', 'p4', 'p5']; // 일시단가는 정산관리(기사 + 기간)로 옮김
+@@ -5127,12 +5128,17 @@ function normMoney_(v) {
+   if (!s) return '';
+   return /^\d{1,9}$/.test(s) ? String(Number(s)) : null;
+ }
++/** (S376) 수수료 % : 0~99.9 (소수 첫째 자리까지) → 문자열 (8.0 → 8) · 빈칸 '' · 그 밖 null */
++function rpFee_(v) { const s = str_(v).replace(/[%\s]/g, ''); if (!s) return ''; return /^\d{1,2}(\.\d)?$/.test(s) ? String(Number(s)) : null; }
++/** (S376) 고정단가 = 원청 × (100 − 수수료%) ÷ 100 · 원 단위 내림 */
++function rpFeePrice_(p1, fee) { return String(Math.floor(Number(p1) * (1000 - Math.round(Number(fee) * 10)) / 1000)); } // 소수 계산 오차 없게 10배 정수로
+ function priceView_(o) {
+   const v = {
+     id: o.id, campId: o.campId, num: normCode_(o.num), level: normLevel_(o.level), value: normCode_(o.value),
+     updatedAt: o.updatedAt
+   };
+   RP_PRICE_KEYS.forEach(function (k) { const m = normMoney_(o[k]); v[k] = m === null ? o[k] : m; });
++  v.fee = rpFee_(o.fee) || ''; // (S376)
+   return v;
+ }
+ 
+@@ -5157,7 +5163,13 @@ function adm_priceSave(token, campId, rows) {
+         if (m === null) fail_(name + ' ' + RP[k] + ': 숫자만 입력해 주세요.');
+         x[k] = m;
+       });
+-      x.empty = RP_PRICE_KEYS.every(function (k) { return !x[k]; });
++      // (S376) 수수료 % → 고정단가 자동 (서버에서 다시 계산 · 화면 값보다 우선)
++      //  r.fee 가 없으면(전체 단가표 등) 시트에 있던 수수료를 그대로 씀 → 아래 잠금 안에서
++      const fee = r.fee === undefined ? undefined : rpFee_(r.fee);
++      if (fee === null) fail_(name + ' 수수료: 0~99.9 사이 숫자(%)로 입력해 주세요. (소수 첫째 자리까지)');
++      x.fee = fee;
++      if (fee) { if (!x.p1) fail_(name + ' 수수료를 쓰려면 원청단가가 있어야 합니다.'); x.p2 = rpFeePrice_(x.p1, fee); }
++      x.empty = RP_PRICE_KEYS.every(function (k) { return !x[k]; }) && !fee;
+       return x;
+     });
+     // (S136) 한 번에 같은 번호 · 구분이 두 번 오면 마지막 것만 (예전: 두 줄로 저장됨)
+@@ -5186,9 +5198,15 @@ function adm_priceSave(token, campId, rows) {
+       let changed = 0;
+       clean.forEach(function (x) {
+         const o = have[x.key];
++        if (x.fee === undefined) { // (S376) 수수료를 보내지 않은 저장: 있던 수수료 유지 · 원청이 비면 수수료도 뺌
++          const of = o ? (rpFee_(o.fee) || '') : '';
++          x.fee = of && x.p1 ? of : '';
++          if (x.fee) { x.p2 = rpFeePrice_(x.p1, x.fee); x.empty = false; }
++        }
+         if (x.empty) { if (o) { del.push(o._row); changed++; } return; }
+         const f = { num: x.num, level: '구분' + x.level, value: x.value };
+         RP_PRICE_KEYS.forEach(function (k) { f[k] = x[k]; });
++        f.fee = x.fee;
+         if (!o) {
+           add.push(Object.assign({ id: newRid_('P'), campId: camp.id, campName: camp.name, createdAt: now, updatedAt: now }, f));
+           changed++;
+@@ -5202,7 +5220,7 @@ function adm_priceSave(token, campId, rows) {
+       del.sort(function (p, q) { return q - p; }).forEach(function (r) { sheet_(SH.PRICES).deleteRow(r); });
+       if (changed) {
+         logAdmin_(a, '단가 저장', camp.name, clean.slice(0, 20).map(function (x) {
+-          return x.name + (x.empty ? ' 삭제' : ' ' + RP_PRICE_KEYS.map(function (k) { return x[k] || '-'; }).join('/'));
++          return x.name + (x.empty ? ' 삭제' : ' ' + RP_PRICE_KEYS.map(function (k) { return x[k] || '-'; }).join('/') + (x.fee ? ' (수수료 ' + x.fee + '%)' : ''));
+         }).join(', ') + (clean.length > 20 ? ' 외 ' + (clean.length - 20) + '건' : ''));
+       }
+       bumpMaster_();
+@@ -5233,10 +5251,14 @@ function fixPriceRow_(sh, c, o) {
+     if (m === null) notes[k] = '숫자만 입력해 주세요.';
+     else if (m !== o[k]) upd[k] = m;
+   });
++  // (S376) 시트에서 수수료 % 나 원청단가를 직접 고쳐도 고정단가를 다시 맞춤
++  const fee = rpFee_(o.fee), p1 = upd.p1 !== undefined ? upd.p1 : normMoney_(o.p1);
++  if (fee === null) notes.fee = '0~99.9 사이 숫자(%)로 입력해 주세요. (소수 첫째 자리까지)';
++  else { if (fee !== str_(o.fee)) upd.fee = fee; if (fee !== '' && p1) { const p2 = rpFeePrice_(p1, fee); if (p2 !== str_(o.p2)) upd.p2 = p2; } }
+   upd.updatedAt = now;
+   putCells_(sh, c, o._row, upd);
+   putNote_(sh, c, o._row, 'campName', camp.err || '');
+-  ['num', 'level', 'value'].concat(RP_PRICE_KEYS).forEach(function (k) { putNote_(sh, c, o._row, k, notes[k] || ''); });
++  ['num', 'level', 'value'].concat(RP_PRICE_KEYS, ['fee']).forEach(function (k) { putNote_(sh, c, o._row, k, notes[k] || ''); });
+ }
+ 
+ // ───────────────────────── 관리자 : 스케줄관리 (배차) ─────────────────────────
