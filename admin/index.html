@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-130084e9","vat":1796089381738,"upd":"S373 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d4af27ea","vat":1796091102513,"upd":"S374 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1153,6 +1153,7 @@
   .xp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
   .xp-head h3 { margin: 0; font-size: 17px; }
   .xp-table { max-height: 70vh; }
+  .pt .xp-fee { display: block; min-height: 14px; margin-top: 2px; font-size: 11px; line-height: 14px; color: var(--sub); text-align: right; white-space: nowrap; }
   .xp-table table { min-width: 1100px; }
   .xp-table th { position: sticky; top: 0; z-index: 2; background: #fafbfc; white-space: nowrap; }
   .xp-table th.srt { cursor: pointer; user-select: none; }
@@ -8343,7 +8344,7 @@
       '<div class="xp-seg" role="tablist" aria-label="보기"><button type="button" data-xpm="price" class="' + (XP.wd ? '' : 'on') + '">💰 단가 보기</button><button type="button" data-xpm="wd" class="' + (XP.wd ? 'on' : '') + '">📦 물량 보기 (요일별)</button></div>' +
       '<div class="xp-desc">' + (XP.wd
         ? '라우트 코드별 <b>요일별 하루 평균 물량</b> · 전월 정산서 기준 · <b style="color:#1d4ed8">파랑</b> = 가장 많은 요일'
-        : '라우트 코드별 <b>단가</b> · 빨간 칸 = 단가 없음') + '</div>' +
+        : '라우트 코드별 <b>단가</b> · 빨간 칸 = 단가 없음 · 단가 아래 <b>수수료 %</b> = 원청단가 대비 (원청 − 단가) ÷ 원청') + '</div>' +
       '<div class="ptools">' +
         '<select class="inp" id="xpCamp" aria-label="캠프">' + opt('', '캠프 전체', XP.camp) + sortedCamps().map((c) => opt(c.id, c.name, XP.camp)).join('') + '</select>' +
         '<select class="inp" id="xpLevel" aria-label="구분">' + opt('', '구분 전체', XP.level) + [2, 3, 4, 5].map((k) => opt(k, '구분' + k, XP.level)).join('') + '</select>' +
@@ -8394,7 +8395,7 @@
     $('#xpRows').innerHTML = list.map((r) => {
       const cell = (k) => {
         const v = xpCur(r, k), dirty = adirty[r.ak] && k in adirty[r.ak];
-        return '<td><input class="pin' + (dirty ? ' dirty' : '') + (v === '' ? ' empty' : '') + '" inputmode="numeric" data-xpk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(r.c.name + ' ' + r.code + ' ' + PLABEL[k]) + '"></td>';
+        return '<td><input class="pin' + (dirty ? ' dirty' : '') + (v === '' ? ' empty' : '') + '" inputmode="numeric" data-xpk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(r.c.name + ' ' + r.code + ' ' + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-xpf="' + k + '">' + xpFee(xpCur(r, 'p1'), v) + '</small>') + '</td>';
       };
       const vt = r.volv ? r.code + ': 하루 ' + wnV(r.volv.avg) + '건 · ' + r.volv.days + '일 배송 · 총 ' + wnV(r.volv.qty) + '건 (' + (+String(RVOL.pm || '').slice(5)) + '월 정산서)' : '';
       return '<tr data-ak="' + esc(r.ak) + '"' + (r.st !== '사용' ? ' class="off"' : '') + '><td>' + esc(r.c.name) + '</td><td><b class="code">' + esc(r.code) + '</b></td><td>구분' + r.n.level + '</td>' +
@@ -8408,6 +8409,9 @@
     em.textContent = all.length ? '조건에 맞는 라우트 코드가 없습니다.' : '노선이 없습니다.';
     xpStatus();
   }
+  /** (S374) 원청단가 대비 수수료 %: (원청 − 그 단가) ÷ 원청 · 원청보다 비싸면 빨간 글씨(역마진) · 둘 중 하나라도 없으면 빈칸 */
+  function xpFeeN(p1, v) { const a = Number(p1), b = Number(v); return p1 === '' || v === '' || !(a > 0) || !(b >= 0) ? null : Math.round((a - b) / a * 1000) / 10; }
+  function xpFee(p1, v) { const f = xpFeeN(p1, v); return f == null ? '' : '<span' + (f < 0 ? ' style="color:var(--danger)" title="원청단가보다 높습니다 (역마진)"' : ' title="원청단가 ' + won(p1) + ' − ' + won(v) + ' = ' + won(Number(p1) - Number(v)) + '원"') + '>수수료 ' + f.toFixed(1) + '%</span>'; }
   function xpBn() { const el = $('#xpBn'); if (!el) return; const k = $('#xpBk').value, l = xpList(); el.textContent = '대상 ' + ($('#xpBe').checked ? l.filter((r) => !xpCur(r, k)).length : l.length) + '줄'; }
   function xpStatus() {
     xpBn();
@@ -8427,6 +8431,7 @@
     if (v === xpOrig(row, k)) delete d[k]; else d[k] = v;
     if (Object.keys(d).length) adirty[ak] = d; else delete adirty[ak];
     t.classList.toggle('dirty', k in d); t.classList.toggle('empty', v === '');
+    { const tr = t.closest('tr'), p1 = xpCur(row, 'p1'); $$('[data-xpf]', tr).forEach((el) => { el.innerHTML = xpFee(p1, xpCur(row, el.dataset.xpf)); }); } // (S374) 고치는 대로 수수료 % 다시
     xpStatus();
   });
   $('#allPrices').addEventListener('change', (e) => {
@@ -10549,7 +10554,7 @@
       const cell = (k) => {
         const v = curVal(n, k), dirty = pdirty[n.key] && k in pdirty[n.key];
         const label = n.num + ' 구분' + n.level + ' ' + n.value + ' ';
-        return '<td><input class="pin' + (dirty ? ' dirty' : '') + '" inputmode="numeric" data-pk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(label + PLABEL[k]) + '"></td>';
+        return '<td><input class="pin' + (dirty ? ' dirty' : '') + '" inputmode="numeric" data-pk="' + k + '" value="' + esc(won(v)) + '" aria-label="' + esc(label + PLABEL[k]) + '">' + (k === 'p1' ? '' : '<small class="xp-fee" data-pf="' + k + '">' + xpFee(curVal(n, 'p1'), v) + '</small>') + '</td>';
       };
       const lv = n.level !== lastLv ? '<span class="lvb">구분' + n.level + '</span>' : '<span class="lvb" style="visibility:hidden">구분' + n.level + '</span>';
       lastLv = n.level;
@@ -10596,6 +10601,7 @@
     const key = t.closest('tr[data-key]').dataset.key, k = t.dataset.pk;
     const v = moneyRaw(t.value).replace(/^0+(?=\d)/, '');
     t.classList.toggle('dirty', setPDirty(key, k, v));
+    { const nd = priceNodes(curCamp).find((x) => x.key === key), tr = t.closest('tr'); if (nd) $$('[data-pf]', tr).forEach((el) => { el.innerHTML = xpFee(curVal(nd, 'p1'), curVal(nd, el.dataset.pf)); }); } // (S374)
     pStatus();
   });
   $('#campMain').addEventListener('change', (e) => {
