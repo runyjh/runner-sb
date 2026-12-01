@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-ac2b1890","vat":1796098317455,"upd":"S381 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-884d17f3","vat":1796100009805,"upd":"S382 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -8360,7 +8360,7 @@
   $('#rtvTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-rtv]'); if (b && b.dataset.rtv !== RTV.tab) rtvShow(b.dataset.rtv); });
   // ───── (S381) 노선관리 › 협상·수수료: 매년 본사와 원청단가 협상 — 기준 연도 정산서(마지막 달 단가 · 수량)와 새 단가 비교 · 수수료 % · 협상안 저장 · 반영(지금 / 적용 시작일 새벽 자동) ─────
   //  라우트 코드 단위 · 수수료 매출 = (원청 − 고정단가) × 기준 연도 정산서 수량 · 새 단가 · 수수료를 넣은 라우트만 반영 (나머지는 단가표 그대로)
-  const NG = { base: String(Math.max(2026, new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0))), camp: '', st: '사용', q: '', bd: {}, plan: {}, ed: {}, meta: { start: '', auto: false }, metaDirty: false, busy: false, ver: 0 };
+  const NG = { base: String(Math.max(2026, new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0))), camp: '', st: '사용', q: '', bd: {}, plan: {}, ed: {}, meta: { start: '', auto: false }, metaDirty: false, busy: false, ver: 0, logOn: false, log: null };
   const ngTarget = () => String(+NG.base + 1);
   const feNum = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
   const feWon = (n) => (n == null ? '-' : (Math.round(n * 10) / 10).toLocaleString('ko-KR'));
@@ -8389,14 +8389,14 @@
   function ngBase(r) {
     const d = NG.bd[NG.base], cs = shortCamp(r.c.name).replace(/\s/g, '').toUpperCase(), mv = d && d.vol ? d.vol[cs + '|' + r.code] : null;
     let qty = 0, pq = 0, qq = 0, last = '', lp = null; const per = [];
-    if (mv) Object.keys(mv).filter((m) => m.charAt(0) !== '_').sort().forEach((m) => { const [q, p] = mv[m]; qty += q; per.push(m); if (p != null) { pq += p * q; qq += q; last = m; lp = p; } });
+    if (mv) Object.keys(mv).filter((m) => m.charAt(0) !== '_').sort().forEach((m) => { const [q, p, av] = mv[m]; qty += q; per.push(m); if (p != null) { pq += (av != null ? av : p) * q; qq += q; last = m; lp = p; } }); // (S382) 단가 = 그 달 수량이 가장 많은 단가 · 부가세 포함
     return { qty, base: lp, baseM: last, avg: qq ? pq / qq : null, months: per, from: mv && mv._from, mv };
   }
   function feRow(r) {
     const pr = r.n.price || {}, b = ngBase(r), pl = (NG.plan[ngTarget()] || { rows: {} }).rows[r.ak] || {}, e = NG.ed[r.ak] || {};
     const np = 'p1' in e ? e.p1 : (pl.newP1 || ''), fe = 'fee' in e ? e.fee : (pl.fee || ''), ch = !!NG.ed[r.ak];
     const p1c = feNum(pr.p1), p2c = feNum(pr.p2), fee0 = pr.fee || '';
-    const base = b.base != null ? b.base : p1c; // 정산서 단가가 없으면 지금 원청단가
+    const base = feNum(pl.base) != null ? feNum(pl.base) : p1c != null ? p1c : b.base; // (S382) 기준 원청 = 단가표 원청단가 (저장한 협상안은 저장 때 값 · 단가표에 없으면 정산서 단가)
     const p1n = np !== '' ? Number(np) : (p1c != null ? p1c : base);
     const feeN = fe !== '' ? fe : fee0;
     const p2n = feeN !== '' && p1n != null ? feNum(feeP2(String(Math.floor(p1n)), feeN)) : p2c;
@@ -8413,31 +8413,34 @@
     const box = $('#rtvFee'), t = ngTarget(), pm = (NG.plan[t] || {}).meta || {};
     const opt = (v, tx, cur) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(tx) + '</option>';
     box.innerHTML = '<div class="sec"><div class="xp-head"><h3>원청단가 협상</h3><span class="xp-sum" id="feSum"></span></div>' +
-      '<div class="xp-desc"><b>기준</b> = 그 해 정산서 마지막 달 단가 · 수량(라우트별). <b>협상안 저장</b>은 단가표를 안 바꾸고, <b>지금 반영</b>이나 <b>시작일 새벽 자동 반영</b> 때 새 단가 · 수수료를 넣은 라우트만 바뀝니다.</div>' +
+      '<div class="xp-desc"><b>기준</b> = 단가표 원청단가 · 그 해 정산서 수량(라우트별). <b>협상안 저장</b>은 단가표를 안 바꾸고, <b>지금 반영</b>이나 <b>시작일 새벽 자동 반영</b> 때 새 단가 · 수수료를 넣은 라우트만 바뀝니다.</div>' +
       '<div class="ptools">' +
         '기준 <select class="inp" id="feYear" aria-label="기준 연도">' + ngYears().map((y) => opt(y, y + '년 정산서', NG.base)).join('') + '</select> → <b>' + esc(t) + '년 협상안</b>' +
         '<select class="inp" id="feCamp" aria-label="캠프">' + opt('', '캠프 전체', NG.camp) + sortedCamps().map((c) => opt(c.id, c.name, NG.camp)).join('') + '</select>' +
         '<select class="inp" id="feSt" aria-label="사용여부">' + opt('', '사용여부 전체', NG.st) + ['사용', '정지', '노선 없음'].map((k) => opt(k, k, NG.st)).join('') + '</select>' +
         '<input class="inp" id="feQ" placeholder="캠프·코드 검색" value="' + esc(NG.q) + '" autocomplete="off" style="width:130px">' +
+        '<button class="btn sm ghost" id="ngLogBtn" style="margin-left:auto">' + (NG.logOn ? '이력 닫기' : '📜 단가 이력') + '</button>' +
       '</div><div class="ptools">' +
         '<input class="inp" id="ngBulk" placeholder="예: +3% · +20 · 930" style="width:140px" autocomplete="off"><button class="btn sm ghost" id="ngBulkGo" title="보이는 라우트의 새 원청단가를 기준 단가에서 한꺼번에 (+3% = 기준 × 1.03 반올림 · +20 = 기준 + 20원 · 930 = 모두 930원)">보이는 줄에 일괄</button>' +
         '<span style="margin-left:12px">적용 시작일</span> <input class="inp" type="date" id="ngStart" value="' + esc(NG.meta.start || '') + '"><label class="check"><input type="checkbox" id="ngAuto"' + (NG.meta.auto ? ' checked' : '') + '> 그날 새벽 자동 반영</label>' +
         '<div class="grow"><span id="feMsg"></span><button class="btn sm ghost" id="feReset">되돌리기</button><button class="btn sm ghost" id="ngSave">협상안 저장</button><button class="btn sm" id="feApply">지금 반영하기</button></div>' +
       '</div><div id="ngState" style="font-size:12.5px;margin:-2px 0 8px;color:var(--sub)">' + (pm.appliedAt ? '✅ ' + esc(t) + '년 협상안 반영 완료 · ' + esc(pm.appliedAt) + ' · ' + esc(pm.appliedBy || '') : pm.auto && pm.start ? '⏰ ' + esc(pm.start) + ' 새벽에 자동 반영 예약됨' : '') + '</div>' +
       '<div class="fe-k" id="feKpi"></div>' +
-      '<div class="table-wrap pt"><table><thead><tr><th>캠프</th><th>라우트</th><th title="기준 연도 정산서 배송 수량 (배송 + 반품)">' + esc(NG.base) + ' 수량</th><th title="기준 연도 정산서의 마지막 달 단가 (작은 글씨 = 그 해 수량 가중 평균)">' + esc(NG.base) + ' 원청</th><th>' + esc(t) + ' 원청</th><th>차이</th><th title="차이 × 기준 수량">매출 영향</th><th>수수료</th><th title="수수료가 있으면 새 원청 × (100 − %) ÷ 100 (내림)">새 고정단가</th></tr></thead><tbody id="feRows"></tbody></table>' +
-      '<div class="empty hidden" id="feEmpty"></div></div></div>';
+      '<div class="table-wrap pt"><table><thead><tr><th>캠프</th><th>라우트</th><th title="기준 연도 정산서 배송 수량 (배송 + 반품)">' + esc(NG.base) + ' 수량</th><th title="단가표 원청단가 (정산서 마지막 달 단가와 다르면 아래 작은 글씨)">원청단가</th><th>' + esc(t) + ' 원청</th><th>차이</th><th title="차이 × 기준 수량">매출 영향</th><th>수수료</th><th title="수수료가 있으면 새 원청 × (100 − %) ÷ 100 (내림)">새 고정단가</th></tr></thead><tbody id="feRows"></tbody></table>' +
+      '<div class="empty hidden" id="feEmpty"></div></div>' +
+      '<div id="ngLog"' + (NG.logOn ? '' : ' class="hidden"') + '></div></div>';
     feRenderRows();
+    if (NG.logOn) ngLogLoad();
   }
   function feRenderRows() {
     if (!$('#feRows')) return;
     const d = NG.bd[NG.base], list = feList();
     $('#feRows').innerHTML = list.map((x) => {
       const ak = esc(x.r.ak), b = x.b;
-      const tip = b.mv ? Object.keys(b.mv).filter((m) => m.charAt(0) !== '_').sort().map((m) => (+m.slice(5)) + '월 ' + b.mv[m][0].toLocaleString('ko-KR') + '건' + (b.mv[m][1] != null ? ' · ' + feWon(b.mv[m][1]) + '원' : '')).join('\n') + (b.from ? '\n(예전 코드 ' + b.from.split('|')[1] + ')' : '') : '';
+      const tip = b.mv ? Object.keys(b.mv).filter((m) => m.charAt(0) !== '_').sort().map((m) => (+m.slice(5)) + '월 ' + b.mv[m][0].toLocaleString('ko-KR') + '건' + (b.mv[m][1] != null ? ' · ' + feWon(b.mv[m][1]) + '원' : '') + (b.mv[m][3] ? ' (섞임 ' + b.mv[m][3].map((z) => feWon(z[0]) + '원 ' + z[1].toLocaleString('ko-KR') + '건').join(' · ') + ')' : '')).join('\n') + (b.from ? '\n(예전 코드 ' + b.from.split('|')[1] + ')' : '') : '';
       return '<tr data-ak="' + ak + '"' + (x.ch ? ' class="fe-ch"' : '') + '><td>' + esc(x.r.c.name) + '</td><td><b class="code">' + esc(x.r.code) + '</b></td>' +
         '<td class="num"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + (d ? b.qty.toLocaleString('ko-KR') : '<span class="fe-g">…</span>') + '</td>' +
-        '<td class="num"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + (b.base != null ? feWon(b.base) + (b.baseM ? '<span class="fe-old">' + (+b.baseM.slice(5)) + '월</span>' : '') + (b.avg != null && Math.round(b.avg) !== Math.round(b.base) ? '<div class="fe-g">평균 ' + feWon(b.avg) + '</div>' : '') : x.p1c != null ? feWon(x.p1c) + '<span class="fe-old">지금</span>' : '-') + '</td>' +
+        '<td class="num"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + feWon(x.base) + (b.base != null && x.base != null && b.base !== x.base ? '<div class="fe-g">정산서 ' + (+b.baseM.slice(5)) + '월 ' + feWon(b.base) + '</div>' : '') + '</td>' +
         '<td><input class="pin' + (x.ch && 'p1' in NG.ed[x.r.ak] ? ' dirty' : '') + '" inputmode="numeric" data-ngp="' + ak + '" value="' + esc(x.np === '' ? '' : won(x.np)) + '" placeholder="' + esc(x.base != null ? won(Math.round(x.base)) : '') + '" aria-label="' + esc(x.r.c.name + ' ' + x.r.code + ' 새 원청단가') + '"></td>' +
         '<td class="num">' + (x.diff != null ? '<b style="color:' + (x.diff > 0 ? '#0b6b3a' : x.diff < 0 ? 'var(--danger)' : 'var(--sub)') + '">' + sgn(x.diff, feWon) + '</b><div class="fe-g">' + sgn(x.dpct, (n) => fePct(n)) + '</div>' : '') + '</td>' +
         '<td class="num">' + (x.impact != null ? '<span style="color:' + (x.impact > 0 ? '#0b6b3a' : x.impact < 0 ? 'var(--danger)' : 'var(--sub)') + '">' + sgn(x.impact, feMan) + '</span>' : '') + '</td>' +
@@ -8447,6 +8450,25 @@
     const em = $('#feEmpty'); em.classList.toggle('hidden', !!list.length);
     em.textContent = d ? (d.months.length ? '조건에 맞는 라우트가 없습니다.' : NG.base + '년 정산서가 없습니다. 기준 연도를 바꿔 보세요.') : '정산서 불러오는 중…';
     feKpi(list, d);
+  }
+  // (S382) 협상 단가 이력: 반영할 때마다 바뀐 라우트 (캠프 · 검색 칸을 같이 따름)
+  function ngLogLoad(force) {
+    if (NG.log && !force) return ngLogRender();
+    $('#ngLog').innerHTML = '<div class="empty">이력 불러오는 중…</div>';
+    api('adm_negoLog').then((r) => { if (!r || !r.ok) { if ($('#ngLog')) $('#ngLog').innerHTML = ''; return r && toast(r.msg); } NG.log = r.rows || []; ngLogRender(); }).catch(() => { if ($('#ngLog')) $('#ngLog').innerHTML = '<div class="empty">이력을 불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; });
+  }
+  function ngLogRender() {
+    const box = $('#ngLog'); if (!box || !NG.log) return;
+    const q = String(NG.q || '').trim().toUpperCase(), cn = NG.camp ? ((sortedCamps().find((c) => c.id === NG.camp) || {}).name || '') : '';
+    const list = NG.log.filter((x) => (!NG.camp || x.campId === NG.camp) && (!q || (x.campName + ' ' + x.code).toUpperCase().includes(q)));
+    const ch = (o, n) => (o === n ? feWon(feNum(n)) : (o !== '' ? feWon(feNum(o)) : '-') + ' → <b>' + (n !== '' ? feWon(feNum(n)) : '-') + '</b>');
+    const df = (o, n) => { const a = feNum(o), b = feNum(n); if (a == null || b == null || a === b) return ''; const d = b - a; return '<div class="fe-g" style="color:' + (d > 0 ? '#0b6b3a' : 'var(--danger)') + '">' + sgn(d, feWon) + ' (' + sgn(d / a * 100, fePct) + ')</div>'; };
+    box.innerHTML = '<div class="xp-head" style="margin-top:14px"><h3>단가 이력</h3><span class="xp-sum">' + (cn ? esc(cn) + ' · ' : '') + list.length + '줄 · 반영할 때마다 바뀐 라우트</span></div>' +
+      (list.length ? '<div class="table-wrap pt"><table><thead><tr><th>반영일</th><th>협상</th><th>캠프</th><th>라우트</th><th>원청단가</th><th>수수료</th><th>고정단가</th><th>반영</th></tr></thead><tbody>' +
+        list.map((x) => '<tr><td>' + esc(x.at.slice(0, 10)) + '</td><td>' + esc(x.year) + '년</td><td>' + esc(x.campName) + '</td><td><b class="code">' + esc(x.code) + '</b></td>' +
+          '<td class="num">' + ch(x.oldP1, x.newP1) + df(x.oldP1, x.newP1) + '</td><td>' + (x.oldFee === x.fee ? esc(x.fee ? x.fee + '%' : '-') : esc(x.oldFee ? x.oldFee + '%' : '-') + ' → <b>' + esc(x.fee ? x.fee + '%' : '-') + '</b>') + '</td>' +
+          '<td class="num">' + ch(x.oldP2, x.newP2) + '</td><td>' + esc(x.how === '자동' ? '⏰ 자동' : x.by) + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<div class="empty">아직 반영한 협상 단가가 없습니다.</div>');
   }
   function feKpi(list, d) {
     let q = 0, r0 = 0, r1 = 0, f0 = 0, f1 = 0, k0 = 0, k1 = 0, n = 0;
@@ -8478,14 +8500,14 @@
   $('#rtvFee').addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'feYear') { if (!feLeaveOk()) { t.value = NG.base; return; } NG.base = t.value; feShow(); }
-    else if (t.id === 'feCamp') { NG.camp = t.value; feRenderRows(); }
+    else if (t.id === 'feCamp') { NG.camp = t.value; feRenderRows(); ngLogRender(); }
     else if (t.id === 'feSt') { NG.st = t.value; feRenderRows(); }
     else if (t.id === 'ngStart') { NG.meta.start = t.value; if (!t.value) { NG.meta.auto = false; $('#ngAuto').checked = false; } NG.metaDirty = true; feKpi(feList(), NG.bd[NG.base]); }
     else if (t.id === 'ngAuto') { if (t.checked && !NG.meta.start) { t.checked = false; return toast('적용 시작일을 먼저 골라 주세요.'); } NG.meta.auto = t.checked; NG.metaDirty = true; feKpi(feList(), NG.bd[NG.base]); }
   });
   $('#rtvFee').addEventListener('input', (e) => {
     const t = e.target;
-    if (t.id === 'feQ') { if (e.isComposing) return; NG.q = t.value; return feRenderRows(); }
+    if (t.id === 'feQ') { if (e.isComposing) return; NG.q = t.value; feRenderRows(); return ngLogRender(); }
     if (t.dataset.ngp) {
       const v = moneyRaw(t.value).replace(/^0+(?=\d)/, '').slice(0, 9), pos = t.selectionStart;
       ngEdit(t.dataset.ngp, 'p1', v); feRenderRows(); ngRefocus('#feRows [data-ngp="' + CSS.escape(t.dataset.ngp) + '"]', pos);
@@ -8503,7 +8525,7 @@
   });
   /** 협상안 줄 (저장 · 반영용): 새 단가나 수수료가 있는 라우트만 */
   function ngRows() {
-    return xpRows().map(feRow).filter((x) => x.np !== '' || x.fe !== '').map((x) => ({ campId: x.r.c.id, num: x.r.n.num, level: x.r.n.level, value: x.r.n.value, base: x.b.base != null ? String(Math.round(x.b.base)) : '', baseMonth: x.b.baseM, newP1: x.np, fee: String(x.fe).replace(/\.$/, '') }));
+    return xpRows().map(feRow).filter((x) => x.np !== '' || x.fe !== '').map((x) => ({ campId: x.r.c.id, num: x.r.n.num, level: x.r.n.level, value: x.r.n.value, base: x.base != null ? String(Math.round(x.base)) : '', baseMonth: x.b.baseM, newP1: x.np, fee: String(x.fe).replace(/\.$/, '') }));
   }
   function ngSave() {
     const t = ngTarget(), rows = ngRows();
@@ -8529,6 +8551,7 @@
       feRenderRows(); return toast(n + '줄에 새 원청단가를 넣었습니다. (협상안 저장을 눌러야 저장됩니다)');
     }
     if (id === 'ngSave') { if (!NG.busy) ngSave(); return; }
+    if (id === 'ngLogBtn') { NG.logOn = !NG.logOn; e.target.textContent = NG.logOn ? '이력 닫기' : '📜 단가 이력'; $('#ngLog').classList.toggle('hidden', !NG.logOn); if (NG.logOn) { ngLogLoad(); $('#ngLog').scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
     if (id !== 'feApply' || NG.busy) return;
     const t = ngTarget(), list = xpRows().map(feRow).filter((x) => x.np !== '' || x.fe !== '');
     if (!list.length) return toast('반영할 새 단가 · 수수료가 없습니다.');
@@ -8543,6 +8566,7 @@
         if (NG.plan[t]) NG.plan[t].meta = r.meta || {};
         NG.meta = { start: (r.meta && r.meta.start) || '', auto: false };
         toast(t + '년 협상안을 단가표에 반영했습니다. (' + r.n + '줄 · 단가 ' + r.changed + '줄 바뀜)');
+        NG.log = null; // (S382) 이력 다시 받기
       }).catch(() => {}).finally(() => { NG.busy = false; if (RTV.tab === 'fee') feRender(); });
     });
   });
