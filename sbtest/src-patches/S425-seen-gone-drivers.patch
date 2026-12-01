@@ -1,0 +1,41 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e89c7b0..d7931b2 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -9269,11 +9269,11 @@
+     const offTag = (id) => PO[id] ? ' <span class="al-offt' + (PO[id].s === 'denied' || PO[id].s === 'ios' ? ' r' : '') + '" title="' + esc(PO[id].dev || '') + '">🔕 ' + esc(POW[PO[id].s] || '알림 꺼짐') + '</span>' : '';
+     const nm = (x) => esc(x.name) + (x.title ? ' ' + esc(x.title) : x.camp ? ' <small>' + esc(x.camp) + '</small>' : '') + offTag(x.id);
+     const rows = D.rows, seenOf = (k, key) => { const m = new Map(); rows.forEach((r) => { if (r.k === k && r.key === key && byId.has(r.d)) m.set(r.d, r.at); }); return m; };
+-    const tgt = (n) => drv.filter((x) => (!n.targets.length && !(n.targetDrv || []).length) || n.targets.includes(String(x.camp).replace(/\s/g, '').replace(/캠프$/, '')) || (n.targetDrv || []).includes(x.id));
++    const tgt = (n) => drv.filter((x) => !x.gone && ((!n.targets.length && !(n.targetDrv || []).length) || n.targets.includes(String(x.camp).replace(/\s/g, '').replace(/캠프$/, '')) || (n.targetDrv || []).includes(x.id))); // (S425) 퇴사일이 지난 기사는 공지 대상에서 뺌 (서버가 알림을 보내는 대상과 같게)
+     const opens = new Map(); rows.forEach((r) => { if (r.k === 'open') opens.set(r.d, r); });
+     const dayGap = (t) => { const m = String(t || '').slice(0, 10); if (!m) return null; return Math.round((new Date(D.today + 'T00:00:00') - new Date(m + 'T00:00:00')) / 86400000); };
+-    const sch = rows.filter((r) => r.k === 'sch' && byId.has(r.d)), schOpen = sch.filter((r) => !r.ack && !r.skip && r.key >= D.today); // (S62) skip = 기사앱에 알리지 않은 변경 (다음 주 이후)
+-    const fk = rows.filter((r) => r.k === 'fake'), fkOpen = fk.filter((r) => !r.ack && byId.has(r.d)); // (S360) 승인이 풀린 기사의 줄은 미확인 수 · 알림 대상에서 뺌 (서버가 보내는 대상과 같게 · 스케줄 변경과 같은 규칙) // (S67) 허위배송 안내 [확인했습니다]
++    const sch = rows.filter((r) => r.k === 'sch' && byId.has(r.d)), schOpen = sch.filter((r) => !r.ack && !r.skip && r.key >= D.today).filter((r) => !byId.get(r.d).gone); // (S62) skip = 기사앱에 알리지 않은 변경 (다음 주 이후)
++    const fk = rows.filter((r) => r.k === 'fake'), fkOpen = fk.filter((r) => !r.ack && byId.has(r.d) && !byId.get(r.d).gone); // (S360) 승인이 풀린 기사의 줄은 미확인 수 · 알림 대상에서 뺌 (서버가 보내는 대상과 같게 · 스케줄 변경과 같은 규칙) // (S67) 허위배송 안내 [확인했습니다]
+     const fkWhat = (r) => /^C\|/.test(String(r.key)) ? '의심 건' : '3~4등급';
+     $('#alCount').textContent = '기사앱 사용 ' + drv.length + '명';
+     $('#alTabs').innerHTML = AL_TABS.map(([k, l]) => '<button type="button" data-alt="' + k + '"' + (AL.tab === k ? ' class="on"' : '') + '>' + l + (k === 'log' && fkOpen.length + schOpen.length ? ' <span class="al-no">' + (fkOpen.length + schOpen.length) + '</span>' : '') + '</button>').join('');
+@@ -9334,7 +9334,7 @@
+       h += '</details>';
+     } else if (TAB === 'notice') {
+       const live = D.notices.filter((n) => n.live), top = live[0], tm = top ? seenOf('notice', top.id) : null, tT = top ? tgt(top) : [];
+-      const staleL = drv.filter((x) => { const o = opens.get(x.id), g = o ? dayGap(o.ack || o.at) : null; return g == null || g >= 3; }), stale = staleL.length; // (S72) 7일 → 3일
++      const staleL = drv.filter((x) => { if (x.gone) return false; const o = opens.get(x.id), g = o ? dayGap(o.ack || o.at) : null; return g == null || g >= 3; }), stale = staleL.length; // (S72) 7일 → 3일
+       h += '<div class="al-sum"><div><b>' + drv.length + '명</b>기사앱 사용 기사</div><div class="g"><b>' + (top ? tT.filter((x) => tm.has(x.id)).length + '명' : '-') + '</b>가장 최근 공지 확인</div><div class="r"><b>' + (top ? tT.filter((x) => !tm.has(x.id)).length + '명' : '-') + '</b>아직 안 봄</div><div><b>' + stale + '명</b>3일 넘게 앱 안 엶</div></div>';
+       // (S72) 중요한 것만 명단: 가장 최근 공지 안 본 사람 · 3일 넘게 앱 안 연 사람 (마지막으로 연 날)
+       const unTop = top ? tT.filter((x) => !tm.has(x.id)) : [];
+diff --git a/src/Seen.gs b/src/Seen.gs
+index 19cd1ff..c3e16ab 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -221,7 +221,7 @@ function adm_seenList(token) {
+     const short = function (n) { return str_(n).replace(/\s+/g, '').replace(/캠프$/, ''); };
+     // (S101) mc = 임시 비밀번호를 아직 안 바꿈(앱을 못 씀) · lg = 마지막 로그인 시각(ms · 이 기능을 넣은 뒤부터)
+     const drivers = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE; })
+-      .map(function (o) { return { id: String(o.id), name: o.name, camp: short(cn[o.schCampId] || o.schCamp || ''), title: titleOf_(o) || '', mc: mustChange_(o) ? 1 : 0, lg: LG[String(o.id)] || 0 }; });
++      .map(function (o) { return { id: String(o.id), name: o.name, camp: short(cn[o.schCampId] || o.schCamp || ''), title: titleOf_(o) || '', mc: mustChange_(o) ? 1 : 0, lg: LG[String(o.id)] || 0, gone: seenGone_(o, today) ? 1 : 0 }; }); // (S425) gone = 퇴사일이 지남 → 화면이 「안 봄 · 미확인 · 앱 안 엶」 수에서 뺌 (알림 대상 seenUnseen_ 과 같게)
+     const lim = Utilities.formatDate(new Date(Date.now() - 60 * 86400000), CFG.TZ, 'yyyy-MM-dd');
+     const notices = noticeAll_().filter(function (n) { return n.status === NST.ON && (!n.end || n.end >= lim); }).sort(function (x, y) { const p = x.start || x.createdAt, q = y.start || y.createdAt; return p < q ? 1 : p > q ? -1 : 0; }).slice(0, 60)
+       .map(function (n) { return { id: n.id, title: n.title, date: (n.start || n.createdAt || '').slice(0, 10), targets: noticeTargets_(n.target), targetDrv: n.targetDrv || [], live: noticeLive_(n, today), important: n.important }; });

@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-346d86bf","vat":1796131567346,"upd":"S423 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-7baeb9d3","vat":1796132785218,"upd":"S430 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -9281,11 +9281,11 @@
     const offTag = (id) => PO[id] ? ' <span class="al-offt' + (PO[id].s === 'denied' || PO[id].s === 'ios' ? ' r' : '') + '" title="' + esc(PO[id].dev || '') + '">🔕 ' + esc(POW[PO[id].s] || '알림 꺼짐') + '</span>' : '';
     const nm = (x) => esc(x.name) + (x.title ? ' ' + esc(x.title) : x.camp ? ' <small>' + esc(x.camp) + '</small>' : '') + offTag(x.id);
     const rows = D.rows, seenOf = (k, key) => { const m = new Map(); rows.forEach((r) => { if (r.k === k && r.key === key && byId.has(r.d)) m.set(r.d, r.at); }); return m; };
-    const tgt = (n) => drv.filter((x) => (!n.targets.length && !(n.targetDrv || []).length) || n.targets.includes(String(x.camp).replace(/\s/g, '').replace(/캠프$/, '')) || (n.targetDrv || []).includes(x.id));
+    const tgt = (n) => drv.filter((x) => !x.gone && ((!n.targets.length && !(n.targetDrv || []).length) || n.targets.includes(String(x.camp).replace(/\s/g, '').replace(/캠프$/, '')) || (n.targetDrv || []).includes(x.id))); // (S425) 퇴사일이 지난 기사는 공지 대상에서 뺌 (서버가 알림을 보내는 대상과 같게)
     const opens = new Map(); rows.forEach((r) => { if (r.k === 'open') opens.set(r.d, r); });
     const dayGap = (t) => { const m = String(t || '').slice(0, 10); if (!m) return null; return Math.round((new Date(D.today + 'T00:00:00') - new Date(m + 'T00:00:00')) / 86400000); };
-    const sch = rows.filter((r) => r.k === 'sch' && byId.has(r.d)), schOpen = sch.filter((r) => !r.ack && !r.skip && r.key >= D.today); // (S62) skip = 기사앱에 알리지 않은 변경 (다음 주 이후)
-    const fk = rows.filter((r) => r.k === 'fake'), fkOpen = fk.filter((r) => !r.ack && byId.has(r.d)); // (S360) 승인이 풀린 기사의 줄은 미확인 수 · 알림 대상에서 뺌 (서버가 보내는 대상과 같게 · 스케줄 변경과 같은 규칙) // (S67) 허위배송 안내 [확인했습니다]
+    const sch = rows.filter((r) => r.k === 'sch' && byId.has(r.d)), schOpen = sch.filter((r) => !r.ack && !r.skip && r.key >= D.today).filter((r) => !byId.get(r.d).gone); // (S62) skip = 기사앱에 알리지 않은 변경 (다음 주 이후)
+    const fk = rows.filter((r) => r.k === 'fake'), fkOpen = fk.filter((r) => !r.ack && byId.has(r.d) && !byId.get(r.d).gone); // (S360) 승인이 풀린 기사의 줄은 미확인 수 · 알림 대상에서 뺌 (서버가 보내는 대상과 같게 · 스케줄 변경과 같은 규칙) // (S67) 허위배송 안내 [확인했습니다]
     const fkWhat = (r) => /^C\|/.test(String(r.key)) ? '의심 건' : '3~4등급';
     $('#alCount').textContent = '기사앱 사용 ' + drv.length + '명';
     $('#alTabs').innerHTML = AL_TABS.map(([k, l]) => '<button type="button" data-alt="' + k + '"' + (AL.tab === k ? ' class="on"' : '') + '>' + l + (k === 'log' && fkOpen.length + schOpen.length ? ' <span class="al-no">' + (fkOpen.length + schOpen.length) + '</span>' : '') + '</button>').join('');
@@ -9346,7 +9346,7 @@
       h += '</details>';
     } else if (TAB === 'notice') {
       const live = D.notices.filter((n) => n.live), top = live[0], tm = top ? seenOf('notice', top.id) : null, tT = top ? tgt(top) : [];
-      const staleL = drv.filter((x) => { const o = opens.get(x.id), g = o ? dayGap(o.ack || o.at) : null; return g == null || g >= 3; }), stale = staleL.length; // (S72) 7일 → 3일
+      const staleL = drv.filter((x) => { if (x.gone) return false; const o = opens.get(x.id), g = o ? dayGap(o.ack || o.at) : null; return g == null || g >= 3; }), stale = staleL.length; // (S72) 7일 → 3일
       h += '<div class="al-sum"><div><b>' + drv.length + '명</b>기사앱 사용 기사</div><div class="g"><b>' + (top ? tT.filter((x) => tm.has(x.id)).length + '명' : '-') + '</b>가장 최근 공지 확인</div><div class="r"><b>' + (top ? tT.filter((x) => !tm.has(x.id)).length + '명' : '-') + '</b>아직 안 봄</div><div><b>' + stale + '명</b>3일 넘게 앱 안 엶</div></div>';
       // (S72) 중요한 것만 명단: 가장 최근 공지 안 본 사람 · 3일 넘게 앱 안 연 사람 (마지막으로 연 날)
       const unTop = top ? tT.filter((x) => !tm.has(x.id)) : [];

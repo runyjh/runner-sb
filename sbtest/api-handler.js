@@ -38,7 +38,12 @@ function sbMakeHandler(deps) {
       var ck = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       if (!deps.cronOk || !(await deps.cronOk(ck))) return json(req, 401, { ok: false, msg: '예약 작업 열쇠가 맞지 않습니다' });
       if (CRON_FNS.indexOf(String(body.fn)) < 0) return json(req, 400, { ok: false, msg: '예약 작업으로 부를 수 없는 기능입니다' });
-      try { var cc = await deps.core(); var cr = await cc.call(String(body.fn), [], 'cron'); return json(req, 200, { ok: true, out: cr.out, T: cr.T }); }
+      try {
+        var cc = await deps.core(); var cr = await cc.call(String(body.fn), [], 'cron');
+        // (S430) 작업 안에서 난 오류는 실행기가 「서버 오류: …」 결과로 바꿔 돌려줌 → 200 으로 끝나 오류 기록 · 대시보드 경고가 안 남던 것 (DB 호출이 실패했을 때만 남았음) → 같은 실패로 적음
+        var co = cr && cr.out; if (co && co.ok === false && /^서버 오류/.test(String(co.msg || ''))) throw new Error(String(co.msg).replace(/^서버 오류:\s*/, ''));
+        return json(req, 200, { ok: true, out: cr.out, T: cr.T });
+      }
       catch (e) {
         // (S38) 실패를 남긴다: 서버 오류 기록(sb_perf) + 대시보드 경고(HB.fail) — 기록에 실패해도 응답은 그대로
         var cm = String(e && e.message || e);

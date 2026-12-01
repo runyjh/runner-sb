@@ -1,0 +1,48 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 8f9fa96..9befae6 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1180,6 +1180,12 @@ function josa_(w, withFin, noFin) {
+   const fin = !ch ? false : /[0-9]/.test(ch) ? '013678'.indexOf(ch) >= 0 : /[A-Za-z]/.test(ch) ? 'LMNR'.indexOf(ch.toUpperCase()) >= 0 : (c - 0xAC00) % 28 > 0;
+   return t + (fin ? withFin : noFin);
+ }
++/** (S429) 낱말 + 으로/로 — ㄹ 받침 · 받침 없음은 「로」 (서울로 · 기타로 · 300A로 / 군포1로 · 강서2로 · 본사3으로) */
++function josaRo_(w) {
++  const t = String(w == null ? '' : w), ch = t.replace(/[^0-9A-Za-z가-힣]+$/, '').slice(-1);
++  const rieul = /[0-9]/.test(ch) ? '178'.indexOf(ch) >= 0 : /[A-Za-z]/.test(ch) ? 'LR'.indexOf(ch.toUpperCase()) >= 0 : !!ch && (ch.charCodeAt(0) - 0xAC00) % 28 === 8;
++  return rieul ? t + '로' : josa_(t, '으로', '로');
++}
+ function req_(v, label, max) {
+   const s = String(v == null ? '' : v).trim();
+   if (!s) fail_(josa_(label, '을', '를') + ' 입력해 주세요.');
+@@ -3712,7 +3718,7 @@ function adm_accCats(token, op) {
+         const moved = accMoveCat_(name, to);
+         cats = cats.filter(function (x) { return x !== name; });
+         if (moved && cats.indexOf(to) < 0) cats.push(to);
+-        msg = '"' + name + '" 분류를 지웠습니다.' + (moved ? ' 계정 ' + moved + '개는 "' + to + '"(으)로 옮겼습니다.' : '');
++        msg = '"' + name + '" 분류를 지웠습니다.' + (moved ? ' 계정 ' + moved + '개는 ' + josaRo_('"' + to + '"') + ' 옮겼습니다.' : '');
+         logAdmin_(a, '계정 분류 삭제', name, moved ? moved + '개 → ' + to : '');
+       } else if (op.action === 'order') {
+         const want = (op.names || []).map(str_).filter(function (x) { return cats.indexOf(x) >= 0; });
+@@ -8301,7 +8307,7 @@ function rcApply_(c, now) {
+   if (c.kind === RCK.MOVE) {
+     readAll_(SH.ROUTES).forEach(function (r) {
+       if (r.campId !== c.fromCampId || splitCode_(r.code).g1 !== c.fromRoute) return;
+-      writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: (r.memo ? r.memo + ' / ' : '') + c.date + ' ' + c.toCamp + ' ' + c.toRoute + '(으)로 이관', updatedAt: now });
++      writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: (r.memo ? r.memo + ' / ' : '') + c.date + ' ' + c.toCamp + ' ' + josaRo_(c.toRoute) + ' 이관', updatedAt: now });
+     });
+     // (S135) 적용된 이관은 취소할 수 없으니 되돌리기 기록을 지운다
+     try { if (props_()[RC_UNDO + c.id]) { PropertiesService.getScriptProperties().deleteProperty(RC_UNDO + c.id); _props = null; } } catch (e) { /* 남아도 쓰지 않음 */ }
+diff --git a/src/Tax.gs b/src/Tax.gs
+index cbca394..4c93be9 100644
+--- a/src/Tax.gs
++++ b/src/Tax.gs
+@@ -58,7 +58,7 @@ function tiRow_(t) {
+   if (!str_(sup.no).replace(/\D/g, '')) fail_('공급자 사업자등록번호를 넣어 주세요. (정산관리 → 아이디 관리 → 명의자 사업자 정보)');
+   if (str_(sup.no).replace(/\D/g, '').length !== 10) fail_('공급자 사업자등록번호는 10자리입니다.');
+   if (!str_(sup.name)) fail_('공급자 상호를 넣어 주세요.');
+-  if (str_(buy.no).replace(/\D/g, '').length !== 10) fail_('공급받는자(러너) 사업자등록번호를 확인해 주세요. (배번호 관리 → 회사 정보)');
++  if (str_(buy.no).replace(/\D/g, '').length !== 10) fail_('공급받는자(러너) 사업자등록번호를 확인해 주세요. (올인원 설정 › 사업자 정보)');
+   const row = {
+     month: str_(t.month), date: date, book1: str_(t.book1).slice(0, 10), book2: str_(t.book2).slice(0, 10), serial: str_(t.serial).slice(0, 30),
+     kind: TI_KINDS.indexOf(t.kind) >= 0 ? t.kind : '영수', nts: TI_NTS.indexOf(t.nts) >= 0 ? t.nts : '미등록', pub: t.pub === false ? 'N' : 'Y',
