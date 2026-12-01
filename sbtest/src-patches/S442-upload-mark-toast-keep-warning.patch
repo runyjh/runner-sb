@@ -1,0 +1,37 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f1248f1..b78eaa8 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11674,10 +11674,11 @@
+   });
+   /** 표 복사 · 엑셀 받기를 한 순간의 그 주차 출근 줄을 기록 (실패해도 복사 · 받기는 그대로) */
+   function upMark(how, tab) {
++    const said = UPSD.said || ''; UPSD.said = ''; /* (S442) 바로 앞에 띄운 안내 글 */
+     const w = upWk(tab); if (w < 0 || !upRes) return;
+     const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return;
+     const rows = upRows(tab).filter((r) => r && r[4] && r[4] !== '미입차' && (r[5] || '출근') === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
+-    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return; upDiffSet(r); const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => {}); // (S421) 어느 기간이 기록됐는지 알려 줌
++    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return; upDiffSet(r); const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => {}); // (S421) 어느 기간이 기록됐는지 알려 줌
+   }
+   const SPIN = { at: 0, list: null, busy: false };
+   const spinOpen = () => { try { return localStorage.getItem('runner.sch.pinOpen') !== '0'; } catch (e) { return true; } };
+@@ -14576,8 +14577,9 @@
+     // (S156) 퇴사 후 근무: 퇴사자 아이디가 출근 줄에 있으면 알림 (쿠팡 벤더에서 탈퇴한 아이디면 그 줄은 올라가지 않음)
+     const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
+     const lefts = [...new Set(cp.rows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
++    UPSD.said = '받았습니다: 표와 같은 ' + src.length + '줄 (' + md(ds[0]) + '~' + md(ds[ds.length - 1]) + ')' + (lefts.length ? ' · 퇴사자 아이디 포함: ' + lefts.join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : ''); /* (S442) 이 안내를 올린 기록 안내가 덮어쓰지 않게 넘겨 둠 */
++    toast(UPSD.said);
+     upMark('엑셀', upTab); // (S420) 올린 기록
+-    toast('받았습니다: 표와 같은 ' + src.length + '줄 (' + md(ds[0]) + '~' + md(ds[ds.length - 1]) + ')' + (lefts.length ? ' · 퇴사자 아이디 포함: ' + lefts.join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : ''));
+   }
+   $('#sUpload').addEventListener('click', upMake);
+   $('#upClose').addEventListener('click', () => $('#upModal').classList.add('hidden'));
+@@ -14600,7 +14602,7 @@
+     const rows = wk ? cp.rows.map((x, i) => x.concat([String(cp.src[i][8] || '')])) : upRows(upTab).map((r) => r.slice(0, 9));
+     if (!rows.length) return toast('복사할 줄이 없습니다.');
+     const tsv = (wk ? [CP_HEAD.concat(['비고'])] : []).concat(rows).map((r) => r.map((v) => String(v == null ? '' : v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+-    const tab0 = upTab, done = () => { toast(rows.length + '줄을 복사했습니다' + (wk ? ' (쿠팡 업로드 양식 · 머리글 포함)' : '') + '. 엑셀에 붙여넣으세요.'); if (wk) upMark('표 복사', tab0); }; // (S420) 올린 기록
++    const tab0 = upTab, done = () => { const said = rows.length + '줄을 복사했습니다' + (wk ? ' (쿠팡 업로드 양식 · 머리글 포함)' : '') + '. 엑셀에 붙여넣으세요.'; toast(said); UPSD.said = wk ? said : ''; /* (S442) */ if (wk) upMark('표 복사', tab0); }; // (S420) 올린 기록
+     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(done).catch(() => upCopyFallback(tsv, done));
+     else upCopyFallback(tsv, done);
+   });
