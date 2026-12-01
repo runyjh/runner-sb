@@ -1,0 +1,23 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 4c485d6..e313760 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -176,7 +176,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외
+ let _stlSS = null, _stlTv = null, _stlFresh = false;
+ const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
+ // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
+-const STL_CALC_VER = '20261201f'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
++const STL_CALC_VER = '20261201g'; // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+ const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
+ const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules'];
+ // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
+@@ -1570,7 +1570,8 @@ function stlCompute_(month, opts) {
+     if (kind === '수기반영' && manualOff[mkey]) {
+       warn.manual.push({ on: false, key: mkey, sid: s.id, label: '⬜ 반영 안 함 · ' + s.name + ' · ' + String(r.date).slice(5) + ' · ' + (camp || '') + ' ' + (normCode_(r.route) || '노선 없음') + ' · ' + won_(qty) + '건 (쿠팡 ' + won_(sales) + '원)' });
+     } else if (kind === '배송' || kind === '수기반영') {
+-      const u = stlUnit_(ctx, uIdx, r, worker);
++      // (S423) 쿠팡 수기반영 줄도 일시단가가 최우선: 그 아이디 명의자의 일시단가(기간 · 노선이 맞을 때)를 먼저 본다 (예전: 일한 기사를 비워 둬서 일시단가를 못 찾고 고정 · 백업 단가로 계산)
++      const u = stlUnit_(ctx, uIdx, r, worker || (kind === '수기반영' ? str_((X.groups[idx.mainKey] && X.groups[idx.mainKey].main && X.groups[idx.mainKey].main.ownerId) || idx.ownerId) : ''));
+       // (S404) 쿠팡 수기반영 줄은 그 아이디 명의자 정산이므로 「일한 기사」 표에서도 명의자 줄에 합침 (예전: 따로 「(명의자 없음) 1일 1건」 줄이 생겼음)
+       const wkKey = worker || (kind === '수기반영' && s.ownerId ? s.ownerId : '_');
+       const wk = s.workers[wkKey] || (s.workers[wkKey] = { qty: 0, amt: 0, dates: {}, cids: {} });
