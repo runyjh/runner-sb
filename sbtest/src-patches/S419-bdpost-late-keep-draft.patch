@@ -1,0 +1,29 @@
+diff --git a/src/Index.html b/src/Index.html
+index caeb31f..dbeafff 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5757,10 +5757,14 @@
+   function loadBdPost(keep) {
+     const token = pmTok(); if (!token) return;
+     if (!keep) $('#bpBody').innerHTML = '<div class="pmempty">불러오는 중…</div>';
++    const id0 = bdCurId; // (S419) ① 받는 사이 다른 글을 열면 늦게 온 앞 글이 지금 글 자리에 그려져, 그 글을 보며 쓴 댓글 · 좋아요 · 신고가 다른 글에 들어가던 것
+     api('api_bdPost', token, bdCurId).then((r) => {
++      if (id0 !== bdCurId) return;
+       if (!pmOk(r, '글을 불러오지 못했습니다.')) { $('#bpBody').innerHTML = '<div class="pmempty">글을 볼 수 없습니다.</div>'; return; }
++      const i0 = keep ? $('#bpIn') : null, dv = i0 ? i0.value : ''; // ② 댓글을 쓰던 중에 다른 댓글을 지우거나 신고하면 쓰던 글이 사라지던 것
+       renderBdPost(r.post);
+-    }).catch(() => { $('#bpBody').innerHTML = ''; netErr(); });
++      const i1 = dv ? $('#bpIn') : null; if (i1) i1.value = dv;
++    }).catch(() => { if (id0 === bdCurId && !keep) $('#bpBody').innerHTML = ''; netErr(); }); // ③ 댓글 등록 · 삭제 뒤 다시 받기가 끊기면 보던 글이 통째로 빈 화면이 되던 것 → 보던 글은 그대로
+   }
+   let bdCur = null;
+   function renderBdPost(p) {
+@@ -5794,7 +5798,7 @@
+       const v = $('#bpIn').value.trim(); if (!v) return toast('댓글을 입력해 주세요.');
+       if (/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(v) && !confirm('전화번호처럼 보이는 내용이 있습니다. 그래도 올릴까요?')) return;
+       t.disabled = true;
+-      return bdRun('api_bdComment', [bdCurId, v, bdReply ? bdReply.id : ''], '', () => { bdReply = null; loadBdPost(true); }).finally(() => { t.disabled = false; });
++      return bdRun('api_bdComment', [bdCurId, v, bdReply ? bdReply.id : ''], '', () => { bdReply = null; const i = $('#bpIn'); if (i) i.value = ''; /* (S419) 올린 댓글은 입력 칸에서 비움 */ loadBdPost(true); }).finally(() => { t.disabled = false; });
+     }
+     const cd = t.closest('[data-cdel]');
+     if (cd) return pmAsk('댓글을 지울까요?', '', '삭제').then((v) => { if (v !== null) bdRun('api_bdCommentDel', [cd.dataset.cdel], '댓글을 지웠습니다.'); });

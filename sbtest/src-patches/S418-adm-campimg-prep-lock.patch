@@ -1,0 +1,50 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 15de46c..9c09bde 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -10555,7 +10555,7 @@
+   }
+ 
+   // 참고 이미지: 올리기
+-  let iaFiles = [], iaBusy = false;
++  let iaFiles = [], iaBusy = false, iaPrep = 0; // (S418) iaPrep = 줄이는 중인 사진 수
+   function compressImage(file, max = 1600, quality = 0.82) {
+     return new Promise((resolve, reject) => {
+       const url = URL.createObjectURL(file), img = new Image();
+@@ -10575,11 +10575,13 @@
+   $('#imgFile').addEventListener('change', async (e) => {
+     const files = Array.from(e.target.files || []); e.target.value = '';
+     if (!files.length) return;
++    // (S418) 여러 장을 줄이는 사이 [올리기]를 누르면 먼저 준비된 사진만 올라가고 나머지는 말없이 빠지거나 「올리지 못했습니다」로 나오던 것 · 창을 닫은 뒤 늦게 끝난 사진이 다음 창에 붙던 것
++    const arr = iaFiles; iaPrep += files.length;
+     $('#imgAddModal').classList.remove('hidden'); renderIa();
+     for (const f of files) {
+-      try { const c = await compressImage(f); iaFiles.push(Object.assign(c, { desc: '', name: f.name, route: RT.imgF && RT.imgF !== '*' ? RT.imgF : '' })); /* (S359) 보고 있던 노선을 고르기 칸에 미리 골라 둠 → 「캠프 공통」으로 바꿀 수 있음 */ }
++      try { const c = await compressImage(f); if (arr === iaFiles) iaFiles.push(Object.assign(c, { desc: '', name: f.name, route: RT.imgF && RT.imgF !== '*' ? RT.imgF : '' })); /* (S359) 보고 있던 노선을 고르기 칸에 미리 골라 둠 → 「캠프 공통」으로 바꿀 수 있음 */ }
+       catch (err) { toast(f.name + ': ' + err.message); }
+-      renderIa();
++      iaPrep--; renderIa();
+     }
+   });
+   function renderIa() {
+@@ -10589,9 +10591,9 @@
+       (() => { const codes = [...new Set(routesOf(curCamp).filter((r) => r.status !== '정지' && r.status !== '중지' && r.code).map((r) => r.code))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })); return codes.length ? '<select class="inp" data-iart="' + i + '" style="margin:4px 0;font-size:13px"' + (x.done || iaBusy ? ' disabled' : '') + '><option value="">캠프 공통 (입구 · 주차 · 상차 위치)</option>' + codes.map((c) => '<option value="' + esc(c) + '"' + (x.route === c ? ' selected' : '') + '>' + esc(c) + ' 노선 사진</option>').join('') + '</select>' : ''; })() +
+       '<small>' + esc(x.name) + (x.done ? ' · 올림' : '') + (x.err ? ' · <b style="color:var(--danger)">' + esc(x.err) + '</b>' : '') + '</small></div>' +
+       (iaBusy || x.done ? '<span></span>' : '<button type="button" class="x" data-iarm="' + i + '" aria-label="빼기">×</button>') + '</div>').join('')
+-      : '<div class="no-memo">사진을 준비하는 중…</div>') +
++      : '<div class="no-memo">사진을 준비하는 중…</div>') + (iaFiles.length && iaPrep > 0 ? '<div class="no-memo">사진 ' + iaPrep + '장을 더 준비하는 중…</div>' : '') +
+       (iaBusy ? '' : '<button type="button" class="btn ghost sm" id="iaMore" style="align-self:flex-start">+ 사진 더 고르기</button>');
+-    $('#iaSave').disabled = iaBusy || !iaFiles.some((x) => !x.done);
++    $('#iaSave').disabled = iaBusy || iaPrep > 0 || !iaFiles.some((x) => !x.done);
+   }
+   $('#iaList').addEventListener('input', (e) => { const t = e.target.closest('[data-ia]'); if (t) iaFiles[+t.dataset.ia].desc = t.value; });
+   $('#iaList').addEventListener('change', (e) => { const t = e.target.closest('[data-iart]'); if (t) iaFiles[+t.dataset.iart].route = t.value; });
+@@ -10603,7 +10605,7 @@
+   $('#iaCancel').addEventListener('click', closeIa);
+   $('#imgAddForm').addEventListener('submit', async (e) => {
+     e.preventDefault();
+-    if (iaBusy) return;
++    if (iaBusy || iaPrep > 0) return;
+     const camp = curCamp, todo = iaFiles.filter((x) => !x.done);
+     if (!todo.length) return;
+     iaBusy = true; renderIa();

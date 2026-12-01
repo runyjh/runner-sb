@@ -1,0 +1,36 @@
+diff --git a/src/Index.html b/src/Index.html
+index 6e4c5cd..58833fb 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2070,6 +2070,7 @@
+ 
+   // 서류 이미지: 고르는 즉시 압축 → 제출 때는 바로 전송
+   const docs = {};
++  let suDocBusy = 0; // (S416) 줄이는 중인 서류 사진 수
+   function compressImage(file, max = 1600, quality = 0.8) {
+     return new Promise((resolve, reject) => {
+       const url = URL.createObjectURL(file), img = new Image();
+@@ -2093,12 +2094,14 @@
+       const file = input.files && input.files[0];
+       if (!file) return;
+       if (!/^image\//.test(file.type)) { toast('이미지 파일만 올릴 수 있습니다.'); input.value = ''; return; }
++      const q = box._q = (box._q || 0) + 1; suDocBusy++; // (S416) 사진을 줄이는 사이(큰 사진 · 느린 폰은 몇 초) [가입 신청]을 누르면 그 서류 없이 가던 것 · 같은 칸을 연달아 고르면 먼저 고른 사진이 남던 것
+       compressImage(file).then((r) => {
++        if (box._q !== q) return;
+         docs[box.dataset.doc] = { data: r.data, mime: r.mime };
+         let img = box.querySelector('img');
+         if (!img) { img = document.createElement('img'); box.appendChild(img); }
+         img.src = r.preview; box.classList.add('done');
+-      }).catch((err) => toast(err.message)).finally(() => { input.value = ''; });
++      }).catch((err) => toast(err.message)).finally(() => { suDocBusy--; input.value = ''; });
+     });
+   });
+ 
+@@ -2140,6 +2143,7 @@
+ 
+   $('#signupForm').addEventListener('submit', (e) => {
+     e.preventDefault();
++    if (suDocBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.'); // (S416 · S407 과 같은 말)
+     const f = collectSignup();
+     if (!checkSignup(f)) return;
+     const btn = $('#suBtn'); btn.disabled = true;

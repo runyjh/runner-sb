@@ -1,0 +1,46 @@
+diff --git a/src/Index.html b/src/Index.html
+index 58833fb..caeb31f 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -4486,7 +4486,7 @@
+   $('#miBack').addEventListener('click', openMyPage);
+   // ───── (S81) 내 정보 수정 ─────
+   // 바꿀 수 있는 것: 기본 정보(연락처·주소·국적·체류자격) · 자격·면허 · 차량 · 정산 계좌(비밀번호 확인) · 사업자 정보 · 서류 사진
+-  const ME = { v: null, docs: {}, files: {}, busy: false };
++  const ME = { v: null, docs: {}, files: {}, busy: false, fBusy: 0, fq: {}, gen: 0 }; // (S417) fBusy = 줄이는 중인 서류 사진 수 · fq = 칸별 고른 순번 · gen = 화면을 연 순번
+   const meBanks = () => [...$$('#suBank option')].map((o) => o.value).filter(Boolean);
+   function meF(k, label, o) {
+     o = o || {}; const v = ME.v.v[k] || '', id = 'me_' + k;
+@@ -4534,7 +4534,7 @@
+   /** (S332) 못 받아 왔을 때 「불러오는 중…」을 그대로 두지 않음 (받아 둔 내용이 있으면 그대로) */
+   function stuckFail(sel) { const el = $(sel); if (el && /불러오는 중/.test(el.textContent)) el.innerHTML = el.tagName === 'SELECT' ? '<option value="">불러오지 못했습니다 · 다시 열어 주세요</option>' : '<div class="pmempty" style="padding:40px 0">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; }
+   function openMyEdit() {
+-    show('myedit'); ME.files = {};
++    show('myedit'); ME.files = {}; ME.fq = {}; ME.gen++;
+     $('#meBody').innerHTML = '<div class="pmempty" style="padding:40px 0">불러오는 중…</div>'; $('#meSave').textContent = '저장';
+     api('api_myProfile', pmTok()).then((r) => { if (!pmOk(r)) return stuckFail('#meBody'); ME.v = r; meRender(); }).catch(() => { stuckFail('#meBody'); netErr(); });
+   }
+@@ -4549,11 +4549,14 @@
+     const box = e.target.closest('[data-mdoc]'); if (!box || e.target.type !== 'file') return;
+     const file = e.target.files && e.target.files[0]; if (!file) return;
+     if (!/^image\//.test(file.type)) { toast('이미지 파일만 올릴 수 있습니다.'); e.target.value = ''; return; }
++    // (S417) 사진을 줄이는 사이 [저장]을 누르면 사진만 빠진 채 저장되던 것 · 같은 칸을 연달아 고르거나 화면을 나갔다 오면 늦게 끝난 앞 사진이 붙던 것
++    const dk = box.dataset.mdoc, q = ME.fq[dk] = (ME.fq[dk] || 0) + 1, gen = ME.gen; ME.fBusy++;
+     compressImage(file).then((c) => {
++      if (gen !== ME.gen || ME.fq[dk] !== q) return;
+       ME.files[box.dataset.mdoc] = { data: c.data, mime: c.mime };
+       let img = box.querySelector('img'); if (!img) { img = document.createElement('img'); box.appendChild(img); }
+       img.src = c.preview; box.classList.add('new'); meMark();
+-    }).catch((err) => toast(err.message)).finally(() => { e.target.value = ''; });
++    }).catch((err) => toast(err.message)).finally(() => { ME.fBusy--; e.target.value = ''; });
+   });
+   $('#meBody').addEventListener('click', (e) => {
+     if (e.target.id !== 'meAddrBtn') return;
+@@ -4568,6 +4571,7 @@
+   });
+   $('#meSave').addEventListener('click', () => {
+     if (!ME.v || ME.busy) return;
++    if (ME.fBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.'); // (S417 · S407 과 같은 말)
+     const ch = meChanges(), files = ME.files;
+     if (!Object.keys(ch).length && !Object.keys(files).length) return toast('바뀐 내용이 없습니다.');
+     const needPw = ['bankName', 'account', 'accountHolder'].some((k) => k in ch), pw = needPw ? $('#mePw').value : '';
