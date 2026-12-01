@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-b9908a60","vat":1796100919202,"upd":"S383 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-92dbd2cb","vat":1796103764067,"upd":"S389 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2520,7 +2520,10 @@
     box.innerHTML = RI.ph.map((x, i) => '<div class="pt" style="background-image:url(' + (x.t ? 'data:image/jpeg;base64,' + x.t : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=') + ')"><button type="button" data-riphdel="' + i + '" aria-label="사진 빼기">✕</button></div>').join('') +
       (RI.ph.length < RI_PH_MAX ? '<label class="add"><b>📷</b>사진 ' + RI.ph.length + '/' + RI_PH_MAX + '<input type="file" accept="image/*" multiple id="riPhIn" hidden></label>' : '');
   }
-  function riView(src, desc) {
+  /** (S389) 지금 사진 창에 떠 있는 것이 그 사진인지 — 닫았거나 다른 사진을 열었으면 늦게 온 큰 사진을 안 넣음 */
+  function riShown(key) { return !$('#riView').classList.contains('hidden') && $('#riView').dataset.k === key; }
+  function riView(src, desc, key) {
+    $('#riView').dataset.k = key || '';
     RI.viewImg = ''; $('#riViewDel').classList.add('hidden');
     $('#riViewDesc').textContent = desc || '';
     $('#riViewImg').innerHTML = '<img alt="사진" src="' + src + '">';
@@ -2537,7 +2540,7 @@
   function riImg(id) {
     const r = RI.cache[RI.campId], im = r && r.images.find((x) => x.id === id); if (!im) return;
     $('#riViewDesc').textContent = im.desc || '';
-    RI.viewImg = id; $('#riViewDel').classList.remove('hidden');
+    RI.viewImg = id; $('#riView').dataset.k = 'c:' + id; $('#riViewDel').classList.remove('hidden');
     const put = (src) => { $('#riViewImg').innerHTML = '<img alt="' + escH(im.desc || '참고 이미지') + '" src="' + src + '">'; };
     put(im.thumb ? 'data:image/jpeg;base64,' + im.thumb : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
     $('#riView').classList.remove('hidden'); syncBack();
@@ -2546,7 +2549,7 @@
     api('api_campImage', tok, id).then((x) => {
       if (!pmOk(x, '이미지를 열지 못했습니다.')) return;
       RI.big[id] = 'data:' + x.mime + ';base64,' + x.data;
-      if (!$('#riView').classList.contains('hidden') && $('#riViewDesc').textContent === (im.desc || '')) put(RI.big[id]);
+      if (riShown('c:' + id)) put(RI.big[id]);
     }).catch(() => netErr());
   }
   $('#riViewDel').addEventListener('click', () => {
@@ -2588,12 +2591,12 @@
     if (np) {
       const [nid, fid] = np.dataset.rinph.split('|'), r = RI.cache[RI.campId], n = r && r.notes.find((x) => x.id === nid), ph = n && (n.photos || []).find((x) => x.f === fid);
       const desc = n ? (n.route || '캠프 전체') + (n.text ? ' · ' + n.text.split('\n')[0].slice(0, 60) : '') : '';
-      if (RI.big[fid]) return riView(RI.big[fid], desc);
-      riView(ph && ph.t ? 'data:image/jpeg;base64,' + ph.t : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', desc);
+      if (RI.big[fid]) return riView(RI.big[fid], desc, 'n:' + fid);
+      riView(ph && ph.t ? 'data:image/jpeg;base64,' + ph.t : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', desc, 'n:' + fid);
       return api('api_routeNotePhoto', pmTok(), nid, fid).then((x) => {
         if (!pmOk(x, '사진을 열지 못했습니다.')) return;
         RI.big[fid] = 'data:' + x.mime + ';base64,' + x.data;
-        if (!$('#riView').classList.contains('hidden') && $('#riViewDesc').textContent === desc) riView(RI.big[fid], desc);
+        if (riShown('n:' + fid)) riView(RI.big[fid], desc, 'n:' + fid);
       }).catch(() => netErr());
     }
     const ed = e.target.closest('[data-riedit]'); if (ed) { RI.edit = ed.dataset.riedit; const n0 = (RI.cache[RI.campId] || { notes: [] }).notes.find((x) => x.id === RI.edit); RI.ph = n0 ? (n0.photos || []).map((x) => ({ f: x.f, t: x.t })) : []; riPaint(); const t = $('#riTx'); if (t) { t.focus(); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return; }
@@ -3733,8 +3736,8 @@
   $('#pmDet').addEventListener('click', (e) => {
     const im = e.target.closest('[data-pmimg]');
     if (im) { // (S166) 캠프 사진 크게
-      const id = im.dataset.pmimg, th = im.querySelector('img'); riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || '');
-      return api('api_campImage', pmTok(), id).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.')) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || ''); }).catch(() => netErr());
+      const id = im.dataset.pmimg, th = im.querySelector('img'); riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || '', 'p:' + id);
+      return api('api_campImage', pmTok(), id).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.') && riShown('p:' + id)) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || '', 'p:' + id); }).catch(() => netErr());
     }
     const d = e.target.closest('[data-dec]');
     if (d) {
@@ -4067,7 +4070,7 @@
   $('#pmSheetB').addEventListener('change', (e) => { const c = e.target.closest('[data-pqc]'); if (!c) return; pqSel[c.dataset.pqc] = c.checked ? 1 : 0; const n = Object.keys(pqSel).filter((k) => pqSel[k]).length, b = $('#pqGo'); if (b) { b.disabled = !n; b.textContent = n ? n + '개 코드 맡기기' : '맡길 코드를 고르세요'; } });
   $('#pmSheetB').addEventListener('click', (e) => {
     const im = e.target.closest('[data-pmimg]');
-    if (im) { const th = im.querySelector('img'); riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || ''); return api('api_campImage', pmTok(), im.dataset.pmimg).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.')) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || ''); }).catch(() => netErr()); }
+    if (im) { const th = im.querySelector('img'), pk = 'p:' + im.dataset.pmimg; riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || '', pk); return api('api_campImage', pmTok(), im.dataset.pmimg).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.') && riShown(pk)) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || '', pk); }).catch(() => netErr()); }
     const tk = e.target.closest('[data-sheettake]');
     if (tk) { const sj = (PMT.jobs || []).find((x) => x.id === tk.dataset.sheettake), sg = sj && sj.grp ? PMT.jobs.filter((x) => x.grp === sj.grp) : []; if (sg.length > 1) { pmSheetClose(); return pmApplyGrp(sj.grp); } return pmTake(tk.dataset.sheettake, true, tk.dataset.add || ''); } // (S235) 여러 코드 묶음이면 카드에서 고른 코드대로 지원 (첫 코드만 지원되던 것)
     const dt = e.target.closest('[data-sheetdet]');

@@ -1,0 +1,58 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 59f5636..cffe69b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4501,13 +4501,15 @@
+   });
+ 
+   // ───── 서류 보기 ─────
+-  let docUrl = null;
++  let docUrl = null, docSeq = 0;
+   function openDoc(kind) {
+     $('#docTitle').textContent = cur.name + ' · ' + DOCS[kind];
+     $('#docView').innerHTML = '<div class="spin"></div>';
+     $('#docDl').classList.add('hidden');
+     $('#docModal').classList.remove('hidden');
++    const dq = ++docSeq; /* (S384) 연달아 누르면 늦게 온 앞 파일이 뒤 창에 들어가지 않게 */
+     api('adm_getDoc', cur.id, kind).then((r) => {
++      if (dq !== docSeq) return;
+       if (!r.ok) { $('#docView').innerHTML = '<div style="color:#fff;padding:24px">' + esc(r.msg) + '</div>'; return; }
+       const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+@@ -4515,7 +4517,7 @@
+       docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+       $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
+       $('#docDl').href = docUrl; $('#docDl').download = r.name || (DOCS[kind] + (/pdf/.test(r.mime) ? '.pdf' : '.jpg')); $('#docDl').classList.remove('hidden');
+-    }).catch(() => { $('#docView').innerHTML = ''; });
++    }).catch(() => { if (dq === docSeq) $('#docView').innerHTML = '<div style="color:#fff;padding:24px">불러오지 못했습니다 · 닫고 다시 눌러 주세요</div>'; }); /* (S384) 끊기면 까만 빈 창 대신 안내 */
+   }
+   // ───── (S88) PC 에서 서류 올리기 · 바꾸기: 칸의 [올리기]/[바꾸기] · 칸에 끌어다 놓기 · 여러 장 한꺼번에 (파일 이름으로 종류 맞춤) ─────
+   const DOC_HINT = { alien: /외국인/, biz: /사업자/, license: /면허/, car: /자동차|차량/, qual: /자격|종사/ };
+@@ -4615,7 +4617,7 @@
+     const k = t.dataset.dropdoc;
+     if (k && fs.length === 1) docFiles(fs, k); else docFiles(fs, null);
+   });
+-  $('#docClose').addEventListener('click', () => { $('#docModal').classList.add('hidden'); $('#docView').innerHTML = ''; if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; } });
++  $('#docClose').addEventListener('click', () => { docSeq++; $('#docModal').classList.add('hidden'); $('#docView').innerHTML = ''; if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; } });
+ 
+   // ───── 뒤로가기 = 이전 화면 (열린 창·서랍이 있으면 먼저 닫음, 첫 화면에서만 앱 종료) ─────
+   const viewHist = [];
+@@ -18479,7 +18481,9 @@
+     $('#docView').innerHTML = '<div class="spin"></div>';
+     $('#docDl').classList.add('hidden');
+     $('#docModal').classList.remove('hidden');
++    const dq = ++docSeq;
+     api('adm_coDocFile', d.id, f.id).then((r) => {
++      if (dq !== docSeq) return;
+       if (!r.ok) { $('#docView').innerHTML = '<div style="color:#fff;padding:24px">' + esc(r.msg) + '</div>'; return; }
+       const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+@@ -18487,7 +18491,7 @@
+       docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+       $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
+       $('#docDl').href = docUrl; $('#docDl').download = r.name || d.name; $('#docDl').classList.remove('hidden');
+-    }).catch(() => { $('#docView').innerHTML = ''; });
++    }).catch(() => { if (dq === docSeq) $('#docView').innerHTML = '<div style="color:#fff;padding:24px">불러오지 못했습니다 · 닫고 다시 눌러 주세요</div>'; }); /* (S384) 끊기면 까만 빈 창 대신 안내 */
+   }
+   function coDocClick(e) {
+     if (e.target.closest('#coDocAdd')) {

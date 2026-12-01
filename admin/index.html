@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-b9908a60","vat":1796100919202,"upd":"S383 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-92dbd2cb","vat":1796103764067,"upd":"S389 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4513,13 +4513,15 @@
   });
 
   // ───── 서류 보기 ─────
-  let docUrl = null;
+  let docUrl = null, docSeq = 0;
   function openDoc(kind) {
     $('#docTitle').textContent = cur.name + ' · ' + DOCS[kind];
     $('#docView').innerHTML = '<div class="spin"></div>';
     $('#docDl').classList.add('hidden');
     $('#docModal').classList.remove('hidden');
+    const dq = ++docSeq; /* (S384) 연달아 누르면 늦게 온 앞 파일이 뒤 창에 들어가지 않게 */
     api('adm_getDoc', cur.id, kind).then((r) => {
+      if (dq !== docSeq) return;
       if (!r.ok) { $('#docView').innerHTML = '<div style="color:#fff;padding:24px">' + esc(r.msg) + '</div>'; return; }
       const bin = atob(r.data), bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -4527,7 +4529,7 @@
       docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
       $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
       $('#docDl').href = docUrl; $('#docDl').download = r.name || (DOCS[kind] + (/pdf/.test(r.mime) ? '.pdf' : '.jpg')); $('#docDl').classList.remove('hidden');
-    }).catch(() => { $('#docView').innerHTML = ''; });
+    }).catch(() => { if (dq === docSeq) $('#docView').innerHTML = '<div style="color:#fff;padding:24px">불러오지 못했습니다 · 닫고 다시 눌러 주세요</div>'; }); /* (S384) 끊기면 까만 빈 창 대신 안내 */
   }
   // ───── (S88) PC 에서 서류 올리기 · 바꾸기: 칸의 [올리기]/[바꾸기] · 칸에 끌어다 놓기 · 여러 장 한꺼번에 (파일 이름으로 종류 맞춤) ─────
   const DOC_HINT = { alien: /외국인/, biz: /사업자/, license: /면허/, car: /자동차|차량/, qual: /자격|종사/ };
@@ -4627,7 +4629,7 @@
     const k = t.dataset.dropdoc;
     if (k && fs.length === 1) docFiles(fs, k); else docFiles(fs, null);
   });
-  $('#docClose').addEventListener('click', () => { $('#docModal').classList.add('hidden'); $('#docView').innerHTML = ''; if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; } });
+  $('#docClose').addEventListener('click', () => { docSeq++; $('#docModal').classList.add('hidden'); $('#docView').innerHTML = ''; if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; } });
 
   // ───── 뒤로가기 = 이전 화면 (열린 창·서랍이 있으면 먼저 닫음, 첫 화면에서만 앱 종료) ─────
   const viewHist = [];
@@ -6669,6 +6671,7 @@
 
   // ───── 계정관리 (다른 서비스 계정) ─────
   let AC = { accounts: [], categories: [], camps: [] }, acCat = '전체', acEdit = null;
+  const acHideT = {}; /* (S385) 계정마다 저절로 가리는 타이머 — 다시 볼 때 · 가릴 때 지움 */
   const acShown = {}; // id → 보이는 동안의 비밀번호 (20초 뒤 다시 가림)
   function loadAccounts() {
     api('adm_accList').then((r) => { if (!r.ok) return toast(r.msg); AC = r; acFill(); renderAccounts(); }).catch(() => {});
@@ -6750,11 +6753,11 @@
     const sh = e.target.closest('[data-pw-show]');
     if (sh) {
       const id = sh.dataset.pwShow;
-      if (acShown[id]) { delete acShown[id]; renderAccounts(); return; }
+      if (acShown[id]) { clearTimeout(acHideT[id]); delete acShown[id]; renderAccounts(); return; }
       api('adm_accReveal', id, 'view').then((r) => {
         if (!r.ok) return toast(r.msg);
         acShown[id] = r.password; renderAccounts();
-        setTimeout(() => { if (acShown[id]) { delete acShown[id]; renderAccounts(); } }, 20000);
+        clearTimeout(acHideT[id]); acHideT[id] = setTimeout(() => { if (acShown[id]) { delete acShown[id]; renderAccounts(); } }, 20000);
       }).catch(() => {});
       return;
     }
@@ -7995,7 +7998,7 @@
       renderCampList(); renderCampMain();
     }).catch(() => {});
   }
-  $('#rtReload').addEventListener('click', () => { if (!pricesLeaveOk() || !xpLeaveOk()) return; pdirty = {}; adirty = {}; RVOL = null; RP.loaded = false; if (rpViewOn()) return $('#rpReload').click(); loadRoutes().then(() => { if (xpOn) xpRender(); toast('새로 불러왔습니다.'); }); });
+  $('#rtReload').addEventListener('click', () => { if (!pricesLeaveOk() || !xpLeaveOk()) return; pdirty = {}; adirty = {}; RVOL = null; RP.loaded = false; if (rpViewOn()) return $('#rpReload').click(); loadRoutes().then(() => { if (xpOn) xpRender(); if (RTV.tab === 'fee') feShow(); toast('새로 불러왔습니다.'); }); });
 
   // 왼쪽 캠프 목록
   /** 기본 회전이 D1·D2·F3 전부가 아니면 배지 ('2회전 D1·D2') */
@@ -8360,7 +8363,7 @@
   $('#rtvTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-rtv]'); if (b && b.dataset.rtv !== RTV.tab) rtvShow(b.dataset.rtv); });
   // ───── (S381) 노선관리 › 협상·수수료: 매년 본사와 원청단가 협상 — 기준 연도 정산서(마지막 달 단가 · 수량)와 새 단가 비교 · 수수료 % · 협상안 저장 · 반영(지금 / 적용 시작일 새벽 자동) ─────
   //  라우트 코드 단위 · 수수료 매출 = (원청 − 고정단가) × 기준 연도 정산서 수량 · 새 단가 · 수수료를 넣은 라우트만 반영 (나머지는 단가표 그대로)
-  const NG = { base: String(Math.max(2026, new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0))), camp: '', st: '사용', q: '', bd: {}, plan: {}, ed: {}, meta: { start: '', auto: false }, metaDirty: false, busy: false, ver: 0, logOn: false, log: null };
+  const NG = { base: String(Math.max(2026, new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0))), camp: '', st: '사용', q: '', bd: {}, plan: {}, ed: {}, meta: { start: '', auto: false }, metaDirty: false, busy: false, ver: 0, logOn: false, log: null, err: {} };
   const ngTarget = () => String(+NG.base + 1);
   const feNum = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
   const feWon = (n) => (n == null ? '-' : (Math.round(n * 10) / 10).toLocaleString('ko-KR'));
@@ -8375,8 +8378,10 @@
   }
   function feShow() {
     const b = NG.base, t = ngTarget(), v = ++NG.ver;
-    if (!NG.bd[b]) api('adm_negoBase', b).then((r) => { if (r && r.ok) { NG.bd[r.year] = r; if (RTV.tab === 'fee' && v === NG.ver) feRenderRows(); } else if (r) toast(r.msg); }).catch(() => {});
-    if (!NG.plan[t]) api('adm_negoGet', t).then((r) => { if (r && r.ok) { ngSetPlan(r); if (RTV.tab === 'fee' && v === NG.ver) feRender(); } else if (r) toast(r.msg); }).catch(() => {});
+    // (S387) 못 받아 오면(끊김 · 서버 거절) 「불러오는 중…」이 계속 남던 것 → 안내 · 협상안을 못 받은 동안은 저장 · 반영 잠금 (빈 화면에서 저장하면 그 해 협상안이 통째로 바뀜)
+    const bad = (k, r) => { NG.err[k] = 1; if (r && r.msg) toast(r.msg); if (RTV.tab === 'fee' && v === NG.ver) feRender(); };
+    if (!NG.bd[b]) { delete NG.err['b' + b]; api('adm_negoBase', b).then((r) => { if (r && r.ok) { NG.bd[r.year] = r; if (RTV.tab === 'fee' && v === NG.ver) feRenderRows(); } else bad('b' + b, r); }).catch(() => bad('b' + b)); }
+    if (!NG.plan[t]) { delete NG.err['p' + t]; NG.meta = { start: '', auto: false }; api('adm_negoGet', t).then((r) => { if (r && r.ok) { ngSetPlan(r); if (RTV.tab === 'fee' && v === NG.ver) feRender(); } else bad('p' + t, r); }).catch(() => bad('p' + t)); }
     else { NG.meta = Object.assign({}, NG.plan[t].meta); }
     feRender();
   }
@@ -8424,7 +8429,7 @@
         '<input class="inp" id="ngBulk" placeholder="예: +3% · +20 · 930" style="width:140px" autocomplete="off"><button class="btn sm ghost" id="ngBulkGo" title="보이는 라우트의 새 원청단가를 기준 단가에서 한꺼번에 (+3% = 기준 × 1.03 반올림 · +20 = 기준 + 20원 · 930 = 모두 930원)">보이는 줄에 일괄</button>' +
         '<span style="margin-left:12px">적용 시작일</span> <input class="inp" type="date" id="ngStart" value="' + esc(NG.meta.start || '') + '"><label class="check"><input type="checkbox" id="ngAuto"' + (NG.meta.auto ? ' checked' : '') + '> 그날 새벽 자동 반영</label>' +
         '<div class="grow"><span id="feMsg"></span><button class="btn sm ghost" id="feReset">되돌리기</button><button class="btn sm ghost" id="ngSave">협상안 저장</button><button class="btn sm" id="feApply">지금 반영하기</button></div>' +
-      '</div><div id="ngState" style="font-size:12.5px;margin:-2px 0 8px;color:var(--sub)">' + (pm.appliedAt ? '✅ ' + esc(t) + '년 협상안 반영 완료 · ' + esc(pm.appliedAt) + ' · ' + esc(pm.appliedBy || '') : pm.auto && pm.start ? '⏰ ' + esc(pm.start) + ' 새벽에 자동 반영 예약됨' : '') + '</div>' +
+      '</div><div id="ngState" style="font-size:12.5px;margin:-2px 0 8px;color:var(--sub)">' + (!NG.plan[t] ? (NG.err['p' + t] ? '⚠ ' + esc(t) + '년 협상안을 불러오지 못했습니다 · 잠시 후 다시 열어 주세요 (그때까지 저장 · 반영은 잠급니다)' : '협상안 불러오는 중…') : pm.appliedAt ? '✅ ' + esc(t) + '년 협상안 반영 완료 · ' + esc(pm.appliedAt) + ' · ' + esc(pm.appliedBy || '') : pm.auto && pm.start ? '⏰ ' + esc(pm.start) + ' 새벽에 자동 반영 예약됨' : '') + '</div>' +
       '<div class="fe-k" id="feKpi"></div>' +
       '<div class="table-wrap pt"><table><thead><tr><th>캠프</th><th>라우트</th><th title="기준 연도 정산서 배송 수량 (배송 + 반품)">' + esc(NG.base) + ' 수량</th><th title="단가표 원청단가 (정산서 마지막 달 단가와 다르면 아래 작은 글씨)">원청단가</th><th>' + esc(t) + ' 원청</th><th>차이</th><th title="차이 × 기준 수량">매출 영향</th><th>수수료</th><th title="수수료가 있으면 새 원청 × (100 − %) ÷ 100 (내림)">새 고정단가</th></tr></thead><tbody id="feRows"></tbody></table>' +
       '<div class="empty hidden" id="feEmpty"></div></div>' +
@@ -8448,7 +8453,7 @@
         '<td class="num">' + feWon(x.p2n) + (x.p2n !== x.p2c && x.p2c != null ? '<span class="fe-old">← ' + feWon(x.p2c) + '</span>' : '') + '</td></tr>';
     }).join('');
     const em = $('#feEmpty'); em.classList.toggle('hidden', !!list.length);
-    em.textContent = d ? (d.months.length ? '조건에 맞는 라우트가 없습니다.' : NG.base + '년 정산서가 없습니다. 기준 연도를 바꿔 보세요.') : '정산서 불러오는 중…';
+    em.textContent = d ? (d.months.length ? '조건에 맞는 라우트가 없습니다.' : NG.base + '년 정산서가 없습니다. 기준 연도를 바꿔 보세요.') : NG.err['b' + NG.base] ? '정산서를 불러오지 못했습니다 · 잠시 후 다시 열어 주세요' : '정산서 불러오는 중…';
     feKpi(list, d);
   }
   // (S382) 협상 단가 이력: 반영할 때마다 바뀐 라우트 (캠프 · 검색 칸을 같이 따름)
@@ -8480,7 +8485,8 @@
       if (x.np !== '') n++;
     });
     const nm = d ? d.months.length : 0, cls = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
-    $('#feKpi').innerHTML = !nm ? '<div style="grid-column:1/-1"><div class="a">' + (d ? esc(NG.base) + '년 정산서가 없습니다' : '정산서 불러오는 중…') + '</div></div>' :
+    $('#feKpi').innerHTML = !nm ? '<div style="grid-column:1/-1"><div class="a">' + (d ? esc(NG.base) + '년 정산서가 없습니다' : NG.err['b' + NG.base] ? '정산서를 불러오지 못했습니다 · 잠시 후 다시 열어 주세요' : '정산서 불러오는 중…') + '</div></div>' :
+      !q ? '<div style="grid-column:1/-1"><div class="a">보이는 라우트에는 ' + esc(NG.base) + '년 정산서 수량이 없습니다</div></div>' : /* (S386) 수량 0 으로 나눠 「NaN」이 보이던 것 */
       '<div><div class="a">평균 원청단가 (수량 가중)</div><div class="b">' + feWon(r0 / q) + ' → <span class="' + cls(r1 - r0) + '">' + feWon(r1 / q) + '</span></div><div class="a">' + sgn(r1 / q - r0 / q, feWon) + '원 · ' + sgn((r1 - r0) / r0 * 100, fePct) + ' · 새 단가 ' + n + '줄</div></div>' +
       '<div><div class="a">원청 매출 (' + esc(NG.base) + ' 수량 기준)</div><div class="b ' + cls(r1 - r0) + '">' + sgn(r1 - r0, feMan) + '</div><div class="a">' + feMan(r0) + ' → ' + feMan(r1) + ' · 정산서 ' + nm + '개월</div></div>' +
       '<div><div class="a">수수료 매출</div><div class="b">' + feMan(f0) + ' → <span class="' + cls(f1 - f0) + '">' + feMan(f1) + '</span></div><div class="a">평균 수수료 ' + fePct(r0 ? f0 / r0 * 100 : null) + ' → ' + fePct(r1 ? f1 / r1 * 100 : null) + '</div></div>' +
@@ -8488,7 +8494,8 @@
     $('#feSum').textContent = '라우트 ' + list.length + '개 · ' + (d ? '정산서 ' + (d.months.length ? d.months.map((m) => +m.slice(5)).join(', ') + '월' : '없음') : '');
     const dn = ngDirtyN();
     $('#feMsg').textContent = dn ? '저장 안 함 ' + Object.keys(NG.ed).length + '줄' + (NG.metaDirty ? ' · 시작일' : '') : '';
-    $('#ngSave').disabled = !dn || NG.busy; $('#feReset').disabled = !dn || NG.busy; $('#feApply').disabled = NG.busy;
+    const np = !NG.plan[ngTarget()]; // (S387) 협상안을 아직 못 받음
+    $('#ngSave').disabled = !dn || NG.busy || np; $('#feReset').disabled = !dn || NG.busy; $('#feApply').disabled = NG.busy || np;
   }
   function ngEdit(ak, k, v) {
     const pl = (NG.plan[ngTarget()] || { rows: {} }).rows[ak] || {}, orig = k === 'p1' ? (pl.newP1 || '') : (pl.fee || '');
@@ -8550,9 +8557,9 @@
       });
       feRenderRows(); return toast(n + '줄에 새 원청단가를 넣었습니다. (협상안 저장을 눌러야 저장됩니다)');
     }
-    if (id === 'ngSave') { if (!NG.busy) ngSave(); return; }
+    if (id === 'ngSave') { if (!NG.busy && NG.plan[ngTarget()]) ngSave(); return; }
     if (id === 'ngLogBtn') { NG.logOn = !NG.logOn; e.target.textContent = NG.logOn ? '이력 닫기' : '📜 단가 이력'; $('#ngLog').classList.toggle('hidden', !NG.logOn); if (NG.logOn) { ngLogLoad(); $('#ngLog').scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
-    if (id !== 'feApply' || NG.busy) return;
+    if (id !== 'feApply' || NG.busy || !NG.plan[ngTarget()]) return;
     const t = ngTarget(), list = xpRows().map(feRow).filter((x) => x.np !== '' || x.fe !== '');
     if (!list.length) return toast('반영할 새 단가 · 수수료가 없습니다.');
     const lines = list.map((x) => x.r.c.name + ' ' + x.r.code + ' : ' + (x.np !== '' ? '원청 ' + feWon(x.p1c) + ' → ' + won(x.np) : '원청 그대로') + (x.fe !== '' ? ' · 수수료 ' + x.fe + '%' : '') + ' · 고정 ' + feWon(x.p2c) + ' → ' + feWon(x.p2n));
@@ -17187,7 +17194,7 @@
           '</tbody></table></div><div class="m-actions" style="justify-content:flex-start"><button class="btn" id="bkListSave" disabled>바뀐 분류 저장</button><span class="sub" id="bkDirty"></span></div>' :
           '<div class="empty">' + esc(ymTitle(S.month)) + ' 통장 내역이 없습니다. [통장 내역 올리기]로 은행 파일을 올려 주세요.</div>');
       S.dirty = {};
-      $('#bkMonth').addEventListener('change', (e) => { S.month = e.target.value; load(); });
+      $('#bkMonth').addEventListener('change', (e) => { const dn = Object.keys(S.dirty).length; if (dn && !confirm('저장하지 않은 분류 ' + dn + '줄이 있습니다. 저장하지 않고 다른 달로 갈까요?')) { e.target.value = S.month; return; } S.month = e.target.value; load(); }); /* (S388) 묻지 않고 사라지던 것 */
       $('#bkUp').addEventListener('click', () => $('#bkFile').click());
       $('#bkFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) onFile(f); });
       const lr = $('#bkListRows');
@@ -18491,7 +18498,9 @@
     $('#docView').innerHTML = '<div class="spin"></div>';
     $('#docDl').classList.add('hidden');
     $('#docModal').classList.remove('hidden');
+    const dq = ++docSeq;
     api('adm_coDocFile', d.id, f.id).then((r) => {
+      if (dq !== docSeq) return;
       if (!r.ok) { $('#docView').innerHTML = '<div style="color:#fff;padding:24px">' + esc(r.msg) + '</div>'; return; }
       const bin = atob(r.data), bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -18499,7 +18508,7 @@
       docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
       $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
       $('#docDl').href = docUrl; $('#docDl').download = r.name || d.name; $('#docDl').classList.remove('hidden');
-    }).catch(() => { $('#docView').innerHTML = ''; });
+    }).catch(() => { if (dq === docSeq) $('#docView').innerHTML = '<div style="color:#fff;padding:24px">불러오지 못했습니다 · 닫고 다시 눌러 주세요</div>'; }); /* (S384) 끊기면 까만 빈 창 대신 안내 */
   }
   function coDocClick(e) {
     if (e.target.closest('#coDocAdd')) {
