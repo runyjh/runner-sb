@@ -14231,7 +14231,10 @@ function hbItems_(info) {
     // (S38) 처음 가는 노선 알림(매일 18시) · 예약 작업 실패 기록
     if (o.first) { rows.push('처음 가는 노선 알림(매일 18시): ' + msText_(o.first) + ' (' + ago(o.first) + ')'); if (now - o.first > 30 * 3600000) bad.push('처음 가는 노선 알림이 ' + ago(o.first) + ' 이후로 돌지 않았습니다 (매일 18시)'); }
     else rows.push('처음 가는 노선 알림: 아직 기록 없음 (다음 18시부터 기록)');
-    const HBK = { cleanupSessions: 'night', firstRunNotify: 'first' }, HBN = { cleanupSessions: '새벽 작업', firstRunNotify: '처음 가는 노선 알림' };
+    /* (S443) 아침 작업(매일 7시 · 밤사이 미룬 알림 · 품앗이 다시 알림)도 같은 규칙: 마지막 실행 시각 · 그 뒤에 성공하면 실패 경고가 사라짐 · 이름은 우리말로 */
+    if (o.morning) { rows.push('아침 작업(밤사이 미룬 알림 · 매일 7시): ' + msText_(o.morning) + ' (' + ago(o.morning) + ')'); if (now - o.morning > 30 * 3600000) bad.push('아침 작업이 ' + ago(o.morning) + ' 이후로 돌지 않았습니다 (매일 아침 7시)'); }
+    else rows.push('아침 작업: 아직 기록 없음 (다음 아침 7시부터 기록)');
+    const HBK = { cleanupSessions: 'night', firstRunNotify: 'first', pushQuietFlush: 'morning' }, HBN = { cleanupSessions: '새벽 작업', firstRunNotify: '처음 가는 노선 알림', pushQuietFlush: '아침 작업(밤사이 미룬 알림)' };
     Object.keys(o.fail || {}).forEach(function (fn) {
       const f = o.fail[fn]; if (!f || !f.at || now - f.at > 48 * 3600000 || (o[HBK[fn]] || 0) > f.at) return; // 그 뒤에 성공했으면 경고 안 함
       bad.push((HBN[fn] || fn) + ' 실패 (' + msText_(f.at) + '): ' + String(f.msg || '').slice(0, 120));
@@ -16637,7 +16640,7 @@ function pushQuietFlush() {
   try { pmRemind_('today'); } catch (e) { softFail_('품앗이 고르기 다시 알림(아침) 실패', e); } // (S176) 아침 7시: 오늘 밤 입차인데 지원자를 아직 안 고른 일감
   const sp = PropertiesService.getScriptProperties();
   let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
-  if (!sp.getProperty(PUSH_QUIET.PROP)) return { jobs: 0, sent: 0 };
+  if (!sp.getProperty(PUSH_QUIET.PROP)) { try { hbMark_('morning'); } catch (x) { /* 무시 */ } return { jobs: 0, sent: 0 }; } /* (S443) 아침 작업이 돌았다는 표시 — 예전: 한 번 실패하면 다음 날 잘 돌아도 대시보드 경고가 48시간 남음 */
   sp.deleteProperty(PUSH_QUIET.PROP); _props = null;
   const open = {}; readAll_(SH.PJOB).forEach(function (j) { if (j.id && (j.status === PST.OPEN || j.status === PST.TALK) && !pmPast_(j)) open[j.id] = 1; });
   const per = {};
@@ -16648,6 +16651,7 @@ function pushQuietFlush() {
     return { driverId: d, title: '📢 밤사이 새 품앗이 일감 ' + xs.length + '건', text: xs.map(function (x) { return String(x.b || '').replace(/^.*?기사님이 /, '').replace(/ 일감을 올렸습니다\..*$/, ''); }).slice(0, 4).join(' · ') + (xs.length > 4 ? ' 외' : '') + ' — 품앗이에서 확인해 주세요.', jobId: 'PM-LIST', kind: 'newjob' };
   });
   const sent = list.length ? pmPushSend_(list) : 0;
+  try { hbMark_('morning'); } catch (x) { /* 무시 */ }
   return { jobs: q.length, people: list.length, sent: sent };
 }
 /**
