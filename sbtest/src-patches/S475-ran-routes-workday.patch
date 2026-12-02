@@ -1,0 +1,19 @@
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index 0de80aa..dc78c8c 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -261,11 +261,13 @@ function rpfRanRoutes_(driverId, camp, limit) {
+   const pd = stlPeriodOfToday_(), today = todayText_(), rec = {};
+   const s = rpfMyCells_(driverId, pd.from, pd.to); // 기간 전체를 한 번 읽고 아래에서 오늘까지만 (rpfWorkDays_ 와 같은 읽기 재사용)
+   const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); });
++  // (S475) 「입차한 라우트」도 근무일 규칙(S118 · schWorkDay_)으로: 예전에는 휴무 · 휴가 · 병가 · 미입차만 빼서 「용차 212A」 · 「노쇼 212A」 · 남의 아이디 「업무등록」 · 「추가업무등록」 칸의 노선도 입차한 것으로 셌음 (출근일 rpfWorkDays_ 는 안 셈 → 일수 · 예상 금액이 빈 노선이 목록에 뜸)
++  const subs = (function () { try { return schLinkNow_().subsOf(String(driverId)); } catch (e) { return []; } })();
+   const scan = function (cells, defCamp, defRoute) {
+     Object.keys(cells || {}).forEach(function (d) {
+       if (d < pd.from || d > pd.to || d > today) return;
+       let v = String(cells[d] || '').toUpperCase();
+-      if (!v || /휴무|휴가|병가|미입차|비고/.test(v)) return;
++      if (!v || /휴무|휴가|병가|미입차|비고/.test(v) || !schWorkDay_(String(cells[d] || ''), subs)) return;
+       if (v === '출근' && defRoute) v = defRoute.toUpperCase(); // 추가 배정 줄의 '출근' = 그 캠프 배정 노선
+       let cp = defCamp;
+       campShorts.forEach(function (c) { if (c && v.indexOf(c.toUpperCase()) >= 0) cp = c; });
