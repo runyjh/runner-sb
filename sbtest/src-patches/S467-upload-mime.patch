@@ -1,0 +1,87 @@
+diff --git a/src/Board.gs b/src/Board.gs
+index 854974f..cdc3593 100644
+--- a/src/Board.gs
++++ b/src/Board.gs
+@@ -142,7 +142,7 @@ function api_bdSave(token, post) {
+     bdCheck_(f.title + ' ' + f.body);
+     let attachUrl = null;
+     if (post.attach && post.attach.data) {
+-      if (!/^image\//.test(String(post.attach.mime))) fail_('사진(이미지)만 올릴 수 있습니다.');
++      if (!imgMimeOk_(post.attach.mime)) fail_('사진(이미지)만 올릴 수 있습니다.');
+       if (String(post.attach.data).length > CFG.MAX_FILE_B64) fail_('사진이 너무 큽니다.');
+       const ext = /png/.test(post.attach.mime) ? '.png' : '.jpg';
+       const file = bdFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(post.attach.data), post.attach.mime, (todayText_() + '_' + u.info.name + '_' + f.title).replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 80) + ext));
+diff --git a/src/Code.gs b/src/Code.gs
+index 03b7eaa..2bccfcb 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1192,6 +1192,8 @@ function req_(v, label, max) {
+   if (s.length > (max || 200)) fail_(josa_(label, '이', '가') + ' 너무 깁니다.');
+   return s;
+ }
++/** (S467) 올리는 사진의 종류 글자는 정해진 것만 통과 — 이 글자가 그대로 저장되어 사진을 여는 화면에 다시 나가므로, 따옴표가 섞인 글자나 사진이 아닌 종류(svg · html)를 넣지 못하게 */
++function imgMimeOk_(m) { return /^image\/(jpeg|jpg|png|webp|gif)$/.test(String(m == null ? '' : m)); }
+ const LICENSE_TYPES = ['1종 대형', '1종 보통', '2종 보통', '특수 대형견인', '특수 소형견인'];
+ 
+ function validateSignup_(f) {
+@@ -1378,7 +1380,7 @@ function api_signup(form, files) {
+       const x = files[k];
+       if (DOCS[k].opt && (!x || !x.data)) return; // 선택 서류
+       if (!x || !x.data) fail_(DOCS[k].label + ' 이미지를 올려 주세요.');
+-      if (!/^image\//.test(String(x.mime))) fail_(DOCS[k].label + '는 이미지 파일만 올릴 수 있습니다.');
++      if (!imgMimeOk_(x.mime)) fail_(DOCS[k].label + '는 이미지 파일만 올릴 수 있습니다.');
+       if (String(x.data).length > CFG.MAX_FILE_B64) fail_(DOCS[k].label + ' 이미지가 너무 큽니다.');
+     });
+ 
+@@ -1659,6 +1661,7 @@ function api_myProfileSave(token, changes, files, pw) {
+       cache_().remove(fk);
+     }
+     // 서류 사진: 잠금 밖에서 내 서류 폴더(없으면 새로)에 올림 · 예전 사진은 지우지 않음
++    if (docKeys.some(function (k) { return !imgMimeOk_(files[k].mime || 'image/jpeg'); })) fail_('서류는 사진(이미지)만 올릴 수 있습니다.'); /* (S467) 가입 때와 같은 검사 — 예전에는 종류를 안 봄 */
+     if (docKeys.some(function (k) { return String(files[k].data).length > 6 * 1024 * 1024; })) fail_('사진이 너무 큽니다. 다시 찍어 주세요.');
+     const urls = docKeys.length ? drvDocPut_(me, files, docKeys, '서류 보관 폴더가 설정되지 않았습니다. 사무실에 알려 주세요.') : {};
+     const who = { name: me.name + ' (기사앱 본인)', loginId: me.loginId };
+@@ -3467,7 +3470,7 @@ function noticeSave_(a, n) {
+     const add = Array.isArray(n.add) ? n.add : [];
+     if (add.length > NT_MAX_PHOTOS) fail_('사진은 ' + NT_MAX_PHOTOS + '장까지 올릴 수 있습니다.');
+     const newUrls = add.map(function (x, i) {
+-      if (!x || !/^image\//.test(String(x.mime))) fail_('사진(이미지)만 올릴 수 있습니다.');
++      if (!x || !imgMimeOk_(x.mime)) fail_('사진(이미지)만 올릴 수 있습니다.');
+       if (String(x.data || '').length > CFG.MAX_FILE_B64) fail_('사진이 너무 큽니다.');
+       return ntFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(x.data), x.mime, (todayText_() + '_' + f.title + '_' + (i + 1)).replace(/[\\\/:*?"<>|]/g, '_').slice(0, 80) + (/png/.test(x.mime) ? '.png' : '.jpg'))).getUrl();
+     });
+@@ -4615,7 +4618,7 @@ function adm_campImageAdd(token, campId, img) {
+   return run_(function () {
+     requireAdmin_(token);
+     img = img || {};
+-    if (!img.data || !/^image\//.test(String(img.mime))) fail_('이미지 파일만 올릴 수 있습니다.');
++    if (!img.data || !imgMimeOk_(img.mime)) fail_('이미지 파일만 올릴 수 있습니다.');
+     if (String(img.data).length > CFG.MAX_FILE_B64) fail_('이미지가 너무 큽니다.');
+     const desc = cleanDesc_(img.desc);
+     const row = findRow_(SH.CAMPS, 'id', String(campId || ''));
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 820f5ac..6c8b821 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -589,7 +589,7 @@ function api_pmSave(token, job) {
+     // 첨부 (이미지 1장) — 잠금 밖에서 올린다
+     let attachUrl = null;
+     if (job.attach && job.attach.data && ext) {
+-      if (!/^image\//.test(String(job.attach.mime))) fail_('첨부는 이미지 파일만 올릴 수 있습니다.');
++      if (!imgMimeOk_(job.attach.mime)) fail_('첨부는 이미지 파일만 올릴 수 있습니다.');
+       if (String(job.attach.data).length > CFG.MAX_FILE_B64) fail_('이미지가 너무 큽니다.');
+       const ext = /png/.test(job.attach.mime) ? '.png' : '.jpg';
+       const file = pmFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(job.attach.data), job.attach.mime, (f.date + '_' + f.camp + '_' + (f.route || f.area) + '_' + u.info.name).replace(/[\\\/:*?"<>|]/g, ' ') + ext));
+diff --git a/src/RouteInfo.gs b/src/RouteInfo.gs
+index 490d1d2..f15abb4 100644
+--- a/src/RouteInfo.gs
++++ b/src/RouteInfo.gs
+@@ -36,7 +36,7 @@ function rnTrash_(fileIds) {
+ /** 새 사진 올리기 (잠금 밖에서): 올린 것 [{ f, t }] */
+ function rnUpload_(items, camp, route, name) {
+   return items.map(function (x, i) {
+-    if (!/^image\//.test(str_(x.mime))) fail_('사진(이미지)만 올릴 수 있습니다.');
++    if (!imgMimeOk_(x.mime)) fail_('사진(이미지)만 올릴 수 있습니다.');
+     if (String(x.data).length > CFG.MAX_FILE_B64) fail_('사진이 너무 큽니다.');
+     const fname = (todayText_() + '_' + camp + '_' + (route || '캠프전체') + '_' + name + '_' + (i + 1)).replace(/[\\\/:*?"<>|]/g, ' ') + (/png/.test(x.mime) ? '.png' : '.jpg');
+     const file = rnFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(x.data), x.mime, fname));

@@ -1,0 +1,36 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 8192be8..d4dc26e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4514,6 +4514,7 @@
+ 
+   // ───── 서류 보기 ─────
+   let docUrl = null, docSeq = 0;
++  const docKind = (m) => { m = String(m || '').toLowerCase(); return m === 'application/pdf' ? m : /^image\/(jpeg|jpg|png|webp|gif|bmp|heic|heif)$/.test(m) ? m : 'application/octet-stream'; }; /* (S470) 서류 보기 창에 쓸 종류: PDF · 사진만 그대로, 그 밖(html · svg 등)은 열어도 실행되지 않는 종류로 */
+   function openDoc(kind) {
+     $('#docTitle').textContent = cur.name + ' · ' + DOCS[kind];
+     $('#docView').innerHTML = '<div class="spin"></div>';
+@@ -4526,8 +4527,9 @@
+       const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+       if (docUrl) URL.revokeObjectURL(docUrl);
+-      docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+-      $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
++      const dPdf = docKind(r.mime) === 'application/pdf'; /* (S470) 종류 글자에 pdf 가 들어 있기만 하면 창 안의 창(iframe)으로 열던 것 → 정확히 PDF 일 때만 · 그 밖에는 사진으로만 */
++      docUrl = URL.createObjectURL(new Blob([bytes], { type: docKind(r.mime) }));
++      $('#docView').innerHTML = dPdf ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
+       $('#docDl').href = docUrl; $('#docDl').download = r.name || (DOCS[kind] + (/pdf/.test(r.mime) ? '.pdf' : '.jpg')); $('#docDl').classList.remove('hidden');
+     }).catch(() => { if (dq === docSeq) $('#docView').innerHTML = '<div style="color:#fff;padding:24px">불러오지 못했습니다 · 닫고 다시 눌러 주세요</div>'; }); /* (S384) 끊기면 까만 빈 창 대신 안내 */
+   }
+@@ -18690,8 +18692,9 @@
+       const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+       if (docUrl) URL.revokeObjectURL(docUrl);
+-      docUrl = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+-      $('#docView').innerHTML = /pdf/.test(r.mime) ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
++      const dPdf = docKind(r.mime) === 'application/pdf'; /* (S470) 종류 글자에 pdf 가 들어 있기만 하면 창 안의 창(iframe)으로 열던 것 → 정확히 PDF 일 때만 · 그 밖에는 사진으로만 */
++      docUrl = URL.createObjectURL(new Blob([bytes], { type: docKind(r.mime) }));
++      $('#docView').innerHTML = dPdf ? '<iframe src="' + docUrl + '"></iframe>' : '<img alt="" src="' + docUrl + '">';
+       $('#docDl').href = docUrl; $('#docDl').download = r.name || d.name; $('#docDl').classList.remove('hidden');
+     }).catch(() => { if (dq === docSeq) $('#docView').innerHTML = '<div style="color:#fff;padding:24px">불러오지 못했습니다 · 닫고 다시 눌러 주세요</div>'; }); /* (S384) 끊기면 까만 빈 창 대신 안내 */
+   }

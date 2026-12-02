@@ -1,0 +1,57 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 2bccfcb..1440cbf 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1291,6 +1291,8 @@ function handoffMap_() { let m = {}; try { m = JSON.parse(PropertiesService.getS
+ function api_handoffMake(token) {
+   return run_(function () {
+     const s = getSession_(token); if (!s) return { ok: false, code: 'EXPIRED' };
++    const hi = driverInfo_(s.d); /* (S468) 다른 기사앱 함수와 같은 확인 — 비밀번호를 바꾸기 전의 로그인(끊겨야 할 기기)으로 새 로그인을 만들어 가지 못하게 */
++    if (!hi || hi.status !== ST.ACTIVE || !sessionAfterPw_(s.c, hi.pwChangedAt)) return { ok: false, code: 'EXPIRED' };
+     const lock = scriptLock_(); if (!lock.tryLock(10000)) return { ok: false, code: 'BUSY' };
+     try {
+       const code = newToken_(), m = handoffMap_();
+@@ -3412,7 +3414,7 @@ function api_ntPhoto(token, id, i) {
+   return run_(function () {
+     const s = getSession_(token);
+     const info = s ? driverInfo_(s.d) : null;
+-    if (!s || !info || info.status !== ST.ACTIVE) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' };
++    if (!s || !info || info.status !== ST.ACTIVE || !sessionAfterPw_(s.c, info.pwChangedAt)) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' }; /* (S468) 비밀번호를 바꾼 뒤의 로그인만 */
+     let camp = info.camp || '';
+     if (info.campId) { const c = master_().camps.filter(function (x) { return x.id === info.campId; })[0]; if (c) camp = c.name; }
+     const row = findRow_(SH.NOTICE, 'id', String(id || ''));
+diff --git a/src/FakeDel.gs b/src/FakeDel.gs
+index 91d933b..d6fa5d7 100644
+--- a/src/FakeDel.gs
++++ b/src/FakeDel.gs
+@@ -382,7 +382,7 @@ function api_fakeAck(token, keys) {
+   return run_(function () {
+     const s = getSession_(token);
+     const info = s ? driverInfo_(s.d) : null;
+-    if (!s || !info || info.status !== ST.ACTIVE) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' };
++    if (!s || !info || info.status !== ST.ACTIVE || !sessionAfterPw_(s.c, info.pwChangedAt)) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' }; /* (S468) 비밀번호를 바꾼 뒤의 로그인만 */
+     if (s.pv) return { ok: true, n: 0 }; // 미리 보기는 적지 않음
+     const id = schLinkNow_().realId(String(s.d)), now = nowText_(), only = Array.isArray(keys) && keys.length ? keys.map(str_) : null; // (S424) 명의 계정으로 들어온 근무자 = 근무자 기록 (api_seen · api_seenAck 와 같게 — 예전: 눌러도 다시 뜸)
+     const lock = scriptLock_(); lock.waitLock(20000);
+diff --git a/src/Seen.gs b/src/Seen.gs
+index c3e16ab..b420f9d 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -38,7 +38,7 @@ function api_seen(token, items) {
+   return run_(function () {
+     const s = getSession_(token);
+     const info = s ? driverInfo_(s.d) : null;
+-    if (!s || !info || info.status !== ST.ACTIVE) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' };
++    if (!s || !info || info.status !== ST.ACTIVE || !sessionAfterPw_(s.c, info.pwChangedAt)) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' }; /* (S468) 비밀번호를 바꾼 뒤의 로그인만 */
+     try { fkSeenBackfill_(); } catch (e) { softFail_('허위배송 확인 기록 채우기 실패', e); }
+     const id = schLinkNow_().realId(String(s.d)), now = nowText_(), today = todayText_(); // (S118) 명의 계정으로 들어온 근무자 = 근무자 기록
+     const want = (Array.isArray(items) ? items : []).slice(0, 40).map(function (x) { return { k: str_(x && x.k), key: str_(x && x.key).slice(0, 60) }; })
+@@ -99,7 +99,7 @@ function api_seenAck(token, dates) {
+   return run_(function () {
+     const s = getSession_(token);
+     const info = s ? driverInfo_(s.d) : null;
+-    if (!s || !info || info.status !== ST.ACTIVE) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' };
++    if (!s || !info || info.status !== ST.ACTIVE || !sessionAfterPw_(s.c, info.pwChangedAt)) return { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' }; /* (S468) 비밀번호를 바꾼 뒤의 로그인만 */
+     if (s.pv) return { ok: true, n: 0, changes: [] }; // 미리 보기는 적지 않음
+     const id = schLinkNow_().realId(String(s.d)), now = nowText_(); // (S118) 명의 계정 = 근무자 기록
+     const only = Array.isArray(dates) && dates.length ? dates.map(function (x) { return x && typeof x === 'object' ? { d: str_(x.d), at: x.at == null ? null : str_(x.at) } : { d: str_(x), at: null }; }) : null;

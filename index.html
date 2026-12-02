@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c9bfcd70","vat":1796218646206,"upd":"S466 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d8f5131a","vat":1796226073470,"upd":"S470 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2216,6 +2216,7 @@
   /** (S272) 「○○을/를」: 받침에 맞는 조사 (한글이 아니면 「을(를)」 그대로) */
   const eulReul = (w) => { const t = String(w == null ? '' : w), c = t.charCodeAt(t.length - 1); return t + (c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? '을' : '를') : '을(를)'); };
   const escH = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const imgMime = (m) => (/^image\/[a-z0-9.+-]+$/i.test(String(m || '')) ? String(m) : 'image/jpeg'); /* (S469) 서버가 준 사진 종류 글자를 그대로 src 에 붙이지 않음 — 따옴표가 섞인 글자가 저장돼 있어도 화면에 끼어들지 못하게 */
   /** 스케줄 칸 글자 풀기: '강서1 529A,529B (D1,D2,F3)' → { camp:'강서1', codes:['529A','529B'], routes:'529AB', rot:'D1,D2,F3', per:{}, raw } · '출근' 은 기본노선(baseRoute)으로
    *  '408A(D1,D2),408B' 처럼 노선 바로 뒤 괄호 = 그 글자만의 회전 → per['408A']='D1,D2', routes '408A(D1,D2) 408B' */
   const ROT_FULL = 'D1,D2,F3';
@@ -2562,7 +2563,7 @@
     const tok = pmTok(); if (!tok) return;
     api('api_campImage', tok, id).then((x) => {
       if (!pmOk(x, '이미지를 열지 못했습니다.')) return;
-      RI.big[id] = 'data:' + x.mime + ';base64,' + x.data;
+      RI.big[id] = 'data:' + imgMime(x.mime) + ';base64,' + x.data;
       if (riShown('c:' + id)) put(RI.big[id]);
     }).catch(() => netErr());
   }
@@ -2609,7 +2610,7 @@
       riView(ph && ph.t ? 'data:image/jpeg;base64,' + ph.t : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', desc, 'n:' + fid);
       return api('api_routeNotePhoto', pmTok(), nid, fid).then((x) => {
         if (!pmOk(x, '사진을 열지 못했습니다.')) return;
-        RI.big[fid] = 'data:' + x.mime + ';base64,' + x.data;
+        RI.big[fid] = 'data:' + imgMime(x.mime) + ';base64,' + x.data;
         if (riShown('n:' + fid)) riView(RI.big[fid], desc, 'n:' + fid);
       }).catch(() => netErr());
     }
@@ -3303,7 +3304,7 @@
       if (NTPH[k] || NTPH_ERR[k]) continue;
       api('api_ntPhoto', store.get(TOKEN), n.id, i).then((r) => {
         if (!r || !r.ok) return ntPhFail(n, k);
-        NTPH[k] = 'data:' + r.mime + ';base64,' + r.data;
+        NTPH[k] = 'data:' + imgMime(r.mime) + ';base64,' + r.data;
         document.querySelectorAll('[data-np="' + CSS.escape(n.id) + '"]').forEach((b) => { b.outerHTML = ntPhHtml(n); });
       }).catch(() => { ntPhFail(n, k); });
     }
@@ -3758,7 +3759,7 @@
     const im = e.target.closest('[data-pmimg]');
     if (im) { // (S166) 캠프 사진 크게
       const id = im.dataset.pmimg, th = im.querySelector('img'); riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || '', 'p:' + id);
-      return api('api_campImage', pmTok(), id).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.') && riShown('p:' + id)) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || '', 'p:' + id); }).catch(() => netErr());
+      return api('api_campImage', pmTok(), id).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.') && riShown('p:' + id)) riView('data:' + imgMime(x.mime) + ';base64,' + x.data, im.dataset.desc || '', 'p:' + id); }).catch(() => netErr());
     }
     const d = e.target.closest('[data-dec]');
     if (d) {
@@ -4093,7 +4094,7 @@
   $('#pmSheetB').addEventListener('change', (e) => { const c = e.target.closest('[data-pqc]'); if (!c) return; pqSel[c.dataset.pqc] = c.checked ? 1 : 0; const n = Object.keys(pqSel).filter((k) => pqSel[k]).length, b = $('#pqGo'); if (b) { b.disabled = !n; b.textContent = n ? n + '개 코드 맡기기' : '맡길 코드를 고르세요'; } });
   $('#pmSheetB').addEventListener('click', (e) => {
     const im = e.target.closest('[data-pmimg]');
-    if (im) { const th = im.querySelector('img'), pk = 'p:' + im.dataset.pmimg; riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || '', pk); return api('api_campImage', pmTok(), im.dataset.pmimg).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.') && riShown(pk)) riView('data:' + x.mime + ';base64,' + x.data, im.dataset.desc || '', pk); }).catch(() => netErr()); }
+    if (im) { const th = im.querySelector('img'), pk = 'p:' + im.dataset.pmimg; riView(th ? th.src : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', im.dataset.desc || '', pk); return api('api_campImage', pmTok(), im.dataset.pmimg).then((x) => { if (pmOk(x, '사진을 열지 못했습니다.') && riShown(pk)) riView('data:' + imgMime(x.mime) + ';base64,' + x.data, im.dataset.desc || '', pk); }).catch(() => netErr()); }
     const tk = e.target.closest('[data-sheettake]');
     if (tk) { const sj = (PMT.jobs || []).find((x) => x.id === tk.dataset.sheettake), sg = sj && sj.grp ? PMT.jobs.filter((x) => x.grp === sj.grp) : []; if (sg.length > 1) { pmSheetClose(); return pmApplyGrp(sj.grp); } return pmTake(tk.dataset.sheettake, true, tk.dataset.add || ''); } // (S235) 여러 코드 묶음이면 카드에서 고른 코드대로 지원 (첫 코드만 지원되던 것)
     const dt = e.target.closest('[data-sheetdet]');
@@ -5639,7 +5640,7 @@
     if (n) NA.ph.forEach((x) => {
       const k = n.id + '|' + x.keep + '|' + (n.updatedAt || '');
       if (NA.big[k]) { x.src = NA.big[k]; return; }
-      api('api_ntAdmPhoto', store.get(TOKEN), n.id, x.keep).then((r) => { if (r && r.ok) { NA.big[k] = x.src = 'data:' + r.mime + ';base64,' + r.data; nePhPaint(); } }).catch(() => {});
+      api('api_ntAdmPhoto', store.get(TOKEN), n.id, x.keep).then((r) => { if (r && r.ok) { NA.big[k] = x.src = 'data:' + imgMime(r.mime) + ';base64,' + r.data; nePhPaint(); } }).catch(() => {});
     });
   }
   function neDrvPaint() {

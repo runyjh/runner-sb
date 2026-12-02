@@ -11,7 +11,7 @@ async function sim(mode) {
   const boxes = [{ outerHTML: '' }], calls = []; let clickH = null;
   const doc = { querySelectorAll: () => boxes, addEventListener: (ev, f) => { clickH = f; } };
   const api = () => { calls.push(1); return mode[calls.length - 1] === 'ok' ? Promise.resolve({ ok: true, mime: 'image/png', data: 'AA' }) : mode[calls.length - 1] === 'no' ? Promise.resolve({ ok: false }) : Promise.reject(new Error('net')); };
-  const M = new Function('document', 'api', 'store', 'TOKEN', 'escH', 'CSS', ix.slice(a, b) + '\nreturn { load: ntPhLoad, html: ntPhHtml };')(doc, api, { get: () => 't' }, 'T', (x) => String(x), { escape: (x) => x });
+  const M = new Function('document', 'api', 'store', 'TOKEN', 'escH', 'CSS', (ix.split('\n').filter((l) => /^\s*const imgMime = /.test(l))[0] || '') + '\n' + ix.slice(a, b) + '\nreturn { load: ntPhLoad, html: ntPhHtml };' /* (S469) 사진 종류 글자를 거르는 함수도 함께 */)(doc, api, { get: () => 't' }, 'T', (x) => String(x), { escape: (x) => x });
   const n = { id: 'N1', photos: 1, updatedAt: 'u' };
   M.load(n); await new Promise((r) => setTimeout(r, 5));
   const first = boxes[0].outerHTML;

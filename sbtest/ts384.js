@@ -2,7 +2,7 @@
 //  + 파일 A 를 누르고 바로 B 를 누르면 늦게 온 A 가 B 창에 들어가던 것 · 닫은 뒤 늦게 온 파일이 다음 창에 섞이던 것
 //  사용: node sbtest/ts384.js <runner-allinone 폴더>
 const F = require("./_fakedom.js"), ad = F.read(process.argv[2], "Admin.html"), ok = F.report();
-const src = F.fnSrc(ad, "function openDoc(") + "\n" + F.fnSrc(ad, "function coDocView(") + "\n" + F.line(ad, /\$\('#docClose'\)\.addEventListener\('click'.*\n/);
+const src = (ad.split("\n").filter((l) => /^\s*const docKind = /.test(l))[0] || "") /* (S470) 서류 종류를 거르는 함수도 함께 */ + "\n" + F.fnSrc(ad, "function openDoc(") + "\n" + F.fnSrc(ad, "function coDocView(") + "\n" + F.line(ad, /\$\('#docClose'\)\.addEventListener\('click'.*\n/);
 const setup = () => {
   const D = F.dom(), pend = [];
   const base = { $: D.$, esc: (x) => String(x), cur: { id: "d1", name: "기사" }, DOCS: { lic: "면허" }, docUrl: null, docSeq: 0,
