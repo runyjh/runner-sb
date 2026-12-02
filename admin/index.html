@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6a9fca51","vat":1796175617496,"upd":"S451 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c7e2f113","vat":1796182739001,"upd":"S454 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -16247,7 +16247,7 @@
         return (so.dir === 'desc' ? -c : c) || a - b;
       });
     }
-    const head = '<thead><tr>' + T.cols.map((c) => '<th class="srt" data-sort="' + esc(c.k) + '" title="눌러서 정렬">' + esc(c.label) + (so && so.k === c.k ? '<i>' + (so.dir === 'desc' ? '▼' : '▲') + '</i>' : '') + '</th>').join('') + calcH.map((h) => '<th class="n">' + h + '</th>').join('') + (T.fixed ? '' : '<th></th>') + '</tr></thead>';
+    const head = '<thead><tr>' + T.cols.map((c) => '<th class="srt" data-sort="' + esc(c.k) + '" title="눌러서 정렬">' + esc(c.label) + (so && so.k === c.k ? '<i>' + (so.dir === 'desc' ? '▼' : '▲') + '</i>' : '') + '</th>').join('') + calcH.map((h) => '<th class="n">' + h + '</th>').join('') + (T.fixed || ro ? '' : '<th></th>') + '</tr></thead>';
     // 세부정산 설정은 묶음(금액 환산·분실파손·보험·지급일…)마다, 정산서 항목설정은 지급/차감마다 제목 줄
     const ncol = T.cols.length + calcH.length + (T.fixed || ro ? 0 : 1);
     let prevG = null;
@@ -16277,8 +16277,8 @@
         const pay = act.reduce((a, r) => a + pnlNum(r.pay), 0), w = act.reduce((a, r) => a + pnlWht(pnlNum(r.pay), r.taxRate), 0);
         advSum = '<div class="inssum"><b>' + esc(mt) + ' 직원 인건비</b><span>' + act.length + '명</span><span>급여(세전) <em>' + wn(pay) + '원</em></span><span>원천세 <em>' + wn(w) + '원</em> 다음 달 10일 납부</span><span>실지급 <em>' + wn(pay - w) + '원</em></span></div>';
       } else {
-        let a = 0, sp = 0, vt = 0; act.forEach((r) => { const x = pnlSplit(r.amt, r.proof); a += pnlNum(r.amt); sp += x[0]; vt += x[1]; });
-        advSum = '<div class="inssum"><b>' + esc(mt) + (T.name === 'cost' ? ' 고정 운영비' : ' 지출 기록') + '</b><span>' + act.length + (T.name === 'cost' ? '개 항목' : '건') + '</span><span>나가는 돈 <em>' + wn(a) + '원</em></span><span>손익 반영 (공급가) <em>' + wn(sp) + '원</em></span><span>부가세 공제 <em>' + wn(vt) + '원</em></span></div>';
+        let a = 0, sp = 0, vt = 0, np = 0; act.forEach((r) => { const x = pnlSplit(r.amt, r.proof); a += pnlNum(r.amt); if (T.name === 'expense' && /\(손익 제외\)\s*$/.test(String(r.cat || ''))) { np += pnlNum(r.amt); return; } sp += x[0]; vt += x[1]; }); /* (S453) 지출 기록의 「세금 납부 · 산재·고용 납부 (손익 제외)」는 월별 손익처럼 손익 반영 · 부가세 공제에서 뺌 */
+        advSum = '<div class="inssum"><b>' + esc(mt) + (T.name === 'cost' ? ' 고정 운영비' : ' 지출 기록') + '</b><span>' + act.length + (T.name === 'cost' ? '개 항목' : '건') + '</span><span>나가는 돈 <em>' + wn(a) + '원</em></span><span>손익 반영 (공급가) <em>' + wn(sp) + '원</em></span><span>부가세 공제 <em>' + wn(vt) + '원</em></span>' + (np ? '<span>손익 제외 (세금·보험 납부) <em>' + wn(np) + '원</em></span>' : '') + '</div>';
       }
     }
     if (T.name === 'yongcha' && T.autoYong && T.autoYong.length) {
@@ -17585,7 +17585,7 @@
     const close = !s.closed;
     const minus = close ? (s.drivers || []).filter((d) => d.net < 0) : []; // (S129) 실입금 마이너스 기사는 마감 전에 한 번 더 알림
     if (!confirm(close ? ymTitle(STX.month) + ' 정산을 마감할까요?\n지금 계산 결과가 고정되고, 이 달의 쿠팡 정산서·공제·용차는 고칠 수 없게 됩니다 (입금체크는 계속 가능).' + (minus.length ? '\n\n⚠ 실입금 마이너스 ' + minus.length + '명: ' + minus.map((d) => d.name + ' ' + wn(d.net)).join(', ') + '\n마이너스만큼은 가불금 상환으로 적지 않고 남은 가불금으로 둡니다 (다음 달 가불 대장에서 상계 예정일을 정해 주세요).' : '') : ymTitle(STX.month) + ' 마감을 풀까요?\n다시 지금 데이터로 계산됩니다.')) return;
-    api('adm_stlClose', STX.month, close).then((r) => { if (!r.ok) return toast(r.msg); toast(close ? '마감했습니다.' : '마감을 풀었습니다.');
+    api('adm_stlClose', STX.month, close).then((r) => { if (!r.ok) { toast(r.msg); if (/이미 마감/.test(String(r.msg || ''))) { STX.sum = null; loadSettle(STX.month, true); } /* (S454) 다른 사람이 먼저 마감한 달: 화면을 새로 받아 단추가 「마감 해제」로 바뀌게 */ return; } toast(close ? '마감했습니다.' : '마감을 풀었습니다.');
       if (close && r.changed && r.changed.length) alert('다시 마감하면서 금액이 바뀐 기사 ' + r.changed.length + '명 — 기사 앱으로 알림을 보냈습니다.\n\n' + r.changed.map((c) => '· ' + c.name + ' : 발행 금액 ' + wn(c.from) + ' → ' + wn(c.to) + (c.netFrom !== c.netTo ? ' · 실입금 ' + wn(c.netFrom) + ' → ' + wn(c.netTo) : '') + (c.inv ? '  ⚠ 이미 계산서 받음 → 수정 발행 필요' : '')).join('\n'));
       if (!close) toast('마감을 풀었습니다. 지금 금액을 기억해 두었다가, 다시 마감할 때 바뀐 기사에게 알림을 보냅니다.'); STX.sum = null; loadSettle(STX.month, true); }).catch(() => {});
   });
