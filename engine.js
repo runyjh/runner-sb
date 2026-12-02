@@ -1169,8 +1169,15 @@ function adm_appCfg(token) {
     } catch (e) { pmDone = []; }
     const drivers = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.status === ST.ACTIVE && !/퇴사/.test(str_(d.workStatus)); })
       .map(function (d) { return { id: d.id, name: d.name, title: d.title || '', loginId: d.loginId || '' }; });
+    /* (S473) 「꺼도 그대로 쓰는 사람」에 넣어 둔 기사가 퇴사 · 정지되면 고르기 목록(drivers)에서 빠져 칩에 기사ID 가 그대로 보이던 것 → 목록에 없는 사람은 이름과 지금 상태를 따로 보냄 */
+    const exNames = {};
+    c.ex.forEach(function (id) {
+      if (drivers.some(function (d) { return d.id === id; })) return;
+      let o = null; try { o = driverById_(id); } catch (e) { o = null; }
+      if (o) exNames[id] = str_(o.name) + ' · ' + (/퇴사/.test(str_(o.workStatus)) ? '퇴사' : str_(o.status));
+    });
     return {
-      ok: true, menus: APP_MENUS, menu: c.menu, ex: c.ex, drivers: drivers, offMsg: APP_MENU_OFF_MSG,
+      ok: true, menus: APP_MENUS, menu: c.menu, ex: c.ex, drivers: drivers, exNames: exNames, offMsg: APP_MENU_OFF_MSG,
       postOn: pmPostOn_(), offerOn: pmOfferOn_(), extOn: pmExtOn_(), pmDone: pmDone,
       appShow: !!cfg.appOpen, appRange: str_(cfg.appRange || '전부'), ranges: typeof STL_APP_RANGES !== 'undefined' ? STL_APP_RANGES : []
     };
@@ -4588,7 +4595,7 @@ function driverFields_(changes, o) {
       }
       case 'driverType':
         f.driverType = opt(v, '단가코드', 10);
-        if (f.driverType && DTYPES.indexOf(f.driverType) < 0) fail_('단가코드은 ' + DTYPES.join(' / ') + ' 중에서 골라 주세요.');
+        if (f.driverType && DTYPES.indexOf(f.driverType) < 0) fail_('단가코드는 ' + DTYPES.join(' / ') + ' 중에서 골라 주세요.');
         break;
       case 'title':
         f.title = opt(v, '직함', 10);

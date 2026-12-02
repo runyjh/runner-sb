@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d8f5131a","vat":1796226073470,"upd":"S470 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a2e64f9b","vat":1796233111684,"upd":"S473 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4260,6 +4260,14 @@
   $('#dBody').addEventListener('click', (e) => { if (aSel && e.target.closest('#aChips') && unitClick(e, 'a', aSel, campList(aSel.campId))) syncAssign(); });
   $('#dBody').addEventListener('input', (e) => { if (e.target.id === 'aQ') { aSel.q = e.target.value; paintAssign(); } });
 
+  /** (S471) 근무상태를 「퇴사」로 눌렀다가 다시 재직 · 휴직으로 돌리면, 그때 저절로 들어간 퇴사일(숨은 칸)이 「바뀐 항목」으로 남아 그대로 저장되던 것 → 원래 퇴사가 아니던 기사는 퇴사일 칸을 처음 값으로 되돌림 */
+  function wsLeaveBack(d, v) {
+    if (v === '퇴사' || !cur || (cur.workStatus || '') === '퇴사' || !('leaveDate' in d)) return d;
+    const li = $('[data-k="leaveDate"]', $('#dBody'));
+    if (li) { li.value = cur.leaveDate || ''; li.classList.remove('dirty'); }
+    delete d.leaveDate;
+    return d;
+  }
   /** 근무상태 (재직·휴직·퇴사 + 퇴사일) — 앱 사용(상태)과 따로. 퇴사면 퇴사일 다음 날부터 스케줄·쿠팡 입차 목록에서 빠짐 */
   function workSec(d) {
     const ws = d.workStatus || '재직';
@@ -4356,7 +4364,7 @@
   function setDirty(d) {
     dirty = d; const n = Object.keys(d).length;
     $('#dSave').disabled = !n; $('#dReset').disabled = !n;
-    $('#dMsg').textContent = cur && cur.isNew ? (n ? n + '개 항목 입력됨' : '이름과 단가코드을 입력하세요.')
+    $('#dMsg').textContent = cur && cur.isNew ? (n ? n + '개 항목 입력됨' : '이름과 단가코드를 입력하세요.')
       : n ? n + '개 항목이 바뀌었습니다.' : '바뀐 항목은 주황색으로 표시됩니다.';
   }
   $('#dBody').addEventListener('input', (e) => {
@@ -4379,7 +4387,7 @@
       if (v !== (cur.workStatus || '')) d.workStatus = v; else delete d.workStatus;
       const lv = $('#wsLeave'); if (lv) lv.style.display = v === '퇴사' ? '' : 'none';
       if (v === '퇴사') { const inp = $('[data-k="leaveDate"]', $('#dBody')); if (inp && !inp.value) { inp.value = ymdLocal(new Date()); inp.dispatchEvent(new Event('input', { bubbles: true })); return setDirty(Object.assign({}, dirty, d)); } }
-      setDirty(d);
+      setDirty(wsLeaveBack(d, v));
       return;
     }
     if (ttl && cur) {
@@ -4398,7 +4406,7 @@
     }
     if (e.target.closest('[data-autocode]') && cur) {
       const type = dirty.driverType || cur.driverType;
-      if (!type) return toast('단가코드을 먼저 골라 주세요.');
+      if (!type) return toast('단가코드를 먼저 골라 주세요.');
       const code = nextCode(type);
       if (!code) return toast(type + ' 기사 중 번호가 붙은 기사코드가 아직 없습니다. 첫 코드는 직접 입력해 주세요.');
       const inp = $('[data-k="driverCode"]', $('#dBody'));
@@ -4445,7 +4453,7 @@
       const f = Object.assign({}, dirty), pw = f.tempPw || '';
       delete f.tempPw;
       if (!f.name) return toast('이름을 입력해 주세요.');
-      if (!f.driverType) return toast('단가코드(고정 / 백업 / 품앗이 / 외부용차)을 골라 주세요.');
+      if (!f.driverType) return toast('단가코드(고정 / 백업 / 품앗이 / 외부용차)를 골라 주세요.');
       if (pw && (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw))) return toast('임시 비밀번호는 영문과 숫자를 포함해 8자 이상으로 입력해 주세요.');
       if (pw && !f.loginId) return toast('앱 임시 비밀번호를 쓰려면 쿠팡플렉스 아이디도 입력해 주세요.');
       b.disabled = true; b.textContent = '등록 중…';
@@ -18810,7 +18818,7 @@
   }
   function cfgAppPaint() {
     const r = CFGT.app; if (!r) return;
-    const nm = (id) => { const d = r.drivers.find((x) => x.id === id); return d ? d.name + (d.title ? ' (' + d.title + ')' : '') : id; };
+    const nm = (id) => { const d = r.drivers.find((x) => x.id === id); return d ? d.name + (d.title ? ' (' + d.title + ')' : '') : (r.exNames && r.exNames[id]) || id; }; /* (S473) 목록에 없는 사람(퇴사 · 정지)은 서버가 보낸 이름으로 — 예전: 기사ID 가 그대로 보임 */
     const menu = r.menus.map(([k, l]) => { const on = r.menu[k], ic = { sched: '📅', settle: '💰', pm: '' + PMI + '', my: '👤' }[k];
       return '<div class="cfg-it"><div><b>' + ic + ' ' + esc(l) + '</b></div><div class="cfg-r"><span class="cfg-st ' + (on ? 'on' : 'off') + '">' + (on ? '사용 중' : '준비 중') + '</span>' + cfgSw(on, 'data-menu="' + k + '"') + '</div></div>'; }).join('');
     const warn = !r.menu.pm && r.pmDone.length ? '<div class="cfg-warn">⚠ 배차 확정된 품앗이 일감 ' + r.pmDone.length + '건이 남아 있습니다 (' + r.pmDone.slice(0, 3).map((j) => +j.date.slice(5, 7) + '/' + +j.date.slice(8) + ' ' + esc(j.from) + '→' + esc(j.to)).join(', ') + (r.pmDone.length > 3 ? ' …' : '') + '). 품앗이를 꺼 둔 동안 기사는 앱에서 일감 정보를 볼 수 없습니다.</div>' : '';
