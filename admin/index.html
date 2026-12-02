@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8e93b5e8","vat":1796247694844,"upd":"S477 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0dcfc7a4","vat":1796254780454,"upd":"S479 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5237,6 +5237,12 @@
   /** (S363) 연간 보기를 못 받았을 때: 「모으는 중…」으로 남기지 않음 (받아 둔 표가 있으면 그대로) */
   function yrFail(sel, has) { const el = $(sel); if (el && !has) el.innerHTML = '<tr><td class="sub">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</td></tr>'; }
   /** (S367) 집계 시작월을 못 바꿨으면 고르기 칸을 저장된 값으로 되돌림 (예전: 저장 전에 「바꿨습니다」 · 칸은 새 값 그대로) */
+  /** (S478) 연간 표의 줄 순서: 「미신고 · 미발행 많은 순」은 표를 처음 그릴 때만 정하고, 칸을 눌러 바꾸는 동안(Y.keep 에 줄이 있는 동안)에는 그 순서를 그대로 둠 — 누른 줄이 아래로 내려가 같은 자리의 다음 누름이 다른 기사 칸에 들어가던 것 */
+  function yrOrd(Y, all, list, cmp) {
+    if (!Y.keep.size || !Y.ord) Y.ord = all.slice().sort(cmp).map((d) => d.acct);
+    const ix = (d) => { const i = Y.ord.indexOf(d.acct); return i < 0 ? 1e9 : i; };
+    return list.slice().sort((x, y) => ix(x) - ix(y) || cmp(x, y));
+  }
   function yrFromBack(S, sel) { if (!S.fromMsg) return; S.fromMsg = 0; const el = $(sel); if (el && S.info) el.value = S.info.from || ''; }
   function loadEinvYear(year, from) {
     const seq = ++EY.seq;
@@ -5268,7 +5274,7 @@
     $('#eyTabs').innerHTML = tabs.map(([k, n]) => '<button class="tab' + (EY.tab === k ? ' on' : '') + '" data-eyt="' + esc(k) + '">' + esc(k) + ' <b>' + n + '</b></button>').join('');
     const q = $('#eyQ').value.trim().toLowerCase();
     let list = all.filter((d) => (EY.tab === '전체' || noCells(d).length || EY.keep.has(d.acct)) && (!q || [d.name, d.bizNo, d.bizName, d.vendor].join(' ').toLowerCase().includes(q)));
-    list = list.slice().sort((a, b) => noCells(b).length - noCells(a).length || a.name.localeCompare(b.name, 'ko'));
+    list = yrOrd(EY, all, list, (a, b) => noCells(b).length - noCells(a).length || a.name.localeCompare(b.name, 'ko'));
     $('#eyHead').innerHTML = '<tr><th>기사</th>' + ms.map((m) => '<th class="ec">' + esc(eyMon(m)) + '</th>').join('') + '<th class="num">미발행</th><th class="num">미발행 금액</th></tr>';
     const lab = { done: '✓ 발행', ti: '역발행', no: '미발행', skip: '기록 전' };
     $('#eyRows').innerHTML = list.map((d) => {
@@ -5491,7 +5497,7 @@
     const q = $('#iyQ').value.trim().toLowerCase();
     let list = all.filter((d) => (IY.tab === '전체' || (IY.tab === '신고 대상 전체' && tgt.includes(d)) || (IY.tab === '미신고 있는 기사' && cellsOf(d, 'no').length) || (IY.tab === '신고 전' && cellsOf(d, 'wait').length) || (IY.tab === '제외한 기사' && d.skip) || IY.keep.has(d.acct)) &&
       (!q || String(d.name).toLowerCase().includes(q)));
-    list = list.slice().sort((a, b) => cellsOf(b, 'no').length - cellsOf(a, 'no').length || a.name.localeCompare(b.name, 'ko'));
+    list = yrOrd(IY, all, list, (a, b) => cellsOf(b, 'no').length - cellsOf(a, 'no').length || a.name.localeCompare(b.name, 'ko'));
     $('#iyHead').innerHTML = '<tr><th class="ck"><input type="checkbox" id="iyAll" aria-label="보이는 기사 모두 선택"></th><th>기사</th>' + ms.map((m) => '<th class="ec">' + esc(eyMon(m)) + '</th>').join('') + '<th class="num">미신고</th><th class="num">미신고 공단 납부</th></tr>';
     const lab = { done: '✓ 신고', no: '미신고', wait: '신고 전', out: '대상 아님', sub: '합산', skip: '기록 전', ex: '제외' };
     $('#iyRows').innerHTML = list.map((d) => {
@@ -5578,13 +5584,13 @@
 
   /** 기사를 신고에서 빼기 / 다시 넣기 (adm_insSkipSet · 모든 달) */
   function iySkip(ds, on) {
-    if (!ds.length) { toast(on ? '고른 기사가 이미 모두 제외돼 있습니다.' : '고른 기사 중 제외한 기사가 없습니다.'); return Promise.resolve(); }
+    if (!ds.length) { toast(on ? '고른 기사가 이미 모두 제외돼 있습니다.' : '고른 기사 중 제외한 기사가 없습니다.'); return Promise.resolve(false); } /* (S479) 바꾼 것이 없으면 false — 고른 기사를 그대로 둠 */
     const nm = ds.length > 1 ? ds[0].name + ' 외 ' + (ds.length - 1) + '명' : ds[0].name;
-    if (!confirm(nm + '\n\n' + (on ? '산재/고용 신고에서 뺄까요?\n(모든 달 · 앞으로 생기는 달도 신고 대상에서 빠집니다. 정산 공제는 그대로)' : '다시 산재/고용 신고 대상으로 둘까요?'))) return Promise.resolve();
+    if (!confirm(nm + '\n\n' + (on ? '산재/고용 신고에서 뺄까요?\n(모든 달 · 앞으로 생기는 달도 신고 대상에서 빠집니다. 정산 공제는 그대로)' : '다시 산재/고용 신고 대상으로 둘까요?'))) return Promise.resolve(false);
     return api('adm_insSkipSet', ds.map((d) => ({ acct: d.acct, name: d.name })), on).then((res) => {
-      if (!res.ok) return toast(res.msg);
+      if (!res.ok) { toast(res.msg); return false; }
       IR.rows = []; toast(nm + (on ? ' 기사를 신고에서 뺐습니다.' : ' 기사를 다시 신고 대상으로 돌렸습니다.'));
-      return loadInsYear();
+      loadInsYear(); return true;
     });
   }
 
@@ -5622,7 +5628,7 @@
     if (e.target.closest('[data-iyclr]')) { IY.sel.clear(); return renderInsYear(); }
     const b = e.target.closest('[data-iyb]'); if (!b) return;
     const k = b.dataset.iyb, r = IY.info;
-    if (k === 'skip1' || k === 'skip0') return iySkip(r.drivers.filter((d) => IY.sel.has(d.acct) && d.skip !== (k === 'skip1')), k === 'skip1').then(() => { IY.sel.clear(); renderInsYear(); });
+    if (k === 'skip1' || k === 'skip0') return iySkip(r.drivers.filter((d) => IY.sel.has(d.acct) && d.skip !== (k === 'skip1')), k === 'skip1').then((did) => { if (did) { IY.sel.clear(); renderInsYear(); } });
     if (k === 'ex' || k === 'free') {
       const tg = iyTargets(k);
       if (!tg.length) return toast(k === 'ex' ? '고른 기사·달에 미신고(신고 전)인 칸이 없습니다.' : '고른 기사·달에 제외된 칸이 없습니다.');

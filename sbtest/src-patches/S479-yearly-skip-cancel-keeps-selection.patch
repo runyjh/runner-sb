@@ -1,0 +1,31 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e3eb93f..29ebd78 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -5572,13 +5572,13 @@
+ 
+   /** 기사를 신고에서 빼기 / 다시 넣기 (adm_insSkipSet · 모든 달) */
+   function iySkip(ds, on) {
+-    if (!ds.length) { toast(on ? '고른 기사가 이미 모두 제외돼 있습니다.' : '고른 기사 중 제외한 기사가 없습니다.'); return Promise.resolve(); }
++    if (!ds.length) { toast(on ? '고른 기사가 이미 모두 제외돼 있습니다.' : '고른 기사 중 제외한 기사가 없습니다.'); return Promise.resolve(false); } /* (S479) 바꾼 것이 없으면 false — 고른 기사를 그대로 둠 */
+     const nm = ds.length > 1 ? ds[0].name + ' 외 ' + (ds.length - 1) + '명' : ds[0].name;
+-    if (!confirm(nm + '\n\n' + (on ? '산재/고용 신고에서 뺄까요?\n(모든 달 · 앞으로 생기는 달도 신고 대상에서 빠집니다. 정산 공제는 그대로)' : '다시 산재/고용 신고 대상으로 둘까요?'))) return Promise.resolve();
++    if (!confirm(nm + '\n\n' + (on ? '산재/고용 신고에서 뺄까요?\n(모든 달 · 앞으로 생기는 달도 신고 대상에서 빠집니다. 정산 공제는 그대로)' : '다시 산재/고용 신고 대상으로 둘까요?'))) return Promise.resolve(false);
+     return api('adm_insSkipSet', ds.map((d) => ({ acct: d.acct, name: d.name })), on).then((res) => {
+-      if (!res.ok) return toast(res.msg);
++      if (!res.ok) { toast(res.msg); return false; }
+       IR.rows = []; toast(nm + (on ? ' 기사를 신고에서 뺐습니다.' : ' 기사를 다시 신고 대상으로 돌렸습니다.'));
+-      return loadInsYear();
++      loadInsYear(); return true;
+     });
+   }
+ 
+@@ -5616,7 +5616,7 @@
+     if (e.target.closest('[data-iyclr]')) { IY.sel.clear(); return renderInsYear(); }
+     const b = e.target.closest('[data-iyb]'); if (!b) return;
+     const k = b.dataset.iyb, r = IY.info;
+-    if (k === 'skip1' || k === 'skip0') return iySkip(r.drivers.filter((d) => IY.sel.has(d.acct) && d.skip !== (k === 'skip1')), k === 'skip1').then(() => { IY.sel.clear(); renderInsYear(); });
++    if (k === 'skip1' || k === 'skip0') return iySkip(r.drivers.filter((d) => IY.sel.has(d.acct) && d.skip !== (k === 'skip1')), k === 'skip1').then((did) => { if (did) { IY.sel.clear(); renderInsYear(); } });
+     if (k === 'ex' || k === 'free') {
+       const tg = iyTargets(k);
+       if (!tg.length) return toast(k === 'ex' ? '고른 기사·달에 미신고(신고 전)인 칸이 없습니다.' : '고른 기사·달에 제외된 칸이 없습니다.');
