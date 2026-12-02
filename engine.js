@@ -1427,7 +1427,7 @@ function adm_bankSave(token, p) {
             if (i >= 0) { if (!stlYes_(pay[i].checked)) { pay[i].checked = 'Y'; pay[i].date = x.date; pay[i].memo = str_(pay[i].memo) || '통장 내역 자동'; touched = true; res.pay++; } }
             else { pay.push({ month: m, acct: x.id, name: '', checked: 'Y', date: x.date, memo: '통장 내역 자동' }); touched = true; res.pay++; }
           });
-          if (touched) stlWriteAll_('stl_pay', pay.map(function (x) { return { month: x.month, acct: x.acct, name: x.name, checked: x.checked, date: x.date, memo: x.memo }; }));
+          if (touched) stlWriteAll_('stl_pay', pay.map(function (x) { return { month: x.month, acct: x.acct, name: x.name, checked: x.checked, date: x.date, memo: x.memo, inv: x.inv, invAmt: x.invAmt, invDate: x.invDate, invNo: x.invNo }; })); /* (S463) 계산서 대조 칸도 그대로 넘김 — 예전: 6칸만 넘겨 표 전체의 계산서 발행 · 홈택스 합계 · 작성일자 · 승인번호가 빈칸이 됨 */
         });
       }
       // 4) 쿠팡 입금 확인 (stl_fund '쿠팡 입금' 줄: 금액·날짜·완료)
@@ -12623,7 +12623,7 @@ function homeMain_() {
     const liveId = {}; live.forEach(function (j) { liveId[j.id] = j; });
     const na = d.apps.filter(function (a) { return a.status === PAST.APPLY && liveId[a.jobId]; });
     out.tiles.pm = live.length; out.tiles.pmNew = na.length;
-    todo('pmApply', 'r', na.length, (pmExtOn_() ? '품앗이 새 지원' : '품앗이 새 신청'), homeNames_(na.map(function (a) { return a.name + ' → ' + homeShort_(liveId[a.jobId].camp) + ' ' + str_(liveId[a.jobId].route); })), 'pumasi');
+    todo('pmApply', 'r', na.length, '품앗이 새 지원', homeNames_(na.map(function (a) { return a.name + ' → ' + homeShort_(liveId[a.jobId].camp) + ' ' + str_(liveId[a.jobId].route); })), 'pumasi');
     const open = live.filter(function (j) { return j.status !== PST.DONE && j.date <= near; });
     // (S116) 사무실이 알아야 할 것: 확정됐던 기사가 최근 2일 안에 취소해 다시 모집 중인 일감 (예전: 맡긴 기사에게만 알림 · 사무실은 화면을 열어야 앎)
     const lim2 = ymd_(addDays_(t0, -2)), cx = {};
@@ -23149,7 +23149,7 @@ function stlBankMoves_() {
   const dayOf = function (m, day) { const last = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate(); return m + '-' + String(Math.min(last, Math.max(1, day))).padStart(2, '0'); };
   stlRead_('stl_cost').forEach(function (r) {
     const amt = stlNum_(r.amt), bank = str_(r.bank); if (!amt || !bank || !byName[bank]) return;
-    const day = stlNum_(r.day) || 1, b = byName[bank];
+    const day = stlNum_(String(r.day == null ? '' : r.day).replace(/\D/g, '').slice(-2)) || 1, b = byName[bank]; /* (S464) 「매월 20일」처럼 글자가 섞여도 숫자만 읽음 (세무자료 내보내기와 같은 규칙 · 숫자가 없으면 예전처럼 1일) */
     let m = str_(r.from).slice(0, 7); const om = str_(b.openDate).slice(0, 7); if (!m || (om && om > m)) m = om || tm;
     for (let n = 0; n < 60 && m <= tm; n++, m = stlAddMonth_(m, 1)) {
       if (!stlActiveIn_(r, m)) continue;
@@ -23592,6 +23592,7 @@ function adm_stlClose(token, month, close) {
           pmPushSend_(L);
         } catch (e) { softFail_('마감 알림 실패', e); }
       } else {
+        if (!rows.some(function (r) { return r.month === month; })) fail_('마감되지 않은 달입니다.'); /* (S465) 다른 관리자가 먼저 푼 달 · 낡은 화면: 예전에는 「마감을 풀었습니다」와 해제 기록이 남음 */
         try { stlPrevSave_(month); } catch (e) { softFail_('마감 해제 전 금액 기억 실패', e); }
         stlWriteAll_('stl_close', others);
         stlReplaceMonth_('stl_closed', month, []);
