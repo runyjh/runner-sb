@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-b879f1a8","vat":1796321296199,"upd":"S517 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-52294704","vat":1796326813868,"upd":"S520 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -10336,11 +10336,12 @@
     else if (act === 'bulk-clear') { rsel.clear(); renderRoutes(); }
     else if (act === 'bulk-on' || act === 'bulk-off') {
       const st = act === 'bulk-on' ? '사용' : '정지';
+      if (b.disabled) return; b.disabled = true; /* (S520) 두 번 누르면 요청이 두 번 가고 「종료로 기록할까요?」를 두 번 묻던 것 */
       api('adm_routeStatus', [...rsel], st).then((r) => {
-        if (!r.ok) return toast(r.msg);
+        if (!r.ok) { b.disabled = false; return toast(r.msg); }
         r.routes.forEach(patchRoute); rsel.clear(); renderRoutes(); toast(r.routes.length + '개 노선을 ' + st + '(으)로 바꿨습니다.');
         if (st === '정지') lnAskEnd(r.routes);
-      }).catch(() => {});
+      }).catch(() => { b.disabled = false; });
     } else if (act === 'bulk-del') {
       const n = rsel.size;
       if (!confirm('선택한 노선 ' + n + '개를 삭제할까요?\n삭제하면 되돌릴 수 없습니다. 잠시 쓰지 않는 노선이면 "정지"를 권장합니다.')) return;
@@ -10397,13 +10398,14 @@
     f.rot = $$('[data-cmrot]', $('#cmRot')).filter((x) => x.checked).map((x) => x.dataset.cmrot).join(',');
     if (!f.rot) return toast('기본 회전을 하나 이상 골라 주세요.');
     if (cmEdit) { f.id = cmEdit.id; f.seen = cmEdit.updatedAt; }
+    if (!cmEdit && !pricesLeaveOk()) return; /* (S518) 새 캠프로 넘어가기 전에: 저장 안 한 단가가 있으면 캠프를 바꿀 때처럼 먼저 물음 */
     const b = $('#cmSave'); b.disabled = true;
     api('adm_campSave', f).then((r) => {
       if (!r.ok) return toast(r.msg);
       const i = RT.camps.findIndex((x) => x.id === r.camp.id);
       if (i >= 0) RT.camps[i] = r.camp; else RT.camps.push(r.camp);
       RT.addresses = RT.addresses.filter((x) => x.campId !== r.camp.id).concat(r.addresses || []);
-      if (!cmEdit) { curCamp = r.camp.id; resetFilters(); rsel.clear(); }
+      if (!cmEdit) { curCamp = r.camp.id; resetFilters(); rsel.clear(); pdirty = {}; RT.imgSel = null; rtDetOpen(''); } /* (S518) 캠프 목록에서 고를 때와 같게: 앞 캠프의 고치던 단가 · 고른 사진 · 열린 노선 창을 새 캠프로 끌고 오지 않음 */
       $('#campModal').classList.add('hidden');
       renderCampList(); renderCampMain();
       toast(cmEdit ? '캠프 정보를 저장했습니다.' : '캠프를 추가했습니다. 이제 노선을 추가하세요.');
@@ -10416,7 +10418,7 @@
     api('adm_campDelete', c.id).then((r) => {
       if (!r.ok) return toast(r.msg);
       RT.camps = RT.camps.filter((x) => x.id !== c.id); RT.images = RT.images.filter((x) => x.campId !== c.id); RT.addresses = RT.addresses.filter((x) => x.campId !== c.id);
-      curCamp = RT.camps.length ? sortedCamps()[0].id : null; resetFilters(); rsel.clear();
+      curCamp = RT.camps.length ? sortedCamps()[0].id : null; resetFilters(); rsel.clear(); pdirty = {}; RT.imgSel = null; rtDetOpen(''); /* (S518) */
       renderCampList(); renderCampMain(); toast('캠프를 삭제했습니다.');
     }).catch(() => {});
   }
@@ -14897,7 +14899,7 @@
       ((p.backups || []).length ? '<b>같이 옮길 백업 기사</b> <span class="sub" style="font-size:12.5px">고른 기사만 ' + esc(mdOf(p.date)) + '부터 ' + esc(p.to.camp) + ' 소속으로 (기본노선 그대로)</span><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 8px">' +
         p.backups.map((x) => '<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" data-rcbk="' + esc(x.id) + '">' + esc(x.name) + ' <span class="sub" style="font-size:12px">' + esc(x.base) + '</span></label>').join('') + '</div>' : '') +
       '<b>노선관리</b><ul style="margin:4px 0;padding-left:18px">' + li(p.to.routeExists ? p.to.camp + '에 ' + p.to.num + ' 노선이 이미 있어 그대로 씁니다.' : p.to.camp + '에 ' + p.to.code + ' 노선을 만듭니다.') +
-        li(p.prices.copy ? '옛 노선 단가 ' + p.prices.from + '줄을 새 노선으로 복사합니다. (군포1 단가가 다르면 노선관리에서 고쳐 주세요)' : p.prices.to ? '새 노선에 단가가 이미 ' + p.prices.to + '줄 있어 복사하지 않습니다.' : '단가를 복사하지 않습니다. 새 노선 단가를 노선관리에서 넣어 주세요.') +
+        li(p.prices.copy ? '옛 노선 단가 ' + p.prices.from + '줄을 새 노선으로 복사합니다. (' + p.to.camp + ' 단가가 다르면 노선관리에서 고쳐 주세요)' : p.prices.to ? '새 노선에 단가가 이미 ' + p.prices.to + '줄 있어 복사하지 않습니다.' : '단가를 복사하지 않습니다. 새 노선 단가를 노선관리에서 넣어 주세요.') +
         li(mdOf(p.date) + '부터 ' + p.from.camp + ' ' + p.from.num + ' 노선은 정지됩니다. 지난 정산의 단가는 그대로 계산됩니다.') + '</ul>' +
       (p.cellFix ? '<b>기사스케줄 칸</b><ul style="margin:4px 0;padding-left:18px">' + li(mdOf(p.date) + '부터 칸에 적힌 옛 번호 ' + p.cellFix + '개를 새 번호로 바꿉니다. (백업 기사가 적어 둔 노선 등)') + '</ul>' : '') +
       (p.check.length ? '<b style="color:var(--danger)">직접 정할 기사</b><ul style="margin:4px 0;padding-left:18px">' + p.check.map(li).join('') + '</ul>' : '') +
