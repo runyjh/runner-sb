@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4fd9cb0d","vat":1796319868641,"upd":"S516 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-b879f1a8","vat":1796321296199,"upd":"S517 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2509,6 +2509,7 @@
         <select class="inp" id="stMonth" aria-label="정산월" style="width:auto"></select>
         <button class="btn ghost sm" id="stNext" aria-label="다음 달">▶</button>
         <button class="btn ghost" id="stRecalc" title="지금 자료로 다시 계산">다시 계산</button>
+        <button class="btn ghost" id="stFcBtn" title="이번 정산월: 쿠팡 자료가 없는 날은 기사스케줄로 채워 정산서와 같은 방식으로 계산 (관리자만 · 기사앱에는 안 보임)">📈 이달 예상</button>
         <button class="btn ghost" id="stGearBtn" title="자주 안 바꾸는 설정">⚙ 설정</button>
         <input type="file" id="stFile" accept=".xlsx,.csv" class="hidden">
       </div>
@@ -3170,6 +3171,13 @@
     <div class="gs-top"><span>🔍</span><input id="gsQ" type="search" autocomplete="off" spellcheck="false" placeholder="메뉴 · 탭 · 기사 이름 · 아이디 (예: 산재, 보류금, ㅅㅈ, 배만호)"><button type="button" class="btn ghost sm" id="gsClose">닫기</button></div>
     <div class="gs-list" id="gsList"></div>
     <div class="gs-foot">↑↓ 고르기 · Enter 이동 · Esc 닫기 · 초성(ㅈㅅㄱㄹ)도 됩니다</div>
+  </div>
+</div>
+<!-- (S517) 이달 예상: 정산서 창(stSlipModal)보다 앞에 둠 → 기사를 누르면 정산서 창이 그 위에 열림 -->
+<div class="modal hidden" id="stFcModal">
+  <div class="m-box" style="max-width:900px;width:96vw">
+    <div class="m-top"><b id="stFcTitle">이달 예상</b><button class="btn ghost sm" id="stFcRe" title="스케줄을 고친 뒤 바로 다시 보기">다시 계산</button><button class="btn ghost sm" id="stFcClose">닫기</button></div>
+    <div id="stFc" style="padding:12px 16px 18px"></div>
   </div>
 </div>
 <div class="modal hidden" id="stSlipModal">
@@ -5109,7 +5117,7 @@
     const r = e.target.closest('[data-dsrt]'); if (r) { curCamp = r.dataset.dsrt; const a = $('.nav a[data-view="route"]'); if (a) a.click(); return; }
     const pf = e.target.closest('[data-dsperf]'); if (pf) { const td = document.createElement('td'); td.className = 'rc'; td.dataset.rpc = pf.dataset.dsperf; td.style.display = 'none'; document.body.appendChild(td); td.click(); td.remove(); return; }
     const sl = e.target.closest('[data-dsslip]');
-    if (sl && DSB.stl) { STX.month = DSB.stl.month; STX.slipIds = [...$$('#dsRes [data-dsslip]')].map((x) => x.dataset.dsslip); openSlip(sl.dataset.dsslip); }
+    if (sl && DSB.stl) { STX.month = DSB.stl.month; STX.slipFc = ''; STX.slipIds = [...$$('#dsRes [data-dsslip]')].map((x) => x.dataset.dsslip); openSlip(sl.dataset.dsslip); }
   });
 
   // ───── 품앗이 관리 (기사 앱 품앗이 일감) ─────
@@ -15289,7 +15297,7 @@
     return list.length ? list.slice().sort((a, b) => koSort(a.name, b.name)).map((d) => '<button type="button" class="ml" data-stmslip="' + esc(d.id) + '"><span class="t"><b>' + esc(d.name) + '</b><small>근무 ' + (d.workDays || '-') + '일 · 배송 ' + wn(d.qty) + '건' + (d.checked ? ' · <i>입금 ✓</i>' : '') + '</small></span><b>' + wn(d.net) + '</b></button>').join('') : '<div class="empty">조건에 맞는 기사가 없습니다.</div>';
   }
   $('#stMob').addEventListener('input', (e) => { if (e.target.id !== 'stMobQ' || !STX.sum) return; STX.mobQ = e.target.value; const q = nfc(STX.mobQ).toLowerCase().replace(/\s/g, ''); $('#stMobList').innerHTML = stMobRows(STX.sum.drivers.filter((d) => !q || [d.name].concat(d.cids || [], d.workers || []).some((x) => nfc(String(x || '')).toLowerCase().replace(/\s/g, '').includes(q)))); });
-  $('#stMob').addEventListener('click', (e) => { const b = e.target.closest('[data-stmslip]'); if (!b) return; STX.slipIds = [...$$('#stMobList [data-stmslip]')].map((x) => x.dataset.stmslip); openSlip(b.dataset.stmslip); });
+  $('#stMob').addEventListener('click', (e) => { const b = e.target.closest('[data-stmslip]'); if (!b) return; STX.slipFc = ''; STX.slipIds = [...$$('#stMobList [data-stmslip]')].map((x) => x.dataset.stmslip); openSlip(b.dataset.stmslip); });
   function paintStInfo() {
     try { paintStMob(); } catch (e) { /* 휴대폰 요약은 없어도 됨 */ }
     const s = STX.sum; if (!s) return;
@@ -15335,7 +15343,7 @@
       const o = th.querySelector('i.tsi'); if (o) o.remove();
       if (st && st.i === tsCol(th)) th.insertAdjacentHTML('beforeend', '<i class="tsi">' + (st.dir === 'desc' ? '▼' : '▲') + '</i>');
     });
-    if (tb.id === 'stTable') STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); // 정산서 이전·다음도 보이는 순서대로
+    if (tb.id === 'stTable') { STX.slipFc = ''; STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); } // 정산서 이전·다음도 보이는 순서대로
   }
   function tsBind(id) {
     const tb = document.getElementById(id); if (!tb || tb.dataset.tsb) return;
@@ -15397,7 +15405,7 @@
       w.items.map((x, i) => '<li' + (/✓ \d+월 퇴사 등록됨$/.test(x) ? ' class="wdone"' : '') + '>' + wname(w, i, x) + (w.acts && w.acts[i] ? ' ' + asel(w, i) : '') + '</li>').join('') + (w.count > w.items.length ? '<li>… 외 ' + (w.count - w.items.length) + '</li>' : '') + '</ul></details>').join('');
     const q = $('#stQ').value.trim().toLowerCase();
     const list = s.drivers.filter((d) => !q || d.name.toLowerCase().includes(q) || d.cids.some((x) => x.toLowerCase().includes(q)) || (d.workers || []).some((x) => x.toLowerCase().includes(q)));
-    STX.slipIds = list.map((d) => d.id);
+    STX.slipFc = ''; STX.slipIds = list.map((d) => d.id);
     const H = ['명의자', '정산 아이디 (메인 · 서브)', '근무일', '배송건수', '지급 합계', '분실파손 (정산서)', '세금계산서', '공급가', '세액', '산재', '고용', '공제금액', '실입금', '회사이익금', '입금', '계산서 발행'];
     const invTag = (d) => !d.invoice ? '' : !d.inv ? '<span class="sub" title="홈택스 대조 전">—</span>' : /^완료/.test(d.inv) ? '<span style="color:var(--ok);font-weight:700" title="홈택스 ' + wn(d.invAmt) + (d.invDate ? ' · ' + esc(d.invDate) : '') + '">✓ 발행' + (d.inv === '완료(1원차)' ? ' <small>(1원차)</small>' : '') + '</span>' : d.inv === '금액다름' ? '<span style="color:var(--danger);font-weight:700" title="홈택스 ' + wn(d.invAmt) + '">금액다름 ' + (d.invAmt - d.invoice > 0 ? '+' : '') + wn(d.invAmt - d.invoice) + '</span>' : '<span style="color:var(--warn);font-weight:700">미발행</span>';
     const num = (v, neg) => '<td class="n' + (neg && v < 0 ? ' neg' : '') + '">' + wnz(v) + '</td>';
@@ -16467,14 +16475,52 @@
     $('#stSlipModal').classList.remove('hidden');
     $('#stSlipTitle').textContent = '불러오는 중…';
     $('#stSlip').innerHTML = '<div style="padding:40px"><div class="spin"></div></div>';
-    api('adm_stlSlip', STX.month, id).then((r) => {
+    const fcm = STX.slipFc || ''; // (S517) 이달 예상에서 연 정산서
+    api(fcm ? 'adm_stlForecastSlip' : 'adm_stlSlip', fcm || STX.month, id).then((r) => {
       if (seq !== STX.slipSeq) return; // 다음·이전을 빨리 눌렀을 때 늦게 온 정산서는 버린다
       if (!r.ok) { $('#stSlipModal').classList.add('hidden'); return toast(r.msg); }
-      $('#stSlip').innerHTML = slipHtml(r);
-      $('#stSlipTitle').textContent = r.slip.row.name + ' · ' + ymTitle(r.month) + ' 정산서';
+      $('#stSlip').innerHTML = (r.forecast ? '<div style="margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#fff7e6;color:#8a5300;font-size:13px">📈 예상 정산서 — 쿠팡 자료 ' + (r.days.real || 0) + '일 + 기사스케줄 예상 ' + (r.days.fc || 0) + '일 · 실제 정산서가 아닙니다 (건수 = 그 노선 1인 하루 평균)</div>' : '') + slipHtml(r);
+      $('#stSlipTitle').textContent = r.slip.row.name + ' · ' + ymTitle(r.month) + (r.forecast ? ' 예상 정산서' : ' 정산서');
       $('#stSlipPrev').disabled = STX.slipAt <= 0; $('#stSlipNext').disabled = STX.slipAt < 0 || STX.slipAt >= STX.slipIds.length - 1;
     }).catch(() => { if (seq === STX.slipSeq && /불러오는 중/.test($('#stSlipTitle').textContent)) $('#stSlipModal').classList.add('hidden'); }); // (S330)
   }
+  // ── (S517) 이달 예상: 쿠팡 자료가 없는 날은 기사스케줄로 채워 정산서와 같은 계산 (관리자만) ──
+  function openFc(fresh) {
+    $('#stFcModal').classList.remove('hidden');
+    $('#stFc').innerHTML = '<div style="padding:40px"><div class="spin"></div><p class="sub" style="text-align:center">스케줄로 남은 날을 채워 계산하는 중… (10초쯤)</p></div>';
+    const seq = STX.fcSeq = (STX.fcSeq || 0) + 1;
+    api('adm_stlForecast', '', !!fresh).then((r) => {
+      if (seq !== STX.fcSeq) return;
+      if (!r.ok) { $('#stFc').innerHTML = '<div class="empty">' + esc(r.msg || '불러오지 못했습니다.') + '</div>'; return; }
+      STX.fc = r; paintFc();
+    }).catch(() => { if (seq === STX.fcSeq) $('#stFc').innerHTML = '<div class="empty">불러오지 못했습니다. [다시 계산] 을 눌러 주세요.</div>'; });
+  }
+  function paintFc() {
+    const r = STX.fc, t = r.total, p = r.prev, d = r.days || {}, R = 'text-align:right';
+    $('#stFcTitle').textContent = '📈 ' + ymTitle(r.month) + ' 정산 예상';
+    const k = (lab, v, sub) => '<div class="kpi"><small>' + lab + '</small><b>' + v + '</b>' + (sub ? '<em>' + sub + '</em>' : '') + '</div>';
+    const vs = (a, b, unit) => (p && b ? '지난달 ' + wn(b) + (unit || '') + ' · ' + (a >= b ? '+' : '') + ((a - b) / b * 100).toFixed(1) + '%' : '');
+    let h = '<p class="sub" style="margin:0 0 10px">' + esc(r.period.from) + ' ~ ' + esc(r.period.to) + ' · ' + (r.closed ? '마감한 달 = 실제 정산' : '쿠팡 자료 <b>' + (d.real || 0) + '일</b> + 기사스케줄 예상 <b>' + (d.fc || 0) + '일</b>') + ' · 관리자만 보임 · ' + esc(r.at || '') + ' 계산</p>';
+    h += '<div class="kpis">' + k('러너 매출 (쿠팡 · 부가세 포함)', wn(t.sales), vs(t.sales, p && p.sales)) + k('기사 계산서 합계', wn(t.invoice), vs(t.invoice, p && p.invoice)) + k('러너 이익 (공급가)', wn(t.profit), vs(t.profit, p && p.profit)) + k('배송 건수', wn(t.qty) + '건', vs(t.qty, p && p.qty, '건')) + '</div>';
+    if ((r.miss || []).length) h += '<p class="sub" style="color:#b45309;margin:8px 0">⚠ 최근 두 달 쿠팡 자료가 없어 건수를 못 잡은 노선 (예상에서 빠짐): ' + esc(r.miss.join(', ')) + '</p>';
+    const rows = (r.rows || []).slice().sort((a, b) => b.invoice - a.invoice || a.name.localeCompare(b.name, 'ko'));
+    h += '<div class="table-wrap" style="margin-top:10px"><table class="sttbl"><thead><tr><th>기사</th><th style="' + R + '">근무일</th><th style="' + R + '">건수</th><th style="' + R + '">계산서 예상</th><th style="' + R + '">실지급 예상</th><th style="' + R + '">지난달 계산서</th></tr></thead><tbody>' +
+      rows.map((x) => '<tr data-fcslip="' + esc(x.id) + '" style="cursor:pointer" title="눌러서 예상 정산서 보기"><td>' + esc(x.name) + (x.ceo ? ' <small class="sub">대표 · 지급 안 함</small>' : '') + (x.vendor ? ' <small class="sub">용차업체</small>' : '') + '</td>' +
+        '<td style="' + R + '">' + (x.workDays || 0) + '일</td><td style="' + R + '">' + wn(x.qty) + (x.fcQty ? '<br><small class="sub">예상 ' + wn(x.fcQty) + '</small>' : '') + '</td>' +
+        '<td style="' + R + '"><b>' + wn(x.invoice) + '</b></td><td style="' + R + '">' + wn(x.net) + '</td><td style="' + R + '" class="sub">' + (x.prev ? wn(x.prev) : '-') + '</td></tr>').join('') +
+      '</tbody></table></div>';
+    h += '<p class="sub" style="margin-top:10px;line-height:1.6">기사를 누르면 정산서와 같은 모양(예상)으로 열립니다. 단가 · 일시단가 · 가중치 · 프백 차감 · 산재고용 · 가불 상계 · 수기 조정은 정산서와 똑같이 계산합니다.<br>예상 건수 = 그 노선 기사 1명의 최근 두 달 하루 평균 · 프레시백 = 그 아이디의 지난달 하루 평균 · 분실파손 · 용차는 실제로 들어온 것만. 쿠팡 자료가 올라오면 그날부터 실제 숫자로 바뀝니다.</p>';
+    $('#stFc').innerHTML = h;
+  }
+  $('#stFcBtn').addEventListener('click', () => openFc(false));
+  $('#stFcRe').addEventListener('click', () => openFc(true));
+  $('#stFcClose').addEventListener('click', () => { $('#stFcModal').classList.add('hidden'); STX.slipFc = ''; });
+  $('#stFc').addEventListener('click', (e) => {
+    const tr = e.target.closest('[data-fcslip]');
+    if (!tr || !STX.fc) return;
+    STX.slipFc = STX.fc.month; STX.slipIds = [...$$('#stFc [data-fcslip]')].map((x) => x.dataset.fcslip);
+    openSlip(tr.dataset.fcslip);
+  });
   /** 근무일수: 아이디가 하나면 '26일', 여럿이면 'dykimboho/26일, eeiei7llss/2일' */
   function wdTxt(d) {
     const by = (d.workDaysBy || []).filter((x) => x.days || (d.workDaysBy || []).length === 1);
@@ -16606,8 +16652,8 @@
       '<h4>④ ' + (d.vendor ? '용차업체 내역' : yongHead) + '</h4><table><thead><tr><th>날짜</th><th>내용</th><th>금액</th></tr></thead><tbody>' + (yong || '<tr><td colspan="3" class="sub">' + (d.vendor ? '용차업체 내역 없음' : '품앗이·외부용차 없음') + '</td></tr>') + '</tbody></table>' +
       '<h4>⑤ 분실파손 내역</h4><table><thead><tr><th>날짜</th><th>내용</th><th>금액</th></tr></thead><tbody>' + (loss || '<tr><td colspan="3" class="sub">분실파손 없음</td></tr>') + '</tbody></table>';
   }
-  $('#stTable').addEventListener('click', (e) => { const tr = e.target.closest('[data-slip]'); if (tr) openSlip(tr.dataset.slip); });
-  $('#stCards').addEventListener('click', (e) => { const c = e.target.closest('[data-slip]'); if (c) openSlip(c.dataset.slip); });
+  $('#stTable').addEventListener('click', (e) => { const tr = e.target.closest('[data-slip]'); if (tr) { STX.slipFc = ''; openSlip(tr.dataset.slip); } });
+  $('#stCards').addEventListener('click', (e) => { const c = e.target.closest('[data-slip]'); if (c) { STX.slipFc = ''; openSlip(c.dataset.slip); } });
   $('#stSlipClose').addEventListener('click', () => $('#stSlipModal').classList.add('hidden'));
   $('#stSlipPrint').addEventListener('click', () => window.print());
   $('#stSlipPrev').addEventListener('click', () => { if (STX.slipAt > 0) openSlip(STX.slipIds[STX.slipAt - 1]); });
@@ -17673,7 +17719,7 @@
     if (!l) return;
     if (l.t === 'drv') openDrawer(l.id);
     else if (l.t === 'vendor') stShowTab('vendors');
-    else if (l.t === 'slip') { if (STX.slipIds.indexOf(l.id) < 0) STX.slipIds.push(l.id); openSlip(l.id); }
+    else if (l.t === 'slip') { STX.slipFc = ''; if (STX.slipIds.indexOf(l.id) < 0) STX.slipIds.push(l.id); openSlip(l.id); }
     else if (l.t === 'route') goRoutePrice(l.camp, l.route);
   });
   // 노선관리 → 그 캠프의 구분별 단가 탭으로 (노선 코드로 검색해 둔다)

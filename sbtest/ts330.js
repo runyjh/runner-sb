@@ -23,7 +23,7 @@ if (src) {
 });
 // 3) 창 다섯 곳: 끊겨서 못 받았으면 「불러오는 중…」 창을 닫음
 [["adm_getDriver", "#dTitle", "closeDrawer(true)"], ["adm_bibGet", "#bTitle", "closeBib(true)"], ["adm_stlSlip", "#stSlipTitle", "#stSlipModal"], ["adm_pmJob', id", "#paTitle", "#paModal"], ["adm_bdPost", "#bmTitle", "#bmModal"]].forEach(([fn, title, close], i) => {
-  const a = ad.indexOf("api('" + fn), b = ad.indexOf(".catch(", a), seg = ad.slice(b, ad.indexOf("\n", b));
+  const a = Math.max(ad.indexOf("api('" + fn), ad.indexOf("'adm_stlForecastSlip' : '" + fn)), b = ad.indexOf(".catch(", a), seg = ad.slice(b, ad.indexOf("\n", b)); // (S517) 정산서 창은 이달 예상 정산서도 같이 엶
   ok(a > 0 && seg.includes("불러오는 중") && seg.includes(title) && seg.includes(close), (13 + i) + " " + fn.replace("', id", "") + ": 끊기면 창을 닫음");
 });
 console.log(bad ? "문제 " + bad + "가지" : "모두 통과"); process.exit(bad ? 1 : 0);
