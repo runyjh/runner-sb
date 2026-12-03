@@ -14,7 +14,7 @@ function run(ua, store) {
   const timers = [];
   const win = { RUNNER_CONFIG: {}, matchMedia: () => ({ matches: false }), addEventListener: (t, f) => { ev[t] = f; } };
   const ls = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } };
-  new Function('window', 'navigator', 'document', '$', 'toast', 'setTimeout', 'localStorage', 'matchMedia', code)(win, { userAgent: ua, standalone: false }, {}, $, () => {}, (f) => timers.push(f), ls, win.matchMedia);
+  new Function('window', 'navigator', 'document', '$', 'toast', 'setTimeout', 'localStorage', 'matchMedia', 'location', code)(win, { userAgent: ua, standalone: false }, {}, $, () => {}, (f) => timers.push(f), ls, win.matchMedia, { search: '', href: 'https://runyjh.github.io/runner-sb/admin/' }); // (S498) ?inst=1 확인에 주소가 필요
   return { els, ev, timers, shown: (id) => !els[id].cls.has('hidden') };
 }
 const ip = run('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari', {});

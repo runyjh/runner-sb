@@ -51,25 +51,37 @@ Write-Host '  ==========================================' -ForegroundColor Cyan
 Write-Host '        러너 올인원 (수파베이스)  PC 설치' -ForegroundColor Cyan
 Write-Host '  ==========================================' -ForegroundColor Cyan
 Write-Host ''
-Write-Host '   1. 러너S 관리자 설치   (관리자 화면)'
-Write-Host '   2. 러너S 기사 앱 설치  (기사님 화면)'
+Write-Host '   1. 관리자 앱 설치          (추천)'
+Write-Host '   2. 기사 앱 설치'
 Write-Host '   3. 둘 다 설치'
-Write-Host '   4. 설치한 아이콘 지우기'
+Write-Host '   4. 바로가기 아이콘만 만들기 (예전 방식 · 작업 표시줄에 크롬 아이콘으로 보임)'
+Write-Host '   5. 바로가기 아이콘 지우기'
 Write-Host ''
 $c = Read-Host '  번호를 입력하고 Enter 를 누르세요 (그냥 Enter = 1)'
 if (-not $c) { $c = '1' }
+$c = $c.Trim()
 Write-Host ''
-switch ($c.Trim()) {
-  '1' { Make-Link '러너S 관리자' $AdminUrl 'admin.ico' }
-  '2' { Make-Link '러너S 기사 앱' $AppUrl 'app.ico' }
-  '3' { Make-Link '러너S 관리자' $AdminUrl 'admin.ico'; Make-Link '러너S 기사 앱' $AppUrl 'app.ico' }
-  '4' { Remove-Link '러너S 관리자'; Remove-Link '러너S 기사 앱'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Dir; Write-Host '  [완료] 아이콘을 지웠습니다.' -ForegroundColor Green }
-  default { Write-Host '  1~4 중에서 골라 주세요. 다시 실행해 주세요.' -ForegroundColor Yellow }
+# (S498) 1~3: 크롬(없으면 엣지)으로 설치 화면을 엶 → 화면에 뜬 [설치하기] 를 누르면 크롬 앱으로 설치 (러너 아이콘 · 정식 제거)
+#   크롬은 프로그램이 마음대로 앱을 설치하지 못하게 막아 두어서, 마지막 [설치] 한 번은 사람이 눌러야 함
+function Open-Install($urls) {
+  if ($Browser) { Start-Process -FilePath $Browser -ArgumentList (@('--new-window') + $urls) }
+  else { foreach ($u in $urls) { Start-Process $u } }
+  Write-Host '  [열림] 화면에 뜬 [설치하기] 를 누르고, 뜨는 창에서 「설치」 를 눌러 주세요.' -ForegroundColor Green
+  if ($urls.Count -gt 1) { Write-Host '         탭이 두 개 열립니다 — 탭마다 한 번씩 설치해 주세요 (관리자 · 기사앱).' -ForegroundColor Green }
+  Write-Host '  설치가 끝나면 작업 표시줄 · 시작 메뉴에 「러너」 아이콘이 생깁니다. 처음 한 번은 로그인해 주세요.'
+  Write-Host '  설치 창이 안 뜨면 이미 설치되어 있는 것입니다 — 시작 메뉴에서 「러너」 를 찾아 여세요.'
 }
-if ($c.Trim() -ne '4') {
-  if ($Browser) { Write-Host ('  창이 주소창 없는 앱처럼 열립니다. (브라우저: ' + (Split-Path $Browser -Leaf) + ')') }
-  else { Write-Host '  엣지·크롬을 찾지 못해 기본 브라우저로 열리게 만들었습니다.' -ForegroundColor Yellow }
-  Write-Host '  처음 한 번은 로그인해 주세요. "로그인 유지"를 체크하면 다음부터 바로 열립니다.'
+$AdminInst = $AdminUrl + '?inst=1'
+$AppInst   = $AppUrl + 'index.html?inst=1'
+switch ($c) {
+  '1' { Open-Install @($AdminInst) }
+  '2' { Open-Install @($AppInst) }
+  '3' { Open-Install @($AdminInst, $AppInst) }
+  '4' { Make-Link '러너S 관리자' $AdminUrl 'admin.ico'; Make-Link '러너S 기사 앱' $AppUrl 'app.ico'
+        if ($Browser) { Write-Host ('  창이 주소창 없는 앱처럼 열립니다. (브라우저: ' + (Split-Path $Browser -Leaf) + ')') }
+        else { Write-Host '  엣지·크롬을 찾지 못해 기본 브라우저로 열리게 만들었습니다.' -ForegroundColor Yellow } }
+  '5' { Remove-Link '러너S 관리자'; Remove-Link '러너S 기사 앱'; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Dir; Write-Host '  [완료] 바로가기 아이콘을 지웠습니다. (크롬 앱으로 설치한 것은 chrome://apps 에서 지웁니다)' -ForegroundColor Green }
+  default { Write-Host '  1~5 중에서 골라 주세요. 다시 실행해 주세요.' -ForegroundColor Yellow }
 }
 Write-Host ''
 Read-Host '  Enter 를 누르면 창이 닫힙니다'

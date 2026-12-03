@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a7def64f","vat":1796305024620,"upd":"S496 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-64ef7710","vat":1796306409901,"upd":"S498 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3190,7 +3190,10 @@
     const W = { t: null, done: false };
     const wait = (t, done) => { const w = $('#instWait'); $('#instWaitT').textContent = t || ''; w.classList.toggle('hidden', !t); w.classList.toggle('done', !!done); $('#instGo').disabled = !!t && !done; };
     const popOpen = () => !$('#instPop').classList.contains('hidden');
-    const steps = () => inApp ? ['오른쪽 아래(또는 위) <b>⋮</b> 또는 <b>공유</b> 버튼을 누릅니다', '<b>다른 브라우저로 열기</b>(크롬·사파리)를 누릅니다', '열린 화면에서 설치 버튼을 다시 누릅니다']
+    // (S498) PC(윈도우 · 맥) 크롬 · 엣지: 주소창 설치 아이콘 (PC 설치 파일 ?inst=1 로 연 화면)
+    const pc = !android && !samsung && !ios && /Windows|Macintosh|CrOS|X11/.test(ua);
+    const PC_STEPS = ['주소창 오른쪽의 <b>설치 아이콘(모니터 모양)</b>을 누릅니다 (없으면 <b>⋮ → 전송, 저장, 공유 → 앱으로 설치</b>)', '<b>설치</b>를 누르면 끝 — 작업 표시줄 · 시작 메뉴에 「러너」 아이콘이 생깁니다', '설치 아이콘 · 메뉴가 안 보이면 <b>이미 설치</b>되어 있는 것입니다 — 시작 메뉴에서 「러너」를 찾아 여세요'];
+    const steps = () => pc ? PC_STEPS : inApp ? ['오른쪽 아래(또는 위) <b>⋮</b> 또는 <b>공유</b> 버튼을 누릅니다', '<b>다른 브라우저로 열기</b>(크롬·사파리)를 누릅니다', '열린 화면에서 설치 버튼을 다시 누릅니다']
       : ios ? INST_IOS
       : samsung ? ['주소창 오른쪽의 <b>설치(⬇) 아이콘</b>을 누르거나, 아래 <b>≡ 메뉴</b>를 누릅니다', '<b>현재 페이지 추가</b> → <b>홈 화면</b>을 누릅니다', '<b>추가</b>를 누르면 홈 화면에 아이콘이 생깁니다']
       : ['오른쪽 위 <b>⋮</b> 메뉴를 누릅니다', '<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누릅니다', '<b>설치</b>를 누르면 끝'];
@@ -3209,7 +3212,7 @@
         }, () => say(''));
       };
       if (deferred) return go();
-      if ((android || samsung) && !inApp && !ios) { // 설치 창 준비 신호가 늦게 오는 휴대폰 → 4초까지 기다렸다가 없으면 방법 안내
+      if ((android || samsung || pc) && !inApp && !ios) { // (S498) PC 도 · 설치 창 준비 신호가 늦게 오는 휴대폰 → 4초까지 기다렸다가 없으면 방법 안내
         say('설치를 준비하는 중입니다… 잠시만 기다려 주세요');
         let n = 0; const iv = setInterval(() => { n++; if (deferred) { clearInterval(iv); go(); } else if (n >= 8) { clearInterval(iv); say(''); help(steps()); } }, 500);
         return;
@@ -3241,6 +3244,12 @@
       help(steps()); // (S293) 설치 순서 글은 steps() 한 곳에만 (예전: 같은 순서가 두 군데에 다른 문구로)
     });
     $('#instClose').addEventListener('click', () => $('#instHelp').classList.add('hidden'));
+    // (S498) PC 설치 파일(Runner_Setup.bat)로 연 화면(?inst=1): 로그인 전이라도 설치 창을 바로 띄움 (크롬은 사람이 누른 버튼으로만 설치 창을 연다)
+    if (/[?&]inst=1/.test(location.search)) {
+      $('#instPopT').textContent = '러너 기사앱 설치'; $('#instSkip').textContent = '닫기';
+      $('#instPopB').textContent = '아래 [설치하기]를 누르고, 뜨는 창에서 「설치」를 눌러 주세요.' + (pc ? '\n\n설치가 끝나면 작업 표시줄 · 시작 메뉴에 「러너」 아이콘이 생깁니다.' : '');
+      wait(''); $('#instGo').textContent = '📲 설치하기'; $('#instPop').classList.remove('hidden');
+    }
   })();
   // ───── 공지사항 ─────
   // 읽은 공지는 이 휴대폰에 기억해 '새' 표시를 없앤다. 중요 공지는 처음 한 번 팝업.
