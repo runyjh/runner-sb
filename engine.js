@@ -11378,7 +11378,7 @@ function insRows_(month) {
       const sanAll = sanOn ? Math.round(bosu * (cfg.san + cfg.commute)) : 0, goyAll = goyOn ? Math.round(bosu * cfg.goy) : 0;
       const start0 = c.start || (lastStart[d.id] && lastStart[d.id].v) || stlYmd_(o.approvedAt) || stlYmd_(o.createdAt) || '';
       return {
-        acct: d.id, driverId: d.ownerId || '', name: d.name, rrn: o.rrn || '', hasRrn: !!o.rrnEnc, leave: o.leaveDate || '', postLeave: insPostLeave_(o, month), enr: str_(o.enr), enrAt: str_(o.enrAt), // (S158) postLeave = 퇴사월 뒤 달에 보수가 있음 = 퇴사 후 근무 (상실신고와 맞는지 확인) · (S175) enr·enrAt 이 주석 안에 들어가 빠졌던 것 되살림
+        acct: d.id, driverId: d.ownerId || '', name: d.name, rrn: o.rrn || '', hasRrn: !!o.rrnEnc, leave: str_(o.workStatus) === '퇴사' ? (o.leaveDate || '') : '', /* (S494) 퇴사일은 근무상태가 퇴사일 때만 (재직 · 휴직으로 돌린 기사의 옛 날짜는 이름표로 안 보냄) */ postLeave: insPostLeave_(o, month), enr: str_(o.enr), enrAt: str_(o.enrAt), // (S158) postLeave = 퇴사월 뒤 달에 보수가 있음 = 퇴사 후 근무 (상실신고와 맞는지 확인) · (S175) enr·enrAt 이 주석 안에 들어가 빠졌던 것 되살림
         supply: d.supply, invoice: d.invoice, bosu: bosu, excluded: excluded, sanOn: sanOn, goyOn: goyOn,
         sanD: d.san || 0, goyD: d.goy || 0, runner: d.runnerIns || 0, sanAll: sanAll, goyAll: goyAll,
         start: start0, done: docYn_(c.done), ex: str_(c.done) === '제외', date: c.date || '', memo: c.memo || '', by: c.by || '', at: c.at || '',
@@ -15320,7 +15320,7 @@ function api_pmSave(token, job) {
     f.desc = t(job.desc, 3000, '상세 설명');
     f.secret = t(job.secret, 1500, '비공개 정보');
     // 단가가 평소 단가보다 낮으면 먼저 확인받는다 (okLow 로 다시 보내면 그대로 등록)
-    if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (!ext && f.price < PM_JOB_PRICE) low = '건당 단가가 기본 단가 1,100원보다 낮습니다 (' + f.price + '원).' + (low ? '\n' + low : ''); if (low) return { ok: false, code: 'LOW', msg: low }; } // (S169) 내부용은 1,100원 아래도 확인
+    if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (!ext && f.price < PM_JOB_PRICE) low = '건당 단가가 기본 단가 1,100원보다 낮습니다 (' + String(f.price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : ''); if (low) return { ok: false, code: 'LOW', msg: low }; } // (S169) 내부용은 1,100원 아래도 확인
     // 첨부 (이미지 1장) — 잠금 밖에서 올린다
     let attachUrl = null;
     if (job.attach && job.attach.data && ext) {
@@ -15474,7 +15474,7 @@ function api_pmQuick(token) {
     const lastTime = {}; mine.slice().sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).forEach(function (j) { if (j.time) lastTime[j.campId] = j.time; });
     // 날 = 칸에 실제로 근무가 적힌 날 + 이미 맡긴 일감이 있는 날 (다 맡겨 칸이 휴무가 됐어도 보이게)
     const dset = {};
-    Object.keys(work).forEach(function (dt) { if (!work[dt].cell) return; const rv = pmRecvUnits_(u.id, dt, d.jobs), us = pmUnits_(work[dt].route).filter(function (x) { return !rv[x]; }); if (us.length) dset[dt] = { campId: work[dt].campId, units: us }; });
+    Object.keys(work).forEach(function (dt) { if (!work[dt].cell || /노쇼|용차/.test(work[dt].cell)) return; /* (S495) 용차를 부른 날 · 노쇼 날은 내가 출근하는 날이 아님 (schWorkDay_ 와 같게) */ const rv = pmRecvUnits_(u.id, dt, d.jobs), us = pmUnits_(work[dt].route).filter(function (x) { return !rv[x]; }); if (us.length) dset[dt] = { campId: work[dt].campId, units: us }; });
     mine.forEach(function (j) { const dt = pmDate_(j.date); if (j.status === PST.CLOSED) return; const x = dset[dt] || (dset[dt] = { campId: j.campId, units: [] }); if (x.campId !== j.campId) return; pmUnits_(j.route).forEach(function (u) { if (x.units.indexOf(u) < 0) x.units.push(u); }); });
     const days = Object.keys(dset).sort().filter(function (dt) { return dt <= until && !pmPast_({ date: dt, kind: '야간' }, today); }).map(function (dt) {
       const w = dset[dt], c = camps[w.campId];
@@ -15498,7 +15498,7 @@ function api_pmGive(token, g) {
     const dt = pmDate_(g.date), today = todayText_();
     if (!dt) fail_('날짜를 골라 주세요.');
     if (pmPast_({ date: dt, kind: '야간' }, today)) fail_('지난 날짜로는 맡길 수 없습니다. (야간은 그날 아침 7시에 끝남)');
-    const w0 = pmWorkDays_(me)[dt], w = w0 && w0.cell ? w0 : null;
+    const w0 = pmWorkDays_(me)[dt], w = w0 && w0.cell && !/노쇼|용차/.test(w0.cell) ? w0 : null; /* (S495) 용차 · 노쇼 날은 맡길 수 없음 */
     const c = w ? master_().camps.filter(function (x) { return x.id === w.campId; })[0] : null;
     if (!c) fail_('이 날은 기사스케줄에 내 캠프 · 노선이 없습니다. 사무실에 문의해 주세요.');
     // (S205) 기사앱 품앗이는 노선 통째로 1건 (코드별로 나눠 맡기기 금지 · 일부만 맡기는 건 사무실 대행 등록에서만)
@@ -15514,7 +15514,7 @@ function api_pmGive(token, g) {
     const price = str_(g.price) === '' ? PM_JOB_PRICE : pmMoney_(g.price);
     if (price === null || !(price > 0)) fail_('건당 단가를 숫자로 입력해 주세요.');
     // (S168) 기본 단가(1,100원)보다 낮으면 먼저 확인 (노선관리 평소 단가보다 낮을 때 안내도 같이)
-    if (!g.okLow && price < PM_JOB_PRICE) { const low = pmLowPriceNote_(c.id, want.join(','), price); return { ok: false, code: 'LOW', msg: '건당 단가가 기본 단가 1,100원보다 낮습니다 (' + price + '원).' + (low ? '\n' + low : '') }; }
+    if (!g.okLow && price < PM_JOB_PRICE) { const low = pmLowPriceNote_(c.id, want.join(','), price); return { ok: false, code: 'LOW', msg: '건당 단가가 기본 단가 1,100원보다 낮습니다 (' + String(price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : '') }; }
     const lock = scriptLock_(), out = [], ids = [];
     lock.waitLock(20000);
     try {

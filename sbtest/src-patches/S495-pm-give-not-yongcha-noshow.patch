@@ -1,0 +1,22 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 6c8b821..95db3ae 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -739,7 +739,7 @@ function api_pmQuick(token) {
+     const lastTime = {}; mine.slice().sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).forEach(function (j) { if (j.time) lastTime[j.campId] = j.time; });
+     // 날 = 칸에 실제로 근무가 적힌 날 + 이미 맡긴 일감이 있는 날 (다 맡겨 칸이 휴무가 됐어도 보이게)
+     const dset = {};
+-    Object.keys(work).forEach(function (dt) { if (!work[dt].cell) return; const rv = pmRecvUnits_(u.id, dt, d.jobs), us = pmUnits_(work[dt].route).filter(function (x) { return !rv[x]; }); if (us.length) dset[dt] = { campId: work[dt].campId, units: us }; });
++    Object.keys(work).forEach(function (dt) { if (!work[dt].cell || /노쇼|용차/.test(work[dt].cell)) return; /* (S495) 용차를 부른 날 · 노쇼 날은 내가 출근하는 날이 아님 (schWorkDay_ 와 같게) */ const rv = pmRecvUnits_(u.id, dt, d.jobs), us = pmUnits_(work[dt].route).filter(function (x) { return !rv[x]; }); if (us.length) dset[dt] = { campId: work[dt].campId, units: us }; });
+     mine.forEach(function (j) { const dt = pmDate_(j.date); if (j.status === PST.CLOSED) return; const x = dset[dt] || (dset[dt] = { campId: j.campId, units: [] }); if (x.campId !== j.campId) return; pmUnits_(j.route).forEach(function (u) { if (x.units.indexOf(u) < 0) x.units.push(u); }); });
+     const days = Object.keys(dset).sort().filter(function (dt) { return dt <= until && !pmPast_({ date: dt, kind: '야간' }, today); }).map(function (dt) {
+       const w = dset[dt], c = camps[w.campId];
+@@ -763,7 +763,7 @@ function api_pmGive(token, g) {
+     const dt = pmDate_(g.date), today = todayText_();
+     if (!dt) fail_('날짜를 골라 주세요.');
+     if (pmPast_({ date: dt, kind: '야간' }, today)) fail_('지난 날짜로는 맡길 수 없습니다. (야간은 그날 아침 7시에 끝남)');
+-    const w0 = pmWorkDays_(me)[dt], w = w0 && w0.cell ? w0 : null;
++    const w0 = pmWorkDays_(me)[dt], w = w0 && w0.cell && !/노쇼|용차/.test(w0.cell) ? w0 : null; /* (S495) 용차 · 노쇼 날은 맡길 수 없음 */
+     const c = w ? master_().camps.filter(function (x) { return x.id === w.campId; })[0] : null;
+     if (!c) fail_('이 날은 기사스케줄에 내 캠프 · 노선이 없습니다. 사무실에 문의해 주세요.');
+     // (S205) 기사앱 품앗이는 노선 통째로 1건 (코드별로 나눠 맡기기 금지 · 일부만 맡기는 건 사무실 대행 등록에서만)
