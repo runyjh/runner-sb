@@ -52,7 +52,7 @@ im = call('adm_stlImport', [tok, { month: '2026-11', round: 1, file: 't.xlsx', r
 { const s0 = call('adm_stlMonth', [tok, '2026-11', true]); ((s0.summary || {}).drivers || []).slice(0, 1).forEach((d) => call('adm_stlSlip', [tok, '2026-11', d.id])); call('adm_stlTable', [tok, '2026-11', true]); }
 const { makeFakeDb } = require('./fake-db.js'), { sbMakeServer } = require('./server-core.js');
 S.takeDirty && S.takeDirty();
-const strip = (o) => JSON.stringify(o, (k, v) => (/^(at|calcAt|ts|time|ms|ver|stamp)$/.test(k) ? undefined : v));
+const strip = (o) => JSON.stringify(o, (k, v) => (/^(at|calcAt|computedAt|ts|time|ms|ver|stamp)$/.test(k) ? undefined : v)); /* computedAt: 계산한 시각(초) — 두 서버를 잇달아 부르는 사이 초가 넘어가면 달라져 가끔 실패했음 (12-04) */
 (async () => {
   const dbN = makeFakeDb(), dbO = makeFakeDb(); dbN.seed(S); dbO.seed(S); delete dbO.slice; // dbO = 예전 방식 (탭 통째로)
   const mk = (db) => sbMakeServer({ engine: F, gasNames: GAS_NAMES, db, storage: db.storage, secrets: { PEPPER: S.props.PEPPER, ENC_KEY: S.props.ENC_KEY, MAC_KEY: S.props.MAC_KEY }, Date: KDate, ext: async () => ({ code: 0, err: 'x', text: '' }) });
