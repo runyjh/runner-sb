@@ -36,7 +36,7 @@ const man = JSON.parse(fs.readFileSync(path.join(SITE, 'manifest.webmanifest'), 
 //   (앱 id 는 그대로 './' → 이미 깐 기사앱은 그대로 같은 앱으로 새 설정을 받음)
 man.id = './'; man.start_url = './index.html'; man.scope = './index.html';
 fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify(man, null, 2));
-// (S494) 앱 id 는 크롬이 "주소 맨 앞(https://runyjh.github.io/)" 기준으로 읽음 → './' 이면 기사앱과 같은 앱으로 봐서, 기사앱을 깔면 관리자앱 아이콘이 기사앱으로 열림 · 관리자앱만 따로 id (기사앱 id 는 그대로 = 기사 휴대폰에 깔린 앱 그대로)
+// (S497) 앱 id 는 크롬이 "주소 맨 앞(https://runyjh.github.io/)" 기준으로 읽음 → './' 이면 기사앱과 같은 앱으로 봐서, 기사앱을 깔면 관리자앱 아이콘이 기사앱으로 열림 · 관리자앱만 따로 id (기사앱 id 는 그대로 = 기사 휴대폰에 깔린 앱 그대로)
 const am = JSON.parse(fs.readFileSync(path.join(SITE, 'admin.webmanifest'), 'utf8')); am.id = '/runner-sb/admin/'; am.start_url = './?app=1'; am.scope = './'; // ?app=1 = 관리자앱 아이콘으로 열었음 (S33 · 설치 여부 기억용) am.name = '러너 관리자 (수파베이스)'; am.short_name = '러너S 관리';
 am.icons = am.icons.map((i) => Object.assign({}, i, { src: '../' + i.src.replace(/^\.\//, '') }));
 fs.writeFileSync(path.join(OUT, 'admin', 'manifest.webmanifest'), JSON.stringify(am, null, 2));
