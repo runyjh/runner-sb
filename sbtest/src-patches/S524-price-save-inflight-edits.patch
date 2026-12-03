@@ -1,0 +1,51 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f174085..3d4b61d 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -10800,7 +10800,7 @@
+   const PKEYS = ['p1', 'p2', 'p3', 'p4', 'p5'];
+   const PLABEL = { p1: '원청단가', p2: '고정단가', p3: '백업단가', p4: '품앗이단가', p5: '외부용차단가' };
+   const PALL = PKEYS; // 일시단가는 정산관리 → 일시단가 (기사 + 기간)
+-  let rtab = 'routes', pdirty = {};
++  let rtab = 'routes', pdirty = {}, psaving = false; /* (S524) psaving = 단가 저장을 보내는 중 */
+   const pf = { num: '', level: '', q: '', only: false };
+   const won = (v) => (v === '' || v == null ? '' : Number(v).toLocaleString('ko-KR'));
+   const moneyRaw = (v) => String(v || '').replace(/[,\s원₩]/g, '');
+@@ -10893,7 +10893,7 @@
+   function pStatus() {
+     const n = dirtyCount();
+     $('#pMsg').textContent = n ? n + '줄 바뀜' : '';
+-    $('#pSave').disabled = $('#pReset').disabled = !n;
++    $('#pReset').disabled = !n; $('#pSave').disabled = !n || psaving; /* (S524) 저장 중에 다른 칸을 고쳐도 [단가 저장]이 다시 켜지지 않게 (예전: 켜져서 두 번 보내짐) */
+   }
+   function setPDirty(key, k, v) {
+     const node = priceNodes(curCamp).find((x) => x.key === key); if (!node) return false;
+@@ -10972,13 +10972,24 @@
+       if (r.fee !== '' && !r.p1) return toast(name + ' 수수료를 쓰려면 원청단가를 먼저 넣어 주세요.');
+     }
+     const b = e.target, camp = curCamp; b.disabled = true; b.textContent = '저장 중…';
++    const sent = {}; rows.forEach((r) => { const key = pkey(r.num, r.level, r.value); sent[key] = JSON.stringify(pdirty[key]); }); psaving = true; /* (S524) 보낸 그때의 값 */
+     api('adm_priceSave', camp, rows).then((r) => {
+       if (!r.ok) return toast(r.msg);
+       RT.prices = RT.prices.filter((p) => p.campId !== camp).concat(r.prices);
+-      pdirty = {};
+-      if (curCamp === camp) renderPriceRows();
+-      toast('단가를 저장했습니다. (' + r.changed + '줄)');
+-    }).catch(() => {}).finally(() => { b.textContent = '단가 저장'; if (curCamp === camp) pStatus(); });
++      /* (S524) 예전: pdirty = {} → 답을 기다리는 사이 고친 칸이 「저장했습니다」와 함께 말없이 사라짐. 보낸 그대로인 줄만 비우고, 그 사이 고친 줄은 「N줄 바뀜」으로 남김 (그 사이 캠프를 옮겼으면 새 캠프에서 고치던 것은 건드리지 않음) */
++      if (curCamp === camp) {
++        const nd = {}; priceNodes(camp).forEach((n) => { nd[n.key] = n; });
++        Object.keys(pdirty).forEach((key) => {
++          if (JSON.stringify(pdirty[key]) === sent[key]) return void delete pdirty[key];
++          const d = pdirty[key]; if (nd[key]) Object.keys(d).forEach((k) => { if (d[k] === origVal(nd[key], k)) delete d[k]; });
++          if (!Object.keys(d).length) delete pdirty[key];
++        });
++        const fx = document.activeElement, ftr = fx && fx.dataset && fx.dataset.pk && fx.closest ? fx.closest('tr[data-key]') : null, fk = ftr ? [ftr.dataset.key, fx.dataset.pk] : null;
++        renderPriceRows();
++        if (fk) { const back = $('#pRows tr[data-key="' + CSS.escape(fk[0]) + '"] [data-pk="' + fk[1] + '"]'); if (back) { back.focus(); back.setSelectionRange(back.value.length, back.value.length); } } /* 치던 칸에 그대로 */
++      }
++      toast('단가를 저장했습니다. (' + r.changed + '줄)' + (curCamp === camp && dirtyCount() ? ' 저장하는 사이 고친 ' + dirtyCount() + '줄은 아직 저장 전입니다.' : ''));
++    }).catch(() => {}).finally(() => { psaving = false; b.textContent = '단가 저장'; if (curCamp === camp || $('#pSave')) pStatus(); });
+   });
+ 
+   /** 노선 수정 창: 이 노선에 걸린 구분2~5 단가 (보기 전용) */

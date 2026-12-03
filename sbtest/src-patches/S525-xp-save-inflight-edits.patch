@@ -1,0 +1,53 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 3d4b61d..ace5b51 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8360,7 +8360,7 @@
+   const wnV = (v) => (Math.round(Number(v) || 0)).toLocaleString('ko-KR');
+ 
+   // ── 전체 단가표: 모든 캠프 · 라우트 코드(숫자+글자)별 단가를 한 표로 ──
+-  let xpOn = false, adirty = {};
++  let xpOn = false, adirty = {}, xsaving = null; /* (S525) xsaving = 전체 단가표 저장을 보내는 중이면 「보낸 그때의 고친 값」 */
+   const RTV = { tab: 'routes', want: '' };
+   const XP = { camp: '', level: '', st: '', empty: '', q: '', sort: { k: '', d: 0 }, wd: false };
+   const WDS = [[0, '일'], [1, '월'], [2, '화'], [3, '수'], [4, '목'], [5, '금'], [6, '토']]; // 요일별 물량 열 순서 (쿠팡 기준: 일 → 토)
+@@ -8728,7 +8728,17 @@
+     xpBn();
+     const n = xpDirtyN();
+     $('#xpMsg').textContent = n ? n + '줄 바뀜' : '';
+-    $('#xpSave').disabled = $('#xpReset').disabled = !n;
++    $('#xpReset').disabled = !n; $('#xpSave').disabled = !n || !!xsaving; /* (S525) 저장 중에 다른 칸을 고쳐도 [단가 저장]이 다시 켜지지 않게 (예전: 켜져서 두 번 보내짐 → 「다른 곳에서 먼저 수정」 안내가 잘못 뜸) */
++  }
++  /** (S525) 한 캠프 저장이 끝난 뒤: 보낸 그대로인 줄만 비우고, 답을 기다리는 사이 고친 줄은 「N줄 바뀜」으로 남김 (예전: 그 캠프의 고친 칸을 모두 비워 그 사이 고친 것이 말없이 사라짐) */
++  function xpSaved(campId) {
++    const sent = xsaving || {}, now = {}; xpRows().forEach((x) => { now[x.ak] = x; });
++    Object.keys(adirty).forEach((ak) => {
++      if (ak.indexOf(campId + '§') !== 0) return;
++      if (!xsaving || JSON.stringify(adirty[ak]) === sent[ak]) return void delete adirty[ak];
++      const d = adirty[ak]; if (now[ak]) Object.keys(d).forEach((k) => { if (d[k] === xpOrig(now[ak], k)) delete d[k]; });
++      if (!Object.keys(d).length) delete adirty[ak];
++    });
+   }
+   const xpFind = (ak) => xpRows().find((r) => r.ak === ak);
+   $('#allPrices').addEventListener('input', (e) => {
+@@ -8815,16 +8825,18 @@
+       (by[r.c.id] = by[r.c.id] || []).push(row);
+     }
+     const b = e.target; b.disabled = true; b.textContent = '저장 중…';
++    xsaving = {}; Object.keys(adirty).forEach((ak) => { xsaving[ak] = JSON.stringify(adirty[ak]); }); /* (S525) */
+     let changed = 0, fail = '';
+     Object.keys(by).reduce((p, campId) => p.then(() => api('adm_priceSave', campId, by[campId]).then((r) => {
+       if (!r.ok) { fail = fail || r.msg; return; }
+       changed += r.changed || 0;
+       RT.prices = RT.prices.filter((x) => x.campId !== campId).concat(r.prices);
+-      Object.keys(adirty).forEach((ak) => { if (ak.indexOf(campId + '§') === 0) delete adirty[ak]; });
++      xpSaved(campId); /* (S525) */
+     })), Promise.resolve()).catch(() => { fail = fail || '연결이 끊겨 저장하지 못한 캠프가 있습니다. 다시 눌러 주세요.'; }).finally(() => { /* (S372) 끊겼는데 「저장했습니다 (0줄)」이 뜨던 것 */
+-      b.textContent = '단가 저장';
++      xsaving = null; b.textContent = '단가 저장';
+       xpRenderRows();
+       toast(fail ? fail : '단가를 저장했습니다. (' + changed + '줄)');
++      if (!fail && xpDirtyN()) toast('단가를 저장했습니다. (' + changed + '줄) 저장하는 사이 고친 ' + xpDirtyN() + '줄은 아직 저장 전입니다.'); /* (S525) */
+     });
+   });
+   // ───── 라우트 계보: 코드가 바뀐 라우트 이어 붙이기 (1:1 개명·이관만 합침 · 분할·병합은 나란히 보기) ─────

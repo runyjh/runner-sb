@@ -13,7 +13,7 @@ const done = () => { console.log(bad ? "문제 " + bad + "가지" : "모두 통�
   for (const mode of ["ok", "cut"]) {
     const toasts = [];
     const api = (fn, campId) => mode === "cut" && campId === "c2" ? Promise.reject(new Error("net")) : Promise.resolve({ ok: true, changed: 2, prices: [] });
-    try { new Function("api", "toast", "by", "RT", "adirty", "b", "xpRenderRows", src)(api, (m) => toasts.push(m), { c1: [{}], c2: [{}] }, { prices: [] }, {}, {}, () => {}); } catch (e) { ok(false, "실행 오류 " + e.message); }
+    try { new Function("api", "toast", "by", "RT", "adirty", "b", "xpRenderRows", "xpSaved", src)(api, (m) => toasts.push(m), { c1: [{}], c2: [{}] }, { prices: [] }, {}, {}, () => {}, () => {}); /* (S525) xpSaved = 저장된 캠프의 고친 칸 비우기(도우미로 옮김) */ } catch (e) { ok(false, "실행 오류 " + e.message); }
     await new Promise((r) => setTimeout(r, 20));
     if (mode === "ok") ok(toasts.length === 1 && /저장했습니다\. \(4줄\)/.test(toasts[0]), "모두 저장되면 「저장했습니다 (4줄)」");
     else ok(toasts.length === 1 && !/저장했습니다/.test(toasts[0]) && /못/.test(toasts[0]), "한 캠프가 끊기면 「저장했습니다」가 아니라 못 했다는 안내 — " + toasts[0]);
