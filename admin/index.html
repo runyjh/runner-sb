@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0dcfc7a4","vat":1796254780454,"upd":"S479 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-618f5436","vat":1796262253826,"upd":"S481 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5125,7 +5125,7 @@
   }
 
   // ── 전자세금계산서 발행 ──
-  const EV = { month: '', rows: [], tab: '전체', sel: new Set(), seq: 0 };
+  const EV = { month: '', rows: [], tab: '전체', sel: new Set(), seq: 0, keep: new Set() }; /* (S481) keep = 방금 [미발행 ↔ 발행 완료]를 누른 줄 — 탭을 바꾸거나 새로 받을 때까지 그 탭에 남겨 둠 */
   const evState = (r) => r.ti ? 'ti' : r.done ? 'done' : 'no';
   const evGap = (r) => r.ti && Math.abs((r.ti.total || 0) - r.total) >= 1;
   function loadEinv(month) {
@@ -5135,7 +5135,7 @@
       if (seq !== EV.seq) return;
       if (!r.ok) { loadFail('#evRows'); return toast(r.msg); }
       if (r.month !== EV.month) EV.sel.clear();
-      EV.month = r.month; EV.rows = r.rows || []; EV.info = r;
+      EV.month = r.month; EV.rows = r.rows || []; EV.info = r; EV.keep.clear();
       dcMonthSel($('#evMonth'), r.months, r.month);
       renderEinv();
     }).catch(() => { if (seq === EV.seq) loadFail('#evRows'); });
@@ -5153,7 +5153,7 @@
     const tabs = [['전체', all.length], ['미발행', no.length], ['발행 완료', all.filter((x) => x.done && !x.ti).length], ['역발행', all.filter((x) => x.ti).length]].concat(gap.length ? [['금액 다름', gap.length]] : []);
     $('#evTabs').innerHTML = tabs.map(([k, n]) => '<button class="tab' + (EV.tab === k ? ' on' : '') + '" data-evt="' + esc(k) + '">' + esc(k) + ' <b>' + n + '</b></button>').join('');
     const q = $('#evQ').value.trim().toLowerCase();
-    const list = all.filter((x) => (EV.tab === '전체' || (EV.tab === '미발행' && evState(x) === 'no') || (EV.tab === '발행 완료' && x.done && !x.ti) || (EV.tab === '역발행' && x.ti) || (EV.tab === '금액 다름' && gap.includes(x))) &&
+    const list = all.filter((x) => (EV.tab === '전체' || EV.keep.has(x.acct) || (EV.tab === '미발행' && evState(x) === 'no') || (EV.tab === '발행 완료' && x.done && !x.ti) || (EV.tab === '역발행' && x.ti) || (EV.tab === '금액 다름' && gap.includes(x))) &&
       (!q || [x.name, x.bizNo, x.bizName, x.vendor, x.memo, x.approvalNo].join(' ').toLowerCase().includes(q)));
     $('#evCount').textContent = dMon(EV.month) + ' · ' + ok.length + '/' + all.length + '명 발행';
     $('#evRows').innerHTML = list.map((x) => {
@@ -5183,7 +5183,7 @@
   $('#evMonth').addEventListener('change', (e) => { EV.rows = []; loadEinv(e.target.value); });
   $('#evReload').addEventListener('click', () => (EY.mode === 'year' ? loadEinvYear() : loadEinv()));
   $('#evQ').addEventListener('input', (e) => { if (!e.isComposing) renderEinv(); });
-  $('#evTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-evt]'); if (b) { EV.tab = b.dataset.evt; renderEinv(); } });
+  $('#evTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-evt]'); if (b) { EV.tab = b.dataset.evt; EV.keep.clear(); renderEinv(); } });
   $('#evAll').addEventListener('change', (e) => { $$('#evRows [data-evck]').forEach((c) => { c.checked = e.target.checked; if (e.target.checked) EV.sel.add(c.dataset.evck); else EV.sel.delete(c.dataset.evck); }); evSelPaint(); });
   $('#evRows').addEventListener('change', (e) => {
     const ck = e.target.closest('[data-evck]');
@@ -5209,7 +5209,7 @@
     const b = e.target.closest('[data-evtog]'); if (!b) return;
     const x = EV.rows.find((i) => i.acct === b.dataset.evtog); if (!x) return;
     x.done = !x.done; x.date = x.done ? (x.date || dToday()) : ''; x.savedTotal = x.done ? x.total : 0; x.by = me ? me.name : x.by; x.at = dToday(); // (S196) 한국 날짜 (예전: 새벽 0~9시엔 어제 날짜)
-    renderEinv();
+    EV.keep.add(x.acct); renderEinv();
     evSave([x]).then((r) => { if (r && r.ok) toast(x.name + (x.done ? ' 발행 완료로 체크했습니다.' : ' 미발행으로 바꿨습니다.')); }).catch(() => {});
   });
   $('#evBulk').addEventListener('click', (e) => {
@@ -5341,7 +5341,7 @@
   });
 
   // ── 산재/고용 신고 상황 ──
-  const IR = { month: '', rows: [], tab: '신고 대상', sel: new Set(), seq: 0, info: null, parEdit: '' };
+  const IR = { month: '', rows: [], tab: '신고 대상', sel: new Set(), seq: 0, info: null, parEdit: '', keep: new Set() }; /* (S481) keep = 방금 [미신고 ↔ 신고 완료]를 누른 줄 — 탭을 바꾸거나 새로 받을 때까지 그 탭에 남겨 둠 (누르자마자 줄이 사라져 같은 자리의 다음 누름이 다른 기사에게 들어가던 것) */
   const irTarget = (x) => !x.parent && !x.excluded && !x.ex && (x.sanOn || x.goyOn);
   function loadInsRep(month) {
     const seq = ++IR.seq;
@@ -5350,7 +5350,7 @@
       if (seq !== IR.seq) return;
       if (!r.ok) { loadFail('#irRows'); return toast(r.msg); }
       if (r.month !== IR.month) IR.sel.clear();
-      IR.month = r.month; IR.rows = r.rows || []; IR.info = r;
+      IR.month = r.month; IR.rows = r.rows || []; IR.info = r; IR.keep.clear();
       dcMonthSel($('#irMonth'), r.months, r.month);
       renderInsRep();
     }).catch(() => { if (seq === IR.seq) loadFail('#irRows'); });
@@ -5375,7 +5375,7 @@
       (reL.length ? '<button type="button" class="btn sm ir-reb" id="irReX" title="입직신고가 끝나 이제 올릴 수 있는 미신고 기사만 공단 업로드 엑셀로">⬇ 다시 신고 엑셀 (' + reL.length + '명)</button>' : '');
     irStepsPaint(tg, done, reL);
     const q = $('#irQ').value.trim().toLowerCase();
-    const list0 = all.filter((x) => (!x.parent || IR.tab === '제외') && (IR.tab === '전체' || (IR.tab === '신고 대상' && irTarget(x)) || (IR.tab === '입직신고 대상' && irTarget(x) && irEnrSt(x) === '대상') || (IR.tab === '입직신고 중' && irTarget(x) && irEnrSt(x) === '신고중') || (IR.tab === '입직신고 완료' && irTarget(x) && irEnrSt(x) === '완료') || (IR.tab === '미신고' && irTarget(x) && !x.done) || (IR.tab === '신고 완료' && irTarget(x) && x.done) || (IR.tab === '제외' && !irTarget(x))) &&
+    const list0 = all.filter((x) => (!x.parent || IR.tab === '제외') && (IR.tab === '전체' || IR.keep.has(x.acct) || (IR.tab === '신고 대상' && irTarget(x)) || (IR.tab === '입직신고 대상' && irTarget(x) && irEnrSt(x) === '대상') || (IR.tab === '입직신고 중' && irTarget(x) && irEnrSt(x) === '신고중') || (IR.tab === '입직신고 완료' && irTarget(x) && irEnrSt(x) === '완료') || (IR.tab === '미신고' && irTarget(x) && !x.done) || (IR.tab === '신고 완료' && irTarget(x) && x.done) || (IR.tab === '제외' && !irTarget(x))) &&
       (!q || [x.name, x.memo].concat((x.kids || []).map((k) => (all.find((y) => y.acct === k) || {}).name)).join(' ').toLowerCase().includes(q)));
     // 하위 기사는 상위 기사 바로 밑에 붙여 보여 줌 (보험료는 상위 기사에 합산)
     const list = [];
@@ -5674,7 +5674,7 @@
 
   $('#irTabs').addEventListener('click', (e) => {
     if (e.target.closest('#irReX')) { const l = irReList(); if (l.length) irExport(l.map((x) => x.acct)); return; }
-    const b = e.target.closest('[data-irt]'); if (b) { IR.tab = b.dataset.irt; renderInsRep(); }
+    const b = e.target.closest('[data-irt]'); if (b) { IR.tab = b.dataset.irt; IR.keep.clear(); renderInsRep(); }
   });
   $('#irAll').addEventListener('change', (e) => { $$('#irRows [data-irck]').forEach((c) => { c.checked = e.target.checked; if (e.target.checked) IR.sel.add(c.dataset.irck); else IR.sel.delete(c.dataset.irck); }); irSelPaint(); });
   $('#irRows').addEventListener('change', (e) => {
@@ -5711,7 +5711,7 @@
     const b = e.target.closest('[data-irtog]'); if (!b) return;
     const x = IR.rows.find((i) => i.acct === b.dataset.irtog); if (!x) return;
     x.done = !x.done; x.date = x.done ? (x.date || dToday()) : ''; x.savedBosu = x.done ? x.bosu : 0;
-    renderInsRep();
+    IR.keep.add(x.acct); renderInsRep();
     irSave([x]).then((r) => { if (r && r.ok) toast(x.name + (x.done ? ' 신고 완료로 체크했습니다.' : ' 미신고로 바꿨습니다.')); }).catch(() => {});
   });
   $('#irBulk').addEventListener('click', (e) => {
@@ -16579,7 +16579,9 @@
   $('#stSlipNext').addEventListener('click', () => { if (STX.slipAt >= 0 && STX.slipAt < STX.slipIds.length - 1) openSlip(STX.slipIds[STX.slipAt + 1]); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#stSlipModal').classList.contains('hidden')) $('#stSlipModal').classList.add('hidden'); });
   // ── 입금목록 ──
+  /** (S480) 「미입금만」으로 볼 때 방금 입금 체크한 줄은 표에 남겨 둠 — 체크하자마자 줄이 사라지면 아래 줄이 그 자리로 올라와, 같은 자리의 다음 누름(두 번 누름)이 다른 기사를 입금 완료로 만들었음. 새로 받거나 「미입금만」을 다시 누르면 비움 (연간 표의 keep 과 같은 장치 · STX.payKeep) */
   function loadPay() {
+    STX.payKeep = new Set();
     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
     $('#payTable').innerHTML = '<tr><td style="padding:30px"><div class="spin"></div></td></tr>';
     return api('adm_stlPayList', STX.month).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { spinFail('#payTable'); return toast(r.msg); } /* (S378) */
@@ -16590,7 +16592,7 @@
   function renderPay() {
     const P = STX.pay; if (!P) return;
     const only = $('#payOnlyLeft').checked;
-    const list = P.list.filter((x) => !only || !x.checked).slice().sort((a, b) => (b.early ? 1 : 0) - (a.early ? 1 : 0));
+    const list = P.list.filter((x) => !only || !x.checked || !!(STX.payKeep && STX.payKeep.has(x.id))).slice().sort((a, b) => (b.early ? 1 : 0) - (a.early ? 1 : 0));
     const total = P.list.reduce((a, x) => a + x.net, 0), done = P.list.filter((x) => x.checked).reduce((a, x) => a + x.net, 0);
     const eN = P.list.filter((x) => x.early).length, eAmt = P.list.filter((x) => x.early).reduce((a, x) => a + x.net, 0);
     const F = STX.fund && STX.fund.month === STX.month ? STX.fund : null, drvB = F && (F.banks || []).find((b) => b.role === '기사정산');
@@ -16693,7 +16695,7 @@
       }).catch(() => { dn.disabled = false; });
     }
   });
-  $('#payOnlyLeft').addEventListener('change', renderPay);
+  $('#payOnlyLeft').addEventListener('change', () => { STX.payKeep = new Set(); renderPay(); });
   $('#payReload').addEventListener('click', loadPay);
   $('#payTable').addEventListener('change', (e) => {
     const c = e.target.closest('[data-pay]'), m = e.target.closest('[data-pmemo]');
@@ -16711,7 +16713,7 @@
     };
     const today = ymdLocal(new Date());
     if (c) apply({ checked: c.checked, payDate: c.checked ? (it && it.payDate || today) : '' }); else apply({ memo: m.value });
-    if (c) renderPay();
+    if (c) { if (c.checked) (STX.payKeep || (STX.payKeep = new Set())).add(id); renderPay(); }
     (c ? PQ.send('pay:' + STX.month + ':' + id, 'adm_stlPaySet', [STX.month, [body]], c.checked) : api('adm_stlPaySet', STX.month, [body])).then((r) => {
       if (!r.ok) { toast(r.msg); apply(was); renderPay(); }
     }).catch(() => { if (!c) { apply(was); renderPay(); } /* 체크는 적어 둔 대로 두고 다음에 열 때 다시 보냄 */ });

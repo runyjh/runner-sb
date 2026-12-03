@@ -1,0 +1,41 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 29ebd78..00a303e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16567,7 +16567,9 @@
+   $('#stSlipNext').addEventListener('click', () => { if (STX.slipAt >= 0 && STX.slipAt < STX.slipIds.length - 1) openSlip(STX.slipIds[STX.slipAt + 1]); });
+   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#stSlipModal').classList.contains('hidden')) $('#stSlipModal').classList.add('hidden'); });
+   // ── 입금목록 ──
++  /** (S480) 「미입금만」으로 볼 때 방금 입금 체크한 줄은 표에 남겨 둠 — 체크하자마자 줄이 사라지면 아래 줄이 그 자리로 올라와, 같은 자리의 다음 누름(두 번 누름)이 다른 기사를 입금 완료로 만들었음. 새로 받거나 「미입금만」을 다시 누르면 비움 (연간 표의 keep 과 같은 장치 · STX.payKeep) */
+   function loadPay() {
++    STX.payKeep = new Set();
+     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
+     $('#payTable').innerHTML = '<tr><td style="padding:30px"><div class="spin"></div></td></tr>';
+     return api('adm_stlPayList', STX.month).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { spinFail('#payTable'); return toast(r.msg); } /* (S378) */
+@@ -16578,7 +16580,7 @@
+   function renderPay() {
+     const P = STX.pay; if (!P) return;
+     const only = $('#payOnlyLeft').checked;
+-    const list = P.list.filter((x) => !only || !x.checked).slice().sort((a, b) => (b.early ? 1 : 0) - (a.early ? 1 : 0));
++    const list = P.list.filter((x) => !only || !x.checked || !!(STX.payKeep && STX.payKeep.has(x.id))).slice().sort((a, b) => (b.early ? 1 : 0) - (a.early ? 1 : 0));
+     const total = P.list.reduce((a, x) => a + x.net, 0), done = P.list.filter((x) => x.checked).reduce((a, x) => a + x.net, 0);
+     const eN = P.list.filter((x) => x.early).length, eAmt = P.list.filter((x) => x.early).reduce((a, x) => a + x.net, 0);
+     const F = STX.fund && STX.fund.month === STX.month ? STX.fund : null, drvB = F && (F.banks || []).find((b) => b.role === '기사정산');
+@@ -16681,7 +16683,7 @@
+       }).catch(() => { dn.disabled = false; });
+     }
+   });
+-  $('#payOnlyLeft').addEventListener('change', renderPay);
++  $('#payOnlyLeft').addEventListener('change', () => { STX.payKeep = new Set(); renderPay(); });
+   $('#payReload').addEventListener('click', loadPay);
+   $('#payTable').addEventListener('change', (e) => {
+     const c = e.target.closest('[data-pay]'), m = e.target.closest('[data-pmemo]');
+@@ -16699,7 +16701,7 @@
+     };
+     const today = ymdLocal(new Date());
+     if (c) apply({ checked: c.checked, payDate: c.checked ? (it && it.payDate || today) : '' }); else apply({ memo: m.value });
+-    if (c) renderPay();
++    if (c) { if (c.checked) (STX.payKeep || (STX.payKeep = new Set())).add(id); renderPay(); }
+     (c ? PQ.send('pay:' + STX.month + ':' + id, 'adm_stlPaySet', [STX.month, [body]], c.checked) : api('adm_stlPaySet', STX.month, [body])).then((r) => {
+       if (!r.ok) { toast(r.msg); apply(was); renderPay(); }
+     }).catch(() => { if (!c) { apply(was); renderPay(); } /* 체크는 적어 둔 대로 두고 다음에 열 때 다시 보냄 */ });
