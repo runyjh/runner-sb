@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-f44b0acc","vat":1796312427981,"upd":"S513 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4fd9cb0d","vat":1796319868641,"upd":"S516 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -9116,7 +9116,10 @@
     // (S133) 해 넘김 파일(WK52 · WK53 · WK1 …): 큰 주차는 지난해 주차. 최신 주차 = 올해 쪽 가장 큰 주차 (예전: 53 을 최신으로 · 지난해 주차를 올해로 저장)
     const wrap = Math.max(...wks) - Math.min(...wks) > 26;
     const latest = wkTitle || Math.max(...wks.filter((w) => !wrap || w <= 26));
-    const prevN = rpWkBack(year, 1, 1).wk; // 지난해 주차 수 (52 · 53)
+    /* (S514) 주차의 해: 파일 날짜에 아직 시작하지 않은 주차 · 그해에 없는 53주차는 지난해 주차 (1월 초에 오는 WK52 · WK53 파일 — 예전: 파일 이름의 해를 그대로 써서 2027년 53주 = 2028년 1주로 저장) */
+    const wkYear = (fy, fmo, fd) => { const j4 = new Date(fy, 0, 4), sun = new Date(fy, 0, 4 - (j4.getDay() || 7) + (latest - 1) * 7), at = fmo >= 1 && fmo <= 12 && fd >= 1 && fd <= 31 ? new Date(fy, fmo - 1, fd) : new Date(fy, 11, 31); return latest > rpWkBack(fy + 1, 1, 1).wk || sun > at ? fy - 1 : fy; }; /* sun = 그 주 일요일 (쿠팡 주 = 일~토) */
+    const now0 = new Date(), yr = fm ? wkYear(+fm[1], +fm[2], +fm[3]) : wkYear(now0.getFullYear(), now0.getMonth() + 1, now0.getDate());
+    const prevN = rpWkBack(yr, 1, 1).wk; // 지난해 주차 수 (52 · 53)
     const agoOf = (w) => w <= latest ? latest - w : latest + prevN - w;
     const rows = [];
     for (let r = hi + 1; r < sh.rows.length; r++) {
@@ -9132,7 +9135,7 @@
           parcel: isLatest ? txt(row[ci.parcel]) : '', zip: isLatest ? txt(row[ci.zip]) : '', partial: !isLatest });
       });
     }
-    return { wk: latest, year, wks: wks.sort((a, b) => a - b), rows, sheet: sh.name };
+    return { wk: latest, year: yr, wks: wks.sort((a, b) => a - b), rows, sheet: sh.name };
   }
   /** 파일 하나를 읽어 종류를 알아낸다 → { file, kind: wk|sla|fb|pk, … } (못 읽으면 오류) */
   async function rpDetect(f) {

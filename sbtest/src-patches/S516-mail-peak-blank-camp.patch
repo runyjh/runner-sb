@@ -1,0 +1,81 @@
+diff --git a/src/MailIn.gs b/src/MailIn.gs
+index a813c4b..f46a86c 100644
+--- a/src/MailIn.gs
++++ b/src/MailIn.gs
+@@ -62,6 +62,29 @@ function rpWkBack(year, wk, ago) {
+   return { year: y, wk: (Math.round((d - m1) / 864e5) - 3) / 7 + 1 };
+ }
+ 
++/** (S516) 관리자앱 pkFillCamp(S146) 와 같은 규칙 — 피크 파일에서 캠프 칸이 빈 묶음('?1' …)에 캠프를 채운다:
++ *  그 묶음의 라우트가 모두 들어 있는 캠프가 노선관리에 딱 하나면 그 캠프(사용 중인 노선 먼저) · 아니면 그 묶음은 뺀다 → { done: [{ camp, codes }], miss: [{ codes, many }] }
++ *  (예전: 메일로 온 파일은 그 묶음이 통째로 빠지거나 바로 위 캠프의 물량으로 저장됨) */
++function pkFillCamp(rows) {
++  const out = { done: [], miss: [] }, blks = [];
++  rows.forEach(function (r) { if (r.camp.charAt(0) === '?' && blks.indexOf(r.camp) < 0) blks.push(r.camp); });
++  if (!blks.length) return out;
++  const cm = campMap_(), on = {}, all = {};
++  readAll_(SH.ROUTES).forEach(function (o) {
++    if (!o.id || !cm[o.campId]) return;
++    const rt = routeView_(o), k = rpfCamp_(cm[o.campId].name), L = [rt.g2, rt.g3, rt.g4, rt.g5].filter(Boolean), cds = L.length ? L.map(function (x) { return rt.g1 + x; }) : [rt.code];
++    cds.forEach(function (cd) { (all[k] || (all[k] = {}))[cd] = 1; if (rt.status !== RST.OFF) (on[k] || (on[k] = {}))[cd] = 1; });
++  });
++  const find = function (by, codes) { return codes.length ? Object.keys(by).filter(function (k) { return codes.every(function (cd) { return by[k][cd]; }); }) : []; };
++  blks.forEach(function (b) {
++    const codes = rows.filter(function (r) { return r.camp === b && r.code !== 'Total'; }).map(function (r) { return r.code; });
++    let hit = find(on, codes); if (!hit.length) hit = find(all, codes);
++    if (hit.length === 1) { rows.forEach(function (r) { if (r.camp === b) r.camp = hit[0]; }); out.done.push({ camp: hit[0], codes: codes }); }
++    else { out.miss.push({ codes: codes, many: hit.length > 1 }); for (let i = rows.length - 1; i >= 0; i--) if (rows[i].camp === b) rows.splice(i, 1); }
++  });
++  return out;
++}
++
+ /** 시트 → 종류와 읽은 내용 (관리자앱 rpDetect 와 같은 순서). 쿠팡 파일이 아니면 null */
+ function mailDetect_(sheets, name) {
+   const has = function (re, top) { return sheets.some(function (sh) { return (top ? sh.rows.slice(0, top) : sh.rows).some(function (r) { return r && r.some(function (v) { return re.test(String(v == null ? '' : v)); }); }); }); };
+@@ -136,7 +159,8 @@ function mailSave_(U, name, sheets, f) {
+   let had = false; try { had = pkPeriods_(pkAll_()).some(function (p) { return p.period === ym; }); } catch (e) { had = false; }
+   const push = !had && pkSettings_().drvOn && last >= todayText_(); // 손으로 올릴 때의 기본값과 같은 규칙
+   const r = need(adm_peakSave(tok, { file: name, period: ym, rows: rows, push: push }));
+-  return { status: MAIL_ST.SAVED, period: +ym.slice(5, 7) + '월 (' + md(MailParse_.pkDate(ym, P.days[0])) + '~' + md(last) + ')', detail: cnt(r) + (push ? ' · 기사 알림 ' + (r.pushed || 0) + '건' : '') };
++  if ((P.noCamp || []).length) _upNeed = true; /* (S516) 뺀 묶음이 있으면 수집 기록에 「확인할 것 있음」 */
++  return { status: MAIL_ST.SAVED, period: +ym.slice(5, 7) + '월 (' + md(MailParse_.pkDate(ym, P.days[0])) + '~' + md(last) + ')', detail: cnt(r) + (push ? ' · 기사 알림 ' + (r.pushed || 0) + '건' : '') + ((P.filled || []).length ? ' · 캠프 칸이 빈 묶음을 노선으로 찾음: ' + P.filled.map(function (x) { return x.camp; }).join(', ') : '') + ((P.noCamp || []).length ? ' · 캠프를 못 찾아 뺀 묶음 ' + P.noCamp.length + '개 (' + P.noCamp.map(function (x) { return x.codes.slice(0, 3).join(' '); }).join(' / ') + ')' : '') };
+ }
+ 
+ function mailLog_(o) {
+diff --git a/src/MailParse.gs b/src/MailParse.gs
+index ebd5391..a8e47a0 100644
+--- a/src/MailParse.gs
++++ b/src/MailParse.gs
+@@ -181,22 +181,26 @@ const MailParse_ = (function () {
+       if (hi < 0) continue;
+       const H = sh.rows[hi], ci = { camp: H.findIndex((v) => /^(캠프|camp)$/i.test(txt(v))), code: H.findIndex((v) => /^route$/i.test(txt(v))), wave: H.findIndex((v) => /야간|주간|wave/i.test(txt(v))) };
+       const dc = []; H.forEach((v, i) => { if (isDay(v)) { const m = txt(v).match(/^(\d{1,2})\s*[\/.]\s*(\d{1,2})/); dc.push({ i, m: +m[1], d: +m[2] }); } });
+-      const rows = []; let lastCamp = '';
++      const rows = []; let lastCamp = '', blk = 0;
+       for (let r = hi + 1; r < sh.rows.length; r++) {
+-        const row = sh.rows[r] || [], camp = txt(row[ci.camp]) || lastCamp, code = txt(row[ci.code]);
+-        if (txt(row[ci.camp])) lastCamp = txt(row[ci.camp]);
+-        if (!camp || !code || !(/^total$/i.test(code) || /\d/.test(code))) continue;
++        const row = sh.rows[r] || [], code = txt(row[ci.code]);
++        // (S146) 캠프 칸이 빈 묶음(예: 12월 파일의 F_삼성1 — 캠프 칸 없이 Total · 204_A … 만 옴): 'Total' 줄부터 새 묶음으로 보고 아래에서 노선 번호로 캠프를 찾는다
++        //  (예전: 캠프 이름이 없어 통째로 빠짐 · 다른 캠프 아래에 오면 그 캠프로 잘못 붙을 수 있었음)
++        if (txt(row[ci.camp])) lastCamp = txt(row[ci.camp]); else if (/^total$/i.test(code)) lastCamp = '?' + (++blk);
++        const camp = txt(row[ci.camp]) || lastCamp || ('?' + (blk || ++blk));
++        if (!code || !(/^total$/i.test(code) || /\d/.test(code))) continue;
+         const q = dc.map((c) => { const n = Number(String(row[c.i] == null ? '' : row[c.i]).replace(/,/g, '')); return txt(row[c.i]) === '' || isNaN(n) ? null : Math.round(n); });
+         if (q.every((x) => x == null)) continue;
+-        rows.push({ wave: ci.wave >= 0 ? txt(row[ci.wave]) : '', camp: rpCamp(camp), code: /^total$/i.test(code) ? 'Total' : normCode(code).replace(/[^0-9A-Z]/g, ''), q });
++        rows.push({ wave: ci.wave >= 0 ? txt(row[ci.wave]) : '', camp: camp.charAt(0) === '?' ? camp : rpCamp(camp), code: /^total$/i.test(code) ? 'Total' : normCode(code).replace(/[^0-9A-Z]/g, ''), q });
+       }
++      const fill = pkFillCamp(rows);
+       if (!rows.length) continue;
+       const fn = String(fileName || ''), now = new Date();
+       const fm = fn.match(/(?:^|\D)(20\d{2})(0[1-9]|1[0-2])(?:\d{2})?(?!\d)/) || fn.match(/(?:^|\D)(20\d{2})\D{1,2}(0?[1-9]|1[0-2])(?!\d)/);
+       const near = (a, b) => { const d = Math.abs(a - b); return d <= 1 || d === 11; }; // 파일 이름의 월과 머리글 첫 날짜의 월이 같거나 이웃한 달일 때만 믿는다
+       let ym = fm && near(+fm[2], dc[0].m) ? fm[1] + '-' + String(+fm[2]).padStart(2, '0') : '';
+       if (!ym) { const cm = now.getMonth() + 1, y = now.getFullYear() + (dc[0].m < cm - 6 ? 1 : dc[0].m > cm + 6 ? -1 : 0); ym = y + '-' + String(dc[0].m).padStart(2, '0'); }
+-      return { ym, days: dc.map((c) => ({ m: c.m, d: c.d })), rows, sheet: sh.name };
++      return { ym, days: dc.map((c) => ({ m: c.m, d: c.d })), rows, sheet: sh.name, noCamp: fill.miss, filled: fill.done };
+     }
+     return null;
+   }

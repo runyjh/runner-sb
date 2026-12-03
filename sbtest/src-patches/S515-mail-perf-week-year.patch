@@ -1,0 +1,72 @@
+diff --git a/src/MailIn.gs b/src/MailIn.gs
+index d67127d..a813c4b 100644
+--- a/src/MailIn.gs
++++ b/src/MailIn.gs
+@@ -54,6 +54,14 @@ function mailXlsx_(bytes) {
+   return sheets;
+ }
+ 
++/** (S515) 관리자앱과 같은 주차 계산 (src/Admin.html 의 rpWkBack 그대로 — MailParse_ 의 수행률 읽기가 씀) */
++function rpWkBack(year, wk, ago) {
++  const jan4 = new Date(year, 0, 4), dow = jan4.getDay() || 7;
++  const d = new Date(year, 0, 4 - dow + 1 + (wk - 1) * 7 - 7 * (ago || 0) + 3); // 그 주 목요일
++  const y = d.getFullYear(), j4 = new Date(y, 0, 4), m1 = new Date(y, 0, 4 - (j4.getDay() || 7) + 1);
++  return { year: y, wk: (Math.round((d - m1) / 864e5) - 3) / 7 + 1 };
++}
++
+ /** 시트 → 종류와 읽은 내용 (관리자앱 rpDetect 와 같은 순서). 쿠팡 파일이 아니면 null */
+ function mailDetect_(sheets, name) {
+   const has = function (re, top) { return sheets.some(function (sh) { return (top ? sh.rows.slice(0, top) : sh.rows).some(function (r) { return r && r.some(function (v) { return re.test(String(v == null ? '' : v)); }); }); }); };
+@@ -83,7 +91,7 @@ function mailSave_(U, name, sheets, f) {
+   if (U.kind === 'fk') {
+     const P = U.P;
+     if (!/20\d{6}/.test(String(name))) return { status: MAIL_ST.HOLD, period: 'WK' + P.wk, detail: '연도를 분명히 읽지 못했습니다. 관리자앱에서 직접 올려 주세요.' };
+-    const r = need(adm_fakeSave(tok, { year: P.year, wk: P.wk, file: name, rows: P.rows.map(function (x) { return { wk: x.wk, wave: x.wave, camp: x.camp, code: x.code, rate: x.perf === '' ? '' : String(x.perf), grade: x.grade }; }) }));
++    const r = need(adm_fakeSave(tok, { year: P.year, wk: P.wk, file: name, rows: P.rows.map(function (x) { const t = rpWkBack(P.year, P.wk, x.ago); return { wk: t.wk, year: t.year, wave: x.wave, camp: x.camp, code: x.code, rate: x.perf === '' ? '' : String(x.perf), grade: x.grade }; }) }));
+     return { status: MAIL_ST.SAVED, period: P.year + '년 WK' + P.wk, detail: '라우트 ' + r.routes + ' · 3~4등급 ' + r.bad + ' · 처리율 0% 초과 ' + r.pos + ' · ' + cnt(r) + (r.pushed ? ' · 기사 알림 ' + r.pushed + '건' : '') };
+   }
+   if (U.kind === 'wk') {
+@@ -91,7 +99,7 @@ function mailSave_(U, name, sheets, f) {
+     // 주차: 제목의 WKnn · 연도: 파일 이름의 날짜 — 둘 다 읽혔을 때만 자동 저장 (연말·연초에 연도가 틀리지 않게)
+     const title = sheets.map(function (sh) { return sh.rows.slice(0, 12).map(function (r) { return (r || []).join(' '); }).join(' '); }).join(' ');
+     if (!/WK\s*\d{1,2}/i.test(title) || !/20\d{6}/.test(String(name))) return { status: MAIL_ST.HOLD, period: 'WK' + P.wk, detail: '주차 · 연도를 분명히 읽지 못했습니다. 관리자앱에서 직접 올려 주세요.' };
+-    const rows = P.rows.map(function (r) { return Object.assign({}, r, { year: P.year, perf: r.perf === '' ? '' : String(r.perf), ret: r.ret === '' ? '' : String(r.ret) }); });
++    const rows = P.rows.map(function (r) { return Object.assign({}, r, rpWkBack(P.year, P.wk, r.ago), { perf: r.perf === '' ? '' : String(r.perf), ret: r.ret === '' ? '' : String(r.ret) }); });
+     const r = need(adm_perfSave(tok, { year: P.year, wk: P.wk, file: name, rows: rows }));
+     const L = P.rows.filter(function (x) { return x.wk === P.wk; }), bad = L.filter(function (x) { return /^[34]$/.test(String(x.grade).replace(/\D/g, '')); }).length;
+     return { status: MAIL_ST.SAVED, period: P.year + '년 WK' + P.wk, detail: '라우트 ' + L.length + ' · 3~4등급 ' + bad + ' · ' + cnt(r) };
+diff --git a/src/MailParse.gs b/src/MailParse.gs
+index 3a26bd6..ebd5391 100644
+--- a/src/MailParse.gs
++++ b/src/MailParse.gs
+@@ -79,7 +79,14 @@ const MailParse_ = (function () {
+     });
+     if (!wkCols.length) throw new Error('WK 주차 열을 찾지 못했습니다.');
+     const wks = [...new Set(wkCols.map((c) => c.wk))];
+-    const latest = wkTitle || Math.max(...wks);
++    // (S133) 해 넘김 파일(WK52 · WK53 · WK1 …): 큰 주차는 지난해 주차. 최신 주차 = 올해 쪽 가장 큰 주차 (예전: 53 을 최신으로 · 지난해 주차를 올해로 저장)
++    const wrap = Math.max(...wks) - Math.min(...wks) > 26;
++    const latest = wkTitle || Math.max(...wks.filter((w) => !wrap || w <= 26));
++    /* (S514) 주차의 해: 파일 날짜에 아직 시작하지 않은 주차 · 그해에 없는 53주차는 지난해 주차 (1월 초에 오는 WK52 · WK53 파일 — 예전: 파일 이름의 해를 그대로 써서 2027년 53주 = 2028년 1주로 저장) */
++    const wkYear = (fy, fmo, fd) => { const j4 = new Date(fy, 0, 4), sun = new Date(fy, 0, 4 - (j4.getDay() || 7) + (latest - 1) * 7), at = fmo >= 1 && fmo <= 12 && fd >= 1 && fd <= 31 ? new Date(fy, fmo - 1, fd) : new Date(fy, 11, 31); return latest > rpWkBack(fy + 1, 1, 1).wk || sun > at ? fy - 1 : fy; }; /* sun = 그 주 일요일 (쿠팡 주 = 일~토) */
++    const now0 = new Date(), yr = fm ? wkYear(+fm[1], +fm[2], +fm[3]) : wkYear(now0.getFullYear(), now0.getMonth() + 1, now0.getDate());
++    const prevN = rpWkBack(yr, 1, 1).wk; // 지난해 주차 수 (52 · 53)
++    const agoOf = (w) => w <= latest ? latest - w : latest + prevN - w;
+     const rows = [];
+     for (let r = hi + 1; r < sh.rows.length; r++) {
+       const row = sh.rows[r] || []; const camp = txt(row[ci.camp]), code = txt(row[ci.code]);
+@@ -89,12 +96,12 @@ const MailParse_ = (function () {
+         const grade = pick('perfG'), perf = pick('perf');
+         if (txt(grade) === '' && txt(perf) === '') return;
+         const isLatest = wk === latest;
+-        rows.push({ wk, wave: txt(row[ci.wave]), camp, code, perf, grade, ret: pick('ret'), retGrade: pick('retG'),
++        rows.push({ wk, ago: agoOf(wk), wave: txt(row[ci.wave]), camp, code, perf, grade, ret: pick('ret'), retGrade: pick('retG'),
+           improve: isLatest ? txt(row[ci.improve]) : '', f1: isLatest ? txt(row[ci.f1]) : '', f2: isLatest ? txt(row[ci.f2]) : '', f3: isLatest ? txt(row[ci.f3]) : '',
+           parcel: isLatest ? txt(row[ci.parcel]) : '', zip: isLatest ? txt(row[ci.zip]) : '', partial: !isLatest });
+       });
+     }
+-    return { wk: latest, year, wks: wks.sort((a, b) => a - b), rows, sheet: sh.name };
++    return { wk: latest, year: yr, wks: wks.sort((a, b) => a - b), rows, sheet: sh.name };
+   }
+   function parseSlaSheet(sheets) {
+     const txt = (v) => (v == null ? '' : String(v)).trim();
