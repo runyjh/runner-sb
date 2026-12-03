@@ -1,0 +1,59 @@
+diff --git a/src/Seen.gs b/src/Seen.gs
+index b420f9d..7ad301c 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -209,6 +209,8 @@ function seenSchReset_() {
+     return rows.length;
+   } finally { lock.releaseLock(); }
+ }
++/** (S501) 명의만 있는 계정(실제 근무자가 따로 연결된 기사 줄) → { 명의 기사ID: 근무자 기사ID } — 확인 기록은 근무자 앞으로 남으므로(S118) 명의 계정은 「안 봄 · 앱 안 엶」 명단과 다시 알림에서 뺀다 */
++function seenAliasIds_() { const m = {}; try { const w = schLinkNow_().workerOf || {}; Object.keys(w).forEach(function (id) { if (w[id] && w[id].id && String(w[id].id) !== String(id)) m[String(id)] = String(w[id].id); }); } catch (e) { /* 연결을 못 읽으면 예전대로 */ } return m; }
+ function adm_seenList(token) {
+   return run_(function () {
+     requireAdmin_(token);
+@@ -220,7 +222,8 @@ function adm_seenList(token) {
+     master_().camps.forEach(function (c) { cn[c.id] = c.name; });
+     const short = function (n) { return str_(n).replace(/\s+/g, '').replace(/캠프$/, ''); };
+     // (S101) mc = 임시 비밀번호를 아직 안 바꿈(앱을 못 씀) · lg = 마지막 로그인 시각(ms · 이 기능을 넣은 뒤부터)
+-    const drivers = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE; })
++    const seenAl = seenAliasIds_();
++    const drivers = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seenAl[String(o.id)]; })
+       .map(function (o) { return { id: String(o.id), name: o.name, camp: short(cn[o.schCampId] || o.schCamp || ''), title: titleOf_(o) || '', mc: mustChange_(o) ? 1 : 0, lg: LG[String(o.id)] || 0, gone: seenGone_(o, today) ? 1 : 0 }; }); // (S425) gone = 퇴사일이 지남 → 화면이 「안 봄 · 미확인 · 앱 안 엶」 수에서 뺌 (알림 대상 seenUnseen_ 과 같게)
+     const lim = Utilities.formatDate(new Date(Date.now() - 60 * 86400000), CFG.TZ, 'yyyy-MM-dd');
+     const notices = noticeAll_().filter(function (n) { return n.status === NST.ON && (!n.end || n.end >= lim); }).sort(function (x, y) { const p = x.start || x.createdAt, q = y.start || y.createdAt; return p < q ? 1 : p > q ? -1 : 0; }).slice(0, 60)
+@@ -276,7 +279,7 @@ function adm_seenNudge(token, noticeId) {
+     master_().camps.forEach(function (c) { cn[c.id] = c.name; });
+     const seen = {};
+     readAll_(SH.SEEN).forEach(function (o) { if (o.kind === SEEN_KIND.NOTICE && o.key === n.id) seen[o.driverId] = 1; });
+-    const list = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seen[String(o.id)] && noticeFor_(n, cn[o.schCampId] || o.schCamp || '', o.id); });
++    const list = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seen[String(o.id)] && !seenAliasIds_()[String(o.id)] && noticeFor_(n, cn[o.schCampId] || o.schCamp || '', o.id); });
+     const R = list.length ? seenPushOut_(list.map(function (o) { return { driverId: String(o.id), name: o.name, title: '📢 공지를 확인해 주세요', text: n.title, jobId: SEEN_HOME_JOB, kind: 'seen' }; })) : { pushed: 0, people: 0, off: [] };
+     logAdmin_(a, '공지 확인 알림', n.title, '안 본 기사 ' + list.length + '명 · 받은 기사 ' + R.people + '명');
+     return { ok: true, target: list.length, pushed: R.pushed, people: R.people };
+@@ -314,7 +317,7 @@ function seenGone_(o, today) { const f = schLeaveFrom_(o || {}); return !!f && (
+ function seenUnseen_(kind, key, onlyId) {
+   const today = todayText_(), cn = {};
+   master_().camps.forEach(function (c) { cn[c.id] = c.name; });
+-  const D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE && (!onlyId || String(o.id) === String(onlyId))) D[String(o.id)] = o; });
++  const AL = seenAliasIds_(), D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE && !AL[String(o.id)] && (!onlyId || String(o.id) === String(onlyId))) D[String(o.id)] = o; });
+   const rows = readAll_(SH.SEEN), out = {};
+   // sg = (S79) 정리 표시용 고유 이름 · lab = (S101) 보여 줄 글 (공지는 ID 로 셈 → 제목이 같은 공지 둘도 따로)
+   const add = function (id, k, v, sg, lab) { const d = D[id]; if (!d || (k !== 'slip' && seenGone_(d, today))) return; const x = out[id] = out[id] || { d: d, notice: [], slip: [], sch: [], fake: [], sg: {}, lab: {} }; if (x[k].indexOf(v) < 0) { x[k].push(v); if (sg) x.sg[k + '|' + v] = sg; x.lab[k + '|' + v] = lab == null ? v : lab; } };
+@@ -328,7 +331,7 @@ function seenUnseen_(kind, key, onlyId) {
+   if (kind === 'slip' || kind === 'drv') {
+     const mo = kind === 'slip' ? str_(key) : seenLastClosed_();
+     // (S100) 정산서 메뉴를 「준비 중」으로 끈 기사는 열 수가 없으니 세지 않음
+-    if (mo) { const own = seenSlipOwners_(mo), m = seen('slip', mo); Object.keys(own).forEach(function (id) { if (!m[id] && seenMenuOff_(id).indexOf('settle') < 0) add(id, 'slip', mo, 's|' + id + '|' + mo); }); }
++    if (mo) { const own = seenSlipOwners_(mo), m = seen('slip', mo); Object.keys(own).forEach(function (id0) { const id = AL[id0] || id0; /* (S501) 명의 계정의 정산서는 근무자 앞으로 */ if (!m[id] && seenMenuOff_(id).indexOf('settle') < 0) add(id, 'slip', mo, 's|' + id + '|' + mo); }); }
+   }
+   if (kind === 'sch' || kind === 'drv') {
+     rows.forEach(function (o) { if (o.kind === SEEN_KIND.SCH && !str_(o.ackAt) && o.key >= today && seenWeekOk_(o.key, today)) add(String(o.driverId), 'sch', o.key, 'c|' + o.driverId + '|' + o.key + '|' + str_(o.at)); }); // 같은 날 또 바뀌면(at) 새로 보임
+@@ -500,7 +503,7 @@ function seenItems_(onlyId, raw) {
+   const CK = raw ? {} : (seenClr_().keys || {}), clr = function (s) { return !!CK[s]; };
+   const today = todayText_(), cn = {};
+   master_().camps.forEach(function (c) { cn[c.id] = c.name; });
+-  const D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE && (!onlyId || String(o.id) === String(onlyId))) D[String(o.id)] = o; });
++  const AL = seenAliasIds_(), D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE && !AL[String(o.id)] && (!onlyId || String(o.id) === String(onlyId))) D[String(o.id)] = o; });
+   const out = {}, md = function (d) { return +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10); };
+   const add = function (id, m, t, d, j, sg, g) { const o = D[id]; if (!o || (m !== 'slip' && seenGone_(o, today))) return; const x = out[id] = out[id] || { name: o.name, camp: str_(cn[o.schCampId] || o.schCamp || '').replace(/\s+/g, '').replace(/캠프$/, ''), items: [] }; x.items.push({ m: m, t: t, d: d || '', j: j || '', sg: sg || [], g: g || 'info' }); };
+   const U = seenUnseen_('drv', '', onlyId);

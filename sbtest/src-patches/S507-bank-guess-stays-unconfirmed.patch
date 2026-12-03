@@ -1,0 +1,22 @@
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index 0189a53..3ff01d9 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -181,7 +181,7 @@ function adm_bankSave(token, p) {
+         byM[m].forEach(function (r) {
+           if (cur[r.key]) res.replaced++; else res.saved++;
+           cur[r.key] = { month: m, key: r.key, bank: str_(r.bank), acct4: str_(r.acct4), bankName: str_(r.bankName) || bankName, date: r.date, time: str_(r.time), io: r.io, amt: stlNum_(r.amt), bal: stlNum_(r.bal), memo: str_(r.memo), kind: str_(r.kind),
+-            cat: BK_CATS.indexOf(r.cat) >= 0 ? r.cat : '미분류', ref: str_(r.ref), refName: str_(r.refName), status: r.cat && r.cat !== '미분류' ? (r.status === '자동' ? '자동' : '확인됨') : '미분류', note: r.note === undefined || r.note === null ? str_(cur[r.key] && cur[r.key].note) : str_(r.note) /* (S436) 올리는 창의 줄에는 메모 칸이 없음 → 같은 기간을 다시 올려도 적어 둔 메모를 지키게 */, at: now };
++            cat: BK_CATS.indexOf(r.cat) >= 0 ? r.cat : '미분류', ref: str_(r.ref), refName: str_(r.refName), status: r.cat && r.cat !== '미분류' ? (r.status === '자동' ? '자동' : r.status === '확인' ? '확인' /* (S507) 손대지 않은 짐작 줄은 「확인 필요」 그대로 */ : '확인됨') : '미분류', note: r.note === undefined || r.note === null ? str_(cur[r.key] && cur[r.key].note) : str_(r.note) /* (S436) 올리는 창의 줄에는 메모 칸이 없음 → 같은 기간을 다시 올려도 적어 둔 메모를 지키게 */, at: now };
+         });
+         const list = Object.keys(cur).map(function (k) { return cur[k]; }).sort(function (a, b) { return koCmp_(a.date + a.time, b.date + b.time); });
+         stlReplaceMonth_('stl_bankrows', m, list);
+@@ -192,7 +192,7 @@ function adm_bankSave(token, p) {
+         rules.forEach(function (x) { have[x.pattern] = x; });
+         let changed = false;
+         rows.forEach(function (r) {
+-          if (!r.cat || r.cat === '미분류' || r.cat === '기사 정산' || r.cat === '쿠팡 입금' || r.cat === '내부 이체' || r.status === '자동') return;
++          if (!r.cat || r.cat === '미분류' || r.cat === '기사 정산' || r.cat === '쿠팡 입금' || r.cat === '내부 이체' || r.status === '자동' || r.status === '확인') return; /* (S507) 손으로 고른 줄만 기억 (짐작은 기억하지 않음) */
+           const pat = bkNorm_(r.memo); if (!pat) return;
+           if (have[pat] && have[pat].cat === r.cat) return;
+           if (have[pat]) { have[pat].cat = r.cat; have[pat].refName = str_(r.refName); have[pat].at = now; } else { const nr = { pattern: pat, cat: r.cat, refName: str_(r.refName), at: now }; rules.push(nr); have[pat] = nr; }

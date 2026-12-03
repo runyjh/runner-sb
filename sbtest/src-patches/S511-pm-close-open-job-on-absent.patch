@@ -1,0 +1,93 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 40fba43..fa0a9ad 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6406,6 +6406,7 @@
+         if (!confirm('기사스케줄에 이미 적힌 칸을 바꿉니다.\n\n' + l + (r.conflicts.length > 8 ? '\n… 외 ' + (r.conflicts.length - 8) + '칸' : '') + '\n\n바꿀까요?')) return null;
+         return isSave(o, true);
+       }
++      if (r.pmClosed && r.pmClosed.length) toast('품앗이 모집 중이던 일감 ' + r.pmClosed.length + '건을 닫았습니다 (' + r.pmClosed.slice(0, 3).map((c) => (c.name ? c.name + ' ' : '') + Number(String(c.date).slice(5, 7)) + '/' + Number(String(c.date).slice(8, 10)) + ' ' + c.route).join(' · ') + ') — 미입차 · 노쇼 · 병가 · 용차로 바뀐 날이라 지원한 기사에게 마감을 알렸습니다.'); /* (S511) */
+       isSyncSched(r.issue); isApplyCells(r.cells);
+       if (r.trimmed) { (r.trimmed.removed || []).forEach((id) => isSyncSched(null, id)); (r.trimmed.changed || []).forEach((x) => isSyncSched(x)); const n = (r.trimmed.removed || []).length + (r.trimmed.changed || []).length; if (n) toast('겹치는 날의 다른 이슈 ' + n + '건은 그 날짜를 뺐습니다.'); } // (S118 #23)
+       return r;
+@@ -13450,6 +13451,7 @@
+       if (r.noteKept && r.noteKept.length) toast('비고 칸의 다른 곳(이슈 · 다른 비고 줄)에서 쓴 메모 ' + r.noteKept.length + '개는 그대로 두었습니다. 그 메모는 해당 화면에서 고쳐 주세요.');
+       if (r.replaced && r.replaced.length) r.replaced.forEach((c) => { const k = c.row + '|' + c.date; if (sent[k] !== undefined) sent[k] = c.value; (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.value; }); // (S118 #4) 노선변경 칸은 서버가 '출근'으로 바꿔 저장
+       if (r.routeWarn && r.routeWarn.length) toast(r.routeWarn.slice(0, 3).join(' / '));
++      if (r.pmClosed && r.pmClosed.length) toast('품앗이 모집 중이던 일감 ' + r.pmClosed.length + '건을 닫았습니다 (' + r.pmClosed.slice(0, 3).map((c) => (c.name ? c.name + ' ' : '') + Number(String(c.date).slice(5, 7)) + '/' + Number(String(c.date).slice(8, 10)) + ' ' + c.route).join(' · ') + ') — 미입차 · 노쇼 · 병가 · 용차로 바뀐 날이라 지원한 기사에게 마감을 알렸습니다.'); /* (S511) */
+       if (r.issueSync && r.issueSync.error) { toast('칸은 저장했지만 이슈 연동이 안 됐습니다: ' + r.issueSync.error); try { errAdd('client', 'adm_schSave', '이슈 연동: ' + r.issueSync.error); } catch (e) { /* 무시 */ } r.issueSync = null; } // (S118 #25)
+       const conf = {};
+       (r.conflicts || []).forEach((c) => { conf[c.row + '|' + c.date] = c; });
+diff --git a/src/Code.gs b/src/Code.gs
+index 06501ce..188d3f2 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -5964,11 +5964,13 @@ function adm_schSave(token, changes) {
+         } catch (e) { issueSync = { error: String(e && e.message || e) }; try { errLog_('기사스케줄 이슈 연동', 'adm_schSave', issueSync.error); } catch (x) { /* 무시 */ } } // (S118 #25)
+       }
+       stg_('iss');
++      /* (S511) 미입차 · 노쇼 · 병가 · 용차로 바뀐 날에 그 기사가 올려 둔 모집 중 일감은 닫음 (이슈 연동이 닫은 것도 함께 알림) */
++      let pmClosed = []; try { pmClosed = pmCloseOnAbsent_(savedList).concat(pmClosedTake_(a)).map(function (x) { return { row: x.row, name: x.name, date: x.date, route: x.route }; }); } catch (e) { softFail_('미입차 칸 · 모집 중 일감 닫기', e); }
+       // 용차 칸 → 정산 [품앗이/용차 지정] (업체가 적힌 용차 칸만 · 실패해도 칸 저장은 그대로)
+       let yong = null;
+       try { if (typeof schYongSync_ === 'function') yong = schYongSync_(savedList); } catch (e) { yong = { added: 0, removed: 0, warn: ['용차 청구 기록 연동 실패: ' + String(e && e.message || e)] }; try { errLog_('서버 오류', 'schYongSync_', String(e && e.message || e)); } catch (e2) { /* 무시 */ } }
+       if (conflicts.length + noteRes.conflicts.length) { try { errLog_('동시 수정', 'adm_schSave', '저장하려는 칸을 그 사이 다른 사람(다른 창)이 먼저 바꿈'); } catch (e) { /* 무시 */ } } // 유지보수용 참고 기록 (10분에 한 번)
+-      return Object.assign({ ok: true, saved: saved + noteRes.saved, conflicts: conflicts.concat(noteRes.conflicts), issueSync: issueSync, pmLocked: pmLocked, yong: yong }, rcExtra);
++      return Object.assign({ ok: true, saved: saved + noteRes.saved, conflicts: conflicts.concat(noteRes.conflicts), issueSync: issueSync, pmLocked: pmLocked, yong: yong, pmClosed: pmClosed }, rcExtra);
+     } finally {
+       lock.releaseLock();
+     }
+@@ -7041,7 +7043,7 @@ function adm_schIssueSave(token, o) {
+       if (re.issues.length) { trim.changed = trim.changed.concat(re.issues); sync.cells = (sync.cells || []).concat(re.cells); }
+       if (trim.changed.length || trim.removed.length) logAdmin_(a, '스케줄 이슈 겹침 정리', drv.name + ' ' + date + (end !== date ? '~' + end : ''), '줄임 ' + trim.changed.length + ' · 지움 ' + trim.removed.length);
+       logAdmin_(a, hit ? '스케줄 이슈 수정' : '스케줄 이슈 기록', drv.name + ' ' + date + (end !== date ? '~' + end : ''), (result ? result + (cut ? '(' + cut + ')' : '') + ' · ' : '') + kind + (reason ? ' · ' + reason : '') + (sync.cells.length ? ' · 스케줄 ' + sync.cells.length + '칸' : ''));
+-      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim };
++      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a) }; /* (S511) */
+     } finally { lock.releaseLock(); }
+   });
+ }
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index 7c32aa0..f8a6a38 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -203,6 +203,8 @@ function issWriteCells_(a, driverId, map) {
+     try { if (typeof schYongSync_ === 'function') schYongSync_(out); } catch (e) { softFail_('용차 청구 기록 연동 실패 (이슈)', e); }
+     // (S121) 이슈가 바꾼 칸(병가 · 노쇼 · 대신 뛴 기사 칸)도 같은 날 다른 기사 물량조율 다시 보기 — 메우던 기사가 병가가 되면 남은 기사 이슈가 생김
+     issRecheckOthers_(a, out);
++    /* (S511) 이슈가 미입차 · 노쇼 · 병가로 바꾼 날에 그 기사가 올려 둔 모집 중 일감은 닫음 */
++    try { const pc = pmCloseOnAbsent_(out); if (pc.length && a) a._pmClosed = (a._pmClosed || []).concat(pc); } catch (e) { softFail_('미입차 칸 · 모집 중 일감 닫기 (이슈)', e); }
+   }
+   return out;
+ }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index fdf8dfc..91d05f5 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1140,6 +1140,27 @@ function pmClose_(posterId, id, action) {
+   }
+ }
+ 
++/**
++ * (S511) 품앗이로 맡겨 둔 날(모집 중)에 사무실이 그 기사 칸을 미입차 · 노쇼 · 병가 · 용차로 바꾸면 그 일감을 닫는다 (대표 2026-12-03 「제안대로」)
++ *  예전: 일감이 「모집 중」으로 남아, 사무실이 대신 뛸 기사를 넣은 뒤에도 누가 지원해 확정되면 같은 날 같은 노선에 두 사람이 잡힘
++ *  cells = [{ row: 기사ID, date, value }] → 닫은 일감 [{ row, name, date, route }] · 지원한 기사에게는 「마감」, 맡긴 기사에게는 사무실이 닫았다는 알림 (pmClose_ 와 같음)
++ */
++function pmCloseOnAbsent_(cells) {
++  const out = [];
++  try {
++    const hit = {};
++    (cells || []).forEach(function (x) { if (x && x.row && x.date && String(x.row).indexOf(SCH_PM_PREFIX) !== 0 && /미입차|노쇼|병가|용차/.test(str_(x.value))) hit[String(x.row) + '|' + str_(x.date)] = 1; });
++    if (!Object.keys(hit).length) return out;
++    const today = todayText_();
++    pmData_().jobs.filter(function (j) { return (j.status === PST.OPEN || j.status === PST.TALK) && j.posterId && hit[String(j.posterId) + '|' + pmDate_(j.date)] && !pmPast_(j, today); }).forEach(function (j) {
++      try { pmClose_('', j.id, 'close'); out.push({ row: String(j.posterId), name: str_(j.poster), date: pmDate_(j.date), route: str_(j.route), t: Date.now() }); } catch (e) { softFail_('미입차 칸 · 모집 중 일감 닫기', e); }
++    });
++  } catch (e) { softFail_('미입차 칸 · 모집 중 일감 찾기', e); }
++  return out;
++}
++/** (S511) 이슈가 바꾼 칸에서 닫은 일감을 그 요청의 결과로 넘김 (30초 안의 것만 · 한 번 꺼내면 비움) */
++function pmClosedTake_(a) { const l = ((a && a._pmClosed) || []).filter(function (x) { return Date.now() - (x.t || 0) < 30000; }); if (a) { try { delete a._pmClosed; } catch (e) { /* 무시 */ } } return l.map(function (x) { return { row: x.row, name: x.name, date: x.date, route: x.route }; }); }
++
+ // ───────────────────────── 마이페이지 ─────────────────────────
+ /** kind: 'posted'(품앗이 관리: 내가 올린 일감) / 'applied'(지원한 품앗이) / 'done'(완료한 품앗이: 확정되고 배차일 지난 것, 올린 것·뛴 것 모두) */
+ function api_pmMine(token, kind) {

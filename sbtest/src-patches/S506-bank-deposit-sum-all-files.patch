@@ -1,0 +1,20 @@
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index c862a43..0189a53 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -225,6 +225,15 @@ function adm_bankSave(token, p) {
+           d.amt += stlNum_(r.amt); if (str_(r.date) > d.date) d.date = str_(r.date);
+           res.deposit++;
+         });
++        /* (S506) 같은 정산월 쿠팡 입금이 두 파일로 나뉘어 올라오면 나중 파일 몫만 남던 것 → 저장된 통장 줄 전체에서 그 정산월 입금을 다시 더함 (출금 줄은 더하지 않음) */
++        if (Object.keys(dep).length) {
++          const tot = {}, minRef = Object.keys(dep).sort()[0];
++          Object.keys(stlIndex_('stl_bankrows').m || {}).forEach(function (bm) {
++            if (bm < minRef) return;
++            stlReadMonth_('stl_bankrows', bm).forEach(function (x) { const m = str_(x.ref); if (x.cat !== '쿠팡 입금' || !dep[m] || x.io !== '입금') return; const t = tot[m] || (tot[m] = { amt: 0, date: '' }); t.amt += stlNum_(x.amt); if (str_(x.date) > t.date) t.date = str_(x.date); });
++          });
++          Object.keys(dep).forEach(function (m) { if (tot[m]) { dep[m].amt = tot[m].amt; dep[m].date = tot[m].date; } else delete dep[m]; });
++        }
+         if (Object.keys(dep).length) {
+           const fund = stlRead_('stl_fund');
+           Object.keys(dep).forEach(function (m) {

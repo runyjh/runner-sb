@@ -1,0 +1,40 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index e859d25..1d1bdb2 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1130,6 +1130,8 @@ function hashPassword_(pw, saltB64) {
+   for (let i = 0; i < CFG.PW_ITER; i++) h = hmac_(h, pepper);
+   return Utilities.base64Encode(h);
+ }
++/** (S500) 비밀번호를 새로 정하면(본인 확인 뒤 재설정 · 사무실 임시 비밀번호) 그 아이디의 로그인 잠김(lf:)도 푼다 — 예전: 새 비밀번호로도 15분 동안 「잠겼습니다」 */
++function loginUnlock_(o) { try { const id = String((o && o.loginId) || '').trim().toLowerCase(); if (id) cache_().remove('lf:' + id); } catch (e) { /* 잠김 풀기는 덤 */ } }
+ function passwordFields_(pw) {
+   const salt = Utilities.base64Encode(randomBytes_(16));
+   return { pwHash: hashPassword_(pw, salt), pwSalt: salt, pwChangedAt: nowText_() };
+@@ -1501,7 +1503,7 @@ function api_resetPassword(resetToken, newPassword) {
+     fields.updatedAt = fields.pwChangedAt;
+     fields.pwMustChange = '';
+     if (!writeByKey_(SH.DRIVERS, 'id', o.id, o._row, fields)) fail_('회원 정보를 찾을 수 없습니다.');
+-    forgetDriver_(o);
++    forgetDriver_(o); loginUnlock_(o);
+     return { ok: true, msg: '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' };
+   });
+ }
+@@ -2794,7 +2796,7 @@ function adm_setTempPassword(token, id, password) {
+     f.updatedAt = f.pwChangedAt;
+     const row = writeByKey_(SH.DRIVERS, 'id', o.id, o._row, f);
+     if (!row) fail_('기사를 찾을 수 없습니다.');
+-    forgetDriver_(o);
++    forgetDriver_(o); loginUnlock_(o);
+     logAdmin_(a, '임시 비밀번호 지정', o.name + ' (' + o.id + ')', '');
+     return { ok: true, driver: detailOf_(readObj_(SH.DRIVERS, row)) };
+   });
+@@ -2829,7 +2831,7 @@ function adm_setTempPasswordBulk(token, ids, opt) {
+         f.pwMustChange = 'Y'; f.updatedAt = now;
+         const row = writeByKey_(SH.DRIVERS, 'id', o.id, o._row, f);
+         if (!row) { miss.push(id); return; }
+-        forgetDriver_(o);
++        forgetDriver_(o); loginUnlock_(o);
+         done.push({ id: o.id, name: o.name, loginId: o.loginId, pw: pw });
+       });
+       SpreadsheetApp.flush();

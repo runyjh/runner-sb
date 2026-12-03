@@ -7,7 +7,7 @@ const preview = () => s.J("adm_bankPreview(" + T + ", " + JSON.stringify({ rows:
 let p = preview();
 const n0 = p.rows.filter((x) => x.status === '미분류').length;
 ok(p.cnt.none === n0 && p.cnt.auto + p.cnt.check + p.cnt.none === 3, '처음 올릴 때: 「미분류」 수 = 상태가 미분류인 줄 수 — ' + JSON.stringify(p.cnt));
-p.rows[0].cat = '운영비'; p.rows[0].status = '확인'; p.rows[1].cat = '운영비'; p.rows[1].status = '확인';
+p.rows[0].cat = '운영비'; p.rows[0].status = '확인됨'; p.rows[1].cat = '운영비'; p.rows[1].status = '확인됨'; /* (S507) 화면은 손으로 고른 줄을 「확인됨」으로 보냄 — 예전 시험은 「확인」으로 보내 실제 화면과 달랐음 */
 let r = s.J("adm_bankSave(" + T + ", " + JSON.stringify({ rows: p.rows, bankName: '', opt: { learn: false } }) + ")"); ok(r.ok, '두 줄을 분류해 저장');
 p = preview();
 const st = p.rows.map((x) => x.status), none = st.filter((x) => x === '미분류').length;
