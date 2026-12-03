@@ -23504,12 +23504,14 @@ function adm_stlSlip(token, month, id) {
 // ───────────────────────── 이달 예상 (S517 · 관리자만) ─────────────────────────
 // 쿠팡 자료가 아직 없는 날은 기사스케줄로 채워 정산서와 똑같이 계산한다 (단가 · 일시단가 · 가중치 · 프백 차감 · 산재고용 · 가불 상계 · 수기 조정 모두 같음)
 //  · 누가 · 어느 캠프 · 어느 아이디 · 어느 노선 = 쿠팡 업로드 표와 같은 규칙 (schBuildUpload_)
-//  · 건수 = 그 노선(캠프+노선) 기사 1명의 최근 두 달 하루 평균 (30건 이하인 날은 뺌) · 쿠팡 단가 · 가중치(건당) = 가장 최근 달 평균
+//  · (S522) 건수 = 그 노선(캠프+노선)의 하루 물량(모든 아이디 합) 최근 두 달 같은 요일 평균 ÷ 그날 스케줄에 그 노선을 맡은 사람 수
+//    (예전 S517: 기사 1명 하루 평균 → 노선을 나눠 뛴 날이 섞여 한 사람이 노선 전체를 뛰는 날이 적게 나왔음 · 강서1 527B 하루 360~410건 → 255건)
+//    같은 요일 자료가 3일 안 되면 모든 요일 평균 · 30건 이하인 날은 뺌 · 쿠팡 단가 · 가중치(건당) = 가장 최근 달 평균
 //  · 프레시백 = 그 아이디의 지난달 하루 평균 · 분실파손 · 용차 = 실제로 들어온 것만
 function stlFcStats_(month) {
   const kinds = stlKinds_(), st = {}, fb = {}, tpl = {};
   [stlAddMonth_(month, -1), stlAddMonth_(month, -2)].forEach(function (m) {
-    const day = {}, fbd = {};
+    const fbd = {};
     stlReadMonth_('stl_raw', m).forEach(function (r) {
       const k = stlKindOf_(kinds, r.kind), d = stlYmd_(r.date), login = stlLogin_(r.cid);
       if (!d || !login) return;
@@ -23518,13 +23520,20 @@ function stlFcStats_(month) {
       const rt = normCode_(r.route), cp = stlShort_(r.camp), q = stlNum_(r.qty) + stlNum_(r.ret);
       if (!rt || !q) return;
       [cp + '|' + rt, '|' + rt].forEach(function (key) {
-        const a = st[key] || (st[key] = { qs: [], m: m, q: 0, base: 0, inc: 0, camp: r.camp, dtype: r.dtype, vendor: r.vendor, kind: r.kind });
+        const a = st[key] || (st[key] = { days: {}, m: m, q: 0, base: 0, inc: 0, camp: r.camp, dtype: r.dtype, vendor: r.vendor, kind: r.kind });
+        a.days[d] = (a.days[d] || 0) + q; // 노선 하루 물량 (모든 아이디 합)
         if (a.m === m) { a.q += q; a.base += stlNum_(r.base); a.inc += stlNum_(r.incAmt); } // 단가 · 가중치는 가장 최근 달 것만
       });
-      const dk = login + '|' + d + '|' + cp + '|' + rt; day[dk] = (day[dk] || 0) + q;
     });
-    Object.keys(day).forEach(function (dk) { const p = dk.split('|'), q = day[dk]; if (q > 30) [p[2] + '|' + p[3], '|' + p[3]].forEach(function (key) { st[key].qs.push(q); }); });
     Object.keys(fbd).forEach(function (l) { if (fb[l] !== undefined) return; const ds = Object.keys(fbd[l]); fb[l] = ds.reduce(function (t, d) { return t + fbd[l][d]; }, 0) / ds.length; }); // 지난달 우선 · 없으면 그 전 달
+  });
+  // 요일별 하루 물량 평균 (일=0 … 토=6) · 같은 요일이 3일 안 되면 모든 요일 평균
+  Object.keys(st).forEach(function (key) {
+    const a = st[key], by = [[], [], [], [], [], [], []], all = [];
+    Object.keys(a.days).forEach(function (d) { const q = a.days[d]; if (q <= 30) return; all.push(q); by[parseYmd_(d).getDay()].push(q); });
+    const avg = function (xs) { return xs.length ? xs.reduce(function (t, x) { return t + x; }, 0) / xs.length : 0; };
+    a.all = avg(all); a.n = all.length; a.dow = by.map(function (xs) { return xs.length >= 3 ? avg(xs) : a.all; });
+    delete a.days;
   });
   return { st: st, fb: fb, tpl: tpl };
 }
@@ -23540,22 +23549,30 @@ function stlFcRaw_(month) {
   if (!todo.length) return out;
   const S = stlFcStats_(month), fbDone = {};
   const res = schBuildUpload_(schRead_(sundayOf_(parseYmd_(todo[0])), parseYmd_(P.to)), { bizNo: '', wave: 'WAVE1', target: todo[0], maxDays: schMaxDays_() });
+  const U = [], who = {}; // 그날 그 노선을 맡은 사람(아이디) 수 → 노선 하루 물량을 나눔
   (res.weeks || []).forEach(function (w) {
     upsFromRes_({ weeks: [w] }).forEach(function (u) {
       const d = stlYmdSafe_(u[0]), cp = stlShort_(u[1]), login = stlLogin_(u[2]);
       if (!want[d] || !login) return;
-      str_(u[4]).split(',').map(normCode_).filter(Boolean).forEach(function (rt) {
-        const a = S.st[cp + '|' + rt] || S.st['|' + rt];
-        if (!a || !a.qs.length || !a.q) { const mk = cp + ' ' + rt; out.miss[mk] = (out.miss[mk] || 0) + 1; return; }
-        const qty = Math.round(a.qs.reduce(function (t, x) { return t + x; }, 0) / a.qs.length), unit = Math.round(a.base / a.q), inc = Math.round(a.inc / a.q);
-        const base = qty * unit, incAmt = qty * inc;
-        // 캠프 이름도 쿠팡 자료 그대로 (정산서에 같은 노선이 실제 · 예상 두 줄로 나뉘지 않게)
-        out.rows.push({ month: month, round: '예상', kind: a.kind, cid: login, route: rt, date: d, camp: S.st[cp + '|' + rt] ? a.camp : u[1], dtype: a.dtype, vendor: a.vendor, qty: qty, ret: 0, price: unit, inc: inc, base: base, incAmt: incAmt, total: base + incAmt, fresh: '' });
-        out.byLogin[login] = (out.byLogin[login] || 0) + qty;
-      });
-      const fk = login + '|' + d;
-      if (!fbDone[fk] && S.fb[login] && S.tpl.fb) { fbDone[fk] = 1; out.rows.push({ month: month, round: '예상', kind: S.tpl.fb, cid: login, route: '', date: d, camp: u[1], qty: 0, ret: 0, total: 0, fresh: Math.round(S.fb[login]) }); }
+      const rts = str_(u[4]).split(',').map(normCode_).filter(Boolean);
+      rts.forEach(function (rt) { const wk = d + '|' + cp + '|' + rt; (who[wk] = who[wk] || {})[login] = 1; });
+      U.push({ u: u, d: d, cp: cp, login: login, rts: rts });
     });
+  });
+  U.forEach(function (x) {
+    const u = x.u, d = x.d, cp = x.cp, login = x.login;
+    x.rts.forEach(function (rt) {
+      const a = S.st[cp + '|' + rt] || S.st['|' + rt];
+      if (!a || !a.n || !a.q) { const mk = cp + ' ' + rt; out.miss[mk] = (out.miss[mk] || 0) + 1; return; }
+      const n = Object.keys(who[d + '|' + cp + '|' + rt] || {}).length || 1;
+      const qty = Math.round(a.dow[parseYmd_(d).getDay()] / n), unit = Math.round(a.base / a.q), inc = Math.round(a.inc / a.q);
+      const base = qty * unit, incAmt = qty * inc;
+      // 캠프 이름도 쿠팡 자료 그대로 (정산서에 같은 노선이 실제 · 예상 두 줄로 나뉘지 않게)
+      out.rows.push({ month: month, round: '예상', kind: a.kind, cid: login, route: rt, date: d, camp: S.st[cp + '|' + rt] ? a.camp : u[1], dtype: a.dtype, vendor: a.vendor, qty: qty, ret: 0, price: unit, inc: inc, base: base, incAmt: incAmt, total: base + incAmt, fresh: '' });
+      out.byLogin[login] = (out.byLogin[login] || 0) + qty;
+    });
+    const fk = login + '|' + d;
+    if (!fbDone[fk] && S.fb[login] && S.tpl.fb) { fbDone[fk] = 1; out.rows.push({ month: month, round: '예상', kind: S.tpl.fb, cid: login, route: '', date: d, camp: u[1], qty: 0, ret: 0, total: 0, fresh: Math.round(S.fb[login]) }); }
   });
   return out;
 }

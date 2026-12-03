@@ -58,17 +58,20 @@ const f = call('adm_stlForecast', [tok, '', true]);
 ok(f.ok && f.month === '2026-12', '1 이달 예상 = 오늘 기준 정산월 2026-12 → ' + (f.ok ? f.month : f.msg));
 ok(f.days && f.days.real === 3 && f.days.fc === 27 && f.days.total === 30, '2 쿠팡 자료 3일 + 스케줄 예상 27일 → ' + JSON.stringify(f.days));
 // 기사A 212A 하루 1인 평균 (11월 · 30건 넘는 날)
-const aq = raw.filter((r) => r[1] === 'adrv01' && r[0] === '배송').map((r) => r[7]), avgA = Math.round(aq.reduce((s, x) => s + x, 0) / aq.length);
-const workA = P.filter((d) => dow(d) !== 0).length - 1; // 12/9 는 서브아이디로 212B
+// (S522) 예상 건수 = 노선 하루 물량(모든 아이디 합)의 같은 요일 평균 ÷ 그날 그 노선을 맡은 사람 수
+const dowAvg = (route) => { const tot = {}; raw.filter((r) => r[0] === '배송' && r[2] === route).forEach((r) => { tot[r[3]] = (tot[r[3]] || 0) + r[7]; }); const by = [[], [], [], [], [], [], []], all = []; Object.keys(tot).forEach((d) => { const q = tot[d]; if (q <= 30) return; all.push(q); by[dow(d)].push(q); }); const av = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length; const A0 = av(all); return by.map((xs) => (xs.length >= 3 ? av(xs) : A0)); };
+const d212A = dowAvg('212A'), d212B = dowAvg('212B');
+const daysA = P.filter((d) => dow(d) !== 0 && d !== '2026-12-09'); // 12/9 는 서브아이디로 212B
+const fcA = daysA.reduce((s, d) => s + Math.round(d212A[dow(d)]), 0);
+const avgB = Math.round(d212B[dow('2026-12-09')] / 2); // 12/9 212B = 기사A(서브) + 기사B 두 사람 → 노선 물량을 반씩
 const A = (f.rows || []).find((x) => x.name === '기사A'), B = (f.rows || []).find((x) => x.name === '기사B'), C = (f.rows || []).find((x) => x.name === '기사C');
-const avgB = 120; // 212B 하루 1인 평균
-ok(A && A.fcQty === workA * avgA + avgB && A.qty === 600 + workA * avgA + avgB, '3 기사A 건수 = 실제 600 + 예상 ' + workA + '일 × ' + avgA + ' → ' + (A && A.qty + ' (예상 ' + A.fcQty + ')'));
+ok(A && A.fcQty === fcA + avgB && A.qty === 600 + fcA + avgB, '3 기사A 건수 = 실제 600 + 예상 (212A 같은 요일 노선 물량 ' + daysA.length + '일 = ' + fcA + ') + 12/9 212B 반 ' + avgB + ' → ' + (A && A.qty + ' (예상 ' + A.fcQty + ')'));
 const sA = call('adm_stlForecastSlip', [tok, f.month, A.id]);
 ok(sA.ok && sA.forecast && sA.slip.row.invoice === A.invoice && A.invoice > 0, '4 예상 정산서 = 표의 계산서 금액 → ' + (sA.ok ? sA.slip.row.invoice + ' / ' + A.invoice : sA.msg));
 const r212 = (sA.slip.routes || []).filter((x) => x.route === '212A');
 ok(r212.length === 1 && r212.every((x) => x.unit === 800) && r212.reduce((s, x) => s + x.qty, 0) === A.qty - avgB, '5 단가 = 정산서와 같은 규칙 (기사A 고정 800 · 실제 · 예상이 한 줄) → ' + r212.map((x) => x.unit + '/' + x.qty).join(' '));
 ok(sA.slip.row.fresh > 0, '6 프레시백 = 지난달 하루 평균으로 채움 → ' + sA.slip.row.fresh);
-ok((sA.slip.routes || []).some((x) => x.route === '212B' && x.qty === avgB), '6-2 서브아이디 업무등록 칸 = 그 아이디 · 그 노선으로 (기사A 정산에 합산) → ' + (sA.slip.routes || []).map((x) => x.route + '/' + x.qty).join(' '));
+ok((sA.slip.routes || []).some((x) => x.route === '212B' && x.qty === avgB), '6-2 서브아이디 업무등록 칸 = 그 아이디 · 그 노선으로 (기사A 정산에 합산 · 같은 날 같은 노선 두 사람 → 반씩) → ' + (sA.slip.routes || []).map((x) => x.route + '/' + x.qty).join(' '));
 const sC = call('adm_stlForecastSlip', [tok, f.month, C.id]).slip;
 const cu = (sC.routes || []).filter((x) => x.route === '213A').map((x) => x.unit + '/' + x.how);
 ok(cu.some((x) => /^990\/일시/.test(x)) && cu.some((x) => !/일시/.test(x)), '7 일시단가는 기간대로 (12/10 부터 990 · 그 전은 원래 단가) → ' + cu.join(' '));
