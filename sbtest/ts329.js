@@ -9,6 +9,6 @@ const between = (a, b) => { const i = ad.indexOf(a); if (i < 0) return ""; const
 const BASE = [line("const IS_ROTS = "), fnSrc("function isExpand(csv)"), line("const isNormRot = "), fnSrc("function isUnits(text, defRots)"), fnSrc("function groupRoutes(t)")].join("\n");
 const res = (ad.match(/id="isMRes">([\s\S]*?)<\/div>/) || ["", ""])[1].match(/data-res="([^"]+)"/g).map((x) => x.slice(10, -1));
 ok(res.join() === "미입차,노쇼,병가,물량조율", "1 결과 단추 네 개");
-const t = (ad.match(/toast\('결과\(([^)]*)\)를 고르세요\.'\)/) || ["", ""])[1];
+const t = (ad.match(/confirm\('결과\(([^)]*)\) 없이 기록만 남길까요/) || ["", ""])[1]; // (S482) 결과 없으면 막지 않고 「기록만」 확인 — 그 안내 글의 네 가지
 ok(t.split(" · ").join() === res.join(), "2 안내 글이 단추와 같은 네 가지 → " + t);
 console.log(bad ? "문제 " + bad + "가지" : "모두 통과"); process.exit(bad ? 1 : 0);

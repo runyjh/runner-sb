@@ -1,0 +1,44 @@
+// (S482) 이슈 등록: 결과 없이 기록만 저장 (노선은 다 돌았지만 사유를 남길 때) — 기사스케줄 칸 · 대신 뛴 기사 칸 · 수행률 그대로
+//  사용: node sbtest/ts482.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+KDate.__setClock(() => Date.parse('2026-12-01T09:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+['212A', '213A'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+const NM = { A: '기사A', B: '기사B' };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'drv01', driverType: '고정', phone: '010-4000-20' + (10 + i), schCampId: C1, baseRoute: ['212A', '213A'][i] }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
+const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+let bad = 0; const t = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+const fs = require('fs');
+const cellOf = (id, d) => J("(function(){ var c = schCellsOf_('" + id + "', ['" + d + "']); return String(c['" + d + "'] || ''); })()");
+// 12/3 은 오늘(PDD 전), 12/9 는 앞날 — 둘 다 칸이 바뀌면 안 됨
+call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-09', value: '212A', old: '' }, { row: D.B, date: '2026-12-09', value: '휴무', old: '' }]]);
+const before = [cellOf(D.A, '2026-12-09'), cellOf(D.B, '2026-12-09')];
+const r = call('adm_schIssueSave', [tok, { date: '2026-12-09', end: '2026-12-09', driverId: D.A, kind: '고장', reason: '차량고장 · 기사B 동승 150건', result: '', sub: '업체백업', subWho: '기사B', action: '정산 수기 조정', mi: false }]);
+t(r.ok && r.issue && r.issue.id, '1 결과 없이 저장됨 ' + JSON.stringify(r).slice(0, 140));
+t((r.cells || []).length === 0 && cellOf(D.A, '2026-12-09') === before[0] && cellOf(D.B, '2026-12-09') === before[1], '2 두 기사 칸 그대로 (' + cellOf(D.A, '2026-12-09') + ' / ' + cellOf(D.B, '2026-12-09') + ')');
+const L = call('adm_issueList', [tok, { from: '2026-12-01', to: '2026-12-31' }]);
+const x = ((L && (L.list || L.issues)) || []).find((i) => i.id === r.issue.id) || r.issue;
+t(x && x.kind === '고장' && /동승 150건/.test(x.reason) && !x.result && x.subWho === '기사B', '3 이슈 목록에 사유 · 메모 · 대신 뛴 기사 기록 (결과 없음)');
+const r2 = call('adm_schIssueSave', [tok, { date: '2026-12-09', end: '2026-12-09', driverId: D.A, kind: '고장', reason: '같은 날 두 번째', result: '' }]);
+t(r2.ok, '4 같은 날 기록만 하나 더도 됨');
+const AD = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
+t(!/if \(!o\.result\) return toast\('결과\(미입차/.test(AD) && /결과\(미입차 · 노쇼 · 병가 · 물량조율\) 없이 기록만 남길까요\?/.test(AD) && /if \(!o\.result && !\(IS\.cur && IS\.cur\.result\)\)/.test(AD), '5 화면: 결과가 없으면 막지 않고 「기록만 남길까요?」 확인');
+t(/if \(!o\.kind\) return toast\('사유를 고르세요\.'\)/.test(AD), '6 사유는 여전히 꼭 골라야 함');
+console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
