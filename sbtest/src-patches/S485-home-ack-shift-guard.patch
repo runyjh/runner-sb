@@ -1,0 +1,38 @@
+diff --git a/src/Index.html b/src/Index.html
+index 93b7682..50bb9a4 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2899,6 +2899,8 @@
+     SEEN.boot = mark; seenFlush(true);
+   }
+   const chgTxt = (v) => String(v || '').replace(/\s*\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)\s*/g, ' ').replace(/업무등록/g, '').replace(/\s+/g, ' ').trim() || '빈칸';
++  /** (S485) 홈의 확인 상자(스케줄 변경 · 허위 배송 안내) 가운데 하나가 방금(1.2초 안) 확인돼 상자들이 움직였는지 */
++  const seenJustAcked = () => Date.now() - (SEEN.ackAt || 0) < 1200;
+   /** (S67) 허위배송 안내 확인: 쿠팡 검수 결과(의심 건 · 3~4등급)를 홈에 띄우고 [확인했습니다] → 관리자 확인 기록에 남음 */
+   function fkPaint() {
+     const box = $('#fkBox'); if (!box) return;
+@@ -2913,9 +2915,10 @@
+     const b = e.target.closest('[data-fk]'); if (!b) return;
+     const L = SEEN.fk || [];
+     if (b.dataset.fk === 'see') { openAlertTarget('FK-', 'home'); return; }
++    if (seenJustAcked()) return; /* (S485) 위 상자의 [확인했습니다]를 여러 번 두드리면, 그 상자가 사라져 올라온 이 상자의 단추가 같은 자리에서 눌려 읽지 않은 안내가 확인으로 기록되던 것 */
+     const token = store.get(TOKEN); if (!token) return;
+     b.disabled = true; b.textContent = '보내는 중…';
+-    api('api_fakeAck', token, L.map((x) => x.key)).then((r) => { if (r && r.ok) { SEEN.fk = []; fkPaint(); seenAlertsRead(); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
++    api('api_fakeAck', token, L.map((x) => x.key)).then((r) => { if (r && r.ok) { SEEN.ackAt = Date.now(); SEEN.fk = []; fkPaint(); seenAlertsRead(); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
+   });
+   function chgPaint() {
+     const box = $('#chgBox'); if (!box) return;
+@@ -2931,10 +2934,11 @@
+     const b = e.target.closest('[data-cg]'); if (!b) return;
+     const L = SEEN.chg || [];
+     if (b.dataset.cg === 'see') { if (L.length) { scMonth = L[0].date.slice(0, 7); scSel = L[0].date; } openSched(L.length > 0); return; }
++    if (seenJustAcked()) return; /* (S485) 확인한 사이 또 바뀐 칸이 같은 자리에 다시 뜬 직후의 두드림도 받지 않음 */
+     const token = store.get(TOKEN); if (!token) return;
+     b.disabled = true; b.textContent = '보내는 중…';
+     // (S100) 본 내용(바뀐 시각)까지만 확인 → 그 사이 또 바뀐 칸은 서버가 돌려준 대로 다시 띄움
+-    api('api_seenAck', token, L.map((x) => ({ d: x.date, at: x.at || '' }))).then((r) => { if (r && r.ok) { SEEN.chg = Array.isArray(r.changes) ? r.changes : []; chgPaint(); seenAlertsRead(); if (SEEN.chg.length) toast('그 사이 스케줄이 또 바뀌었습니다. 다시 확인해 주세요.'); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
++    api('api_seenAck', token, L.map((x) => ({ d: x.date, at: x.at || '' }))).then((r) => { if (r && r.ok) { SEEN.ackAt = Date.now(); SEEN.chg = Array.isArray(r.changes) ? r.changes : []; chgPaint(); seenAlertsRead(); if (SEEN.chg.length) toast('그 사이 스케줄이 또 바뀌었습니다. 다시 확인해 주세요.'); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
+   });
+   window.seenReset = () => { SEEN.q = []; SEEN.chg = []; SEEN.boot = ''; try { chgPaint(); } catch (e) { /* 무시 */ } try { SEEN.fk = []; fkPaint(); BIBA.items = []; BIBA.cur = null; bibPaint(); } catch (e) { /* 무시 */ } }; // (S228) 로그아웃하면 앞 기사의 허위 배송 안내 · 배번호 상자도 비움
+   function loadPeakHome() {
