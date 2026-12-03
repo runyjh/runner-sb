@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-52294704","vat":1796326813868,"upd":"S520 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-2a525db6","vat":1796334058928,"upd":"S521 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -14419,6 +14419,14 @@
   // ───── 어드민 업로드 테이블 (운영시트 '어드민: 업로드 테이블 생성'과 같은 결과) ─────
   let upRes = null, upTab = 'w1';
   const UP_HEAD = ['업무일', '사업자등록번호', '캠프명', '웨이브', '아이디', '업무상태', '회전', '업무라우트', '비고', '', '명단'];
+  /** (S521) 스케줄을 아직 안 넣은 주(출근 0건)는 탭에서 빼고 그 주 미입차 · 중복도 뺌 — 창을 열 때와 [쿠팡 업로드 엑셀]이 표를 새로 받을 때 같은 규칙 (예전: 엑셀을 받으면 빈 주 탭이 생기고 미입차 건수가 빈 주의 노선 전부만큼 늘어 보임) */
+  function upLiveWeeks(r) {
+    r.wkOn = (r.weeks || []).map((w) => !!(w && w.length));
+    const live = new Set(); r.wkOn.forEach((on, i) => { if (on) r.dates.slice(i * 7, i * 7 + 7).forEach((d) => live.add(d)); });
+    r.missing = (r.missing || []).filter((x) => live.has(String(x[0]).slice(0, 10)));
+    r.dups = (r.dups || []).filter((x) => live.has(String(x[0]).slice(0, 10)));
+    return r;
+  }
   function upMake() {
     if (Object.keys(sPending).length) return toast('저장 중인 칸이 있습니다. "모두 저장됨" 이 된 뒤 다시 눌러 주세요.');
     // 2주 보기 = 그 2주 · 한 달 보기 = 그 달을 덮는 주(일~토)들 (1주차 ~ 5·6주차)
@@ -14431,10 +14439,7 @@
       const d0 = r.dates[0], d1 = r.dates[r.dates.length - 1];
       $('#upTitle').textContent = '어드민 업로드 테이블 · 기사스케줄 화면 첫 날짜 ' + r.target.slice(5).replace('-', '/') + '부터 4주 (주차별)';
       // 스케줄을 아직 안 넣은 주(출근 0건)는 빼고 — 그 주 미입차·중복도 함께 뺀다 (노선 전부가 미입차로 쌓이지 않게)
-      r.wkOn = (r.weeks || []).map((w) => !!(w && w.length));
-      const live = new Set(); r.wkOn.forEach((on, i) => { if (on) r.dates.slice(i * 7, i * 7 + 7).forEach((d) => live.add(d)); });
-      r.missing = (r.missing || []).filter((x) => live.has(String(x[0]).slice(0, 10)));
-      r.dups = (r.dups || []).filter((x) => live.has(String(x[0]).slice(0, 10)));
+      upLiveWeeks(r);
       const nW = r.wkOn.filter(Boolean).length;
       $('#upTitle').textContent = '어드민 업로드 테이블 · PDD ' + r.target.slice(5).replace('-', '/') + '부터 ' + (nW || 0) + '주' + (nW < 4 ? ' (스케줄이 들어간 주만)' : '');
       if (r.sheetError) toast('화면에는 만들었지만 시트에 쓰지 못했습니다: ' + r.sheetError);
@@ -14637,9 +14642,10 @@
     api('adm_schUploadTable', (SD.dates && SD.dates[0]) || SD.start || '', '4w').then((r) => {
       b.disabled = false; b.textContent = t0;
       if (!r.ok) return toast(r.msg);
-      upRes = r; if (!upRes.roster || !upRes.roster.length) { upRes.roster = roster; upRes.cpVendor = upRes.cpVendor || keepV; upRes.cpBizNo = upRes.cpBizNo || keepB; }
+      upRes = upLiveWeeks(r); if (!upRes.roster || !upRes.roster.length) { upRes.roster = roster; upRes.cpVendor = upRes.cpVendor || keepV; upRes.cpBizNo = upRes.cpBizNo || keepB; }
       upTab = tab; upTabsRender(); upRender();
       upXlsxNow();
+      if (upWk(tab) >= 0 && !upRes.wkOn[upWk(tab)]) { upTab = upRes.wkOn.indexOf(true) >= 0 ? 'w' + (upRes.wkOn.indexOf(true) + 1) : 'mi'; upTabsRender(); upRender(); } /* (S521) 그 사이 이 주차 스케줄이 모두 비워졌으면 창을 열 때처럼 스케줄이 든 첫 주차로 */
     }).catch(() => { b.disabled = false; b.textContent = t0; });
   });
   /**
