@@ -61,6 +61,32 @@ const storage = {
   get: async (id: string) => { const r = await fetch(objUrl(id), { headers: { Authorization: 'Bearer ' + SVC, apikey: SVC } }); if (r.status === 404 || r.status === 400) { await r.body?.cancel(); return null; } if (!r.ok) throw new Error('저장소 읽기 ' + r.status); return new Uint8Array(await r.arrayBuffer()); },
   put: async (id: string, bytes: Uint8Array, mime: string) => { const r = await fetch(objUrl(id), { method: 'POST', headers: { Authorization: 'Bearer ' + SVC, apikey: SVC, 'Content-Type': mime || 'application/octet-stream', 'x-upsert': 'true' }, body: bytes }); if (!r.ok) throw new Error('저장소 올리기 ' + r.status + ' ' + (await r.text()).slice(0, 120)); }
 };
+// (S545) 파일 저장소 서명 주소 (업무스케줄 첨부): 큰 파일은 화면이 저장소로 바로 올리고 바로 받는다 · 길은 memo/… 만 · 서비스 키는 이 함수 안에서만
+const STORE_PATH = /^memo\/[A-Za-z0-9_-]{6,80}(\.[A-Za-z0-9]{1,8})?$/;
+const store = async (q: any) => {
+  const paths = (Array.isArray(q.paths) ? q.paths : []).map(String).filter((p: string) => STORE_PATH.test(p)).slice(0, 200);
+  const base = SB_URL + '/storage/v1', H = { Authorization: 'Bearer ' + SVC, apikey: SVC, 'Content-Type': 'application/json' };
+  const bad = async (r: Response, what: string) => { throw new Error(what + ' ' + r.status + ' ' + (await r.text()).slice(0, 120)); };
+  if (q.op === 'signUp') {
+    const urls: string[] = [];
+    for (const p of paths) { const r = await fetch(base + '/object/upload/sign/files/' + p, { method: 'POST', headers: H, body: '{}' }); if (!r.ok) await bad(r, '올리기 주소'); const j = await r.json(); urls.push(base + String(j.url || '')); }
+    return { urls };
+  }
+  if (q.op === 'signGet') {
+    if (!paths.length) return { urls: [] };
+    const r = await fetch(base + '/object/sign/files', { method: 'POST', headers: H, body: JSON.stringify({ expiresIn: Math.min(Math.max(Number(q.sec) || 3600, 60), 86400), paths }) });
+    if (!r.ok) await bad(r, '보기 주소');
+    const m: Record<string, string> = {}; ((await r.json()) || []).forEach((x: any) => { if (x && x.signedURL) m[x.path] = base + x.signedURL; });
+    return { urls: paths.map((p: string) => m[p] || '') };
+  }
+  if (q.op === 'del') {
+    if (!paths.length) return { ok: true, n: 0 };
+    const r = await fetch(base + '/object/files', { method: 'DELETE', headers: H, body: JSON.stringify({ prefixes: paths }) });
+    if (!r.ok) await bad(r, '지우기'); await r.body?.cancel();
+    return { ok: true, n: paths.length };
+  }
+  return { err: '알 수 없는 저장소 작업' };
+};
 const b64bytes = (s: string) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
 // 파일 옮기기 (구글 쪽 복사용 스크립트 → 옮기기 전용 열쇠)
 const MIG_PROPS = ['ROOT_FOLDER_ID', 'DOCS_FOLDER_ID', 'CAMP_IMG_FOLDER_ID', 'NT_FOLDER', 'BD_FOLDER', 'PM_FOLDER', 'RN_FOLDER', 'STL_FILE_FOLDER', 'UPLOAD_FOLDER_ID'];
@@ -102,7 +128,7 @@ function core() {
         }
       }
       const m = new Function(src + '\n;return { sbMakeServer: sbMakeServer, sbMakeKDate: sbMakeKDate, sbMakeExt: typeof sbMakeExt === "function" ? sbMakeExt : null, __ENGINE: __ENGINE, __GAS_NAMES: __GAS_NAMES };')();
-      return m.sbMakeServer({ engine: m.__ENGINE, gasNames: m.__GAS_NAMES, db, storage, secrets, ext: m.sbMakeExt ? m.sbMakeExt({ fetch }) : null, Date: m.sbMakeKDate(), ref: 'nlczahktyiwdbuakfncb', now: () => performance.now(), bg: (p: Promise<unknown>) => { try { (globalThis as any).EdgeRuntime.waitUntil(p); } catch (_) { /* 없으면 그냥 */ } } });
+      return m.sbMakeServer({ engine: m.__ENGINE, gasNames: m.__GAS_NAMES, db, storage, secrets, ext: m.sbMakeExt ? m.sbMakeExt({ fetch, store }) : null, Date: m.sbMakeKDate(), ref: 'nlczahktyiwdbuakfncb', now: () => performance.now(), bg: (p: Promise<unknown>) => { try { (globalThis as any).EdgeRuntime.waitUntil(p); } catch (_) { /* 없으면 그냥 */ } } });
     })();
     coreP.catch(() => { coreP = null; });
   }

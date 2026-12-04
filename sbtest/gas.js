@@ -393,6 +393,14 @@ function sbMakeGas(S, opt) {
     fetch: function (url, o) { if (!opt.ext) throw nope('외부 서비스 연결'); const q = fReq(url, o); return fRes(q, opt.ext('fetch', q)); },
     fetchAll: function (list) { if (!opt.ext) throw nope('외부 서비스 연결'); const qs = (list || []).map(function (x) { return typeof x === 'string' ? fReq(x, {}) : fReq(x.url, x); }); const rs = opt.ext('fetchAll', qs); return qs.map(function (q, i) { return fRes(q, rs[i] || { err: '응답 없음' }); }); }
   };
+  // (S545) 파일 저장소 직접 주소 (업무스케줄 첨부): 서명된 올리기 · 보기 주소 만들기 · 지우기 — 큰 파일(동영상)은 서버 함수를 거치지 않고 저장소로 바로
+  //  UrlFetchApp.sbStore('signUp' | 'signGet' | 'del', { paths, sec }) → { urls } | { ok } · 길은 memo/… 만
+  UrlFetchApp.sbStore = function (op, req) {
+    if (!opt.ext) throw nope('파일 저장소 주소');
+    const r = opt.ext('store', Object.assign({ op: String(op) }, req || {}));
+    if (r && r.err) throw new Error('파일 저장소: ' + r.err);
+    return r;
+  };
   Utilities.computeRsaSha256Signature = function (v, key) {
     if (!opt.ext) throw nope('외부 서비스 서명');
     const r = opt.ext('sign', { input: typeof v === 'string' ? v : new TextDecoder().decode(toU8(v)), key: String(key) });

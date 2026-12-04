@@ -2,7 +2,7 @@
  * 서버 코드의 외부 연결(UrlFetchApp) · 서명(computeRsaSha256Signature)을 실제로 하는 곳 — 서버 함수 안에서만.
  *  - 갈 수 있는 곳은 정해 둔다: 구글 로그인 토큰(oauth2) · 휴대폰 알림(FCM). 그 밖의 주소는 막는다.
  *  - 서명 열쇠(서비스 계정 개인 키)는 메모리에서만 쓰고 어디에도 남기지 않는다.
- *  sbMakeExt({ fetch, hosts }) → async (kind, req) → 결과
+ *  sbMakeExt({ fetch, hosts, store }) → async (kind, req) → 결과 · store = (S545) 파일 저장소 서명 주소 (서버 함수가 넘겨 줌)
  */
 function sbMakeExt(o) {
   o = o || {};
@@ -39,6 +39,7 @@ function sbMakeExt(o) {
   return async function (kind, req) {
     if (kind === 'fetch') return one(req);
     if (kind === 'fetchAll') return Promise.all((req || []).slice(0, 500).map(one));
+    if (kind === 'store') { if (!o.store) return { err: '이 서버 함수에는 파일 저장소 주소 기능이 없습니다' }; try { return await o.store(req || {}); } catch (e) { return { err: String(e && e.message || e).slice(0, 200) }; } } // (S545)
     if (kind === 'sign') { try { return { sig: await sign(req) }; } catch (e) { return { err: '서명 실패: ' + String(e && e.message || e).slice(0, 120) }; } }
     return { code: 0, err: '알 수 없는 외부 작업', text: '', headers: {} };
   };
