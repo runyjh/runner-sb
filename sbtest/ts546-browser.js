@@ -1,0 +1,30 @@
+// S546 업무스케줄 메모 추가 칸의 📎 첨부: 골라 두고 [추가] → 메모 만들고 이어서 올림 · 반복 메모는 막음 (로컬 시험 서버 server2.js)
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  const toasts = []; p.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(6000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  await p.evaluate(() => { const a = document.querySelector('.nav a[data-view="memo"]'); a && a.click(); }); await p.waitForTimeout(3000);
+  ok(await p.$eval('#memoFile', (x) => !!x.offsetParent && /첨부/.test(x.textContent)), '1 메모가 없는 날에도 추가 칸에 📎 첨부 보임 (휴대폰 폭)');
+  const png = Buffer.from(await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#39c'; g.fillRect(0, 0, 800, 600); const bl = await new Promise((r) => c.toBlob(r, 'image/png')); return Array.from(new Uint8Array(await bl.arrayBuffer())); }));
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#memoFile')]);
+  await fc.setFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 x') }]);
+  ok(/📎 2개/.test(await p.$eval('#memoFileN', (x) => x.textContent)), '2 골라 둔 수 표시 (📎 2개)');
+  if (process.env.SHOT) await (await p.$('#memoAdd')).screenshot({ path: process.env.SHOT });
+  await p.fill('#memoText', '하차장 사진 공유'); await p.click('#memoAddBtn'); await p.waitForTimeout(5000);
+  const rows = JSON.parse(JSON.parse(await ev(p, 'JSON.stringify(readAll_(SH.MFILE).map(function(o){ return [o.kind, o.status, readAll_(SH.MEMO).filter(function(m){ return m.id === o.memoId; }).map(function(m){ return m.content; })[0]]; }))')));
+  ok(rows.length === 2 && rows.every((r) => r[1] === '완료' && r[2] === '하차장 사진 공유'), '3 추가하면 메모를 만들고 첨부 2개가 그 메모에 ' + JSON.stringify(rows));
+  ok(await p.$eval('#memoList .memo', (x) => x.querySelectorAll('.mf-t img').length === 1 && x.querySelectorAll('.mf-f').length === 1) && (await p.$eval('#memoFileN', (x) => x.textContent)) === '', '4 메모 아래 바로 보임 · 고른 표시는 비워짐');
+  const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('#memoFile')]);
+  await fc2.setFiles([{ name: 'c.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 y') }]);
+  await p.selectOption('#memoRep', 'W'); await p.fill('#memoText', '매주 점검'); await p.click('#memoAddBtn'); await p.waitForTimeout(1500);
+  const n = JSON.parse(await ev(p, 'readAll_(SH.MEMO).filter(function(m){ return m.content === "매주 점검"; }).length'));
+  ok(n === 0 && /📎 1개/.test(await p.$eval('#memoFileN', (x) => x.textContent)), '5 반복 메모에 첨부를 고르면 막고 안내 (고른 것은 그대로)');
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message.slice(0, 400)); process.exitCode = 1; });
