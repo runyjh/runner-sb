@@ -2,7 +2,7 @@
 //  사용: node sbtest/ts419.js <runner-allinone 폴더>
 const F = require("./_fakedom.js"), ix = F.read(process.argv[2], "Index.html"), ok = F.report();
 const at = (mark, head) => { const k = ix.indexOf(mark), a = ix.lastIndexOf(head, k); return F.fnSrc(ix.slice(a), head) + ");"; };
-const src = "let bdCurId = '', bdReply = null, bdCur = null;" + F.fnSrc(ix, "function loadBdPost(keep) {") + F.fnSrc(ix, "function bdRun(fn, args, okMsg, after) {") + at("if (t.id === 'bpSend') {", "$('#bpBody').addEventListener('click', (e) => {") +
+const src = "let bdCurId = '', bdReply = null, bdCur = null;" + F.fnSrc(ix, "function failBox(sel, r) {") /* (S543) 못 받았을 때 안내 */ + F.fnSrc(ix, "function loadBdPost(keep) {") + F.fnSrc(ix, "function bdRun(fn, args, okMsg, after) {") + at("if (t.id === 'bpSend') {", "$('#bpBody').addEventListener('click', (e) => {") +
   "; scope.loadBdPost = loadBdPost; scope.setId = (v) => { bdCurId = v; };";
 const mk = () => { const D = F.dom(), calls = [], toasts = [], drawn = [];
   const base = { $: D.$, $$: () => [], toast: (m) => toasts.push(m), pmTok: () => "t", pmOk: (r) => !!(r && r.ok), netErr() { toasts.push("끊김"); }, confirm: () => true, escH: (x) => String(x), pmAsk: () => Promise.resolve(""),
@@ -29,6 +29,6 @@ const mk = () => { const D = F.dom(), calls = [], toasts = [], drawn = [];
   s.base.loadBdPost(true); await F.tick(); s.calls[0].rej(new Error("x")); await F.tick();
   ok(s.D.$("#bpBody").innerHTML === "POST A" && s.toasts.includes("끊김"), "댓글 뒤 다시 받기가 끊겨도 보던 글은 그대로 · 끊김 안내 — 화면 「" + s.D.$("#bpBody").innerHTML + "」");
   s = mk(); s.base.setId("A"); s.base.loadBdPost(); await F.tick(); s.calls[0].rej(new Error("x")); await F.tick();
-  ok(s.D.$("#bpBody").innerHTML === "", "처음 여는 글이 끊기면 예전처럼 「불러오는 중…」을 지움");
+  ok(!/불러오는 중/.test(s.D.$("#bpBody").innerHTML) && /불러오지 못했습니다/.test(s.D.$("#bpBody").innerHTML), "처음 여는 글이 끊기면 「불러오는 중…」을 지우고 안내를 남김 (S543 — 예전: 빈 화면)");
   ok.end();
 })();

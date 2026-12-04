@@ -1,0 +1,176 @@
+diff --git a/src/Index.html b/src/Index.html
+index 89ce67e..5360da5 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3471,7 +3471,7 @@
+     $('#pmList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+     api('api_pmList', token, { onlyAvail: $('#pmAvail').checked, q: $('#pmQ').value.trim() }).then((r) => {
+       if (seq !== pmListSeq) return;
+-      if (!pmOk(r, '품앗이 목록을 불러오지 못했습니다.')) { $('#pmList').innerHTML = ''; return; }
++      if (!pmOk(r, '품앗이 목록을 불러오지 못했습니다.')) { failBox('#pmList', r); return; }
+       const allJobs = pmShown(r.jobs);
+       r.jobs = allJobs.filter((j) => !pmDateSel || j.date === pmDateSel); // 날짜 검색 (화면에서 거름)
+       pmPostOn = r.postOn !== false; pmOfferOn = r.offerOn !== false; pmExt = r.ext === true; pmModeSync(); paintPostOn();
+@@ -3490,7 +3490,7 @@
+       setTimeout(paintPostOn, 0);
+       $('#pmList').innerHTML = items.length ? items.map((x) => x.h).join('')
+         : '<div class="pmempty">' + ($('#pmAvail').checked || $('#pmQ').value.trim() || pmDateSel ? '조건에 맞는 일감이 없습니다.' : (pmPostOn ? '아직 올라온 일감이 없습니다.<br>오른쪽 위 <b>+ 품앗이 일감</b>으로 첫 일감을 올려 보세요.' : '아직 올라온 일감이 없습니다.')) + '</div>';
+-    }).catch(() => { if (seq !== pmListSeq) return; $('#pmList').innerHTML = ''; netErr(); });
++    }).catch(() => { if (seq !== pmListSeq) return; failBox('#pmList'); netErr(); });
+   }
+   $('#mPm').addEventListener('click', () => openPumasi('home'));
+   $('#pmBack').addEventListener('click', () => { if (pmFrom === 'mypage') return openMyPage(); let user = null; try { user = JSON.parse(store.get(USER) || 'null'); } catch (e) {} goHome(user); });
+@@ -3673,7 +3673,7 @@
+     api('api_pmJob', token, pmCurId).then((r) => {
+       if (!pmOk(r, '일감을 불러오지 못했습니다.')) { $('#pmDet').innerHTML = '<div class="pmempty">일감을 볼 수 없습니다.</div>'; return; }
+       pmExt = r.ext === true; pmModeSync(); renderPmDetail(r.job);
+-    }).catch(() => { $('#pmDet').innerHTML = ''; netErr(); });
++    }).catch(() => { failBox('#pmDet'); netErr(); });
+   }
+   let PM_DET_ADD = ''; // (S295) 같은 캠프 출근일이면 그 칸 글자 (추가 물량)
+   let PM_DET_OFFICE = false; // 사무실 일감이면 지원하면 바로 확정 (S177: 기사가 올린 일감은 내부용도 맡긴 기사가 고름)
+@@ -4058,11 +4058,11 @@
+     pqFrom = from || 'pumasi'; pqDay = day || ''; pqSel = {};
+     show('pmquick'); $('#pqBody').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+     api('api_pmQuick', pmTok()).then((r) => {
+-      if (!pmOk(r)) { $('#pqBody').innerHTML = ''; return; }
++      if (!pmOk(r)) { failBox('#pqBody', r); return; }
+       if (r.postOn === false) { pmPostOn = false; paintPostOn(); $('#pqBody').innerHTML = '<div class="pmofr">지금은 사무실에서 품앗이 일감 올리기를 잠시 멈춰 두었습니다.</div>'; return; }
+       PQ = r; pqPaint();
+       if (day && r.days.some((x) => x.date === day)) { pqDay = day; pqSel = {}; pqSheet(); } // (S167) 내 스케줄 그날에서 왔으면 바로 팝업
+-    }).catch(() => { $('#pqBody').innerHTML = ''; netErr(); });
++    }).catch(() => { failBox('#pqBody'); netErr(); });
+   }
+   function pmSheetOpen(html) { $('#pmSheetB').innerHTML = html; $('#pmSheet').classList.remove('hidden'); $('#pmSheet .pmsheet').scrollTop = 0; }
+   function pmSheetClose() { $('#pmSheet').classList.add('hidden'); $('#pmSheetB').innerHTML = ''; }
+@@ -4183,17 +4183,17 @@
+     if (gvMode === 'me') {
+       api('api_pmAvailMine', token).then((r) => {
+         if (seq !== gvSeq) return;
+-        if (!pmOk(r)) { $('#gvBody').innerHTML = ''; return; }
++        if (!pmOk(r)) { failBox('#gvBody', r); return; }
+         gvMine = r; gvSel = {}; r.list.forEach((x) => { gvSel[x.date] = x.kind; }); gvMemo = r.memo || ''; gvInfo = Object.assign({}, r.info || {}); gvDirty = false;
+         renderGiveMe();
+-      }).catch(() => { if (seq !== gvSeq) return; $('#gvBody').innerHTML = ''; netErr(); });
++      }).catch(() => { if (seq !== gvSeq) return; failBox('#gvBody'); netErr(); });
+     } else {
+       api('api_pmAvailList', token).then((r) => {
+         if (seq !== gvSeq) return;
+-        if (!pmOk(r)) { $('#gvBody').innerHTML = ''; return; }
++        if (!pmOk(r)) { failBox('#gvBody', r); return; }
+         gvFind = r; gvOff = {}; if (gvDay && (gvDay < r.today || gvDay > r.until)) gvDay = ''; // (S163) 근무 가능일 올린 기사가 없는 날도 '그날 쉬는 기사'를 볼 수 있게 날짜는 그대로
+         renderGiveFind();
+-      }).catch(() => { if (seq !== gvSeq) return; $('#gvBody').innerHTML = ''; netErr(); });
++      }).catch(() => { if (seq !== gvSeq) return; failBox('#gvBody'); netErr(); });
+     }
+   }
+   /** (S176) 내부용 내 근무 가능일: 올리기 화면과 같은 모양 · 구분 야간만 · 날짜는 내 쉬는 날에서 고름 · 고른 날은 아래 줄에 쌓임 */
+@@ -4506,7 +4506,7 @@
+     if (!on) { box.classList.add('hidden'); btn.classList.remove('open'); }
+     myStatMenuPaint();
+   }
+-  const myCardFail = () => { if (/불러오는 중/.test($('#myCard').textContent)) $('#myCard').innerHTML = '<div class="sub" style="padding:14px;text-align:center">내 정보를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; };
++  const myCardFail = () => { if (/불러오는 중/.test($('#myCard').textContent)) $('#myCard').innerHTML = '<div class="sub" style="padding:14px;text-align:center">내 정보를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; const mb = $('#miBody'); if (mb && !mb.innerHTML) failBox('#miBody'); /* (S543) 내 정보 화면도 빈 채로 두지 않음 */ };
+   $('#mMy').addEventListener('click', openMyPage);
+   $('#myBack').addEventListener('click', () => { let user = null; try { user = JSON.parse(store.get(USER) || 'null'); } catch (e) {} goHome(user); });
+   $('#miBack').addEventListener('click', openMyPage);
+@@ -4559,6 +4559,8 @@
+   }
+   /** (S332) 못 받아 왔을 때 「불러오는 중…」을 그대로 두지 않음 (받아 둔 내용이 있으면 그대로) */
+   function stuckFail(sel) { const el = $(sel); if (el && /불러오는 중/.test(el.textContent)) el.innerHTML = el.tagName === 'SELECT' ? '<option value="">불러오지 못했습니다 · 다시 열어 주세요</option>' : '<div class="pmempty" style="padding:40px 0">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>'; }
++  /** (S543) 목록 · 내용을 못 받아 왔을 때 빈 화면으로 두지 않음 — 서버가 까닭을 알려 주면 그 글, 아니면 「불러오지 못했습니다」 (예전: 알림 글이 3초 뒤 사라지면 흰 화면만 남음) */
++  function failBox(sel, r) { const el = $(sel); if (el) el.innerHTML = '<div class="pmempty">' + escH((r && r.msg) || '불러오지 못했습니다. 잠시 후 다시 열어 주세요.') + '</div>'; }
+   function openMyEdit() {
+     show('myedit'); ME.files = {}; ME.fq = {}; ME.gen++;
+     $('#meBody').innerHTML = '<div class="pmempty" style="padding:40px 0">불러오는 중…</div>'; $('#meSave').textContent = '저장';
+@@ -4655,7 +4657,7 @@
+     const token = pmTok(); if (!token) return;
+     $('#pmmList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+     api('api_pmMine', token, pmMineKind).then((r) => {
+-      if (!pmOk(r)) { $('#pmmList').innerHTML = ''; return; }
++      if (!pmOk(r)) { failBox('#pmmList', r); return; }
+       r.jobs = pmShown(r.jobs);
+       $('#pmmList').innerHTML = r.jobs.length ? r.jobs.map((j) => {
+         let extra = '';
+@@ -4664,7 +4666,7 @@
+         else extra = j.appliedAt ? '<div class="ln">' + escH(String(j.appliedAt).slice(5, 16)) + ' 지원</div>' : '';
+         return pmCardHtml(j, extra);
+       }).join('') : '<div class="pmempty">' + t[2] + '</div>';
+-    }).catch(() => { $('#pmmList').innerHTML = ''; netErr(); });
++    }).catch(() => { failBox('#pmmList'); netErr(); });
+   }
+   $('#pmmBack').addEventListener('click', () => { if (!pmExt && $('#v-pmmine').classList.contains('pmck')) return pmGoBack(); openMyPage(); });
+   // ───── (S176) 품앗이 확인: 맡긴 일감(지원자 고르기) · 받은 일감(지원 · 확정 · 사무실 제안) · 지난 품앗이 ─────
+@@ -4756,13 +4758,13 @@
+     Promise.all([api('api_pmMine', t, 'posted'), api('api_pmMine', t, 'applied'), k === 'done' ? api('api_pmMine', t, 'done') : Promise.resolve(null)]).then(([P, A, D]) => {
+       if (seq !== pmcSeq) return;
+       const cur = k === 'posted' ? P : k === 'applied' ? A : D;
+-      if (!pmOk(cur, '품앗이를 불러오지 못했습니다.')) { $('#pmmList').innerHTML = ''; return; }
++      if (!pmOk(cur, '품앗이를 불러오지 못했습니다.')) { failBox('#pmmList', cur); return; }
+       PMC.posted = P && P.ok ? pmShown(P.jobs) : []; PMC.applied = A && A.ok ? pmShown(A.jobs) : [];
+       pmChkBadges((P && P.chk) || (A && A.chk));
+       if (k !== 'done') return pmCheckPaint();
+       const js = pmShown(D.jobs);
+       $('#pmmList').innerHTML = js.length ? js.map((j) => pmCardHtml(j, '<div class="ln">' + (j.role === '맡김' ? '맡김 → <b>' + escH(j.partner) + '</b> 기사님' : '수행 · <b>' + escH(j.partner) + '</b> 기사님 일감') + '</div>')).join('') : '<div class="pmempty">지난 품앗이가 없습니다.</div>';
+-    }).catch(() => { if (seq === pmcSeq) { $('#pmmList').innerHTML = ''; netErr(); } });
++    }).catch(() => { if (seq === pmcSeq) { failBox('#pmmList'); netErr(); } });
+   }
+   $('#pmmList').addEventListener('click', (e) => {
+     if (pmExt || !$('#v-pmmine').classList.contains('pmck')) return;
+@@ -4857,7 +4859,7 @@
+     if (!had && SLC.pre) { SLC.pre.then(() => { if (seq === SLC.seq) openSettle(); }); return; } // 미리 받는 중이면 그걸 기다림 (두 번 부르지 않음)
+     api('api_mySettle', token, true).then((r) => {
+       if (seq !== SLC.seq) return; // 그 사이 다른 달을 골랐거나 다시 열었음
+-      if (!pmOk(r, '정산서를 불러오지 못했습니다.')) { if (!had || (r && r.code === 'MENU_OFF')) $('#slBody').innerHTML = ''; return; }
++      if (!pmOk(r, '정산서를 불러오지 못했습니다.')) { if (!had || (r && r.code === 'MENU_OFF')) $('#slBody').innerHTML = ''; if (!had && !(r && r.code === 'MENU_OFF')) failBox('#slBody', r); return; }
+       if (r.months.length && (r.first || r.firstErr)) {
+         C.months = r.months; C.at = Date.now();
+         try { const me = slMe(); if (me && r.first) localStorage.setItem('runner.slUsed', me); } catch (e) { /* 무시 */ }
+@@ -4878,7 +4880,7 @@
+       $('#slMonth').disabled = false; $('#slMonth').parentNode.classList.remove('hidden');
+       $('#slMonth').innerHTML = r.months.map((m) => '<option value="' + escH(m.month) + '">' + escH(slMonthTxt(m.month)) + (m.closed ? '' : ' (확정 전)') + '</option>').join('');
+       loadSlip(r.months[0].month);
+-    }).catch(() => { if (seq !== SLC.seq) return; if (!had) $('#slBody').innerHTML = ''; netErr(); });
++    }).catch(() => { if (seq !== SLC.seq) return; if (!had) failBox('#slBody'); netErr(); });
+   }
+   function loadSlip(month) {
+     const token = pmTok(); if (!token) return;
+@@ -4887,9 +4889,9 @@
+     else $('#slBody').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+     api('api_mySlip', token, month).then((r) => {
+       if (seq !== SLC.seq) return;
+-      if (!pmOk(r, '정산서를 불러오지 못했습니다.')) { if (!had || (r && r.code === 'MENU_OFF')) $('#slBody').innerHTML = ''; return; }
++      if (!pmOk(r, '정산서를 불러오지 못했습니다.')) { if (!had || (r && r.code === 'MENU_OFF')) $('#slBody').innerHTML = ''; if (!had && !(r && r.code === 'MENU_OFF')) failBox('#slBody', r); return; }
+       if (slipKeep(token, r) !== (had && had.j) || !had) slipPaint(r);
+-    }).catch(() => { if (seq !== SLC.seq) return; if (!had) $('#slBody').innerHTML = ''; netErr(); });
++    }).catch(() => { if (seq !== SLC.seq) return; if (!had) failBox('#slBody'); netErr(); });
+   }
+   // ───── 세금계산서 그림 (별지 제11호 서식 모양) — 관리자·기사 앱 공용 ─────
+   // t = { date:'2026-10-31', book1, book2, serial, sup:{no,name,ceo,addr,type,item}, buy:{…}, items:[{md:'10-31',name,spec,qty,price,supply,tax,note}], supply, tax, total, cash, check, bill, credit, kind:'영수'|'청구', note }
+@@ -5541,7 +5543,7 @@
+     if (!append) $('#bdList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+     api('api_bdList', token, { cat: bdCat, q: $('#bdQ').value.trim(), page: bdPage, mine: $('#bdMine').checked }).then((r) => {
+       if (seq !== loadBoard.seq) return;
+-      if (!pmOk(r, '게시판을 불러오지 못했습니다.')) { if (!append) $('#bdList').innerHTML = ''; return; }
++      if (!pmOk(r, '게시판을 불러오지 못했습니다.')) { if (!append) failBox('#bdList', r); return; }
+       bdCats = r.cats || bdCats; paintBdCats();
+       bdPosts = append ? bdPosts.concat(r.posts) : r.posts;
+       $('#bdBan').innerHTML = r.banned ? '<div class="pmofr">게시판 글쓰기가 정지되었습니다 (' + escH(r.banned) + '). 읽기만 할 수 있습니다.</div>' : '';
+@@ -5551,7 +5553,7 @@
+         '<div class="m"><span>' + escH(p.author) + (p.mine ? ' (나)' : '') + '</span><span>' + escH(bdAgo(p.at)) + '</span><span class="r"><span>' + (p.liked ? '❤️' : '🤍') + ' ' + p.likes + '</span><span>💬 ' + p.cmts + '</span></span></div></button>').join('')
+         : '<div class="pmempty">' + ($('#bdQ').value.trim() || bdCat !== '전체' || $('#bdMine').checked ? '조건에 맞는 글이 없습니다.' : '아직 글이 없습니다.<br>오른쪽 위 <b>✏️ 글쓰기</b>로 첫 글을 남겨 보세요.') + '</div>';
+       $('#bdMore').classList.toggle('hidden', !r.more);
+-    }).catch(() => { if (!append) $('#bdList').innerHTML = ''; netErr(); });
++    }).catch(() => { if (!append) failBox('#bdList'); netErr(); });
+   }
+   $('#mBoard').addEventListener('click', () => openBoard('home'));
+   // ───── 러너 업무스케줄 (직함자 전용): 하루씩 보기 · 추가 · 수정 · 완료 · 삭제 ─────
+@@ -5796,7 +5798,7 @@
+       const i0 = keep ? $('#bpIn') : null, dv = i0 ? i0.value : ''; // ② 댓글을 쓰던 중에 다른 댓글을 지우거나 신고하면 쓰던 글이 사라지던 것
+       renderBdPost(r.post);
+       const i1 = dv ? $('#bpIn') : null; if (i1) i1.value = dv;
+-    }).catch(() => { if (id0 === bdCurId && !keep) $('#bpBody').innerHTML = ''; netErr(); }); // ③ 댓글 등록 · 삭제 뒤 다시 받기가 끊기면 보던 글이 통째로 빈 화면이 되던 것 → 보던 글은 그대로
++    }).catch(() => { if (id0 === bdCurId && !keep) failBox('#bpBody'); netErr(); }); // ③ 댓글 등록 · 삭제 뒤 다시 받기가 끊기면 보던 글이 통째로 빈 화면이 되던 것 → 보던 글은 그대로
+   }
+   let bdCur = null;
+   function renderBdPost(p) {
