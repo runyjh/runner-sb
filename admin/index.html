@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-758070e0","vat":1796362954425,"upd":"S531 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-993c96f1","vat":1796370112406,"upd":"S534 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -15575,6 +15575,14 @@
     if (k === 'list') return s.closed ? ['done', '마감 · ' + (s.drivers || []).length + '명'] : ['', (s.drivers || []).length + '명 · 마감 전'];
     return ['', ''];
   }
+  /** (S532) 저장만 하고 요약을 비워 두는 곳(프레시백 차감 · 명의자 사업자 정보 · 아이디 연결 · 용차업체 지정): 요약을 다시 받아, 설정 안에서 다른 탭으로 가도 위 단계 줄(1차 반영 · 경고 N건 · N명)이 「—」로 비지 않게 (표 편집 저장은 S448). 그 사이 달을 바꿨거나 정산을 새로 받았으면 버림 · 잇달아 저장했으면 마지막 것만 */
+  function stSumBack() {
+    const m = STX.month, q = STX.seq, n = STX.sbSeq = (STX.sbSeq || 0) + 1; if (!m) return;
+    api('adm_stlMonth', m, false).then((x) => {
+      if (!x.ok || STX.month !== m || STX.seq !== q || STX.sbSeq !== n) return;
+      STX.sum = x.summary; STX.pnl = x.pnl || null; STX.sumAt = Date.now(); paintStInfo(); stRenderSteps();
+    }).catch(() => {});
+  }
   function stRenderSteps() {
     const w = stWhere();
     const circ = (S, st, on) => '<span class="sc">' + (st[0] === 'done' && !on ? '✓' : S.n) + '</span>';
@@ -16220,7 +16228,7 @@
         if (!r.ok) { unlock(); return toast(r.msg); }
         FB.saving = false;
         const done = '프레시백 차감 ' + list.length + '명을 저장했습니다. (정산 다시 계산)', want = here() ? fbLate(sent, FB.edit, old) : {};
-        toast(done); STX.sum = null;
+        toast(done); STX.sum = null; stSumBack(); /* (S532) */
         if (!here()) return unlock();
         return loadFbView().then(() => {
           if (!here() || FB.rows === rows0) return;
@@ -16298,11 +16306,11 @@
     if (lk) {
       const d = STX.idv.drivers.find((x) => x.id === v);
       if (!confirm(cid + ' 를 ' + d.name + ' 기사님 ' + (d.loginId ? '서브아이디' : '쿠팡플렉스 아이디') + '로 넣을까요?')) { el.value = ''; return; }
-      return api('adm_stlWarnAct', STX.month, 'link', [{ cids: [cid] }], { driverId: v }).then((r) => { if (!r.ok) { el.value = ''; return toast(r.msg); } toast('연결했습니다. 정산을 다시 계산합니다.'); STX.sum = null; loadIdsView(); }).catch(() => { el.value = ''; }); /* (S371) 끊겼으면 고르기 칸을 비움 */
+      return api('adm_stlWarnAct', STX.month, 'link', [{ cids: [cid] }], { driverId: v }).then((r) => { if (!r.ok) { el.value = ''; return toast(r.msg); } toast('연결했습니다. 정산을 다시 계산합니다.'); STX.sum = null; stSumBack(); /* (S532) */ loadIdsView(); }).catch(() => { el.value = ''; }); /* (S371) 끊겼으면 고르기 칸을 비움 */
     }
     let name = v;
     if (v === '__new') { name = (prompt('새 용차업체 이름') || '').trim(); if (!name) { el.value = ''; return; } }
-    api('adm_stlSetVendor', [cid], name).then((r) => { if (!r.ok) { el.value = ''; return toast(r.msg); } toast(name + ' 아이디로 지정했습니다.'); STX.sum = null; loadIdsView(); }).catch(() => { el.value = ''; });
+    api('adm_stlSetVendor', [cid], name).then((r) => { if (!r.ok) { el.value = ''; return toast(r.msg); } toast(name + ' 아이디로 지정했습니다.'); STX.sum = null; stSumBack(); /* (S532) */ loadIdsView(); }).catch(() => { el.value = ''; });
   });
   function loadEditor(name) {
     const ps = STX.paneSeq; // 응답이 왔을 때 다른 탭으로 옮겨 갔으면 그리지 않는다
@@ -16989,7 +16997,7 @@
       STX.drvSaving = false;
       if (!r.ok) { $('#sdSave2').disabled = !Object.keys(STX.drvDirty).length; return toast(r.msg); }
       const late = r.drivers && ps === STX.paneSeq ? sdSaved(sent, STX.drv && STX.drv.drivers, r.drivers) : {}, ln = Object.keys(late).length;
-      toast(r.saved + '명 저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '명은 아직 저장 전입니다.' : '')); STX.sum = null;
+      toast(r.saved + '명 저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '명은 아직 저장 전입니다.' : '')); STX.sum = null; stSumBack(); /* (S532) */
       if (r.drivers) { STX.drv = { ok: true, drivers: r.drivers, modes: r.modes }; STX.drvDirty = late; renderStDrivers(); } else loadStDrivers();
     }).catch(() => { STX.drvSaving = false; $('#sdSave2').disabled = !Object.keys(STX.drvDirty).length; });
   });
@@ -19719,7 +19727,7 @@
 (function () {
   const RE = /\((일|토)\)/g, SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, OPTION: 1, SELECT: 1, TITLE: 1 };
   const st = document.createElement('style');
-  st.textContent = '.wkc-s{color:#e5484d !important}.wkc-t{color:#2f6fed !important}';
+  st.textContent = '.wkc-s{color:#e5484d !important}.wkc-t{color:#2f6fed !important}span.wkc-s,span.wkc-t{display:inline !important;margin:0 !important;padding:0 !important;border:0 !important;background:none !important;font:inherit !important;opacity:1 !important}'; /* (S534) 색을 입히려고 끼운 (토) · (일) 조각이 「… span { display: block }」 같은 그 자리 규칙을 물려받아 줄이 바뀌거나(알림 목록 · 홈 피크 띠) 글자 크기가 달라지던 것 → 늘 글 안에 그대로 · 색만 */
   document.head.appendChild(st);
   function dark(el) { // 진한 바탕(파란 버튼 · 알약 등) 위에서는 색을 바꾸지 않는다 — 글자가 안 보이게 되므로
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) {

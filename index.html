@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-758070e0","vat":1796362954425,"upd":"S531 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-993c96f1","vat":1796370112406,"upd":"S534 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2970,12 +2970,14 @@
         box.classList.remove('hidden');
       };
       paint(null);
-      api('api_mySchedule', store.get(TOKEN), c.from.slice(0, 7)).then((r) => {
+      /* (S533) 피크 기간이 두 달에 걸치면(연말 · 명절) 뒤 달 스케줄도 받아 「가장 많은 날」을 셈 — 예전에는 시작 달만 봐서 뒤 달에 더 많은 날이 있어도 앞 달 날짜가 나오고, 뒤 달로 넘어가면 물량이 안 나옴. 지난 달은 받지 않음 · 물량이 같으면 앞 날짜 */
+      const pkMs = [c.from.slice(0, 7), c.to.slice(0, 7)].filter((m, i, A) => A.indexOf(m) === i && m >= today.slice(0, 7));
+      let best = null;
+      pkMs.forEach((m) => api('api_mySchedule', store.get(TOKEN), m).then((r) => {
         if (!r || !r.ok) return; if (r.campRots) CAMP_ROTS = r.campRots;
-        let best = null;
-        r.dates.forEach((d) => { if (d < c.from || d > c.to || d < today) return; const L = peakOfDay(r, d), q = L.reduce((a, x) => a + x.qty, 0); if (L.length && (!best || q > best.q)) best = { d, q, t: L.map((x) => x.code).join(' · ') }; });
+        r.dates.forEach((d) => { if (d < c.from || d > c.to || d < today) return; const L = peakOfDay(r, d), q = L.reduce((a, x) => a + x.qty, 0); if (L.length && (!best || q > best.q || (q === best.q && d < best.d))) best = { d, q, t: L.map((x) => x.code).join(' · ') }; });
         if (best) paint(best);
-      }).catch(() => {});
+      }).catch(() => {}));
     });
   }
   $('#pkBan').addEventListener('click', (e) => { const b = e.currentTarget; scMonth = (b.dataset.day || '').slice(0, 7); scSel = b.dataset.day || ''; openSched(!!scMonth); });
@@ -5974,7 +5976,7 @@
 (function () {
   const RE = /\((일|토)\)/g, SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, OPTION: 1, SELECT: 1, TITLE: 1 };
   const st = document.createElement('style');
-  st.textContent = '.wkc-s{color:#e5484d !important}.wkc-t{color:#2f6fed !important}';
+  st.textContent = '.wkc-s{color:#e5484d !important}.wkc-t{color:#2f6fed !important}span.wkc-s,span.wkc-t{display:inline !important;margin:0 !important;padding:0 !important;border:0 !important;background:none !important;font:inherit !important;opacity:1 !important}'; /* (S534) 색을 입히려고 끼운 (토) · (일) 조각이 「… span { display: block }」 같은 그 자리 규칙을 물려받아 줄이 바뀌거나(알림 목록 · 홈 피크 띠) 글자 크기가 달라지던 것 → 늘 글 안에 그대로 · 색만 */
   document.head.appendChild(st);
   function dark(el) { // 진한 바탕(파란 버튼 · 알약 등) 위에서는 색을 바꾸지 않는다 — 글자가 안 보이게 되므로
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
