@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a5f80ea3","vat":1796348392569,"upd":"S527 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a43304bc","vat":1796355597226,"upd":"S529 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3955,7 +3955,7 @@
   });
 
   // ───── 상세 ─────
-  let cur = null, dirty = {};
+  let cur = null, dirty = {}, dSaving = false; /* (S528) dSaving = 기사 정보 저장 · 등록을 보내는 중 */
   const opt = (list, v) => '<option value="">선택</option>' + list.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') +
     (v && list.indexOf(v) < 0 ? '<option selected>' + esc(v) + '</option>' : '');
   // 화물운송 종사자격증 번호: 숫자만 쳐도 1-19-055113 모양으로 하이픈 (10자리면 01-19-055113)
@@ -4389,7 +4389,7 @@
   // 입력 변경 추적
   function setDirty(d) {
     dirty = d; const n = Object.keys(d).length;
-    $('#dSave').disabled = !n; $('#dReset').disabled = !n;
+    $('#dSave').disabled = !n || dSaving; $('#dReset').disabled = !n;
     $('#dMsg').textContent = cur && cur.isNew ? (n ? n + '개 항목 입력됨' : '이름과 단가코드를 입력하세요.')
       : n ? n + '개 항목이 바뀌었습니다.' : '바뀐 항목은 주황색으로 표시됩니다.';
   }
@@ -4469,8 +4469,35 @@
     }
   });
   $('#dReset').addEventListener('click', () => { if (cur && cur.isNew) openCreate(); else if (cur) renderDetail(cur); });
+  /**
+   * (S528) [저장]을 누르고 답을 기다리는 사이 고친 항목 → { 키: 넣으려던 값 }
+   *  · 보낸 값 그대로면 저장된 것 · 그 사이 새로 고쳤거나 다른 값으로 바꿨으면 그 값 · 보낸 칸을 되돌렸으면 저장 전 값(되돌림이 저장 전으로 남음)
+   *  · 가려서 보이는 칸(주민번호 · 면허번호 · 계좌)은 되돌려도 가린 글자를 값으로 삼지 않음
+   */
+  function dLate(sent, now, old, nw, sens) {
+    const late = {}, tx = (v) => String(v == null ? '' : v);
+    Object.keys(Object.assign({}, sent, now)).forEach((k) => {
+      if (k in now && k in sent && now[k] === sent[k]) return;
+      if (!(k in now) && sens(k)) return;
+      const want = k in now ? now[k] : tx(old[k]);
+      if (sens(k) || tx(want) !== tx(nw[k])) late[k] = want;
+    });
+    return late;
+  }
+  /** (S528) 그 사이 고친 항목이 있으면 창을 새로 그리지 않고(고친 칸 · 고른 단추 · 배정 고르기가 그대로 남게) 저장된 칸의 주황색만 지움 */
+  function dKeep(d, late, sent) {
+    cur = d;
+    $('#dTitle').textContent = d.name || '(이름 없음)';
+    $('#dBadge').innerHTML = '<span class="badge b-' + esc(d.status) + '">' + esc(d.status) + '</span>';
+    $$('[data-k], [data-s]', $('#dBody')).forEach((el) => {
+      const k = el.dataset.k || el.dataset.s, on = k in late;
+      if (!on && el.dataset.s && k in sent) { el.value = d[k] || ''; el.readOnly = true; }
+      el.classList.toggle('dirty', on);
+    });
+    setDirty(late);
+  }
   $('#dSave').addEventListener('click', () => {
-    if (!cur || !Object.keys(dirty).length) return;
+    if (!cur || !Object.keys(dirty).length || dSaving) return;
     if (!cur.isNew && (dirty.status === '반려' || dirty.status === '정지')) {
       if (!confirm(cur.name + ' 기사님을 "' + dirty.status + '" 상태로 바꿉니다. 바로 로그인할 수 없게 됩니다. 계속할까요?')) return;
     }
@@ -4482,22 +4509,31 @@
       if (!f.driverType) return toast('단가코드(고정 / 백업 / 품앗이 / 외부용차)를 골라 주세요.');
       if (pw && (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw))) return toast('임시 비밀번호는 영문과 숫자를 포함해 8자 이상으로 입력해 주세요.');
       if (pw && !f.loginId) return toast('앱 임시 비밀번호를 쓰려면 쿠팡플렉스 아이디도 입력해 주세요.');
-      b.disabled = true; b.textContent = '등록 중…';
+      const was = cur, sentNew = JSON.stringify(dirty);
+      dSaving = true; b.disabled = true; b.textContent = '등록 중…'; /* (S528) 예전: 등록을 보내는 사이 칸을 고치면 단추가 다시 켜져 같은 기사가 두 번 등록될 수 있었음 */
       return api('adm_createDriver', f, pw).then((r) => {
         if (!r.ok) { toast(r.msg); return; }
-        toast(r.driver.name + ' 기사님을 등록했습니다.' + (pw ? ' 임시 비밀번호를 알려 주세요.' : '') + (r.subMsg && r.subMsg.length ? ' ' + r.subMsg.join(' · ') : ''));
+        const lateNew = cur === was && JSON.stringify(dirty) !== sentNew;
+        toast(r.driver.name + ' 기사님을 등록했습니다.' + (pw ? ' 임시 비밀번호를 알려 주세요.' : '') + (r.subMsg && r.subMsg.length ? ' ' + r.subMsg.join(' · ') : '') + (lateNew ? ' 등록하는 사이 고친 칸은 들어가지 않았습니다 — 다시 고쳐 주세요.' : ''));
+        if (cur !== was) return patchList(r.driver);
         selectedId = r.driver.id; renderDetail(r.driver); patchList(r.driver);
         if (r.subMsg && r.subMsg.length) loadList(true);
-      }).catch(() => {}).finally(() => { b.textContent = cur && cur.isNew ? '등록' : '저장'; b.disabled = !Object.keys(dirty).length; });
+      }).catch(() => {}).finally(() => { dSaving = false; b.textContent = cur && cur.isNew ? '등록' : '저장'; b.disabled = !Object.keys(dirty).length; });
     }
-    b.disabled = true; b.textContent = '저장 중…';
-    api('adm_updateDriver', cur.id, dirty, cur.rev).then((r) => {
+    /* (S528) 예전: 답을 기다리는 사이 칸을 고치면 단추가 다시 켜지고(두 번째는 「다른 곳에서 먼저 수정되었습니다」), 답이 오면 창을 새로 그려 그 사이 고친 것이 「저장했습니다」와 함께 사라짐 · 그 사이 다른 기사를 열었으면 그 창을 방금 저장한 기사로 덮어 그림 */
+    const id = cur.id, old = cur, sent = Object.assign({}, dirty);
+    dSaving = true; b.disabled = true; b.textContent = '저장 중…';
+    api('adm_updateDriver', id, sent, cur.rev).then((r) => {
       if (!r.ok) { toast(r.msg); return; }
-      toast('저장했습니다.' + (r.subMsg && r.subMsg.length ? ' ' + r.subMsg.join(' · ') : ''));
-      renderDetail(r.driver); patchList(r.driver);
-      if (r.subMsg && r.subMsg.length) loadList(true).then(() => { if (cur && cur.id === r.driver.id) renderDetail(r.driver); });
+      const sub = r.subMsg && r.subMsg.length ? ' ' + r.subMsg.join(' · ') : '';
+      if (!cur || cur.id !== id) { toast('저장했습니다.' + sub); patchList(r.driver); if (sub) loadList(true); return; }
+      const late = dLate(sent, dirty, old, r.driver, (k) => !!$('[data-s="' + k + '"]', $('#dBody'))), ln = Object.keys(late).length;
+      toast('저장했습니다.' + sub + (ln ? ' 저장하는 사이 고친 ' + ln + '개 항목은 아직 저장 전입니다.' : ''));
+      if (ln) dKeep(r.driver, late, sent); else renderDetail(r.driver);
+      patchList(r.driver);
+      if (sub) loadList(true).then(() => { if (cur && cur.id === r.driver.id && !Object.keys(dirty).length) renderDetail(r.driver); });
       if (r.rejoin) rejoinAsk(r.driver, r.rejoin); // (S158) 퇴사 번복
-    }).catch(() => {}).finally(() => { b.textContent = '저장'; b.disabled = !Object.keys(dirty).length; });
+    }).catch(() => {}).finally(() => { dSaving = false; b.textContent = cur && cur.isNew ? '등록' : '저장'; b.disabled = !Object.keys(dirty).length; });
   });
   /**
    * (S158) 퇴사 → 재직(번복): 퇴사 보류금 등록이 남아 있으면 묻는다
@@ -7724,7 +7760,7 @@
   const BDOC3 = [['permit', '화물운송 허가증', '허가증'], ['car', '자동차등록증', '등록증'], ['qual', '화물운송 자격증', '자격증']];
   const bDocsMark = (a) => BDOC3.map((d) => '<span style="color:var(--' + (a.docs && a.docs[d[0]] ? 'ok' : 'danger') + ')">' + d[2] + (a.docs && a.docs[d[0]] ? ' ✓' : ' ✗') + '</span>').join(' ');
   const FUELS = ['LPG', '경유', '전기', '휘발유', '기타'];
-  let bapps = [], bcounts = {}, bdrivers = [], bfilter = '전체', bcur = null, bdirty = {}, bkind = '신규'; // bkind (S54): 신규 / 재허가
+  let bapps = [], bcounts = {}, bdrivers = [], bfilter = '전체', bcur = null, bdirty = {}, bSaving = false, bkind = '신규'; // bkind (S54): 신규 / 재허가
   const bOfKind = () => bapps.filter((a) => (a.kind === '재허가' ? '재허가' : '신규') === bkind);
 
   function loadBib() {
@@ -7812,7 +7848,7 @@
 
   function setBDirty(d) {
     bdirty = d; const n = Object.keys(d).length;
-    $('#bSave').disabled = !n; $('#bReset').disabled = !n;
+    $('#bSave').disabled = !n || bSaving; $('#bReset').disabled = !n; /* (S529) 저장을 보내는 중에는 잠가 둠 */
     $('#bMsg').textContent = n ? n + '개 항목이 바뀌었습니다. 저장 후 인쇄하세요.' : '';
   }
   const kvRow = (label, val) => '<span>' + label + '</span><span' + (val ? '' : ' class="miss"') + '>' + (val ? esc(val) : '없음') + '</span>';
@@ -7905,13 +7941,25 @@
   });
   $('#bBody').addEventListener('change', (e) => { if (e.target.type === 'radio' || e.target.type === 'checkbox') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
   $('#bReset').addEventListener('click', () => { if (bcur) renderBib(bcur); });
+  /** (S529) 저장하는 사이 고친 칸이 있으면 창을 새로 그리지 않고, 화면에 있는 칸을 새로 받은 값과 다시 견줘 「바뀐 항목」을 다시 셈 (저장된 칸은 주황색이 지워지고 그 사이 고친 칸만 남음) */
+  function bKeep(r) {
+    bcur = r; setBDirty({});
+    $$('[data-b]', $('#bBody')).forEach((el) => { if (el.type !== 'radio' || el.checked) el.dispatchEvent(new Event('input', { bubbles: true })); });
+    return Object.keys(bdirty).length;
+  }
   $('#bSave').addEventListener('click', () => {
-    if (!bcur || !Object.keys(bdirty).length) return;
-    const b = $('#bSave'); b.disabled = true; b.textContent = '저장 중…';
-    api('adm_bibSave', Object.assign({ id: bcur.app.id }, bdirty)).then((r) => {
+    if (!bcur || !Object.keys(bdirty).length || bSaving) return;
+    /* (S529) 예전: 답을 기다리는 사이 칸을 고치면 단추가 다시 켜져 두 번 보내지고, 답이 오면 창을 새로 그려 그 사이 고친 것이 「저장했습니다」와 함께 사라짐 · 그 사이 다른 신청을 열었으면 그 창을 방금 저장한 신청으로 덮어 그림 */
+    const b = $('#bSave'), id = bcur.app.id, sent = JSON.stringify(bdirty);
+    bSaving = true; b.disabled = true; b.textContent = '저장 중…';
+    api('adm_bibSave', Object.assign({ id }, bdirty)).then((r) => {
       if (!r.ok) return toast(r.msg);
-      toast('저장했습니다.'); renderBib(r); patchBib(r.app);
-    }).catch(() => {}).finally(() => { b.textContent = '저장'; b.disabled = !Object.keys(bdirty).length; });
+      if (!bcur || bcur.app.id !== id) { toast('저장했습니다.'); return patchBib(r.app); }
+      const ln = JSON.stringify(bdirty) === sent ? 0 : bKeep(r);
+      toast('저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '개 항목은 아직 저장 전입니다.' : ''));
+      if (!ln) renderBib(r);
+      patchBib(r.app);
+    }).catch(() => {}).finally(() => { bSaving = false; b.textContent = '저장'; b.disabled = !Object.keys(bdirty).length; });
   });
 
   // 진행 버튼

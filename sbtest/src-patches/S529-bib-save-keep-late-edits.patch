@@ -1,0 +1,53 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index baae59c..d55d055 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7748,7 +7748,7 @@
+   const BDOC3 = [['permit', '화물운송 허가증', '허가증'], ['car', '자동차등록증', '등록증'], ['qual', '화물운송 자격증', '자격증']];
+   const bDocsMark = (a) => BDOC3.map((d) => '<span style="color:var(--' + (a.docs && a.docs[d[0]] ? 'ok' : 'danger') + ')">' + d[2] + (a.docs && a.docs[d[0]] ? ' ✓' : ' ✗') + '</span>').join(' ');
+   const FUELS = ['LPG', '경유', '전기', '휘발유', '기타'];
+-  let bapps = [], bcounts = {}, bdrivers = [], bfilter = '전체', bcur = null, bdirty = {}, bkind = '신규'; // bkind (S54): 신규 / 재허가
++  let bapps = [], bcounts = {}, bdrivers = [], bfilter = '전체', bcur = null, bdirty = {}, bSaving = false, bkind = '신규'; // bkind (S54): 신규 / 재허가
+   const bOfKind = () => bapps.filter((a) => (a.kind === '재허가' ? '재허가' : '신규') === bkind);
+ 
+   function loadBib() {
+@@ -7836,7 +7836,7 @@
+ 
+   function setBDirty(d) {
+     bdirty = d; const n = Object.keys(d).length;
+-    $('#bSave').disabled = !n; $('#bReset').disabled = !n;
++    $('#bSave').disabled = !n || bSaving; $('#bReset').disabled = !n; /* (S529) 저장을 보내는 중에는 잠가 둠 */
+     $('#bMsg').textContent = n ? n + '개 항목이 바뀌었습니다. 저장 후 인쇄하세요.' : '';
+   }
+   const kvRow = (label, val) => '<span>' + label + '</span><span' + (val ? '' : ' class="miss"') + '>' + (val ? esc(val) : '없음') + '</span>';
+@@ -7929,13 +7929,25 @@
+   });
+   $('#bBody').addEventListener('change', (e) => { if (e.target.type === 'radio' || e.target.type === 'checkbox') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+   $('#bReset').addEventListener('click', () => { if (bcur) renderBib(bcur); });
++  /** (S529) 저장하는 사이 고친 칸이 있으면 창을 새로 그리지 않고, 화면에 있는 칸을 새로 받은 값과 다시 견줘 「바뀐 항목」을 다시 셈 (저장된 칸은 주황색이 지워지고 그 사이 고친 칸만 남음) */
++  function bKeep(r) {
++    bcur = r; setBDirty({});
++    $$('[data-b]', $('#bBody')).forEach((el) => { if (el.type !== 'radio' || el.checked) el.dispatchEvent(new Event('input', { bubbles: true })); });
++    return Object.keys(bdirty).length;
++  }
+   $('#bSave').addEventListener('click', () => {
+-    if (!bcur || !Object.keys(bdirty).length) return;
+-    const b = $('#bSave'); b.disabled = true; b.textContent = '저장 중…';
+-    api('adm_bibSave', Object.assign({ id: bcur.app.id }, bdirty)).then((r) => {
++    if (!bcur || !Object.keys(bdirty).length || bSaving) return;
++    /* (S529) 예전: 답을 기다리는 사이 칸을 고치면 단추가 다시 켜져 두 번 보내지고, 답이 오면 창을 새로 그려 그 사이 고친 것이 「저장했습니다」와 함께 사라짐 · 그 사이 다른 신청을 열었으면 그 창을 방금 저장한 신청으로 덮어 그림 */
++    const b = $('#bSave'), id = bcur.app.id, sent = JSON.stringify(bdirty);
++    bSaving = true; b.disabled = true; b.textContent = '저장 중…';
++    api('adm_bibSave', Object.assign({ id }, bdirty)).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      toast('저장했습니다.'); renderBib(r); patchBib(r.app);
+-    }).catch(() => {}).finally(() => { b.textContent = '저장'; b.disabled = !Object.keys(bdirty).length; });
++      if (!bcur || bcur.app.id !== id) { toast('저장했습니다.'); return patchBib(r.app); }
++      const ln = JSON.stringify(bdirty) === sent ? 0 : bKeep(r);
++      toast('저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '개 항목은 아직 저장 전입니다.' : ''));
++      if (!ln) renderBib(r);
++      patchBib(r.app);
++    }).catch(() => {}).finally(() => { bSaving = false; b.textContent = '저장'; b.disabled = !Object.keys(bdirty).length; });
+   });
+ 
+   // 진행 버튼
