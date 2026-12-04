@@ -1,0 +1,25 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 20ce238..f606df1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7381,6 +7381,8 @@
+     el.replaceWith(ne);
+   }
+   function mfPaint(m) { const el = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]'); if (!el || $('.edit', el)) return; mfSwap(el, m); }
++  /* (S553) 올리는 사이 달을 다시 받았으면(달 넘기기 · 새로고침 · 항상 보기 완료) 메모 목록이 새것으로 바뀜 → 다 올린 첨부를 옛 메모에 붙여, 「올렸습니다」가 뜨고도 첨부가 안 보이던 것. 지금 목록의 그 메모에 붙임 */
++  const mfCur = (m) => memos.find((x) => x.id === m.id) || m;
+   async function mfUpload(m, cmtId, files) {
+     const keys = files.map((f, i) => { const k = 'u' + Date.now() + '_' + i; MFUP[k] = { memoId: m.id, cmtId: cmtId, name: f.name, kind: mfKind(f.type), pct: 0 }; return k; });
+     mfPaint(m);
+@@ -7410,9 +7412,9 @@
+         } catch (e) { bad.push(it.id); toast(p.name + ': ' + e.message); }
+       }));
+       const d = await api('adm_memoFileDone', ok, bad);
+-      if (d && d.ok) { m.files = (m.files || []).concat(d.files || []); DSB.memos = null; if (ok.length) toast('📎 ' + ok.length + '개 올렸습니다.'); }
++      if (d && d.ok) { const c = mfCur(m), have = {}; (c.files || []).forEach((f) => { have[f.id] = 1; }); c.files = (c.files || []).concat((d.files || []).filter((f) => !have[f.id])); DSB.memos = null; if (ok.length) toast('📎 ' + ok.length + '개 올렸습니다.'); }
+     } catch (e) { toast(e.message || '올리지 못했습니다.'); }
+-    finally { keys.forEach((k) => delete MFUP[k]); renderCal(); mfPaint(m); mfLoad(); }
++    finally { keys.forEach((k) => delete MFUP[k]); renderCal(); mfPaint(mfCur(m)); mfLoad(); }
+   }
+   /** 크게 보기 (사진 · 동영상) · ◀ ▶ 로 같은 메모의 다른 사진 · 동영상 */
+   function mfOpen(m, fid) {

@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8c6b0c78","vat":1796420952701,"upd":"S551 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-fad83a2d","vat":1796427841456,"upd":"S554 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7334,6 +7334,10 @@
       memos.filter((x) => x.date === selDate).forEach((x) => { const el = $('#memoList .memo[data-id="' + CSS.escape(x.id) + '"]'); if (el && !$('.edit', el)) mfSwap(el, x); });
     }).catch(() => {});
   }
+  /* (S552) 보기 주소는 1시간짜리인데 날짜를 다시 열 때만 새로 받음 → 업무스케줄을 1시간 넘게 열어 두면 사진 · 동영상 · 파일을 눌러도 안 열림(만료된 주소). 누를 때 · 댓글을 단 뒤 · 화면이 다시 보일 때 오래된 주소(50분)를 새로 받음 */
+  const mfOld = (id) => !MFU[id] || Date.now() - MFU[id].at > 3000000;
+  const mfKeep = () => { if (document.visibilityState === 'visible' && !$('#view-memo').classList.contains('hidden') && selDate) mfLoad(); };
+  document.addEventListener('visibilitychange', mfKeep); setInterval(mfKeep, 600000);
   let mfInput = null;
   function mfPick(cb) {
     if (!mfInput) { mfInput = document.createElement('input'); mfInput.type = 'file'; mfInput.multiple = true; mfInput.accept = 'image/*,video/*,.pdf,.xlsx,.xls,.csv,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.zip,.txt'; mfInput.style.display = 'none'; document.body.appendChild(mfInput); }
@@ -7389,6 +7393,8 @@
     el.replaceWith(ne);
   }
   function mfPaint(m) { const el = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]'); if (!el || $('.edit', el)) return; mfSwap(el, m); }
+  /* (S553) 올리는 사이 달을 다시 받았으면(달 넘기기 · 새로고침 · 항상 보기 완료) 메모 목록이 새것으로 바뀜 → 다 올린 첨부를 옛 메모에 붙여, 「올렸습니다」가 뜨고도 첨부가 안 보이던 것. 지금 목록의 그 메모에 붙임 */
+  const mfCur = (m) => memos.find((x) => x.id === m.id) || m;
   async function mfUpload(m, cmtId, files) {
     const keys = files.map((f, i) => { const k = 'u' + Date.now() + '_' + i; MFUP[k] = { memoId: m.id, cmtId: cmtId, name: f.name, kind: mfKind(f.type), pct: 0 }; return k; });
     mfPaint(m);
@@ -7418,28 +7424,36 @@
         } catch (e) { bad.push(it.id); toast(p.name + ': ' + e.message); }
       }));
       const d = await api('adm_memoFileDone', ok, bad);
-      if (d && d.ok) { m.files = (m.files || []).concat(d.files || []); DSB.memos = null; if (ok.length) toast('📎 ' + ok.length + '개 올렸습니다.'); }
+      if (d && d.ok) { const c = mfCur(m), have = {}; (c.files || []).forEach((f) => { have[f.id] = 1; }); c.files = (c.files || []).concat((d.files || []).filter((f) => !have[f.id])); DSB.memos = null; if (ok.length) toast('📎 ' + ok.length + '개 올렸습니다.'); }
     } catch (e) { toast(e.message || '올리지 못했습니다.'); }
-    finally { keys.forEach((k) => delete MFUP[k]); renderCal(); mfPaint(m); mfLoad(); }
+    finally { keys.forEach((k) => delete MFUP[k]); renderCal(); mfPaint(mfCur(m)); mfLoad(); }
   }
   /** 크게 보기 (사진 · 동영상) · ◀ ▶ 로 같은 메모의 다른 사진 · 동영상 */
   function mfOpen(m, fid) {
     const list = (m.files || []).filter((f) => f.kind !== '파일');
     let i = list.findIndex((f) => f.id === fid);
     const f0 = (m.files || []).find((f) => f.id === fid);
-    if (f0 && f0.kind === '파일') { const u = (MFU[fid] || {}).f; if (u) window.open(u, '_blank', 'noopener'); return; }
+    if (f0 && f0.kind === '파일') {
+      if (!mfOld(fid)) { const u = (MFU[fid] || {}).f; if (u) window.open(u, '_blank', 'noopener'); else toast('파일 주소를 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); return; }
+      mfLoad().then(() => { /* (S552) 주소가 오래됐으면 새로 받아서 엶 · 브라우저가 새 창을 막으면 한 번 더 누르게 안내 */
+        const u = mfOld(fid) ? '' : (MFU[fid] || {}).f; if (!u) return toast('파일 주소를 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+        const w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch (e) { /* 무시 */ } } else toast('파일 주소를 새로 받았습니다. 한 번 더 눌러 주세요.');
+      });
+      return;
+    }
     if (i < 0) return;
     let box = $('#mfView');
     if (!box) { box = document.createElement('div'); box.id = 'mfView'; box.className = 'hidden'; document.body.appendChild(box);
       box.addEventListener('click', (e) => { if (e.target === box || e.target.dataset.mv === 'x') { box.classList.add('hidden'); box.innerHTML = ''; setTimeout(admSyncBack, 0); } else if (e.target.dataset.mv) box._go(e.target.dataset.mv === 'l' ? -1 : 1); });
       document.addEventListener('keydown', (e) => { if (box.classList.contains('hidden')) return; if (e.key === 'Escape') { box.classList.add('hidden'); box.innerHTML = ''; setTimeout(admSyncBack, 0); } else if (e.key === 'ArrowLeft') box._go(-1); else if (e.key === 'ArrowRight') box._go(1); });
     }
-    const show = () => {
-      const f = list[i], u = MFU[f.id] || {};
+    const show = (again) => {
+      const f = list[i], old = mfOld(f.id), u = old ? {} : MFU[f.id] || {}; /* (S552) 오래된 주소는 안 쓰고 새로 받은 뒤 다시 그림 */
       box.innerHTML = '<div class="mv-top"><span>' + esc(f.name) + ' · ' + esc(mfSize(f.size)) + ' · ' + esc(f.author || '') + ' ' + esc(String(f.at || '').slice(5, 16)) + (list.length > 1 ? ' · ' + (i + 1) + '/' + list.length : '') + '</span>' +
         (u.f ? '<a href="' + esc(u.f) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">내려받기</a>' : '') + '<button type="button" data-mv="x">닫기 ✕</button></div>' +
-        (!u.f ? '<div style="color:#fff">불러오는 중…</div>' : f.kind === '동영상' ? '<video src="' + esc(u.f) + '" controls autoplay playsinline></video>' : '<img alt="' + esc(f.name) + '" src="' + esc(u.f) + '">') +
+        (!u.f ? '<div style="color:#fff">' + (old && !again ? '불러오는 중…' : '불러오지 못했습니다. 닫고 다시 눌러 주세요.') + '</div>' : f.kind === '동영상' ? '<video src="' + esc(u.f) + '" controls autoplay playsinline></video>' : '<img alt="' + esc(f.name) + '" src="' + esc(u.f) + '">') +
         (list.length > 1 ? '<button type="button" class="mv-nav l" data-mv="l" aria-label="앞">‹</button><button type="button" class="mv-nav r" data-mv="r" aria-label="다음">›</button>' : '');
+      if (old && !again) mfLoad().then(() => { if (!box.classList.contains('hidden') && list[i] === f) show(true); });
     };
     box._go = (k) => { i = (i + k + list.length) % list.length; show(); };
     box.classList.remove('hidden'); show();
@@ -7507,9 +7521,11 @@
     if (btn.disabled) return; btn.disabled = true;
     api('adm_memoCmtAdd', m.id, txt).then((r) => {
       if (!r.ok) return toast(r.msg);
-      m.cmts = (m.cmts || []).concat([r.cmt]); DSB.memos = null; renderCal();
-      box.querySelector('.mcm').outerHTML = memoCmtHtml(m);
-      if (files.length) mfUpload(m, r.cmt.id, files); // (S545) 댓글에 붙인 첨부
+      /* (S554) 등록하는 사이 그 메모 칸이 다시 그려졌으면(다른 메모 완료 · 추가 · 첨부 올리기 끝) 화면에서 떨어진 옛 칸에 댓글을 그려, 등록한 댓글이 안 보이던 것 → 지금 화면의 칸 · 지금 목록의 메모에 */
+      const cm = mfCur(m), cb = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]') || box, mc = cb.querySelector('.mcm');
+      if (!(cm.cmts || []).some((c) => c.id === r.cmt.id)) cm.cmts = (cm.cmts || []).concat([r.cmt]); DSB.memos = null; renderCal();
+      if (mc) mc.outerHTML = memoCmtHtml(cm);
+      if (files.length) mfUpload(cm, r.cmt.id, files); /* (S545) 댓글에 붙인 첨부 */ else mfLoad(); /* (S552) 댓글 칸을 다시 그렸으니 그 안 첨부의 오래된 주소도 새로 */
     }).catch(() => {}).finally(() => { btn.disabled = false; });
   });
   // 완료 / 수정 / 삭제
