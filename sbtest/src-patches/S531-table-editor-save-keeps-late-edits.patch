@@ -1,0 +1,65 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 0dbdea0..8bf2188 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16484,11 +16484,11 @@
+       });
+       const rest = order.filter((i) => !used[i] && !/^기사 앱 정산서 표시 범위|^15일 선지급 기사/.test(String(rows[i].label || '')));
+       if (rest.length) cards.push('<div class="cf-card"><h4>기타<small>묶음이 없는 항목</small></h4>' + rest.map((i) => item(rows[i], i)).join('') + '</div>');
+-      $('#stEditor').innerHTML = dl + advSum + '<div class="ed-bar">' + (ro ? '<b style="color:var(--danger)">마감된 달이라 고칠 수 없습니다.</b>' : '<button class="btn sm" id="edSave"' + (STX.edDirty ? '' : ' disabled') + '>저장</button><button class="btn ghost sm" id="edUndo"' + (STX.edDirty ? '' : ' disabled') + '>되돌리기</button><span class="sub">저장하면 마감하지 않은 달 전체가 다시 계산됩니다</span>') + '</div><div class="cf-grid">' + cards.join('') + '</div>';
++      $('#stEditor').innerHTML = dl + advSum + '<div class="ed-bar">' + (ro ? '<b style="color:var(--danger)">마감된 달이라 고칠 수 없습니다.</b>' : '<button class="btn sm" id="edSave"' + (STX.edDirty && !STX.edSaving ? '' : ' disabled') + '>저장</button><button class="btn ghost sm" id="edUndo"' + (STX.edDirty ? '' : ' disabled') + '>되돌리기</button><span class="sub">저장하면 마감하지 않은 달 전체가 다시 계산됩니다</span>') + '</div><div class="cf-grid">' + cards.join('') + '</div>';
+       return;
+     }
+     $('#stEditor').innerHTML = dl + advSum + '<div class="ed-bar">' + (ro ? '<b style="color:var(--danger)">마감된 달이라 고칠 수 없습니다.</b>' : addBtn +
+-      '<button class="btn sm" id="edSave"' + (STX.edDirty ? '' : ' disabled') + '>저장</button><button class="btn ghost sm" id="edUndo"' + (STX.edDirty ? '' : ' disabled') + '>되돌리기</button>') +
++      '<button class="btn sm" id="edSave"' + (STX.edDirty && !STX.edSaving ? '' : ' disabled') + '>저장</button><button class="btn ghost sm" id="edUndo"' + (STX.edDirty ? '' : ' disabled') + '>되돌리기</button>') +
+       '<input class="inp edq" id="edQ" type="search" placeholder="검색 (이름·아이디 등)" value="' + esc(STX.edQ || '') + '"><span class="sub" id="edCnt">' + scope + rows.length + '줄</span></div>' + /* (S450) 수파베이스판에는 직접 고칠 시트 탭이 없음 — 「정산 DB "stl_…" 탭에서도 직접 고칠 수 있습니다」 뺌 */
+       '<div class="table-wrap"><table class="sttbl ed">' + head + '<tbody>' + body + '</tbody></table>' + (rows.length ? '' : '<div class="empty">기록이 없습니다.</div>') + '</div>';
+     edFilter();
+@@ -16505,7 +16505,7 @@
+     });
+     const c = $('#edCnt'); if (c) { if (c.dataset.all == null) c.dataset.all = c.textContent; c.textContent = q ? '검색 ' + shown + '줄 / 전체 ' + STX.edRows.length + '줄' : c.dataset.all; } /* (S449) 검색어를 지워도 「검색 N줄 / 전체 M줄」이 남던 것 */
+   }
+-  function edMark() { STX.edDirty = true; const s = $('#edSave'), u = $('#edUndo'); if (s) s.disabled = false; if (u) u.disabled = false; }
++  function edMark() { STX.edDirty = true; if (STX.edSaving) STX.edTouch = true; /* (S531) 저장 중에 고친 것 */ const s = $('#edSave'), u = $('#edUndo'); if (s) s.disabled = !!STX.edSaving; if (u) u.disabled = false; }
+   $('#stEditor').addEventListener('input', (e) => {
+     if (e.target.id === 'edQ') { STX.edQ = e.target.value; return edFilter(); }
+     const el = e.target.closest('[data-k]'); if (!el) return;
+@@ -16541,19 +16541,29 @@
+     }
+     const del = e.target.closest('[data-del]');
+     if (del) { STX.edRows.splice(+del.dataset.del, 1); edMark(); renderEditor(); return; }
+-    if (e.target.id === 'edUndo') { STX.edRows = STX.table.rows.map((x) => Object.assign({}, x)); STX.edDirty = false; renderEditor(); return; }
++    if (e.target.id === 'edUndo') { if (STX.edSaving) STX.edTouch = true; STX.edRows = STX.table.rows.map((x) => Object.assign({}, x)); STX.edDirty = false; renderEditor(); return; }
+     if (e.target.id === 'edSave') {
+-      const b = e.target; b.disabled = true;
++      if (STX.edSaving === true) return;
++      /* (S531) 답을 기다리는 사이: 단추를 잠그고 · 그 사이 고친 표는 그대로 두어(표 전체를 다시 보내는 저장이라 다시 누르면 됨) 말없이 사라지지 않게 · 다른 탭 · 다른 달로 갔으면 그 화면을 이 표로 덮지 않음 */
++      const b = e.target, ps = STX.paneSeq, tn = STX.table.name, mon = STX.month; b.disabled = true; STX.edSaving = true; STX.edTouch = false;
++      const here = () => ps === STX.paneSeq && mon === STX.month && !!STX.table && STX.table.name === tn;
++      const unlock = () => { STX.edSaving = false; const s2 = $('#edSave'); if (s2) s2.disabled = !STX.edDirty; };
+       const rows = STX.edRows.map((r) => { const o = {}; STX.table.cols.forEach((c) => { o[c.k] = r[c.k] == null ? '' : String(r[c.k]).replace(/^(\d{1,3}(,\d{3})+)$/, (m) => m.replace(/,/g, '')); }); STX.table.cols.forEach((c) => { if (c.idk && r[c.idk]) o[c.idk] = r[c.idk]; }); return o; });
+       api('adm_stlTableSave', STX.table.name, STX.month, rows, STX.table.seen).then((r) => {
+-        if (!r.ok) { b.disabled = false; return toast(r.msg); }
++        STX.edSaving = false;
++        if (!r.ok) { b.disabled = false; unlock(); return toast(r.msg); }
++        const hereNow = here(), late = hereNow && STX.edTouch === true && !!(r.table && r.table.ok);
+         const sy = r.sync || {}, syTxt = [(sy.created || []).length ? '기사 정보관리에 새로 등록 ' + sy.created.length + '명 (' + sy.created.slice(0, 5).join(', ') + ')' : '', (sy.updated || []).length ? '기사 정보 갱신 ' + sy.updated.length + '명' : ''].filter(Boolean).join(' · ');
+-        toast('저장했습니다 (' + r.rows + '줄). 정산에 바로 반영됩니다.' + (syTxt ? ' ' + syTxt : ''));
+-        STX.edDirty = false; STX.sum = null;
+-        if (r.table && r.table.ok) { STX.table = r.table; STX.edRows = r.table.rows.map((x) => Object.assign({}, x)); renderEditor(); }
+-        else loadEditor(STX.table.name);
++        toast('저장했습니다 (' + r.rows + '줄). 정산에 바로 반영됩니다.' + (syTxt ? ' ' + syTxt : '') + (late ? ' 저장하는 사이 고친 것은 아직 저장 전입니다 — [저장]을 다시 눌러 주세요.' : ''));
++        STX.sum = null;
++        if (late) { STX.table = r.table; STX.edDirty = true; const s2 = $('#edSave'), u2 = $('#edUndo'); if (s2) s2.disabled = false; if (u2) u2.disabled = false; }
++        else if (hereNow) {
++          STX.edDirty = false;
++          if (r.table && r.table.ok) { STX.table = r.table; STX.edRows = r.table.rows.map((x) => Object.assign({}, x)); renderEditor(); }
++          else loadEditor(STX.table.name);
++        } else unlock();
+         api('adm_stlMonth', STX.month, false).then((x) => { if (x.ok) { STX.sum = x.summary; STX.pnl = x.pnl || null; STX.sumAt = Date.now(); paintStInfo(); if (!$('#stAdjCards').classList.contains('hidden')) loadAdjCards(); /* (S448) 저장한 뒤에도 조정 카드 · 「조정 N건」이 저장 전 건수(「이 달 없음」)로 남고 연간 추이도 저장 전 값을 기억해 쓰던 것 → 요약을 다시 받으면 새 시각 · 카드도 새로 */ } }).catch(() => {});
+-      }).catch(() => { b.disabled = false; });
++      }, () => { unlock(); }).catch(() => { b.disabled = false; });
+     }
+   });
+   // ── 명세서 ──

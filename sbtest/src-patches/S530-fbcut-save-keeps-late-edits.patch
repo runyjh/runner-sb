@@ -1,0 +1,59 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index d55d055..0dbdea0 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16145,6 +16145,13 @@
+     const cut = fbCutOf(x, t), pay = Math.ceil(Math.max(0, x.raw - x.keep - cut) / 100) * 100, runner = x.raw - pay;
+     return { t, cut, pay, runner, rate: x.raw ? runner / x.raw : 0 };
+   }
++  /** (S530) 저장을 보내고 답을 기다리는 사이 고친 것: 새로 고친 명의자 · 다른 값으로 다시 고친 명의자 · 되돌린 명의자(저장 전 값으로) */
++  function fbLate(sent, now, old) {
++    const w = {};
++    Object.keys(now).forEach((id) => { if (!(id in sent) || now[id] !== sent[id]) w[id] = now[id]; });
++    Object.keys(sent).forEach((id) => { if (!(id in now)) w[id] = old[id] || ''; });
++    return w;
++  }
+   function renderFbView() {
+     const wn = (v) => Number(v || 0).toLocaleString('ko-KR'), pct = (v) => (Math.round(v * 1000) / 10).toFixed(1) + '%';
+     const q = FB.q.trim().toLowerCase();
+@@ -16160,7 +16167,7 @@
+       '<div class="ed-bar" style="flex-wrap:wrap;gap:8px">' +
+         '<input class="inp" id="fbBulk" placeholder="일괄 값 (예: 13% 또는 30000 · 비우면 차감 없음)" style="width:346px">' +
+         '<button class="btn sm ghost" id="fbBulkGo">' + (FB.sel.size ? '체크한 ' + FB.sel.size + '명에 넣기' : '보이는 ' + list.length + '명 모두 넣기') + '</button>' +
+-        '<button class="btn sm" id="fbSave"' + (dirty && !FB.closed ? '' : ' disabled') + '>저장' + (dirty ? ' (' + dirty + ')' : '') + '</button>' +
++        '<button class="btn sm" id="fbSave"' + (dirty && !FB.closed && !FB.saving ? '' : ' disabled') + '>저장' + (dirty ? ' (' + dirty + ')' : '') + '</button>' +
+         '<button class="btn sm ghost" id="fbReset"' + (dirty ? '' : ' disabled') + '>되돌리기</button>' +
+         '<input class="inp" id="fbQ" placeholder="검색 (이름·아이디)" value="' + esc(FB.q) + '" style="width:180px">' +
+         '<span class="sub">' + esc(ymTitle(STX.month)) + ' 기준 · 쿠팡 ' + wn(tRaw) + ' → 기사 ' + wn(tPay) + ' · 러너 ' + wn(tRun) + ' (' + pct(tRaw ? tRun / tRaw : 0) + ')' + (FB.closed ? ' · 마감한 달은 보기만' : '') + '</span></div>' +
+@@ -16190,12 +16197,26 @@
+     if (e.target.id === 'fbReset') { FB.edit = {}; return renderFbView(); }
+     if (e.target.id === 'fbSave') {
+       const list = Object.keys(FB.edit).map((id) => ({ id, cut: FB.edit[id] }));
+-      if (!list.length) return;
+-      e.target.disabled = true;
++      if (!list.length || FB.saving) return;
++      /* (S530) 답을 기다리는 사이: 단추를 잠그고(표를 다시 그려도) · 그 사이 고친 칸은 새로 받은 표 위에 다시 얹음 · 다른 탭 · 다른 달로 갔으면 그 화면을 건드리지 않음 */
++      const sent = Object.assign({}, FB.edit), old = {}, ps = STX.paneSeq, mon = STX.month, rows0 = FB.rows;
++      rows0.forEach((x) => { if (x.id in sent) old[x.id] = String(x.cutTxt || ''); });
++      const here = () => ps === STX.paneSeq && mon === STX.month && STX.cfg === 'fbcut';
++      const unlock = () => { FB.saving = false; const b = $('#fbSave'); if (b && STX.cfg === 'fbcut') b.disabled = !Object.keys(FB.edit).length || !!FB.closed; };
++      FB.saving = true; e.target.disabled = true;
+       return api('adm_stlFbSave', list).then((r) => {
+-        if (!r.ok) { e.target.disabled = false; return toast(r.msg); }
+-        toast('프레시백 차감 ' + list.length + '명을 저장했습니다. (정산 다시 계산)'); STX.sum = null; loadFbView();
+-      }).catch(() => { e.target.disabled = false; });
++        if (!r.ok) { unlock(); return toast(r.msg); }
++        FB.saving = false;
++        const done = '프레시백 차감 ' + list.length + '명을 저장했습니다. (정산 다시 계산)', want = here() ? fbLate(sent, FB.edit, old) : {};
++        toast(done); STX.sum = null;
++        if (!here()) return unlock();
++        return loadFbView().then(() => {
++          if (!here() || FB.rows === rows0) return;
++          let n = 0;
++          Object.keys(want).forEach((id) => { const x = FB.rows.find((y) => y.id === id); if (x && String(x.cutTxt || '') !== want[id]) { FB.edit[id] = want[id]; n++; } });
++          if (n) { renderFbView(); toast(done + ' 저장하는 사이 고친 ' + n + '명은 아직 저장 전입니다 — [저장]을 다시 눌러 주세요.'); }
++        });
++      }).catch(unlock);
+     }
+   });
+   $('#stEditor').addEventListener('change', (e) => {
