@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4b323ff6","vat":1796420651879,"upd":"S547 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8c6b0c78","vat":1796420952701,"upd":"S551 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4768,6 +4768,7 @@
     if (admSkip) { admSkip = false; return; }
     admGuard = false;
     if ($('#app').classList.contains('hidden')) { viewHist.length = 0; return; } // (S261) 로그인 화면에서는 화면을 옮기지 않음
+    { const mv = $('#mfView'); if (mv && !mv.classList.contains('hidden')) { mv.classList.add('hidden'); mv.innerHTML = ''; setTimeout(admSyncBack, 0); return; } } /* (S548) 업무스케줄 첨부 「크게 보기」(화면을 다 덮는 창)가 떠 있으면 [뒤로]는 그 창만 닫음 — 예전: 창은 그대로 두고 뒤 화면이 바뀌고, 한 번 더 누르면 앱이 닫힘 */
     { const pv = $('#docPv'), pvx = pv && pv.querySelector('[data-pv="close"]'); if (pvx) { pvx.click(); setTimeout(admSyncBack, 0); return; } } /* (S541) 서류 미리보기(화면을 다 덮는 창)가 떠 있으면 [뒤로]는 미리보기만 닫음 — 예전: 미리보기는 그대로 두고 뒤의 신청 창 · 화면이 닫힘 */
     const ms = openModals();
     if (ms.length) {
@@ -7330,7 +7331,7 @@
     return api('adm_memoFileUrls', ids).then((r) => {
       if (!r || !r.ok) return;
       Object.keys(r.urls || {}).forEach((id) => { MFU[id] = Object.assign({ at: Date.now() }, r.urls[id]); });
-      memos.filter((x) => x.date === selDate).forEach((x) => { const el = $('#memoList .memo[data-id="' + CSS.escape(x.id) + '"]'); if (el && !$('.edit', el)) { const nb = document.createElement('div'); nb.innerHTML = memoHtml(x); el.replaceWith(nb.firstChild); } });
+      memos.filter((x) => x.date === selDate).forEach((x) => { const el = $('#memoList .memo[data-id="' + CSS.escape(x.id) + '"]'); if (el && !$('.edit', el)) mfSwap(el, x); });
     }).catch(() => {});
   }
   let mfInput = null;
@@ -7374,7 +7375,20 @@
       x.send(blob);
     });
   }
-  function mfPaint(m) { const el = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]'); if (!el || $('.edit', el)) return; const nb = document.createElement('div'); nb.innerHTML = memoHtml(m); el.replaceWith(nb.firstChild); }
+  /* (S550) 메모 한 건을 다시 그릴 때(첨부 올리기 시작 · 끝 · 보기 주소 도착) 쓰던 댓글을 새 칸으로 옮김 — 예전: 댓글을 쓰다가 📎 첨부를 올리면 쓰던 글 · 고른 첨부가 사라지고 댓글 칸이 닫힘 */
+  function mfSwap(el, m) {
+    const nb = document.createElement('div'); nb.innerHTML = memoHtml(m);
+    const ne = nb.firstChild, of = $('[data-cform]', el), nf = $('[data-cform]', ne);
+    if (of && nf && !of.classList.contains('hidden')) {
+      const oi = $('input', of), ni = $('input', nf), foc = document.activeElement === oi;
+      nf.classList.remove('hidden'); ni.value = oi.value;
+      if (of._mf) { nf._mf = of._mf; $('.mf-n', nf).textContent = $('.mf-n', of).textContent; }
+      el.replaceWith(ne); if (foc) ni.focus();
+      return;
+    }
+    el.replaceWith(ne);
+  }
+  function mfPaint(m) { const el = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]'); if (!el || $('.edit', el)) return; mfSwap(el, m); }
   async function mfUpload(m, cmtId, files) {
     const keys = files.map((f, i) => { const k = 'u' + Date.now() + '_' + i; MFUP[k] = { memoId: m.id, cmtId: cmtId, name: f.name, kind: mfKind(f.type), pct: 0 }; return k; });
     mfPaint(m);
@@ -7417,8 +7431,8 @@
     if (i < 0) return;
     let box = $('#mfView');
     if (!box) { box = document.createElement('div'); box.id = 'mfView'; box.className = 'hidden'; document.body.appendChild(box);
-      box.addEventListener('click', (e) => { if (e.target === box || e.target.dataset.mv === 'x') { box.classList.add('hidden'); box.innerHTML = ''; } else if (e.target.dataset.mv) box._go(e.target.dataset.mv === 'l' ? -1 : 1); });
-      document.addEventListener('keydown', (e) => { if (box.classList.contains('hidden')) return; if (e.key === 'Escape') { box.classList.add('hidden'); box.innerHTML = ''; } else if (e.key === 'ArrowLeft') box._go(-1); else if (e.key === 'ArrowRight') box._go(1); });
+      box.addEventListener('click', (e) => { if (e.target === box || e.target.dataset.mv === 'x') { box.classList.add('hidden'); box.innerHTML = ''; setTimeout(admSyncBack, 0); } else if (e.target.dataset.mv) box._go(e.target.dataset.mv === 'l' ? -1 : 1); });
+      document.addEventListener('keydown', (e) => { if (box.classList.contains('hidden')) return; if (e.key === 'Escape') { box.classList.add('hidden'); box.innerHTML = ''; setTimeout(admSyncBack, 0); } else if (e.key === 'ArrowLeft') box._go(-1); else if (e.key === 'ArrowRight') box._go(1); });
     }
     const show = () => {
       const f = list[i], u = MFU[f.id] || {};
@@ -7429,6 +7443,7 @@
     };
     box._go = (k) => { i = (i + k + list.length) % list.length; show(); };
     box.classList.remove('hidden'); show();
+    if (!admGuard) { try { history.pushState({ adm: 1 }, ''); admGuard = true; } catch (e) {} } /* (S548) 첫 화면에서 열었어도 [뒤로]가 앱을 닫지 않고 이 창을 닫게 (닫으면 admSyncBack 이 되돌림) */
   }
 
   // (S546) 메모 추가 칸에서 바로 📎 첨부: 골라 두면 [추가] 때 메모를 만들고 이어서 올림 (반복 메모는 날짜마다 따로라 추가한 뒤 그 날짜 메모에서)
@@ -7516,7 +7531,7 @@
     if (act === 'cdel') {
       const it = e.target.closest('[data-cid]'), cid = it && it.dataset.cid; if (!cid || !confirm('이 댓글을 지울까요?')) return;
       e.target.disabled = true;
-      api('adm_memoCmtDel', cid).then((r) => { if (!r.ok) { e.target.disabled = false; return toast(r.msg); } m.cmts = (m.cmts || []).filter((c) => c.id !== cid); DSB.memos = null; renderCal(); renderDay(); }).catch(() => { e.target.disabled = false; });
+      api('adm_memoCmtDel', cid).then((r) => { if (!r.ok) { e.target.disabled = false; return toast(r.msg); } m.cmts = (m.cmts || []).filter((c) => c.id !== cid); m.files = (m.files || []).filter((f) => (f.cmtId || '') !== cid); /* (S549) 서버가 함께 지운 그 댓글의 첨부도 — 예전: 달력의 📎 수에 계속 남음 */ DSB.memos = null; renderCal(); renderDay(); }).catch(() => { e.target.disabled = false; });
       return;
     }
     if (act === 'done') {

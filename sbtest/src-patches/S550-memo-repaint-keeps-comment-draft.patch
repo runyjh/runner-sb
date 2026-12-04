@@ -1,0 +1,35 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 548dd19..d85ee6a 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7319,7 +7319,7 @@
+     return api('adm_memoFileUrls', ids).then((r) => {
+       if (!r || !r.ok) return;
+       Object.keys(r.urls || {}).forEach((id) => { MFU[id] = Object.assign({ at: Date.now() }, r.urls[id]); });
+-      memos.filter((x) => x.date === selDate).forEach((x) => { const el = $('#memoList .memo[data-id="' + CSS.escape(x.id) + '"]'); if (el && !$('.edit', el)) { const nb = document.createElement('div'); nb.innerHTML = memoHtml(x); el.replaceWith(nb.firstChild); } });
++      memos.filter((x) => x.date === selDate).forEach((x) => { const el = $('#memoList .memo[data-id="' + CSS.escape(x.id) + '"]'); if (el && !$('.edit', el)) mfSwap(el, x); });
+     }).catch(() => {});
+   }
+   let mfInput = null;
+@@ -7363,7 +7363,20 @@
+       x.send(blob);
+     });
+   }
+-  function mfPaint(m) { const el = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]'); if (!el || $('.edit', el)) return; const nb = document.createElement('div'); nb.innerHTML = memoHtml(m); el.replaceWith(nb.firstChild); }
++  /* (S550) 메모 한 건을 다시 그릴 때(첨부 올리기 시작 · 끝 · 보기 주소 도착) 쓰던 댓글을 새 칸으로 옮김 — 예전: 댓글을 쓰다가 📎 첨부를 올리면 쓰던 글 · 고른 첨부가 사라지고 댓글 칸이 닫힘 */
++  function mfSwap(el, m) {
++    const nb = document.createElement('div'); nb.innerHTML = memoHtml(m);
++    const ne = nb.firstChild, of = $('[data-cform]', el), nf = $('[data-cform]', ne);
++    if (of && nf && !of.classList.contains('hidden')) {
++      const oi = $('input', of), ni = $('input', nf), foc = document.activeElement === oi;
++      nf.classList.remove('hidden'); ni.value = oi.value;
++      if (of._mf) { nf._mf = of._mf; $('.mf-n', nf).textContent = $('.mf-n', of).textContent; }
++      el.replaceWith(ne); if (foc) ni.focus();
++      return;
++    }
++    el.replaceWith(ne);
++  }
++  function mfPaint(m) { const el = $('#memoList .memo[data-id="' + CSS.escape(m.id) + '"]'); if (!el || $('.edit', el)) return; mfSwap(el, m); }
+   async function mfUpload(m, cmtId, files) {
+     const keys = files.map((f, i) => { const k = 'u' + Date.now() + '_' + i; MFUP[k] = { memoId: m.id, cmtId: cmtId, name: f.name, kind: mfKind(f.type), pct: 0 }; return k; });
+     mfPaint(m);
