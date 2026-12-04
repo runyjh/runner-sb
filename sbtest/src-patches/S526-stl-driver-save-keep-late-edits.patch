@@ -1,0 +1,60 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index ace5b51..2f089a1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16859,17 +16859,31 @@
+         '<td class="sub">' + esc([d.bank, d.account, d.holder].filter(Boolean).join(' · ') || '-') + '</td></tr>').join('') + '</tbody>';
+     tsApply($('#sdTable'));
+     const n = Object.keys(STX.drvDirty).length;
+-    $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n;
++    $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n || !!STX.drvSaving;
++  }
++  /* (S526) 저장을 보내고 답을 기다리는 사이 고친 칸: 답이 오면 고친 것을 모두 비워(drvDirty = {}) 말없이 사라지고, 칸을 고칠 때마다 단추가 다시 켜져 두 번 보내지던 것 → 보낸 그대로인 기사만 비우고 그 사이 고친 칸은 「N명 바뀜」으로 남긴다 (sent = 보낸 그때의 값 · old/now = 저장 전/뒤 기사 목록) */
++  function sdSaved(sent, old, now) {
++    const oldBy = {}, nowBy = {}, want = {}, out = {};
++    (old || []).forEach((d) => { oldBy[d.id] = d; }); (now || []).forEach((d) => { nowBy[d.id] = d; });
++    Object.keys(sent).forEach((id) => {
++      const c = STX.drvDirty[id]; if (!(STX.drvTouch || {})[id] || (c && JSON.stringify(c) === sent[id])) return; /* 그 사이 손대지 않은 기사 */
++      const f = JSON.parse(sent[id]); want[id] = {};
++      Object.keys(f).forEach((k) => { if (!(c && k in c) && oldBy[id]) want[id][k] = String(oldBy[id][k] || ''); });
++    });
++    Object.keys(STX.drvDirty).forEach((id) => { if (id in sent && !(id in want)) return; want[id] = Object.assign(want[id] || {}, STX.drvDirty[id]); });
++    Object.keys(want).forEach((id) => { const d = nowBy[id]; if (!d) return; Object.keys(want[id]).forEach((k) => { if (String(d[k] || '') !== want[id][k]) (out[id] = out[id] || {})[k] = want[id][k]; }); });
++    return out;
+   }
+   const sdSet = (el) => {
+     const id = el.dataset.sd, k = el.dataset.k, d = STX.drv.drivers.find((x) => x.id === id);
+     let v = el.type === 'checkbox' ? (el.checked ? 'Y' : '') : el.value.trim();
+     if (k === 'stlOwner') { const m = v.match(/\(([^)]+)\)\s*$/); const hit = STX.drv.drivers.find((x) => v && (x.name + ' (' + (x.loginId || x.id) + ')' === v || x.id === v)); v = hit ? hit.id : v; if (m && !hit) v = el.value.trim(); }
+     const ch = STX.drvDirty[id] || (STX.drvDirty[id] = {});
++    if (STX.drvSaving) (STX.drvTouch = STX.drvTouch || {})[id] = 1; /* (S526) */
+     if (String(d[k] || '') === v) delete ch[k]; else ch[k] = v;
+     if (!Object.keys(ch).length) delete STX.drvDirty[id];
+     el.classList.toggle('dirty', !!(STX.drvDirty[id] && k in STX.drvDirty[id]));
+-    const n = Object.keys(STX.drvDirty).length; $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n;
++    const n = Object.keys(STX.drvDirty).length; $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n || !!STX.drvSaving;
+   };
+   $('#sdTable').addEventListener('change', (e) => { const el = e.target.closest('[data-sd]'); if (el) sdSet(el); });
+   $('#sdTable').addEventListener('click', (e) => { const a = e.target.closest('.sdopen'); if (a) openDrawer(a.dataset.did); });
+@@ -16877,13 +16891,16 @@
+   $('#sdActive').addEventListener('change', renderStDrivers);
+   $('#sdSave2').addEventListener('click', () => {
+     const changes = Object.keys(STX.drvDirty).map((id) => ({ id, f: STX.drvDirty[id] }));
+-    if (!changes.length) return;
++    if (!changes.length || STX.drvSaving) return;
++    const sent = {}; changes.forEach((c) => { sent[c.id] = JSON.stringify(c.f); }); STX.drvSaving = true; STX.drvTouch = {}; const ps = STX.paneSeq; /* (S526) */
+     $('#sdSave2').disabled = true;
+     api('adm_stlDriverSave', changes).then((r) => {
+-      if (!r.ok) { $('#sdSave2').disabled = false; return toast(r.msg); }
+-      toast(r.saved + '명 저장했습니다.'); STX.sum = null;
+-      if (r.drivers) { STX.drv = { ok: true, drivers: r.drivers, modes: r.modes }; STX.drvDirty = {}; renderStDrivers(); } else loadStDrivers();
+-    }).catch(() => { $('#sdSave2').disabled = false; });
++      STX.drvSaving = false;
++      if (!r.ok) { $('#sdSave2').disabled = !Object.keys(STX.drvDirty).length; return toast(r.msg); }
++      const late = r.drivers && ps === STX.paneSeq ? sdSaved(sent, STX.drv && STX.drv.drivers, r.drivers) : {}, ln = Object.keys(late).length;
++      toast(r.saved + '명 저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '명은 아직 저장 전입니다.' : '')); STX.sum = null;
++      if (r.drivers) { STX.drv = { ok: true, drivers: r.drivers, modes: r.modes }; STX.drvDirty = late; renderStDrivers(); } else loadStDrivers();
++    }).catch(() => { STX.drvSaving = false; $('#sdSave2').disabled = !Object.keys(STX.drvDirty).length; });
+   });
+   // ── 쿠팡 정산 엑셀 읽기 (외부 프로그램 없이 브라우저에서 .xlsx 압축을 풀어 읽는다) ──
+   async function readXlsx(buf) {

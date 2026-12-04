@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-eb7e6b19","vat":1796341335662,"upd":"S525 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a5f80ea3","vat":1796348392569,"upd":"S527 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -16871,17 +16871,31 @@
         '<td class="sub">' + esc([d.bank, d.account, d.holder].filter(Boolean).join(' · ') || '-') + '</td></tr>').join('') + '</tbody>';
     tsApply($('#sdTable'));
     const n = Object.keys(STX.drvDirty).length;
-    $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n;
+    $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n || !!STX.drvSaving;
+  }
+  /* (S526) 저장을 보내고 답을 기다리는 사이 고친 칸: 답이 오면 고친 것을 모두 비워(drvDirty = {}) 말없이 사라지고, 칸을 고칠 때마다 단추가 다시 켜져 두 번 보내지던 것 → 보낸 그대로인 기사만 비우고 그 사이 고친 칸은 「N명 바뀜」으로 남긴다 (sent = 보낸 그때의 값 · old/now = 저장 전/뒤 기사 목록) */
+  function sdSaved(sent, old, now) {
+    const oldBy = {}, nowBy = {}, want = {}, out = {};
+    (old || []).forEach((d) => { oldBy[d.id] = d; }); (now || []).forEach((d) => { nowBy[d.id] = d; });
+    Object.keys(sent).forEach((id) => {
+      const c = STX.drvDirty[id]; if (!(STX.drvTouch || {})[id] || (c && JSON.stringify(c) === sent[id])) return; /* 그 사이 손대지 않은 기사 */
+      const f = JSON.parse(sent[id]); want[id] = {};
+      Object.keys(f).forEach((k) => { if (!(c && k in c) && oldBy[id]) want[id][k] = String(oldBy[id][k] || ''); });
+    });
+    Object.keys(STX.drvDirty).forEach((id) => { if (id in sent && !(id in want)) return; want[id] = Object.assign(want[id] || {}, STX.drvDirty[id]); });
+    Object.keys(want).forEach((id) => { const d = nowBy[id]; if (!d) return; Object.keys(want[id]).forEach((k) => { if (String(d[k] || '') !== want[id][k]) (out[id] = out[id] || {})[k] = want[id][k]; }); });
+    return out;
   }
   const sdSet = (el) => {
     const id = el.dataset.sd, k = el.dataset.k, d = STX.drv.drivers.find((x) => x.id === id);
     let v = el.type === 'checkbox' ? (el.checked ? 'Y' : '') : el.value.trim();
     if (k === 'stlOwner') { const m = v.match(/\(([^)]+)\)\s*$/); const hit = STX.drv.drivers.find((x) => v && (x.name + ' (' + (x.loginId || x.id) + ')' === v || x.id === v)); v = hit ? hit.id : v; if (m && !hit) v = el.value.trim(); }
     const ch = STX.drvDirty[id] || (STX.drvDirty[id] = {});
+    if (STX.drvSaving) (STX.drvTouch = STX.drvTouch || {})[id] = 1; /* (S526) */
     if (String(d[k] || '') === v) delete ch[k]; else ch[k] = v;
     if (!Object.keys(ch).length) delete STX.drvDirty[id];
     el.classList.toggle('dirty', !!(STX.drvDirty[id] && k in STX.drvDirty[id]));
-    const n = Object.keys(STX.drvDirty).length; $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n;
+    const n = Object.keys(STX.drvDirty).length; $('#sdDirty').textContent = n ? n + '명 바뀜' : ''; $('#sdSave2').disabled = !n || !!STX.drvSaving;
   };
   $('#sdTable').addEventListener('change', (e) => { const el = e.target.closest('[data-sd]'); if (el) sdSet(el); });
   $('#sdTable').addEventListener('click', (e) => { const a = e.target.closest('.sdopen'); if (a) openDrawer(a.dataset.did); });
@@ -16889,13 +16903,16 @@
   $('#sdActive').addEventListener('change', renderStDrivers);
   $('#sdSave2').addEventListener('click', () => {
     const changes = Object.keys(STX.drvDirty).map((id) => ({ id, f: STX.drvDirty[id] }));
-    if (!changes.length) return;
+    if (!changes.length || STX.drvSaving) return;
+    const sent = {}; changes.forEach((c) => { sent[c.id] = JSON.stringify(c.f); }); STX.drvSaving = true; STX.drvTouch = {}; const ps = STX.paneSeq; /* (S526) */
     $('#sdSave2').disabled = true;
     api('adm_stlDriverSave', changes).then((r) => {
-      if (!r.ok) { $('#sdSave2').disabled = false; return toast(r.msg); }
-      toast(r.saved + '명 저장했습니다.'); STX.sum = null;
-      if (r.drivers) { STX.drv = { ok: true, drivers: r.drivers, modes: r.modes }; STX.drvDirty = {}; renderStDrivers(); } else loadStDrivers();
-    }).catch(() => { $('#sdSave2').disabled = false; });
+      STX.drvSaving = false;
+      if (!r.ok) { $('#sdSave2').disabled = !Object.keys(STX.drvDirty).length; return toast(r.msg); }
+      const late = r.drivers && ps === STX.paneSeq ? sdSaved(sent, STX.drv && STX.drv.drivers, r.drivers) : {}, ln = Object.keys(late).length;
+      toast(r.saved + '명 저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '명은 아직 저장 전입니다.' : '')); STX.sum = null;
+      if (r.drivers) { STX.drv = { ok: true, drivers: r.drivers, modes: r.modes }; STX.drvDirty = late; renderStDrivers(); } else loadStDrivers();
+    }).catch(() => { STX.drvSaving = false; $('#sdSave2').disabled = !Object.keys(STX.drvDirty).length; });
   });
   // ── 쿠팡 정산 엑셀 읽기 (외부 프로그램 없이 브라우저에서 .xlsx 압축을 풀어 읽는다) ──
   async function readXlsx(buf) {
@@ -17487,6 +17504,7 @@
     }
     function render() {
       const el = $('#stPnl'), months = [...new Set(S.months.concat([S.month]))].sort().reverse();
+      const keep = S.keep || {}; S.keep = null; S.rows.forEach((x) => { const kp = keep[x.key]; if (kp) { x.cat = kp.cat; x.refName = kp.refName; x.note = kp.note; } }); /* (S527) 저장하는 사이 고친 줄 */
       const by = {}; S.rows.forEach((x) => { by[x.bankName || x.bank || '통장'] = (by[x.bankName || x.bank || '통장'] || 0) + 1; });
       el.innerHTML = '<div class="bk-head"><select class="inp" id="bkMonth" style="width:auto;height:34px">' + months.map((m) => '<option value="' + m + '"' + (m === S.month ? ' selected' : '') + '>' + esc(ymTitle(m)) + (S.months.includes(m) ? '' : ' (없음)') + '</option>').join('') + '</select>' +
           '<div class="updrop sm" data-up="#bkFile"><span class="ud-tx"><b>통장 내역 올리기</b><span>PDF · 엑셀을 끌어다 놓거나</span></span><button class="btn sm" id="bkUp" type="button">파일 찾기</button></div><input type="file" id="bkFile" accept=".pdf,.xlsx,.csv" class="hidden">' +
@@ -17497,17 +17515,18 @@
             '<td><select class="inp" data-bklcat="' + i + '">' + S.cats.map((c) => '<option' + (c === x.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></td><td><input class="inp" data-bklref="' + i + '" value="' + esc(x.refName || '') + '" style="width:140px"></td><td><input class="inp" data-bklnote="' + i + '" value="' + esc(x.note || '') + '" style="width:120px" placeholder="메모"></td><td><button class="btn sm ghost" data-bkdel="' + i + '" title="이 줄 지우기">✕</button></td></tr>').join('') +
           '</tbody></table></div><div class="m-actions" style="justify-content:flex-start"><button class="btn" id="bkListSave" disabled>바뀐 분류 저장</button><span class="sub" id="bkDirty"></span></div>' :
           '<div class="empty">' + esc(ymTitle(S.month)) + ' 통장 내역이 없습니다. [통장 내역 올리기]로 은행 파일을 올려 주세요.</div>');
-      S.dirty = {};
+      S.dirty = {}; S.rows.forEach((x) => { if (keep[x.key]) S.dirty[x.key] = keep[x.key]; });
       $('#bkMonth').addEventListener('change', (e) => { const dn = Object.keys(S.dirty).length; if (dn && !confirm('저장하지 않은 분류 ' + dn + '줄이 있습니다. 저장하지 않고 다른 달로 갈까요?')) { e.target.value = S.month; return; } S.month = e.target.value; load(); }); /* (S388) 묻지 않고 사라지던 것 */
       $('#bkUp').addEventListener('click', () => $('#bkFile').click());
       $('#bkFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) onFile(f); });
       const lr = $('#bkListRows');
       if (lr) {
+        if (Object.keys(S.dirty).length) { $('#bkListSave').disabled = false; $('#bkDirty').textContent = Object.keys(S.dirty).length + '줄 바뀜'; }
         lr.addEventListener('change', (e) => {
           const d = e.target.dataset, i = d.bklcat != null ? +d.bklcat : d.bklref != null ? +d.bklref : d.bklnote != null ? +d.bklnote : -1; if (i < 0) return;
           const x = S.rows[i]; if (d.bklcat != null) x.cat = e.target.value; else if (d.bklref != null) x.refName = e.target.value; else x.note = e.target.value;
           S.dirty[x.key] = { key: x.key, cat: x.cat, refName: x.refName, note: x.note };
-          $('#bkListSave').disabled = false; $('#bkDirty').textContent = Object.keys(S.dirty).length + '줄 바뀜';
+          $('#bkListSave').disabled = !!S.saving; $('#bkDirty').textContent = Object.keys(S.dirty).length + '줄 바뀜';
         });
         lr.addEventListener('click', (e) => {
           const b = e.target.closest('[data-bkdel]'); if (!b) return;
@@ -17516,8 +17535,17 @@
           api('adm_bankDelete', S.month, [x.key]).then((r) => { if (!r.ok) return toast(r.msg); toast('지웠습니다.'); load(); }).catch(() => {});
         });
         $('#bkListSave').addEventListener('click', () => {
-          const list = Object.keys(S.dirty).map((k) => S.dirty[k]); if (!list.length) return;
-          api('adm_bankSetCat', S.month, list).then((r) => { if (!r.ok) return toast(r.msg); toast(r.n + '줄 분류를 저장했습니다.'); load(); }).catch(() => {});
+          const list = Object.keys(S.dirty).map((k) => S.dirty[k]); if (!list.length || S.saving) return;
+          /* (S527) 단추를 잠그지 않아 두 번 보내지고, 답이 오면 목록을 새로 받아 그 사이 고친 분류 · 메모가 말없이 사라지던 것 → 저장 중에는 잠그고, 보낸 뒤 고친 줄은 새 목록 위에 「N줄 바뀜」으로 남긴다 · 그 사이 다른 탭으로 갔으면 그 탭 화면을 덮어 그리지 않는다 */
+          const sent = {}, ps = STX.paneSeq, unlock = () => { S.saving = false; const b = $('#bkListSave'); if (b && ps === STX.paneSeq) b.disabled = !Object.keys(S.dirty).length; };
+          list.forEach((x) => { sent[x.key] = JSON.stringify(x); }); S.saving = true; $('#bkListSave').disabled = true;
+          api('adm_bankSetCat', S.month, list).then((r) => {
+            unlock(); if (!r.ok) return toast(r.msg);
+            const late = {}; if (ps === STX.paneSeq) Object.keys(S.dirty).forEach((k) => { if (JSON.stringify(S.dirty[k]) !== sent[k]) late[k] = S.dirty[k]; });
+            const ln = Object.keys(late).length; toast(r.n + '줄 분류를 저장했습니다.' + (ln ? ' 저장하는 사이 고친 ' + ln + '줄은 아직 저장 전입니다.' : ''));
+            if (ps !== STX.paneSeq) return;
+            S.keep = ln ? late : null; load();
+          }).catch(unlock);
         });
       }
     }
