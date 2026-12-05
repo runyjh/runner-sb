@@ -5255,9 +5255,9 @@ function memoDelete_(id) {
     try {
       const row = findRow_(SH.MEMO, 'id', String(id || '').split('@')[0]); // 반복의 한 날짜를 지우면 반복 전체를 지운다
       if (!row) return { ok: true }; // 이미 지워짐
+      memoFileDrop_(function (o) { const b = String(id || '').split('@')[0]; return o.memoId === b || o.memoId.indexOf(b + '@') === 0; }); // (S545) 첨부도 (저장소 파일까지) · (S577) 첨부를 먼저 — 저장소가 안 되면 메모는 그대로 두고 오류로 답함 (예전: 메모만 지워지고 「오류」)
       rcvBump_('memo'); sheet_(SH.MEMO).deleteRow(row);
       memoCmtDropFor_(String(id || '').split('@')[0]); // (S57) 그 메모의 댓글도 (반복이면 모든 날짜)
-      memoFileDrop_(function (o) { const b = String(id || '').split('@')[0]; return o.memoId === b || o.memoId.indexOf(b + '@') === 0; }); // (S545) 첨부도 (저장소 파일까지)
       return { ok: true };
     } finally {
       lock.releaseLock();
@@ -5309,8 +5309,8 @@ function memoCmtDel_(who, cmtId) {
     if (!row) return { ok: true }; // 이미 지워짐
     const o = readObj_(SH.MCMT, row);
     if (str_(o.authorId) !== who.key) fail_('내가 쓴 댓글만 지울 수 있습니다.');
+    memoFileDrop_(function (f) { return f.cmtId === str_(cmtId); }); // (S545) 댓글에 붙인 첨부도 · (S577) 첨부를 먼저 — 저장소가 안 되면 댓글은 그대로 (예전: 댓글만 지워지고 첨부 줄이 남아 새벽 정리도 못 지움)
     sheet_(SH.MCMT).deleteRow(row);
-    memoFileDrop_(function (f) { return f.cmtId === str_(cmtId); }); // (S545) 댓글에 붙인 첨부도
     rcvBump_('memo');
     return { ok: true };
   } finally {
@@ -16081,6 +16081,8 @@ function pmClose_(posterId, id, action) {
         if (j.status === PST.DONE) fail_('배차가 확정된 일감입니다. 다시 모집하려면 확정을 먼저 풀어 주세요.'); // (S124) 예전: 확정 그대로 '모집 중'이 되어 품앗이 줄 · 맡긴 기사 휴무 · 정산 연동이 남음
         if ((j.status === PST.OPEN || j.status === PST.TALK) && !j.offerToId) return { ok: true }; // (S137) 제안 일감은 모집 중이어도 [다시 모집] = 모든 기사에게 공개 (거절 · 확정 풀기 뒤 숨은 채로 남지 않게)
         if (pmPast_(j)) fail_('배차일이 지난 일감은 다시 열 수 없습니다. (야간은 그날 아침 7시에 끝남)');
+        /* (S576) 취소 · 마감한 뒤 같은 날 같은 노선을 다시 맡겨 두었으면 예전 일감은 다시 모집하지 않음 — 맡기기(api_pmGive)와 같은 조건 · 예전: 같은 노선이 두 번 모집됨 */
+        if (str_(j.posterId) !== PM_RUNNER_ID) { const u0 = pmUnits_(j.route); if (readAll_(SH.PJOB).some(function (x) { return x.id !== j.id && str_(x.posterId) === str_(j.posterId) && pmDate_(x.date) === pmDate_(j.date) && x.campId === j.campId && str_(x.kind) === str_(j.kind) && x.status !== PST.CANCEL && x.status !== PST.CLOSED && pmUnits_(x.route).some(function (c) { return u0.indexOf(c) >= 0; }); })) fail_('이 날 같은 노선을 이미 다시 맡겼습니다. 새로 맡긴 일감을 쓰시거나, 그 일감을 취소한 뒤 다시 모집해 주세요.'); }
         // 제안이 거절된 일감을 다시 열면 모든 기사에게 공개
         writeFields_(SH.PJOB, jr, j.offerToId ? { status: PST.OPEN, offerToId: '', offerTo: '', updatedAt: now } : { status: PST.OPEN, updatedAt: now });
         if (j.offerToId) readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id && x.status === PAST.OFFER) { writeFields_(SH.PAPP, x._row, { status: PAST.NO, updatedAt: now }); out.push(pmA_(x.driverId, x.name, j, 'canceled')); } });

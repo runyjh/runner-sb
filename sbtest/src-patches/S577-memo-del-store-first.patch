@@ -1,0 +1,25 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 0acd205..3f94987 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -3170,9 +3170,9 @@ function memoDelete_(id) {
+     try {
+       const row = findRow_(SH.MEMO, 'id', String(id || '').split('@')[0]); // 반복의 한 날짜를 지우면 반복 전체를 지운다
+       if (!row) return { ok: true }; // 이미 지워짐
++      memoFileDrop_(function (o) { const b = String(id || '').split('@')[0]; return o.memoId === b || o.memoId.indexOf(b + '@') === 0; }); // (S545) 첨부도 (저장소 파일까지) · (S577) 첨부를 먼저 — 저장소가 안 되면 메모는 그대로 두고 오류로 답함 (예전: 메모만 지워지고 「오류」)
+       rcvBump_('memo'); sheet_(SH.MEMO).deleteRow(row);
+       memoCmtDropFor_(String(id || '').split('@')[0]); // (S57) 그 메모의 댓글도 (반복이면 모든 날짜)
+-      memoFileDrop_(function (o) { const b = String(id || '').split('@')[0]; return o.memoId === b || o.memoId.indexOf(b + '@') === 0; }); // (S545) 첨부도 (저장소 파일까지)
+       return { ok: true };
+     } finally {
+       lock.releaseLock();
+@@ -3224,8 +3224,8 @@ function memoCmtDel_(who, cmtId) {
+     if (!row) return { ok: true }; // 이미 지워짐
+     const o = readObj_(SH.MCMT, row);
+     if (str_(o.authorId) !== who.key) fail_('내가 쓴 댓글만 지울 수 있습니다.');
++    memoFileDrop_(function (f) { return f.cmtId === str_(cmtId); }); // (S545) 댓글에 붙인 첨부도 · (S577) 첨부를 먼저 — 저장소가 안 되면 댓글은 그대로 (예전: 댓글만 지워지고 첨부 줄이 남아 새벽 정리도 못 지움)
+     sheet_(SH.MCMT).deleteRow(row);
+-    memoFileDrop_(function (f) { return f.cmtId === str_(cmtId); }); // (S545) 댓글에 붙인 첨부도
+     rcvBump_('memo');
+     return { ok: true };
+   } finally {
