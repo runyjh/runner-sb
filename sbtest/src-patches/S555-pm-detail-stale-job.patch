@@ -1,0 +1,47 @@
+diff --git a/src/Index.html b/src/Index.html
+index c0db949..cdd892d 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3672,10 +3672,12 @@
+   function loadPmDetail() {
+     const token = pmTok(); if (!token) return;
+     $('#pmDet').innerHTML = '<div class="pmempty">불러오는 중…</div>';
++    const id0 = pmCurId; /* (S555) 받는 사이 다른 일감을 열면 늦게 온 앞 일감이 지금 일감 자리에 그려져, 그 화면에서 누른 지원 · 지원 취소 · 모집 마감 · 일감 취소가 다른 일감에 들어가던 것 (게시글 S419 와 같은 모양) */
+     api('api_pmJob', token, pmCurId).then((r) => {
++      if (id0 !== pmCurId) return;
+       if (!pmOk(r, '일감을 불러오지 못했습니다.')) { $('#pmDet').innerHTML = '<div class="pmempty">일감을 볼 수 없습니다.</div>'; return; }
+       pmExt = r.ext === true; pmModeSync(); renderPmDetail(r.job);
+-    }).catch(() => { failBox('#pmDet'); netErr(); });
++    }).catch(() => { if (id0 !== pmCurId) return; failBox('#pmDet'); netErr(); });
+   }
+   let PM_DET_ADD = ''; // (S295) 같은 캠프 출근일이면 그 칸 글자 (추가 물량)
+   let PM_DET_OFFICE = false; // 사무실 일감이면 지원하면 바로 확정 (S177: 기사가 올린 일감은 내부용도 맡긴 기사가 고름)
+@@ -3783,7 +3785,9 @@
+     if (act === 'edit') { let raw = {}; try { raw = JSON.parse($('#pmDet').dataset.raw || '{}'); } catch (err) {} return openPmForm(pmCurId, 'detail', raw); }
+     if (act === 'attach') {
+       b.disabled = true; b.textContent = '불러오는 중…';
++      const id0 = pmCurId; /* (S555) 받는 사이 다른 일감을 열면 앞 일감 사진이 지금 일감에 들어가던 것 */
+       return api('api_pmAttach', pmTok(), pmCurId).then((r) => {
++        if (id0 !== pmCurId) return;
+         if (!pmOk(r)) { b.disabled = false; b.textContent = '📎 첨부 이미지 보기'; return; }
+         b.remove(); $('#pmAtt').innerHTML = '<img class="att" alt="첨부 이미지" src="data:' + escH(r.mime) + ';base64,' + r.data + '">';
+       }).catch(() => { b.disabled = false; b.textContent = '📎 첨부 이미지 보기'; netErr(); });
+@@ -4658,7 +4662,9 @@
+     $('#pmmTitle').textContent = t[0]; $('#pmmHint').textContent = t[1];
+     const token = pmTok(); if (!token) return;
+     $('#pmmList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
++    const seq = loadPmMine.seq = (loadPmMine.seq || 0) + 1; /* (S555) 목록(올린 · 지원한 · 완료한)을 바꿔 연 뒤 늦게 온 앞 목록이 지금 제목 아래에 그려지던 것 */
+     api('api_pmMine', token, pmMineKind).then((r) => {
++      if (seq !== loadPmMine.seq) return;
+       if (!pmOk(r)) { failBox('#pmmList', r); return; }
+       r.jobs = pmShown(r.jobs);
+       $('#pmmList').innerHTML = r.jobs.length ? r.jobs.map((j) => {
+@@ -4668,7 +4674,7 @@
+         else extra = j.appliedAt ? '<div class="ln">' + escH(String(j.appliedAt).slice(5, 16)) + ' 지원</div>' : '';
+         return pmCardHtml(j, extra);
+       }).join('') : '<div class="pmempty">' + t[2] + '</div>';
+-    }).catch(() => { failBox('#pmmList'); netErr(); });
++    }).catch(() => { if (seq !== loadPmMine.seq) return; failBox('#pmmList'); netErr(); });
+   }
+   $('#pmmBack').addEventListener('click', () => { if (!pmExt && $('#v-pmmine').classList.contains('pmck')) return pmGoBack(); openMyPage(); });
+   // ───── (S176) 품앗이 확인: 맡긴 일감(지원자 고르기) · 받은 일감(지원 · 확정 · 사무실 제안) · 지난 품앗이 ─────

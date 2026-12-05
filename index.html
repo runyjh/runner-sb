@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-fad83a2d","vat":1796427841456,"upd":"S554 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e1f43e3a","vat":1796434981658,"upd":"S556 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3688,10 +3688,12 @@
   function loadPmDetail() {
     const token = pmTok(); if (!token) return;
     $('#pmDet').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+    const id0 = pmCurId; /* (S555) 받는 사이 다른 일감을 열면 늦게 온 앞 일감이 지금 일감 자리에 그려져, 그 화면에서 누른 지원 · 지원 취소 · 모집 마감 · 일감 취소가 다른 일감에 들어가던 것 (게시글 S419 와 같은 모양) */
     api('api_pmJob', token, pmCurId).then((r) => {
+      if (id0 !== pmCurId) return;
       if (!pmOk(r, '일감을 불러오지 못했습니다.')) { $('#pmDet').innerHTML = '<div class="pmempty">일감을 볼 수 없습니다.</div>'; return; }
       pmExt = r.ext === true; pmModeSync(); renderPmDetail(r.job);
-    }).catch(() => { failBox('#pmDet'); netErr(); });
+    }).catch(() => { if (id0 !== pmCurId) return; failBox('#pmDet'); netErr(); });
   }
   let PM_DET_ADD = ''; // (S295) 같은 캠프 출근일이면 그 칸 글자 (추가 물량)
   let PM_DET_OFFICE = false; // 사무실 일감이면 지원하면 바로 확정 (S177: 기사가 올린 일감은 내부용도 맡긴 기사가 고름)
@@ -3799,7 +3801,9 @@
     if (act === 'edit') { let raw = {}; try { raw = JSON.parse($('#pmDet').dataset.raw || '{}'); } catch (err) {} return openPmForm(pmCurId, 'detail', raw); }
     if (act === 'attach') {
       b.disabled = true; b.textContent = '불러오는 중…';
+      const id0 = pmCurId; /* (S555) 받는 사이 다른 일감을 열면 앞 일감 사진이 지금 일감에 들어가던 것 */
       return api('api_pmAttach', pmTok(), pmCurId).then((r) => {
+        if (id0 !== pmCurId) return;
         if (!pmOk(r)) { b.disabled = false; b.textContent = '📎 첨부 이미지 보기'; return; }
         b.remove(); $('#pmAtt').innerHTML = '<img class="att" alt="첨부 이미지" src="data:' + escH(r.mime) + ';base64,' + r.data + '">';
       }).catch(() => { b.disabled = false; b.textContent = '📎 첨부 이미지 보기'; netErr(); });
@@ -4674,7 +4678,9 @@
     $('#pmmTitle').textContent = t[0]; $('#pmmHint').textContent = t[1];
     const token = pmTok(); if (!token) return;
     $('#pmmList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
+    const seq = loadPmMine.seq = (loadPmMine.seq || 0) + 1; /* (S555) 목록(올린 · 지원한 · 완료한)을 바꿔 연 뒤 늦게 온 앞 목록이 지금 제목 아래에 그려지던 것 */
     api('api_pmMine', token, pmMineKind).then((r) => {
+      if (seq !== loadPmMine.seq) return;
       if (!pmOk(r)) { failBox('#pmmList', r); return; }
       r.jobs = pmShown(r.jobs);
       $('#pmmList').innerHTML = r.jobs.length ? r.jobs.map((j) => {
@@ -4684,7 +4690,7 @@
         else extra = j.appliedAt ? '<div class="ln">' + escH(String(j.appliedAt).slice(5, 16)) + ' 지원</div>' : '';
         return pmCardHtml(j, extra);
       }).join('') : '<div class="pmempty">' + t[2] + '</div>';
-    }).catch(() => { failBox('#pmmList'); netErr(); });
+    }).catch(() => { if (seq !== loadPmMine.seq) return; failBox('#pmmList'); netErr(); });
   }
   $('#pmmBack').addEventListener('click', () => { if (!pmExt && $('#v-pmmine').classList.contains('pmck')) return pmGoBack(); openMyPage(); });
   // ───── (S176) 품앗이 확인: 맡긴 일감(지원자 고르기) · 받은 일감(지원 · 확정 · 사무실 제안) · 지난 품앗이 ─────
@@ -4708,6 +4714,7 @@
   function pmPostedCard(js) {
     const j0 = js[0], cl = pmCodeLab(js.map((j) => j.route)), lab = {}; js.forEach((j, i) => { lab[j.id] = j.route || cl.labs[i]; }); // (S208) 박스에 노선 전체 (202AB)
     const open = (j) => j.rawStatus === '모집 중' || j.rawStatus === '배차 협의중';
+    const jd = js.find(open) || js.find((j) => j.rawStatus === '배차 확정') || j0; /* (S556) 취소한 뒤 같은 날 다시 맡기면 한 카드에 묶임 → 카드 · [내용 보기] · 단가 · 입차시간은 살아 있는 일감 것으로 (예전: 맨 앞 = 취소된 일감이 열려 새 일감을 마감 · 취소 · 수정할 길이 없음) */
     const st = js.map((j) => {
       const n = (j.apps || []).filter((a) => a.status !== '확정').length;
       if (j.rawStatus === '배차 확정') return '<button type="button" class="cchip ok" disabled>' + escH(lab[j.id]) + '<small>' + escH(j.acceptedName || '확정') + '</small></button>';
@@ -4731,12 +4738,12 @@
         '<button type="button" class="btn" data-pick="' + escH(on.map((x) => x.appId).join(',')) + '" data-pickn="' + escH(p.name) + '" data-pickl="' + escH(pmCodesJoin(labs)) + '"' + (p.busy || p.work || !on.length ? ' disabled style="opacity:.45"' : '') + '>' + (on.length ? escH(pmCodesJoin(labs)) + ' 맡기기' : '코드를 고르세요') + '</button></div>';
     }).join('');
     return '<div class="pmc pmg"' + (ppl.size ? ' style="border:2px solid var(--brand)"' : '') + '>' +
-      '<div class="top" data-pjd="' + escH(j0.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
-      '<div class="ar" data-pjd="' + escH(j0.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
+      '<div class="top" data-pjd="' + escH(jd.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (jd.time ? ' · 입차 ' + escH(jd.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
+      '<div class="ar" data-pjd="' + escH(jd.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
       (j0.office ? '<div class="ln"><span class="bdg of">🏢 사무실 등록 · 먼저 지원한 기사님으로 바로 확정</span></div>' : '') +
       '<div class="cchips">' + st + '</div>' +
       (ppl.size ? '<div class="ln" style="font-weight:800;color:var(--ink);margin-top:8px">지원한 기사 ' + ppl.size + '명</div>' + rows + (js.length > 1 ? '<p class="hint" style="margin:8px 0 0">코드마다 다른 기사님을 골라도 됩니다. 고르면 그 코드의 다른 기사님에게 알림이 갑니다.</p>' : '') : '') /* (S208) 노선 1건이면 안내 빼기 */ +
-      '<div class="bot"><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(j0.id) + '">내용 보기</button></div></div>';
+      '<div class="bot"><span class="pr">' + won(jd.price) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(jd.id) + '">내용 보기</button></div></div>';
   }
   function pmAppliedCard(js) {
     const j0 = js[0], cl = pmCodeLab(js.map((j) => j.route));
@@ -4753,9 +4760,10 @@
       if (j.myApp === '지원' || j.myApp === '협의 중') { ap.push(j); return '<button type="button" class="cchip ap" disabled>' + escH(l) + '<small>지원함</small></button>'; }
       return '<button type="button" class="cchip x" disabled>' + escH(l) + '<small>' + escH(j.myApp === '지원 취소' ? '취소' : (j.myApp || j.status)) + '</small></button>';
     }).join('');
+    const jd = ok[0] || ap[0] || j0; /* (S556) 확정된 것 → 지원해 둔 것 → 맨 앞 (맡긴 기사가 취소하고 다시 올린 묶음에서 취소된 일감이 열리지 않게) */
     return '<div class="pmc pmg' + (ok.length ? ' my-ok' : '') + '">' + (ok.length ? '<div class="okline">✅ 배차 확정 · 기사스케줄 품앗이 줄에 적혔습니다</div>' : '') +
-      '<div class="top" data-pjd="' + escH((ok[0] || j0).id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
-      '<div class="ar" data-pjd="' + escH((ok[0] || j0).id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
+      '<div class="top" data-pjd="' + escH(jd.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (jd.time ? ' · 입차 ' + escH(jd.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
+      '<div class="ar" data-pjd="' + escH(jd.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
       '<div class="ln">맡긴 기사 <b>' + escH(j0.poster) + '</b>' + (ap.length && !ok.length ? ' · 고르는 중' : '') + '</div>' +
       '<div class="cchips">' + chips + '</div>' +
       '<div class="bot"><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small>' /* (S209) 예전 「1건 · 1,100원」은 받는 돈 합계처럼 보여 헷갈림 → 건당 단가 */ + '</span><span style="display:flex;gap:6px">' +
