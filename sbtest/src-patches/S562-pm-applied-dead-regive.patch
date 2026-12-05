@@ -1,0 +1,22 @@
+diff --git a/src/Index.html b/src/Index.html
+index 7b37c70..6c2e8be 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3602,7 +3602,7 @@
+         : '<button type="button" class="btn gbtn" data-ccgo="' + escH(j0.grp || j0.id) + '"' + (selN.length ? '' : ' disabled') + '>' + (selN.length ? '품앗이 지원하기' : js.some((j) => j.work) && !canN ? '지원 불가 · 출근일' : !canN && js.some((j) => j.canApply) ? '지원 불가' : '코드를 고르세요') + '</button>') + '</div></div>';
+   }
+   /** (S561) 마감한 뒤 같은 날 같은 노선을 다시 맡기면 한 카드에 묶임 → 받는 기사에게는 살아 있는 일감만 (예전: 「200AB」 옆에 「200AB 모집 마감」이 함께 보이고 · 박스가 둘이라 하나뿐인 노선이 눌러서 빠짐) */
+-  const pmTakeLive = (js) => { const keep = js.filter((j) => j.status !== '모집 마감' || !js.some((x) => x !== j && x.status !== '모집 마감' && String(x.route) === String(j.route))); return keep.length ? keep : js; };
++  const pmTakeLive = (js, raw) => { const dead = (j) => { const st = raw ? j.rawStatus : j.status; return st === '모집 마감' || (raw && st === '취소'); }; /* (S562) 받은 일감 카드는 원래 상태(rawStatus)로 · 취소된 일감도 */ const keep = js.filter((j) => !dead(j) || !js.some((x) => x !== j && !dead(x) && String(x.route) === String(j.route))); return keep.length ? keep : js; };
+   function pmTakePaint() {
+     const list = PMT.jobs.filter((j) => !j.mine && (!pmDateSel || j.date === pmDateSel));
+     const gs = pmGroupsOf(list).map((g) => pmTakeLive(g)).map((g, i) => ({ g, i, d: pmGrpState(g) ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map((x) => x.g); // (S177) 마감 · 확정된 카드는 아래로
+@@ -4760,7 +4760,7 @@
+   }
+   function pmCheckPaint() {
+     const k = pmMineKind, js = k === 'posted' ? PMC.posted : PMC.applied.filter((j) => j.myApp !== '지원 취소'); // 내가 취소한 코드는 안 보임
+-    const gs = pmGroupsOf(js);
++    const gs = pmGroupsOf(js).map((g) => (k === 'posted' ? g : pmTakeLive(g, true))); /* (S562) 받은 일감: 맡긴 기사가 마감 · 취소하고 같은 노선을 다시 맡긴 묶음은 살아 있는 일감만 (예전: 단가 · 입차시간이 옛 일감 것 · 취소된 칸이 「다른 기사」 · 마감된 칸이 「지원함」) */
+     $('#pmmList').innerHTML = gs.length ? gs.map(k === 'posted' ? pmPostedCard : pmAppliedCard).join('') : '<div class="pmempty">' + (k === 'posted' ? '맡긴 일감이 없습니다.<br>[📤 일감 주기]에서 내 스케줄 코드를 맡길 수 있습니다.' : '지원 · 확정된 품앗이가 없습니다.') + '</div>';
+   }
+   function loadPmCheck() {

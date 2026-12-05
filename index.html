@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8112ef71","vat":1796439215774,"upd":"S560 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-2d45499c","vat":1796442151249,"upd":"S563 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -237,7 +237,7 @@
   .pmc .ln b { color: var(--ink); }
   .pmc .bot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
   .pmc .pr { font-size: 17px; font-weight: 800; color: var(--brand); }
-  .pmc .pr small { font-size: 11px; color: var(--sub); font-weight: 600; margin-left: 2px; }
+  .pmc .pr small { font-size: 11px; color: var(--sub); font-weight: 600; margin-left: 2px; display: inline-block; white-space: nowrap; } /* (S563) 단추가 둘인 카드(받은 일감 확정 — 내용 보기 · 확정 취소)에서 좁은 폰이면 「건당 ·」 / 「VAT포함」으로 글 중간이 끊기던 것 → 자리가 모자라면 단가 아래로 통째로 */
   .pmc .more { border: 0; background: var(--brand-weak); color: var(--brand); border-radius: 8px; height: 36px; padding: 0 12px; font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; flex: none; }
   .bdg { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
   .bdg.k-주간 { background: #fff4d6; color: #b7791f; } .bdg.k-야간 { background: #e6e9ff; color: #3b4cc0; } .bdg.k-일택 { background: #e5f6ec; color: #11734b; }
@@ -3617,9 +3617,11 @@
       applied.length && !selN.length ? '<button type="button" class="more" data-ccx="' + escH(applied.join(',')) + '" style="background:#f2f4f6;color:#4e5968">지원 취소</button>'
         : '<button type="button" class="btn gbtn" data-ccgo="' + escH(j0.grp || j0.id) + '"' + (selN.length ? '' : ' disabled') + '>' + (selN.length ? '품앗이 지원하기' : js.some((j) => j.work) && !canN ? '지원 불가 · 출근일' : !canN && js.some((j) => j.canApply) ? '지원 불가' : '코드를 고르세요') + '</button>') + '</div></div>';
   }
+  /** (S561) 마감한 뒤 같은 날 같은 노선을 다시 맡기면 한 카드에 묶임 → 받는 기사에게는 살아 있는 일감만 (예전: 「200AB」 옆에 「200AB 모집 마감」이 함께 보이고 · 박스가 둘이라 하나뿐인 노선이 눌러서 빠짐) */
+  const pmTakeLive = (js, raw) => { const dead = (j) => { const st = raw ? j.rawStatus : j.status; return st === '모집 마감' || (raw && st === '취소'); }; /* (S562) 받은 일감 카드는 원래 상태(rawStatus)로 · 취소된 일감도 */ const keep = js.filter((j) => !dead(j) || !js.some((x) => x !== j && !dead(x) && String(x.route) === String(j.route))); return keep.length ? keep : js; };
   function pmTakePaint() {
     const list = PMT.jobs.filter((j) => !j.mine && (!pmDateSel || j.date === pmDateSel));
-    const gs = pmGroupsOf(list).map((g, i) => ({ g, i, d: pmGrpState(g) ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map((x) => x.g); // (S177) 마감 · 확정된 카드는 아래로
+    const gs = pmGroupsOf(list).map((g) => pmTakeLive(g)).map((g, i) => ({ g, i, d: pmGrpState(g) ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map((x) => x.g); // (S177) 마감 · 확정된 카드는 아래로
     $('#pmSum').textContent = (pmDateSel ? pmDay(pmDateSel) + ' · ' : '') + '일감 ' + gs.length + '건';
     $('#pmList').innerHTML = gs.length ? gs.map(pmTakeCard).join('') : '<div class="pmempty">' + (pmDateSel ? '이 날 올라온 일감이 없습니다.' : '아직 올라온 일감이 없습니다.') + '</div>';
   }
@@ -4774,7 +4776,7 @@
   }
   function pmCheckPaint() {
     const k = pmMineKind, js = k === 'posted' ? PMC.posted : PMC.applied.filter((j) => j.myApp !== '지원 취소'); // 내가 취소한 코드는 안 보임
-    const gs = pmGroupsOf(js);
+    const gs = pmGroupsOf(js).map((g) => (k === 'posted' ? g : pmTakeLive(g, true))); /* (S562) 받은 일감: 맡긴 기사가 마감 · 취소하고 같은 노선을 다시 맡긴 묶음은 살아 있는 일감만 (예전: 단가 · 입차시간이 옛 일감 것 · 취소된 칸이 「다른 기사」 · 마감된 칸이 「지원함」) */
     $('#pmmList').innerHTML = gs.length ? gs.map(k === 'posted' ? pmPostedCard : pmAppliedCard).join('') : '<div class="pmempty">' + (k === 'posted' ? '맡긴 일감이 없습니다.<br>[📤 일감 주기]에서 내 스케줄 코드를 맡길 수 있습니다.' : '지원 · 확정된 품앗이가 없습니다.') + '</div>';
   }
   function loadPmCheck() {
