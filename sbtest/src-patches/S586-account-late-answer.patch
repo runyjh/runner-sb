@@ -1,0 +1,43 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index eb77246..1c8880d 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6808,7 +6808,7 @@
+   });
+ 
+   // ───── 계정관리 (다른 서비스 계정) ─────
+-  let AC = { accounts: [], categories: [], camps: [] }, acCat = '전체', acEdit = null;
++  let AC = { accounts: [], categories: [], camps: [] }, acCat = '전체', acEdit = null, acSeq = 0;
+   const acHideT = {}; /* (S385) 계정마다 저절로 가리는 타이머 — 다시 볼 때 · 가릴 때 지움 */
+   const acShown = {}; // id → 보이는 동안의 비밀번호 (20초 뒤 다시 가림)
+   function loadAccounts() {
+@@ -6912,7 +6912,7 @@
+     const x = AC.accounts.find((a) => a.id === tr.dataset.acId); if (x) openAccount(x);
+   });
+   function openAccount(x) {
+-    acEdit = x || null;
++    acEdit = x || null; acSeq++; /* (S586) */
+     $('#acTitleH').textContent = x ? '계정 수정' : '새 계정';
+     $('#acCat').value = x ? x.category : (acCat !== '전체' ? acCat : '');
+     $('#acSvc').value = x ? x.service : ''; $('#acOwner').value = x ? x.owner : ''; $('#acId').value = x ? x.loginId : '';
+@@ -7014,15 +7014,17 @@
+     if (pw) x.password = pw; else if ($('#acPwClear').checked) x.password = '';
+     if (!x.service) return toast('서비스명을 입력해 주세요.');
+     const btn = $('#acSave'); btn.disabled = true;
++    const ed0 = acEdit, sq0 = acSeq; /* (S586) 저장하는 사이 창을 닫고 다른 계정을 열었으면 그 창을 닫지 않음(닫으면 새로 적던 비밀번호 칸도 비워짐) · 안내와 「보이던 비밀번호 지우기」는 저장한 계정 기준 */
+     api('adm_accSave', x).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      if (acEdit) delete acShown[acEdit.id];
+-      acClose(); toast(acEdit ? '계정을 고쳤습니다.' : '계정을 추가했습니다.'); loadAccounts();
++      if (ed0) delete acShown[ed0.id];
++      if (sq0 === acSeq) acClose(); toast(ed0 ? '계정을 고쳤습니다.' : '계정을 추가했습니다.'); loadAccounts();
+     }).catch(() => {}).finally(() => { btn.disabled = false; });
+   });
+   $('#acDel').addEventListener('click', () => {
+     if (!acEdit || !confirm('"' + acEdit.service + (acEdit.camp ? ' (' + acEdit.camp + ')' : '') + '" 계정을 삭제할까요?\n\n저장된 비밀번호도 함께 지워집니다. 잠시 안 쓰는 계정이면 상태를 "정지"로 바꾸세요.')) return;
+-    api('adm_accDelete', acEdit.id).then((r) => { if (!r.ok) return toast(r.msg); acClose(); toast('계정을 삭제했습니다.'); loadAccounts(); }).catch(() => {});
++    const sq0 = acSeq; /* (S586) */
++    api('adm_accDelete', acEdit.id).then((r) => { if (!r.ok) return toast(r.msg); if (sq0 === acSeq) acClose(); toast('계정을 삭제했습니다.'); loadAccounts(); }).catch(() => {});
+   });
+ 
+   // ───── 공지사항 ─────

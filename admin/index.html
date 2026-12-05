@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-3e397fba","vat":1796493340488,"upd":"S584 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1231836a","vat":1796499731621,"upd":"S590 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -894,6 +894,7 @@
   .day-panel { background: #fff; border-radius: var(--radius); padding: 16px; position: sticky; top: 16px; }
   .day-panel h3 { margin: 0 0 12px; font-size: 16px; }
   .add-row { display: grid; grid-template-columns: 104px 1fr; gap: 6px; }
+  #memoTime, .memo .edit input[data-f="time"], #dsMemoDay, #lnD { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* (S590) 글씨를 크게 쓰는 폰: 업무스케줄 시간 칸(104px) · 홈 「러너 업무스케줄」 날짜 칸(140px) · 변경이력 적용일 칸(150px)은 너비가 정해져 있음 → 글자만 커지면 「오후 12:30」 · 「2026. 12. 31.」의 끝이 잘림 → 이 칸들만 글자를 키우지 않음 (기사앱 S571 과 같은 방식 · PC 와 보통 글씨 폰은 그대로) */
   .add-row #memoCat { grid-column: 1 / -1; }
   .add-row #memoCat.hidden { display: none; }
   .add-row textarea { grid-column: 1 / -1; height: 64px; }
@@ -6535,7 +6536,7 @@
     if (!confirm(x.name + ' ' + isMd(x.date) + ' ' + (x.result || x.kind) + ' 이슈를 지울까요?' + (x.link === 'Y' ? '\n(기사스케줄 칸은 이슈를 넣기 전 값으로 돌아갑니다)' : ''))) return;
     api('adm_schIssueDel', x.id).then((r) => {
       if (!r.ok) return toast(r.msg);
-      isSyncSched(null, x.id); isApplyCells(r.cells); isClose(); (r.reIssues || []).forEach((y) => isSyncSched(y)); toast('이슈를 지웠습니다' + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 되돌림' : '') + ((r.reIssues || []).length ? ' · 되돌린 칸의 이슈 ' + r.reIssues.length + '건 다시 생김' : '') + '.'); IS.list = IS.list.filter((i) => i.id !== x.id); if ((r.reIssues || []).length) loadIssue(); else renderIssue();
+      isSyncSched(null, x.id); isApplyCells(r.cells); if (IS.cur === x) isClose(); /* (S589) 지우는 사이 창을 닫고 다른 이슈를 열었으면 그 창은 닫지 않음 */ (r.reIssues || []).forEach((y) => isSyncSched(y)); toast('이슈를 지웠습니다' + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 되돌림' : '') + ((r.reIssues || []).length ? ' · 되돌린 칸의 이슈 ' + r.reIssues.length + '건 다시 생김' : '') + '.'); IS.list = IS.list.filter((i) => i.id !== x.id); if ((r.reIssues || []).length) loadIssue(); else renderIssue();
     }).catch(() => {});
   });
   // ── 기사스케줄 칸에서 이슈가 자동으로 생겼을 때: 사유 묻기 ──
@@ -6820,7 +6821,7 @@
   });
 
   // ───── 계정관리 (다른 서비스 계정) ─────
-  let AC = { accounts: [], categories: [], camps: [] }, acCat = '전체', acEdit = null;
+  let AC = { accounts: [], categories: [], camps: [] }, acCat = '전체', acEdit = null, acSeq = 0;
   const acHideT = {}; /* (S385) 계정마다 저절로 가리는 타이머 — 다시 볼 때 · 가릴 때 지움 */
   const acShown = {}; // id → 보이는 동안의 비밀번호 (20초 뒤 다시 가림)
   function loadAccounts() {
@@ -6924,7 +6925,7 @@
     const x = AC.accounts.find((a) => a.id === tr.dataset.acId); if (x) openAccount(x);
   });
   function openAccount(x) {
-    acEdit = x || null;
+    acEdit = x || null; acSeq++; /* (S586) */
     $('#acTitleH').textContent = x ? '계정 수정' : '새 계정';
     $('#acCat').value = x ? x.category : (acCat !== '전체' ? acCat : '');
     $('#acSvc').value = x ? x.service : ''; $('#acOwner').value = x ? x.owner : ''; $('#acId').value = x ? x.loginId : '';
@@ -7026,19 +7027,21 @@
     if (pw) x.password = pw; else if ($('#acPwClear').checked) x.password = '';
     if (!x.service) return toast('서비스명을 입력해 주세요.');
     const btn = $('#acSave'); btn.disabled = true;
+    const ed0 = acEdit, sq0 = acSeq; /* (S586) 저장하는 사이 창을 닫고 다른 계정을 열었으면 그 창을 닫지 않음(닫으면 새로 적던 비밀번호 칸도 비워짐) · 안내와 「보이던 비밀번호 지우기」는 저장한 계정 기준 */
     api('adm_accSave', x).then((r) => {
       if (!r.ok) return toast(r.msg);
-      if (acEdit) delete acShown[acEdit.id];
-      acClose(); toast(acEdit ? '계정을 고쳤습니다.' : '계정을 추가했습니다.'); loadAccounts();
+      if (ed0) delete acShown[ed0.id];
+      if (sq0 === acSeq) acClose(); toast(ed0 ? '계정을 고쳤습니다.' : '계정을 추가했습니다.'); loadAccounts();
     }).catch(() => {}).finally(() => { btn.disabled = false; });
   });
   $('#acDel').addEventListener('click', () => {
     if (!acEdit || !confirm('"' + acEdit.service + (acEdit.camp ? ' (' + acEdit.camp + ')' : '') + '" 계정을 삭제할까요?\n\n저장된 비밀번호도 함께 지워집니다. 잠시 안 쓰는 계정이면 상태를 "정지"로 바꾸세요.')) return;
-    api('adm_accDelete', acEdit.id).then((r) => { if (!r.ok) return toast(r.msg); acClose(); toast('계정을 삭제했습니다.'); loadAccounts(); }).catch(() => {});
+    const sq0 = acSeq; /* (S586) */
+    api('adm_accDelete', acEdit.id).then((r) => { if (!r.ok) return toast(r.msg); if (sq0 === acSeq) acClose(); toast('계정을 삭제했습니다.'); loadAccounts(); }).catch(() => {});
   });
 
   // ───── 공지사항 ─────
-  let NT = { notices: [], camps: [], drivers: [], today: '' }, ntFilter = '전체', ntEdit = null, ntDrv = [];
+  let NT = { notices: [], camps: [], drivers: [], today: '' }, ntFilter = '전체', ntEdit = null, ntDrv = [], ntSeq = 0;
   const ntDrvName = (id) => { const d = (NT.drivers || []).find((x) => x.id === id); return d ? d.name : id; };
   const ntTgtText = (n) => [n.target || ''].concat((n.targetDrv || []).length ? [(n.targetDrv.length <= 2 ? n.targetDrv.map(ntDrvName).join(', ') : ntDrvName(n.targetDrv[0]) + ' 외 ' + (n.targetDrv.length - 1) + '명')] : []).filter(Boolean).join(' · ');
   const ntState = (n) => n.status === '숨김' ? '숨김' : n.start && n.start > NT.today ? '예약' : n.end && n.end < NT.today ? '종료' : '게시';
@@ -7094,7 +7097,7 @@
     ta.addEventListener('input', paint); ta._ntPaint = paint; paint();
   }
   function openNotice(n) {
-    ntEdit = n || null;
+    ntEdit = n || null; ntSeq++; /* (S585) 창을 열 때마다 번호 — 늦게 온 저장 · 삭제 답이 그 사이 새로 연 창을 닫지 않게 */
     $('#ntTitleH').textContent = n ? '공지 수정' : '새 공지';
     $('#ntTitle').value = n ? n.title : ''; $('#ntBody').value = n ? n.body : ''; ntColorize($('#ntBody')); $('#ntBody')._ntPaint();
     $('#ntImp').checked = !!(n && n.important);
@@ -7174,15 +7177,18 @@
     if (!n.title) return toast('제목을 입력해 주세요.');
     const btn = $('#ntSave'); btn.disabled = true;
     if (n.add.length) btn.textContent = '사진 올리는 중…';
+    const ed0 = ntEdit, sq0 = ntSeq; /* (S585) */
     api('adm_noticeSave', n).then((r) => {
       if (!r.ok) return toast(r.msg);
+      if (sq0 !== ntSeq) { toast(ed0 ? '공지를 고쳤습니다.' : '공지를 저장했습니다.'); return loadNotices(); } /* (S585) 저장하는 사이(사진을 올리면 몇 초) 창을 닫고 다른 공지를 열었으면 그 창은 닫지 않음 — 예전: 쓰던 새 공지 창이 닫히고 안내도 지금 창 기준으로 나옴 */
       ntClose(); toast(ntEdit ? '공지를 고쳤습니다.' : (n.status === '게시' ? (n.start && n.start > ymdLocal(new Date()) ? '공지를 올렸습니다. ' + n.start + ' 부터 기사 앱에 보입니다.' : '공지를 올렸습니다. 기사 앱에 바로 보입니다.') : '공지를 저장했습니다 (숨김).'));
       loadNotices();
     }).catch(() => {}).finally(() => { btn.disabled = false; btn.textContent = '저장'; });
   });
   $('#ntDel').addEventListener('click', () => {
     if (!ntEdit || !confirm('"' + ntEdit.title + '" 공지를 삭제할까요?\n\n기사 앱에서도 바로 사라집니다. 잠시 내리려면 삭제 대신 상태를 "숨김"으로 바꾸세요.')) return;
-    api('adm_noticeDelete', ntEdit.id).then((r) => { if (!r.ok) return toast(r.msg); ntClose(); toast('공지를 삭제했습니다.'); loadNotices(); }).catch(() => {});
+    const sq0 = ntSeq; /* (S585) */
+    api('adm_noticeDelete', ntEdit.id).then((r) => { if (!r.ok) return toast(r.msg); if (sq0 === ntSeq) ntClose(); toast('공지를 삭제했습니다.'); loadNotices(); }).catch(() => {});
   });
 
   // ───── 업무스케줄 ─────
@@ -8287,7 +8293,7 @@
   const ORPHAN = '__none__';            // 캠프가 지정되지 않은 노선 모음
   const GK = ['g1', 'g2', 'g3', 'g4', 'g5'];
   const CODE_RE = /^[0-9A-Z가-힣_-]+$/;
-  let curCamp = null, rsel = new Set(), rmEdit = null;
+  let curCamp = null, rsel = new Set(), rmEdit = null, rmSeq = 0;
   const rtf = { q: '', g1: '', g2: '', g3: '', g4: '', g5: '', status: '' };
   const koSort = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true });
   const normCode = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
@@ -10714,7 +10720,7 @@
 
   // 노선 추가 (여러 개 한 번에)
   function openRouteAdd() {
-    rmEdit = null;
+    rmEdit = null; rmSeq++; /* (S588) */
     $('#rmTitle').textContent = (campById(curCamp) || {}).name + ' · 노선 추가';
     $('#rmBody').innerHTML = '<div class="field"><label class="lb" for="rmCodes">노선코드 — 여러 개는 줄바꿈, 쉼표, 띄어쓰기로 구분</label>' +
       '<textarea class="inp code-inp" id="rmCodes" style="height:110px" placeholder="110ABCD&#10;110ABCE&#10;111ABCD" spellcheck="false"></textarea></div>' +
@@ -10748,7 +10754,7 @@
   // 노선 수정
   function openRouteEdit(id) {
     const r = RT.routes.find((x) => x.id === id); if (!r) return;
-    rmEdit = r;
+    rmEdit = r; rmSeq++; /* (S588) */
     const camps = sortedCamps(), known = !!campById(r.campId);
     $('#rmTitle').textContent = '노선 수정';
     $('#rmBody').innerHTML =
@@ -10784,10 +10790,11 @@
       const camp = curCamp, text = parseCodes().filter((x) => !x.st).map((x) => x.code).join('\n');
       if (!text) return toast('추가할 노선코드가 없습니다.');
       b.disabled = true;
+      const sq0 = rmSeq; /* (S588) 저장하는 사이 창을 닫고 다른 노선 창을 열었으면 그 창은 닫지 않음 */
       return api('adm_routeBulkAdd', camp, text).then((r) => {
         if (!r.ok) return toast(r.msg);
         r.routes.forEach(patchRoute);
-        $('#routeModal').classList.add('hidden');
+        if (sq0 === rmSeq) $('#routeModal').classList.add('hidden');
         renderCampList(); if (curCamp === camp) renderCampMain();
         toast(r.routes.length + '개 노선을 추가했습니다.' + (r.skipped.length ? ' (' + r.skipped.length + '개는 이미 있어 건너뜀)' : ''));
       }).catch(() => {}).finally(() => { b.disabled = false; });
@@ -10805,10 +10812,11 @@
     { const ge = $('#rmGuide'); if (ge && ge.value.trim() !== (r0.guide || '')) f.guide = ge.value.trim(); }
     if (Object.keys(f).length === 2) { $('#routeModal').classList.add('hidden'); return; }
     b.disabled = true;
+    const sq0 = rmSeq; /* (S588) */
     api('adm_routeSave', f).then((r) => {
       if (!r.ok) return toast(r.msg);
       patchRoute(r.route);
-      $('#routeModal').classList.add('hidden');
+      if (sq0 === rmSeq) $('#routeModal').classList.add('hidden');
       renderCampList(); renderCampMain();
       toast(f.campId ? '"' + campById(f.campId).name + '" 캠프로 옮겼습니다.' : '저장했습니다.');
       if (f.status === '정지') lnAskEnd([r.route]);
@@ -10817,9 +10825,10 @@
   $('#rmDel').addEventListener('click', () => {
     const r0 = rmEdit; if (!r0) return;
     if (!confirm('노선 ' + cutEul(r0.code) + ' 삭제할까요?\n되돌릴 수 없습니다. 잠시 쓰지 않는 노선이면 "정지"를 권장합니다.')) return;
+    const sq0 = rmSeq; /* (S588) */
     api('adm_routeDelete', [r0.id]).then((r) => {
       if (!r.ok) return toast(r.msg);
-      dropRoutes(r.deleted); $('#routeModal').classList.add('hidden');
+      dropRoutes(r.deleted); if (sq0 === rmSeq) $('#routeModal').classList.add('hidden');
       renderCampList(); renderCampMain(); toast('삭제했습니다.');
     }).catch(() => {});
   });
@@ -18718,11 +18727,12 @@
   $('#tiSave').addEventListener('click', () => {
     const t = TX.cur, body = Object.assign({}, t, { items: t.items.filter((i) => i.name || i.price) });
     $('#tiSave').disabled = true;
-    api('adm_tiSave', body).then((r) => { if (!r.ok) return toast(r.msg); toast('저장했습니다.'); TX.dirty = false; $('#tiModal').classList.add('hidden'); loadTax(); }).catch(() => {}).finally(() => { $('#tiSave').disabled = false; });
+    api('adm_tiSave', body).then((r) => { if (!r.ok) return toast(r.msg); toast('저장했습니다.'); if (TX.cur === t) { TX.dirty = false; $('#tiModal').classList.add('hidden'); } /* (S587) 저장하는 사이 창을 닫고 다른 계산서를 열었으면 그 창은 닫지 않고 「고친 내용 있음」 표시도 그대로 */ loadTax(); }).catch(() => {}).finally(() => { $('#tiSave').disabled = false; });
   });
   $('#tiDel').addEventListener('click', () => {
     if (!TX.cur.id || !confirm('이 세금계산서를 지울까요?')) return;
-    api('adm_tiBulk', [TX.cur.id], 'delete').then((r) => { if (!r.ok) return toast(r.msg); toast('지웠습니다.'); TX.sel.delete(TX.cur.id); $('#tiModal').classList.add('hidden'); loadTax(); }).catch(() => {});
+    const t0 = TX.cur; /* (S587) */
+    api('adm_tiBulk', [t0.id], 'delete').then((r) => { if (!r.ok) return toast(r.msg); toast('지웠습니다.'); TX.sel.delete(t0.id); if (TX.cur === t0) $('#tiModal').classList.add('hidden'); loadTax(); }).catch(() => {});
   });
   /** 그림 버튼: 내 컴퓨터로 받고 + 구글 드라이브 세금계산서 폴더의 '연도/월' 폴더(작성일자 기준 · 없으면 만듦)에도 저장 */
   function tiPngGo(copy, btn) {

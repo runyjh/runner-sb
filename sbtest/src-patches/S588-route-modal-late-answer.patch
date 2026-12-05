@@ -1,0 +1,69 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index d00ab08..1aad44e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8280,7 +8280,7 @@
+   const ORPHAN = '__none__';            // 캠프가 지정되지 않은 노선 모음
+   const GK = ['g1', 'g2', 'g3', 'g4', 'g5'];
+   const CODE_RE = /^[0-9A-Z가-힣_-]+$/;
+-  let curCamp = null, rsel = new Set(), rmEdit = null;
++  let curCamp = null, rsel = new Set(), rmEdit = null, rmSeq = 0;
+   const rtf = { q: '', g1: '', g2: '', g3: '', g4: '', g5: '', status: '' };
+   const koSort = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true });
+   const normCode = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+@@ -10707,7 +10707,7 @@
+ 
+   // 노선 추가 (여러 개 한 번에)
+   function openRouteAdd() {
+-    rmEdit = null;
++    rmEdit = null; rmSeq++; /* (S588) */
+     $('#rmTitle').textContent = (campById(curCamp) || {}).name + ' · 노선 추가';
+     $('#rmBody').innerHTML = '<div class="field"><label class="lb" for="rmCodes">노선코드 — 여러 개는 줄바꿈, 쉼표, 띄어쓰기로 구분</label>' +
+       '<textarea class="inp code-inp" id="rmCodes" style="height:110px" placeholder="110ABCD&#10;110ABCE&#10;111ABCD" spellcheck="false"></textarea></div>' +
+@@ -10741,7 +10741,7 @@
+   // 노선 수정
+   function openRouteEdit(id) {
+     const r = RT.routes.find((x) => x.id === id); if (!r) return;
+-    rmEdit = r;
++    rmEdit = r; rmSeq++; /* (S588) */
+     const camps = sortedCamps(), known = !!campById(r.campId);
+     $('#rmTitle').textContent = '노선 수정';
+     $('#rmBody').innerHTML =
+@@ -10777,10 +10777,11 @@
+       const camp = curCamp, text = parseCodes().filter((x) => !x.st).map((x) => x.code).join('\n');
+       if (!text) return toast('추가할 노선코드가 없습니다.');
+       b.disabled = true;
++      const sq0 = rmSeq; /* (S588) 저장하는 사이 창을 닫고 다른 노선 창을 열었으면 그 창은 닫지 않음 */
+       return api('adm_routeBulkAdd', camp, text).then((r) => {
+         if (!r.ok) return toast(r.msg);
+         r.routes.forEach(patchRoute);
+-        $('#routeModal').classList.add('hidden');
++        if (sq0 === rmSeq) $('#routeModal').classList.add('hidden');
+         renderCampList(); if (curCamp === camp) renderCampMain();
+         toast(r.routes.length + '개 노선을 추가했습니다.' + (r.skipped.length ? ' (' + r.skipped.length + '개는 이미 있어 건너뜀)' : ''));
+       }).catch(() => {}).finally(() => { b.disabled = false; });
+@@ -10798,10 +10799,11 @@
+     { const ge = $('#rmGuide'); if (ge && ge.value.trim() !== (r0.guide || '')) f.guide = ge.value.trim(); }
+     if (Object.keys(f).length === 2) { $('#routeModal').classList.add('hidden'); return; }
+     b.disabled = true;
++    const sq0 = rmSeq; /* (S588) */
+     api('adm_routeSave', f).then((r) => {
+       if (!r.ok) return toast(r.msg);
+       patchRoute(r.route);
+-      $('#routeModal').classList.add('hidden');
++      if (sq0 === rmSeq) $('#routeModal').classList.add('hidden');
+       renderCampList(); renderCampMain();
+       toast(f.campId ? '"' + campById(f.campId).name + '" 캠프로 옮겼습니다.' : '저장했습니다.');
+       if (f.status === '정지') lnAskEnd([r.route]);
+@@ -10810,9 +10812,10 @@
+   $('#rmDel').addEventListener('click', () => {
+     const r0 = rmEdit; if (!r0) return;
+     if (!confirm('노선 ' + cutEul(r0.code) + ' 삭제할까요?\n되돌릴 수 없습니다. 잠시 쓰지 않는 노선이면 "정지"를 권장합니다.')) return;
++    const sq0 = rmSeq; /* (S588) */
+     api('adm_routeDelete', [r0.id]).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      dropRoutes(r.deleted); $('#routeModal').classList.add('hidden');
++      dropRoutes(r.deleted); if (sq0 === rmSeq) $('#routeModal').classList.add('hidden');
+       renderCampList(); renderCampMain(); toast('삭제했습니다.');
+     }).catch(() => {});
+   });

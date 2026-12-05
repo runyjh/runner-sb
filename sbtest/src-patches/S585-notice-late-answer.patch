@@ -1,0 +1,42 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index dabe2e5..eb77246 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7026,7 +7026,7 @@
+   });
+ 
+   // ───── 공지사항 ─────
+-  let NT = { notices: [], camps: [], drivers: [], today: '' }, ntFilter = '전체', ntEdit = null, ntDrv = [];
++  let NT = { notices: [], camps: [], drivers: [], today: '' }, ntFilter = '전체', ntEdit = null, ntDrv = [], ntSeq = 0;
+   const ntDrvName = (id) => { const d = (NT.drivers || []).find((x) => x.id === id); return d ? d.name : id; };
+   const ntTgtText = (n) => [n.target || ''].concat((n.targetDrv || []).length ? [(n.targetDrv.length <= 2 ? n.targetDrv.map(ntDrvName).join(', ') : ntDrvName(n.targetDrv[0]) + ' 외 ' + (n.targetDrv.length - 1) + '명')] : []).filter(Boolean).join(' · ');
+   const ntState = (n) => n.status === '숨김' ? '숨김' : n.start && n.start > NT.today ? '예약' : n.end && n.end < NT.today ? '종료' : '게시';
+@@ -7082,7 +7082,7 @@
+     ta.addEventListener('input', paint); ta._ntPaint = paint; paint();
+   }
+   function openNotice(n) {
+-    ntEdit = n || null;
++    ntEdit = n || null; ntSeq++; /* (S585) 창을 열 때마다 번호 — 늦게 온 저장 · 삭제 답이 그 사이 새로 연 창을 닫지 않게 */
+     $('#ntTitleH').textContent = n ? '공지 수정' : '새 공지';
+     $('#ntTitle').value = n ? n.title : ''; $('#ntBody').value = n ? n.body : ''; ntColorize($('#ntBody')); $('#ntBody')._ntPaint();
+     $('#ntImp').checked = !!(n && n.important);
+@@ -7162,15 +7162,18 @@
+     if (!n.title) return toast('제목을 입력해 주세요.');
+     const btn = $('#ntSave'); btn.disabled = true;
+     if (n.add.length) btn.textContent = '사진 올리는 중…';
++    const ed0 = ntEdit, sq0 = ntSeq; /* (S585) */
+     api('adm_noticeSave', n).then((r) => {
+       if (!r.ok) return toast(r.msg);
++      if (sq0 !== ntSeq) { toast(ed0 ? '공지를 고쳤습니다.' : '공지를 저장했습니다.'); return loadNotices(); } /* (S585) 저장하는 사이(사진을 올리면 몇 초) 창을 닫고 다른 공지를 열었으면 그 창은 닫지 않음 — 예전: 쓰던 새 공지 창이 닫히고 안내도 지금 창 기준으로 나옴 */
+       ntClose(); toast(ntEdit ? '공지를 고쳤습니다.' : (n.status === '게시' ? (n.start && n.start > ymdLocal(new Date()) ? '공지를 올렸습니다. ' + n.start + ' 부터 기사 앱에 보입니다.' : '공지를 올렸습니다. 기사 앱에 바로 보입니다.') : '공지를 저장했습니다 (숨김).'));
+       loadNotices();
+     }).catch(() => {}).finally(() => { btn.disabled = false; btn.textContent = '저장'; });
+   });
+   $('#ntDel').addEventListener('click', () => {
+     if (!ntEdit || !confirm('"' + ntEdit.title + '" 공지를 삭제할까요?\n\n기사 앱에서도 바로 사라집니다. 잠시 내리려면 삭제 대신 상태를 "숨김"으로 바꾸세요.')) return;
+-    api('adm_noticeDelete', ntEdit.id).then((r) => { if (!r.ok) return toast(r.msg); ntClose(); toast('공지를 삭제했습니다.'); loadNotices(); }).catch(() => {});
++    const sq0 = ntSeq; /* (S585) */
++    api('adm_noticeDelete', ntEdit.id).then((r) => { if (!r.ok) return toast(r.msg); if (sq0 === ntSeq) ntClose(); toast('공지를 삭제했습니다.'); loadNotices(); }).catch(() => {});
+   });
+ 
+   // ───── 업무스케줄 ─────
