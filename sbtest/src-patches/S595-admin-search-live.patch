@@ -1,0 +1,66 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 7c7577d..fb9d67c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3789,12 +3789,14 @@
+    * 검색칸 공통: 한글(IME) 조합 중에는 표를 다시 그리지 않고, 글자가 완성되면 그린다.
+    * (조합 중에 화면을 고치면 환경에 따라 'ㅎㅘㅇ' 처럼 글자가 깨지거나 입력이 막힘)
+    */
++  /* (S595) 한글을 치는 중에도 「글자 하나가 다 된 때」마다 찾는다 — 예전엔 조합 중 입력을 모두 건너뛰어, 「홍길동」을 치면 목록이 「홍길ㄷ」(0줄)에서 멈췄다(빈칸 · Enter 를 눌러야 맞게 됨). 낱자(ㄷ · ㅗ)로 끝난 동안만 기다린다 */
++  const imeMid = (v) => /[\u3131-\u3163]$/.test(String(v == null ? '' : v));
+   function onSearch(el, fn) {
+     let composing = false, timer = 0;
+-    const run = () => { clearTimeout(timer); timer = setTimeout(fn, 80); };
++    const run = () => { clearTimeout(timer); timer = setTimeout(() => { if (composing && imeMid(el.value)) return; fn(); }, 80); };
+     el.addEventListener('compositionstart', () => { composing = true; });
+     el.addEventListener('compositionend', () => { composing = false; run(); });
+-    el.addEventListener('input', (e) => { if (composing || e.isComposing) return; run(); });
++    el.addEventListener('input', () => { run(); });
+   }
+   // 위임 방식 검색칸(노선 필터 등): 조합이 끝나면 input 을 한 번 더 보내 결과를 그린다
+   document.addEventListener('compositionend', (e) => {
+@@ -5274,7 +5276,7 @@
+   }
+   $('#evMonth').addEventListener('change', (e) => { EV.rows = []; loadEinv(e.target.value); });
+   $('#evReload').addEventListener('click', () => (EY.mode === 'year' ? loadEinvYear() : loadEinv()));
+-  $('#evQ').addEventListener('input', (e) => { if (!e.isComposing) renderEinv(); });
++  $('#evQ').addEventListener('input', (e) => { if (!e.isComposing || !imeMid(e.target.value)) renderEinv(); });
+   $('#evTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-evt]'); if (b) { EV.tab = b.dataset.evt; EV.keep.clear(); renderEinv(); } });
+   $('#evAll').addEventListener('change', (e) => { $$('#evRows [data-evck]').forEach((c) => { c.checked = e.target.checked; if (e.target.checked) EV.sel.add(c.dataset.evck); else EV.sel.delete(c.dataset.evck); }); evSelPaint(); });
+   $('#evRows').addEventListener('change', (e) => {
+@@ -5416,7 +5418,7 @@
+   $('#evMode').addEventListener('click', (e) => { const b = e.target.closest('[data-evm]'); if (b && b.dataset.evm !== EY.mode) evModeSet(b.dataset.evm); });
+   $('#eyYear').addEventListener('change', (e) => { EY.open = ''; loadEinvYear(e.target.value); });
+   $('#eyFrom').addEventListener('change', (e) => { EY.fromMsg = 1; loadEinvYear(EY.year, e.target.value); }); /* (S367) 저장된 뒤에 「바꿨습니다」 */
+-  $('#eyQ').addEventListener('input', (e) => { if (!e.isComposing) renderEinvYear(); });
++  $('#eyQ').addEventListener('input', (e) => { if (!e.isComposing || !imeMid(e.target.value)) renderEinvYear(); });
+   $('#eyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-eyt]'); if (b) { EY.tab = b.dataset.eyt; EY.keep.clear(); renderEinvYear(); } });
+   $('#eyRows').addEventListener('click', (e) => {
+     const c = e.target.closest('[data-eym]');
+@@ -5533,7 +5535,7 @@
+   }
+   $('#irMonth').addEventListener('change', (e) => { IR.rows = []; loadInsRep(e.target.value); });
+   $('#irReload').addEventListener('click', () => (IY.mode === 'year' ? loadInsYear() : loadInsRep()));
+-  $('#irQ').addEventListener('input', (e) => { if (!e.isComposing) renderInsRep(); });
++  $('#irQ').addEventListener('input', (e) => { if (!e.isComposing || !imeMid(e.target.value)) renderInsRep(); });
+   // ── 산재/고용 연간 보기: 기사 × 월 신고 현황 · 미신고자 · 기사별 1년 내역 (adm_insYear) ──
+   const IY = { mode: 'month', year: '', info: null, tab: '미신고 있는 기사', open: '', seq: 0, keep: new Set(), sel: new Set(), bm: '' };
+   function irModeSet(mode) {
+@@ -5751,7 +5753,7 @@
+   $('#irMode').addEventListener('click', (e) => { const b = e.target.closest('[data-irm]'); if (b && b.dataset.irm !== IY.mode) irModeSet(b.dataset.irm); });
+   $('#iyYear').addEventListener('change', (e) => { IY.open = ''; loadInsYear(e.target.value); });
+   $('#iyFrom').addEventListener('change', (e) => { IY.fromMsg = 1; loadInsYear(IY.year, e.target.value); }); /* (S367) */
+-  $('#iyQ').addEventListener('input', (e) => { if (!e.isComposing) renderInsYear(); });
++  $('#iyQ').addEventListener('input', (e) => { if (!e.isComposing || !imeMid(e.target.value)) renderInsYear(); });
+   $('#iyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-iyt]'); if (b) { IY.tab = b.dataset.iyt; IY.keep.clear(); renderInsYear(); } });
+   $('#iyRows').addEventListener('click', (e) => {
+     if (e.target.closest('td.ck')) return; // 선택 칸은 줄 펼치기와 따로
+@@ -6280,7 +6282,7 @@
+   $('#isQuick').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; isQuick(b.dataset.q); loadIssue(); });
+   $('#isFrom').addEventListener('change', () => { $$('#isQuick button').forEach((x) => x.classList.remove('on')); loadIssue(); });
+   $('#isTo').addEventListener('change', () => { $$('#isQuick button').forEach((x) => x.classList.remove('on')); loadIssue(); });
+-  $('#isQ').addEventListener('input', (e) => { if (!e.isComposing) renderIssue(); });
++  $('#isQ').addEventListener('input', (e) => { if (!e.isComposing || !imeMid(e.target.value)) renderIssue(); });
+   $('#isQ').addEventListener('compositionend', renderIssue);
+   $('#isMiOnly').addEventListener('change', renderIssue);
+   $('#isReload').addEventListener('click', loadIssue);
