@@ -1,0 +1,35 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 44a8888..7b51dd0 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -5114,7 +5114,9 @@
+   }
+   // (S225) 매일 자동 점검 보고 카드 (PC 홈 오른쪽 · 휴대폰 홈 아래 공용): K = 최근 요약 · rows = 최근 보고들 · open = 펼쳤는지
+   const CKR = { rows: null, busy: false, open: false, mob: null };
+-  function chkLoad(done) { if (CKR.busy) return; CKR.busy = true; api('adm_checkReports').then((r) => { if (r && r.ok) CKR.rows = r.rows || []; }).catch(() => {}).finally(() => { CKR.busy = false; CKR.at = Date.now(); done && done(); }); }
++  /** (S582) soft = 화면을 그리다가 스스로 부름(휴대폰 홈): 보고를 못 받았을 때(끊김 · 서버 거절) 그릴 때마다 곧바로 다시 요청해 끝없이 되풀이되던 것 → 못 받은 뒤 1분 안에는 다시 묻지 않음 (단추를 눌러 부를 때는 그대로 바로) */
++  function chkLoad(done) { const soft = arguments[1]; if (CKR.busy || (soft && !CKR.rows && Date.now() - (CKR.failAt || 0) < 60000)) return; CKR.busy = true; api('adm_checkReports').then((r) => { if (r && r.ok) CKR.rows = r.rows || []; }).catch(() => {}).finally(() => { CKR.busy = false; CKR.at = Date.now(); CKR.failAt = CKR.rows ? 0 : Date.now(); done && done(); }); }
++  const chkWait = () => '<div class="db-load">' + (CKR.failAt ? '불러오지 못했습니다 · 잠시 후 다시 열어 주세요' : '불러오는 중…') + '</div>'; /* (S582) */
+   /** (S459) 받아 둔 보고 목록이 낡았는지 — 점검이 2시간마다 같은 날 보고를 이어 채우므로 날짜만 봐서는 모름. K(홈 요약)가 있으면 목록 맨 앞과 견주고, 없으면(휴대폰 홈) 받은 지 10분이 넘었는지 */
+   function chkStale(K) {
+     if (!CKR.rows || CKR.busy) return false;
+@@ -5131,7 +5133,7 @@
+     return (K.urgent ? '<div class="ck-u">급함 · ' + esc(K.urgent) + '</div>' : '') + '<div class="hm-chips">' + chip('올린 것 ' + K.up, K.up ? 'g' : 'n') + chip('「올려」 대기 ' + K.wait, K.wait ? 'y' : 'n') + chip('남은 것 ' + K.left, K.left ? 'r' : 'n') + (K.total ? chip('진행 ' + K.done + ' / ' + K.total) : '') + '</div>' +
+       (K.sum ? '<div class="ck-s" style="margin-top:6px">' + esc(K.sum) + '</div>' : '') +
+       '<button type="button" class="btn sm ghost" data-chkopen="1" style="margin-top:8px">' + (CKR.open ? '접기' : '자세히 보기') + '</button>' +
+-      (CKR.open ? '<div class="ck-list">' + (CKR.rows ? (CKR.rows.length ? CKR.rows.slice(0, 7).map(kd).join('') : '<div class="db-empty">보고가 없습니다</div>') : '<div class="db-load">불러오는 중…</div>') + '</div>' : '');
++      (CKR.open ? '<div class="ck-list">' + (CKR.rows ? (CKR.rows.length ? CKR.rows.slice(0, 7).map(kd).join('') : '<div class="db-empty">보고가 없습니다</div>') : chkWait()) + '</div>' : '');
+   }
+   const chkSum = (x) => x ? { d: x.d, sum: x.sum, urgent: x.urgent, up: x.up.length, wait: x.wait.length, left: x.left.length, done: x.done, total: x.total } : null;
+   function dhSideHtml() {
+@@ -13518,8 +13520,8 @@
+         '<div class="td-q">' + q('sched', '📅', '스케줄') + q('issue', '🚩', '이슈') + q('pumasi', '' + PMI + '', '품앗이') + q('memo', '🗒', '업무스케줄') + q('notice', '📢', '공지') + q('perf', '📊', '수행률') + '</div>' +
+         (T.pm.length || T.yc.length ? '<div class="smb-card"><p class="td-h">품앗이 · 용차</p>' + T.pm.map((x) => row(x, (x.s ? x.s + ' · ' : '') + '배차 확정')).join('') + T.yc.map((x) => row(x, '용차 · ' + (x.s || ''))).join('') + '</div>' : '') +
+         (T.is.length || T.nt.length ? '<div class="smb-card"><p class="td-h">이슈 · 지시</p>' + T.is.map((x) => row(x, x.s || '')).join('') + T.nt.map((x) => row(x, x.s || '')).join('') + '</div>' : '') +
+-        '<div class="smb-card" id="mChk"><p class="td-h">자동 점검' + (CKR.rows && CKR.rows[0] ? ' <small style="font-weight:500;color:var(--sub)">' + dhMd(CKR.rows[0].d) + '</small>' : '') + '</p>' + (CKR.rows ? chkBody(chkSum(CKR.rows[0])) : '<div class="db-load">불러오는 중…</div>') + '</div>'; // (S225)
+-      CKR.mob = paintMob; if (!CKR.rows || chkStale(null)) chkLoad(() => { if (document.querySelector('#mChk')) paintMob(); }); /* (S459) 받은 지 10분이 넘었으면 다시 */
++        '<div class="smb-card" id="mChk"><p class="td-h">자동 점검' + (CKR.rows && CKR.rows[0] ? ' <small style="font-weight:500;color:var(--sub)">' + dhMd(CKR.rows[0].d) + '</small>' : '') + '</p>' + (CKR.rows ? chkBody(chkSum(CKR.rows[0])) : chkWait()) + '</div>'; // (S225)
++      CKR.mob = paintMob; if (!CKR.rows || chkStale(null)) chkLoad(() => { if (document.querySelector('#mChk')) paintMob(); }, true); /* (S459) 받은 지 10분이 넘었으면 다시 */
+       // 오늘 업무: 5건 높이까지만 보이고 나머지는 상자 안에서 밀어 본다 (줄 높이가 제각각이라 6번째 줄 위치로 잰다)
+       const ml = box.querySelector('.td-ml');
+       if (ml && ml.children.length > 5) { ml.style.maxHeight = (ml.children[5].offsetTop - ml.children[0].offsetTop) + 'px'; ml.scrollTop = mlTop; }

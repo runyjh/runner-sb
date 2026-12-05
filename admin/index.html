@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8cae4083","vat":1796485040690,"upd":"S581 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-3e397fba","vat":1796493340488,"upd":"S584 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -222,7 +222,7 @@
   .cfg-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; } .cfg-bar .search { flex: 1; min-width: 200px; }
   .ui-chips .tab { border-radius: 999px; }
   html.m .cfg-g2, html.m .cfg-cards { grid-template-columns: 1fr; }
-  html.m .cfg-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } html.m .cfg-tabs button { padding: 8px 2px; font-size: 13px; white-space: nowrap; text-align: center; justify-content: center; }
+  html.m .cfg-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } html.m .cfg-tabs button { padding: 8px 2px; font-size: 13px; white-space: normal; word-break: keep-all; text-align: center; justify-content: center; } /* (S584) 글씨를 크게 쓰는 폰: 탭 글이 칸보다 길면 화면이 옆으로 밀리던 것 → 칸 안에서 줄 바꿈 (보통 글씨는 그대로 한 줄) */
   /* 올인원 설정 · 화면 문구 */
   .uitbl td { vertical-align: middle; } .uitbl td.w { color: var(--sub); font-size: 12px; white-space: nowrap; } .uitbl td.d { color: #8b95a1; }
   .uitbl input.inp, .uitbl textarea.inp { height: 34px; } .uitbl textarea.inp { height: auto; min-height: 90px; padding: 8px 10px; line-height: 1.55; font-size: 12.5px; resize: vertical; }
@@ -3599,6 +3599,8 @@
   /** (S330) 목록을 못 받아 왔을 때: 「불러오는 중…」 줄 · 글을 그대로 두지 않음 (받아 둔 목록이 있으면 그대로) */
   /** (S377) 빙글빙글만 돌고 있는 자리: 못 받아 왔으면 안내 글로 바꿈 (이미 그려진 화면은 그대로) */
   function spinFail(sel) { const el = typeof sel === 'string' ? $(sel) : sel, sp = el && el.querySelector('.spin'); if (sp) sp.outerHTML = '<div class="sub" style="text-align:center">불러오지 못했습니다 · 잠시 후 다시 열어 주세요</div>'; }
+  /** (S583) 「불러오는 중…」 글만 남은 칸: 못 받았으면 그 글을 바꿈 (이미 그려진 것은 그대로) */
+  function waitFail(sel, msg) { const el = $(sel); if (!el) return; $$('*', el).forEach((x) => { if (!x.children.length && /불러오는 중…\s*$/.test(x.textContent)) x.textContent = msg || '불러오지 못했습니다 · 잠시 후 다시 열어 주세요'; }); }
   function loadFail(sel) { const el = $(sel), t = el && (el.matches('tbody') ? el.querySelector('td.sub[colspan]') : el.querySelector('.sub') || el); if (t && /불러오는 중/.test(t.textContent)) t.textContent = '불러오지 못했습니다 · 잠시 후 다시 열어 주세요'; }
   async function api(fn, ...args) {
     let r;
@@ -5099,14 +5101,14 @@
     if (!fresh && DHD.a && Date.now() - DHD.at < 60000) return;
     DHD.at = Date.now();
     if (!DHD.a) { const ka = keepP.get('home'), ks = keepP.get('homeStl'); if (ka) { DHD.a = ka; if (ks && !DHD.s) DHD.s = ks; dhPaint(); } } // 지난번 내용 먼저
-    api('adm_home', !!fresh).then((r) => { if (r && r.ok) { DHD.a = r; dhPaint(); keepP.set('home', '', r); } }).catch(() => {});
+    api('adm_home', !!fresh).then((r) => { if (r && r.ok) { DHD.fail = false; DHD.a = r; dhPaint(); keepP.set('home', '', r); } else if (!DHD.a) { DHD.fail = true; dhPaint(); } }).catch(() => { if (!DHD.a) { DHD.fail = true; dhPaint(); } }); /* (S583) 못 받았으면 「불러오는 중…」으로 남기지 않음 */
     setTimeout(() => api('adm_homeStl', !!fresh).then((r) => { if (r && r.ok) { DHD.s = r; dhPaint(); keepP.set('homeStl', '', r); } }).catch(() => {}), fresh ? 0 : 1200); // 정산 계산이 들어가 조금 뒤에
   }
   function dhPaint() { if (currentView !== 'dash') return; if (!dsTerms().length) $('#dsRes').innerHTML = dhHtml(); $('#hmSide').innerHTML = dhSideHtml(); }
   function dhTodo() { const A = DHD.a, S = DHD.s; return ((A && A.todo) || []).concat((S && S.todo) || []).sort((x, y) => (x.lv === y.lv ? 0 : x.lv === 'r' ? -1 : 1)); }
   function dhHtml() {
     const A = DHD.a;
-    if (!A) return '<div class="db-card"><div class="db-load">오늘 현황을 불러오는 중…</div></div>';
+    if (!A) return '<div class="db-card"><div class="db-load">' + (DHD.fail ? '오늘 현황을 불러오지 못했습니다 · 잠시 후 다시 열어 주세요' : '오늘 현황을 불러오는 중…') + '</div></div>';
     const T = A.tiles || {}, n = (v) => (v == null ? '-' : v);
     const tile = (cls, l, v, sub, go) => '<button type="button" class="hm-tile ' + cls + '"' + (go ? ' data-dsgo="' + go + '"' : '') + '><small>' + l + '</small><b>' + n(v) + '</b><em>' + sub + '</em></button>';
     const tiles = '<div class="hm-tiles">' + tile('ok', '오늘 근무', T.work, '내일 ' + n(T.workTom), 'sched') + tile('', '휴무 · 병가', T.off, '병가 ' + n(T.sick), 'sched') +
@@ -5126,7 +5128,9 @@
   }
   // (S225) 매일 자동 점검 보고 카드 (PC 홈 오른쪽 · 휴대폰 홈 아래 공용): K = 최근 요약 · rows = 최근 보고들 · open = 펼쳤는지
   const CKR = { rows: null, busy: false, open: false, mob: null };
-  function chkLoad(done) { if (CKR.busy) return; CKR.busy = true; api('adm_checkReports').then((r) => { if (r && r.ok) CKR.rows = r.rows || []; }).catch(() => {}).finally(() => { CKR.busy = false; CKR.at = Date.now(); done && done(); }); }
+  /** (S582) soft = 화면을 그리다가 스스로 부름(휴대폰 홈): 보고를 못 받았을 때(끊김 · 서버 거절) 그릴 때마다 곧바로 다시 요청해 끝없이 되풀이되던 것 → 못 받은 뒤 1분 안에는 다시 묻지 않음 (단추를 눌러 부를 때는 그대로 바로) */
+  function chkLoad(done) { const soft = arguments[1]; if (CKR.busy || (soft && !CKR.rows && Date.now() - (CKR.failAt || 0) < 60000)) return; CKR.busy = true; api('adm_checkReports').then((r) => { if (r && r.ok) CKR.rows = r.rows || []; }).catch(() => {}).finally(() => { CKR.busy = false; CKR.at = Date.now(); CKR.failAt = CKR.rows ? 0 : Date.now(); done && done(); }); }
+  const chkWait = () => '<div class="db-load">' + (CKR.failAt ? '불러오지 못했습니다 · 잠시 후 다시 열어 주세요' : '불러오는 중…') + '</div>'; /* (S582) */
   /** (S459) 받아 둔 보고 목록이 낡았는지 — 점검이 2시간마다 같은 날 보고를 이어 채우므로 날짜만 봐서는 모름. K(홈 요약)가 있으면 목록 맨 앞과 견주고, 없으면(휴대폰 홈) 받은 지 10분이 넘었는지 */
   function chkStale(K) {
     if (!CKR.rows || CKR.busy) return false;
@@ -5143,7 +5147,7 @@
     return (K.urgent ? '<div class="ck-u">급함 · ' + esc(K.urgent) + '</div>' : '') + '<div class="hm-chips">' + chip('올린 것 ' + K.up, K.up ? 'g' : 'n') + chip('「올려」 대기 ' + K.wait, K.wait ? 'y' : 'n') + chip('남은 것 ' + K.left, K.left ? 'r' : 'n') + (K.total ? chip('진행 ' + K.done + ' / ' + K.total) : '') + '</div>' +
       (K.sum ? '<div class="ck-s" style="margin-top:6px">' + esc(K.sum) + '</div>' : '') +
       '<button type="button" class="btn sm ghost" data-chkopen="1" style="margin-top:8px">' + (CKR.open ? '접기' : '자세히 보기') + '</button>' +
-      (CKR.open ? '<div class="ck-list">' + (CKR.rows ? (CKR.rows.length ? CKR.rows.slice(0, 7).map(kd).join('') : '<div class="db-empty">보고가 없습니다</div>') : '<div class="db-load">불러오는 중…</div>') + '</div>' : '');
+      (CKR.open ? '<div class="ck-list">' + (CKR.rows ? (CKR.rows.length ? CKR.rows.slice(0, 7).map(kd).join('') : '<div class="db-empty">보고가 없습니다</div>') : chkWait()) + '</div>' : '');
   }
   const chkSum = (x) => x ? { d: x.d, sum: x.sum, urgent: x.urgent, up: x.up.length, wait: x.wait.length, left: x.left.length, done: x.done, total: x.total } : null;
   function dhSideHtml() {
@@ -8328,7 +8332,7 @@
       else $('#campMain').innerHTML = '<div class="sec"><div class="spin"></div></div>';
     } else if (currentView === 'route' && !$('#campMain').children.length) { if (!curCamp) curCamp = sortedCamps()[0].id; renderCampList(); renderCampMain(); } // 대시보드 검색용으로 미리 받아 둔 목록
     return api('adm_routeAll').then((r) => {
-      if (!r.ok) return toast(r.msg);
+      if (!r.ok) { spinFail('#campMain'); return toast(r.msg); }
       keepP.set('route', '', r);
       RT.camps = r.camps; RT.routes = r.routes; RT.images = r.images; RT.addresses = r.addresses || []; RT.prices = r.prices || [];
       if (currentView === 'route') { if (!RVOL) loadVolumes(); if (!RP.loaded) loadPerf(); // 노선 줄의 SLA · 프백 · 담당 칸
@@ -8343,7 +8347,7 @@
       if (curCamp === ORPHAN && !routesOf(ORPHAN).length) curCamp = null;
       if (!curCamp && RT.camps.length) curCamp = sortedCamps()[0].id;
       renderCampList(); renderCampMain();
-    }).catch(() => {});
+    }).catch(() => { spinFail('#campMain'); }); /* (S583) */
   }
   $('#rtReload').addEventListener('click', () => { if (!pricesLeaveOk() || !xpLeaveOk()) return; pdirty = {}; adirty = {}; RVOL = null; RP.loaded = false; if (rpViewOn()) return $('#rpReload').click(); loadRoutes().then(() => { if (xpOn) xpRender(); if (RTV.tab === 'fee') feShow(); toast('새로 불러왔습니다.'); }); });
 
@@ -8614,13 +8618,15 @@
     return out.length ? '<span class="lnrt" data-rtab="ln" title="변경이력 탭으로">' + out.join(' ') + '</span>' : '';
   }
   // 1일 평균물량 (쿠팡 정산서 기준, 정산 코드 = 번호+글자 마다)
-  let RVOL = null;
+  let RVOL = null, RVOLF = false;
   function loadVolumes() {
-    api('adm_routeVolumes').then((r) => { if (r && r.ok) { RVOL = r; if ($('#rRows')) renderRoutes(); if ($('#rVolNote')) $('#rVolNote').innerHTML = volNote(); if (xpOn) xpRenderRows(); } }).catch(() => {});
+    const bad = () => { if (!RVOL) { RVOLF = true; if ($('#rVolNote')) $('#rVolNote').innerHTML = volNote(); } }; /* (S583) */
+    RVOLF = false;
+    api('adm_routeVolumes').then((r) => { if (r && r.ok) { RVOL = r; if ($('#rRows')) renderRoutes(); if ($('#rVolNote')) $('#rVolNote').innerHTML = volNote(); if (xpOn) xpRenderRows(); } else bad(); }).catch(bad);
   }
   /** 물량 설명 한 줄: 몇 월 정산서 · 기간 · 계산법 */
   function volNote() {
-    if (!RVOL) return '물량: 쿠팡 정산서를 불러오는 중…';
+    if (!RVOL) return RVOLF ? '물량: 쿠팡 정산서를 불러오지 못했습니다 · 잠시 후 다시 열어 주세요' : '물량: 쿠팡 정산서를 불러오는 중…';
     if (!RVOL.pm) return '물량: 아직 올라온 쿠팡 정산서가 없습니다.';
     const P = RVOL.pmPeriod || {}, md = (d) => String(d || '').slice(5).replace('-', '/');
     return '📦 <b>' + (+RVOL.pm.slice(5)) + '월 정산서(' + md(P.from) + '~' + md(P.to) + ')</b> 기준 · 1일 평균 = 배송건수 ÷ 배송한 날 수 · 총물량 = 배송건수 합계';
@@ -9796,10 +9802,11 @@
     return '<div class="al-row"><span class="tx"><b>🔔 휴대폰 알림 기록 <small>(최근 7일 · ' + d.rows.length + '건)</small></b><small>기기: ' + dv + '</small></span><span class="v"><button type="button" class="btn sm ghost" data-alptest="' + esc(id) + '">시험 알림 보내기</button></span></div>' +
       (d.rows.length ? d.rows.slice(0, 20).map((r) => '<div class="al-row"><span class="tx"><b>' + esc(r.title || r.kind) + '</b><small>' + t(r.at) + ' · ' + esc(r.res || '') + (r.devs ? ' · 기기 ' + r.devs + '대' : '') + '</small></span><span class="v">' + st(r) + '</span></div>').join('') : '<div class="al-row"><span class="tx"><small>최근 7일 보낸 휴대폰 알림이 없습니다.</small></span></div>');
   }
+  function alPushFail(id) { const pc = $('#alPush'); if (pc && pc.dataset.d === id && !PL.by[id]) waitFail('#alPush'); } /* (S583) */
   function alPushLoad(id, force) {
     const d = PL.by[id]; if (PL.busy[id] || (d && !force && Date.now() - d._at < 60000)) return;
     PL.busy[id] = 1;
-    api('adm_pushLog', id).then((r) => { if (r && r.ok) { r._at = Date.now(); PL.by[id] = r; const pc = $('#alPush'); if (pc && pc.dataset.d === id) pc.innerHTML = alPushHtml(id); } }).catch(() => {}).finally(() => { delete PL.busy[id]; });
+    api('adm_pushLog', id).then((r) => { if (r && r.ok) { r._at = Date.now(); PL.by[id] = r; const pc = $('#alPush'); if (pc && pc.dataset.d === id) pc.innerHTML = alPushHtml(id); } else alPushFail(id); }).catch(() => alPushFail(id)).finally(() => { delete PL.busy[id]; });
   }
   $('#alTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-alt]'); if (!b) return; AL.tab = b.dataset.alt; AL.sel = ''; alRender(); });
   $('#alReload').addEventListener('click', () => loadAppLog(true));
@@ -12081,6 +12088,8 @@
     if (b.dataset.spin === 'tog') { try { localStorage.setItem('runner.sch.pinOpen', spinOpen() ? '0' : '1'); } catch (er) { /* 저장 막힘 */ } return sPinPaint(); }
     if (b.dataset.spin === 'go') { SPIN.at = 0; navGo('memo'); }
   });
+  /** (S583) 스케줄을 못 받았을 때 빙글빙글 표시만 남지 않게 (표 · 휴대폰 홈) */
+  function schFail() { spinFail('#sWrap'); spinFail('#sMobBox'); }
   function loadSched(start) {
     try { loadCpFix(); } catch (e) { /* 쿠팡 어드민 수정 목록은 못 받아도 스케줄은 그대로 */ }
     try { upDiffLoad(); } catch (e) { /* (S420) 올린 뒤 바뀐 칸은 못 받아도 스케줄은 그대로 */ }
@@ -12114,9 +12123,9 @@
       const c = admKeep.getP('sched'), tdy = ymdLocal(new Date());
       if (c && c.r && c.mode === sMode && (c.basis || '') === (sMode === 'month' ? sBasis : '') && Array.isArray(c.r.dates) && (sMode === 'month' ? c.month === (sMonth || monthOf(tdy)) : c.r.dates.includes(tdy))) { try { if (sMode === 'month' && !sMonth) sMonth = c.month; sStale = true; apply(c.r); } catch (e) { SD.dates = []; sStale = false; } }
     }
-    return (SCFLY.get(sk) || fetchSched(start)).then((r) => {
+    return (SCFLY.get(sk) || fetchSched(start)).catch((e) => { if (seq === sLoadSeq) schFail(); throw e; }).then((r) => { /* (S583) 끊김 */
       if (seq !== sLoadSeq) return;
-      if (!r.ok) { sStale = false; return toast(r.msg); }
+      if (!r.ok) { sStale = false; schFail(); return toast(r.msg); }
       sStale = false;
       apply(r); SD._sk = sk;
       try { scPut(sk, JSON.parse(JSON.stringify(r))); } catch (e) { /* 무시 */ }
@@ -13530,8 +13539,8 @@
         '<div class="td-q">' + q('sched', '📅', '스케줄') + q('issue', '🚩', '이슈') + q('pumasi', '' + PMI + '', '품앗이') + q('memo', '🗒', '업무스케줄') + q('notice', '📢', '공지') + q('perf', '📊', '수행률') + '</div>' +
         (T.pm.length || T.yc.length ? '<div class="smb-card"><p class="td-h">품앗이 · 용차</p>' + T.pm.map((x) => row(x, (x.s ? x.s + ' · ' : '') + '배차 확정')).join('') + T.yc.map((x) => row(x, '용차 · ' + (x.s || ''))).join('') + '</div>' : '') +
         (T.is.length || T.nt.length ? '<div class="smb-card"><p class="td-h">이슈 · 지시</p>' + T.is.map((x) => row(x, x.s || '')).join('') + T.nt.map((x) => row(x, x.s || '')).join('') + '</div>' : '') +
-        '<div class="smb-card" id="mChk"><p class="td-h">자동 점검' + (CKR.rows && CKR.rows[0] ? ' <small style="font-weight:500;color:var(--sub)">' + dhMd(CKR.rows[0].d) + '</small>' : '') + '</p>' + (CKR.rows ? chkBody(chkSum(CKR.rows[0])) : '<div class="db-load">불러오는 중…</div>') + '</div>'; // (S225)
-      CKR.mob = paintMob; if (!CKR.rows || chkStale(null)) chkLoad(() => { if (document.querySelector('#mChk')) paintMob(); }); /* (S459) 받은 지 10분이 넘었으면 다시 */
+        '<div class="smb-card" id="mChk"><p class="td-h">자동 점검' + (CKR.rows && CKR.rows[0] ? ' <small style="font-weight:500;color:var(--sub)">' + dhMd(CKR.rows[0].d) + '</small>' : '') + '</p>' + (CKR.rows ? chkBody(chkSum(CKR.rows[0])) : chkWait()) + '</div>'; // (S225)
+      CKR.mob = paintMob; if (!CKR.rows || chkStale(null)) chkLoad(() => { if (document.querySelector('#mChk')) paintMob(); }, true); /* (S459) 받은 지 10분이 넘었으면 다시 */
       // 오늘 업무: 5건 높이까지만 보이고 나머지는 상자 안에서 밀어 본다 (줄 높이가 제각각이라 6번째 줄 위치로 잰다)
       const ml = box.querySelector('.td-ml');
       if (ml && ml.children.length > 5) { ml.style.maxHeight = (ml.children[5].offsetTop - ml.children[0].offsetTop) + 'px'; ml.scrollTop = mlTop; }
@@ -14720,6 +14729,7 @@
     r.dups = (r.dups || []).filter((x) => live.has(String(x[0]).slice(0, 10)));
     return r;
   }
+  const UP_FAIL = '<div class="empty">표를 만들지 못했습니다 · 닫고 다시 눌러 주세요</div>'; /* (S583) 빈 창으로 남기지 않음 */
   function upMake() {
     if (Object.keys(sPending).length) return toast('저장 중인 칸이 있습니다. "모두 저장됨" 이 된 뒤 다시 눌러 주세요.');
     // 2주 보기 = 그 2주 · 한 달 보기 = 그 달을 덮는 주(일~토)들 (1주차 ~ 5·6주차)
@@ -14727,7 +14737,7 @@
     $('#upModal').classList.remove('hidden');
     $('#upWrap').innerHTML = '<div class="empty">만드는 중…</div>'; $('#upInfo').textContent = ''; $('#upTabs').innerHTML = '';
     api('adm_schUploadTable', (SD.dates && SD.dates[0]) || SD.start || '', '4w').then((r) => {
-      if (!r.ok) { $('#upWrap').innerHTML = ''; return toast(r.msg); }
+      if (!r.ok) { $('#upWrap').innerHTML = UP_FAIL; return toast(r.msg); }
       upRes = r;
       const d0 = r.dates[0], d1 = r.dates[r.dates.length - 1];
       $('#upTitle').textContent = '어드민 업로드 테이블 · 기사스케줄 화면 첫 날짜 ' + r.target.slice(5).replace('-', '/') + '부터 4주 (주차별)';
@@ -14740,7 +14750,7 @@
       upTabsRender(); upRender(); upRosterInfo(); upDiffLoad(true);
       // (S267) 주 6일을 넘어 품앗이 날을 서브아이디로 올린 줄 안내
       if ((r.subMoved || []).length) { const sm = r.subMoved.map((x) => String(x[0]).slice(5).replace('-', '/') + ' ' + x[4] + ' ' + x[2] + ' → ' + x[3]); $('#upTitle').textContent += ' · 서브아이디로 올림 ' + sm.length + '건 (' + sm.slice(0, 2).join(' · ') + (sm.length > 2 ? ' …' : '') + ')'; $('#upTitle').title = '주 ' + (SD.maxDays || 6) + '일을 넘어 품앗이 날을 서브아이디로 올린 줄\n' + sm.join('\n'); } else $('#upTitle').title = '';
-    }).catch(() => { $('#upWrap').innerHTML = ''; });
+    }).catch(() => { $('#upWrap').innerHTML = UP_FAIL; });
   }
   // 주차별 탭 w1 ~ w4 (한 주 = 일~토 · 기사스케줄 편집기 첫 날짜가 든 주부터 4주 · 첫 날짜 이전 날은 빼고)
   const upWk = (tab) => /^w(\d+)$/.test(tab) ? +tab.slice(1) - 1 : -1;
@@ -15842,7 +15852,7 @@
   function paintBanks(onBank) {
     const el = $('#stBanks'); el.classList.remove('hidden');
     const F = STX.fund && STX.fund.month === STX.month ? STX.fund : null;
-    if (!F) { if (!el.innerHTML) el.innerHTML = '<div><small>통장 잔액</small><b class="sub">불러오는 중…</b></div><div class="lnk' + (onBank ? ' on' : '') + '" data-go="pnl:bal">통장 ▸</div>'; if (!STX.fundLoading) { STX.fundLoading = true; api('adm_stlFund', STX.month).then((r) => { STX.fundLoading = false; if (r && r.ok && r.month === STX.month) { STX.fund = r; paintBanks(onBank); stRenderSteps(); } }).catch(() => { STX.fundLoading = false; }); } return; }
+    if (!F) { if (!el.innerHTML) el.innerHTML = '<div><small>통장 잔액</small><b class="sub">불러오는 중…</b></div><div class="lnk' + (onBank ? ' on' : '') + '" data-go="pnl:bal">통장 ▸</div>'; if (!STX.fundLoading) { STX.fundLoading = true; api('adm_stlFund', STX.month).then((r) => { STX.fundLoading = false; if (r && r.ok && r.month === STX.month) { STX.fund = r; paintBanks(onBank); stRenderSteps(); } else if (!r || !r.ok) waitFail('#stBanks', '불러오지 못함'); }).catch(() => { STX.fundLoading = false; waitFail('#stBanks', '불러오지 못함'); }); } return; }
     el.innerHTML = (F.banks || []).map((b) => '<div title="' + esc(b.name) + (b.role ? ' · ' + esc(b.role) : '') + '"><small>' + esc(b.name.replace(/^러너\s*/, '')) + '</small><b' + (b.balance < 0 ? ' class="neg"' : '') + '>' + wn(b.balance) + '</b></div>').join('') + '<div class="lnk' + (onBank ? ' on' : '') + '" data-go="pnl:bal">통장 ▸</div>';
   }
   $('#stBanks').addEventListener('click', (e) => { const a = e.target.closest('[data-go]'); if (a) stGo(a.dataset.go); });
@@ -15851,7 +15861,7 @@
     const m = STX.month, el = $('#stAdjCards');
     if (!fresh && STX.adjSum && STX.adjSum.month === m && STX.adjAt === STX.sumAt) return renderAdjCards();
     if (!el.innerHTML) el.innerHTML = '<div class="adj-cards">' + ST_STEPS[2].sub.map((x) => '<div class="adj-card"><b>' + esc(x[1]) + '</b><p>불러오는 중…</p></div>').join('') + '</div>';
-    api('adm_stlAdjSummary', m).then((r) => { if (STX.month !== m || !r.ok) return; STX.adjSum = r; STX.adjAt = STX.sumAt; renderAdjCards(); stRenderSteps(); }).catch(() => {});
+    api('adm_stlAdjSummary', m).then((r) => { if (STX.month !== m) return; if (!r.ok) return waitFail('#stAdjCards', '불러오지 못함'); STX.adjSum = r; STX.adjAt = STX.sumAt; renderAdjCards(); stRenderSteps(); }).catch(() => { if (STX.month === m) waitFail('#stAdjCards', '불러오지 못함'); }); /* (S583) */
   }
   function renderAdjCards() {
     const r = STX.adjSum; if (!r) return;
