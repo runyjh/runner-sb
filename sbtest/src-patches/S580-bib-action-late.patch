@@ -1,0 +1,52 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 9300707..2b482df 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8189,10 +8189,13 @@
+     }).catch(() => null);
+   }
+   function bibDocSave(f) { const u = URL.createObjectURL(f.blob), l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); }
++  /* (S580) 답을 기다리는 사이 창을 닫았거나 다른 신청을 열었으면 그 창을 앞 신청으로 덮어 그리지 않음 (목록 줄만 새 값) */
++  function bibDraw(id, r) { if (bcur && bcur.app.id === id) renderBib(r); }
+   function bibStatus(action, value, msg) {
+-    return api('adm_bibStatus', bcur.app.id, action, value).then((r) => {
++    const id = bcur.app.id;
++    return api('adm_bibStatus', id, action, value).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      toast(msg); renderBib(r); patchBib(r.app);
++      toast(msg); bibDraw(id, r); patchBib(r.app);
+     }).catch(() => {});
+   }
+   $('#bBody').addEventListener('click', (e) => {
+@@ -8221,7 +8224,7 @@
+       const what = act === 'mailnoti' ? 'mail' : 'final';
+       if (!confirm(a.name + ' 기사님에게 ' + (what === 'mail' ? '등기 보낼 주소를' : '최종 서류 3종 안내를') + ' 알릴까요?\n(기사앱 알림 + 휴대폰 알림)')) return;
+       b.disabled = true;
+-      api('adm_bibNotify', a.id, what).then((r) => { if (!r.ok) return toast(r.msg); toast('알림을 보냈습니다.'); renderBib(r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; });
++      api('adm_bibNotify', a.id, what).then((r) => { if (!r.ok) return toast(r.msg); toast('알림을 보냈습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; });
+     } else if (act === 'sent') {
+       if (confirm(a.name + ' 기사님 최종 서류 3종을 쿠팡에 메일로 보냈나요?\n오늘 날짜로 허가완료 처리합니다.')) bibStatus('sent', '', '허가완료로 바꿨습니다.');
+     } else if (act === 'docview' || act === 'docdl') {
+@@ -8233,11 +8236,11 @@
+     } else if (act === 'docup') {
+       const k = b.dataset.k, inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,application/pdf';
+       inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8 * 1024 * 1024) return toast('8MB 보다 작은 파일로 올려 주세요.');
+-        const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }).then((r) => { if (!r.ok) return toast(r.msg); toast('올렸습니다.'); renderBib(r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
++        const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }).then((r) => { if (!r.ok) return toast(r.msg); toast('올렸습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
+       inp.click();
+     } else if (act === 'docdel') {
+       if (!confirm('이 서류를 지울까요? (기사가 다시 올릴 수 있습니다)')) return;
+-      api('adm_bibDocUp', a.id, b.dataset.k, null).then((r) => { if (!r.ok) return toast(r.msg); renderBib(r); patchBib(r.app); }).catch(() => {});
++      api('adm_bibDocUp', a.id, b.dataset.k, null).then((r) => { if (!r.ok) return toast(r.msg); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {});
+     } else if (act === 'submit') {
+       if (confirm(a.name + ' 기사님 서류를 관할관청(협회)에 제출했나요?\n오늘 날짜로 제출 완료 처리합니다.')) bibStatus('submit', '', '제출 완료로 바꿨습니다.');
+     } else if (act === 'approve') {
+@@ -8253,7 +8256,7 @@
+         if (!r.ok) return toast(r.msg);
+         const i = bapps.findIndex((x) => x.id === a.id);
+         if (i >= 0) { if (bcounts[bapps[i].status] != null) bcounts[bapps[i].status]--; bcounts.all--; bapps.splice(i, 1); }
+-        closeBib(true); renderBTabs(); renderBRows(); toast('삭제했습니다.');
++        if (bcur && bcur.app.id === a.id) closeBib(true); /* (S580) 그 사이 연 다른 신청 창은 닫지 않음 */ renderBTabs(); renderBRows(); toast('삭제했습니다.');
+       }).catch(() => {});
+     } else if (act === 'driver') {
+       const id = bcur.driver && bcur.driver.id;

@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e12c9d65","vat":1796477680792,"upd":"S577 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8cae4083","vat":1796485040690,"upd":"S581 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4477,9 +4477,10 @@
       if (st.dataset.st !== cur.status) d.status = st.dataset.st; else delete d.status;
       setDirty(d);
     } else if (rv && cur) {
-      const key = rv.dataset.reveal; rv.disabled = true;
-      api('adm_reveal', cur.id, key).then((r) => {
+      const key = rv.dataset.reveal, rid = cur.id; rv.disabled = true;
+      api('adm_reveal', rid, key).then((r) => {
         if (!r.ok) return toast(r.msg);
+        if (!cur || cur.id !== rid || !rv.isConnected) return; /* (S579) 그 사이 다른 기사를 열었으면 앞 기사의 값을 이 창에 넣지 않음 */
         const inp = $('[data-s="' + key + '"]', $('#dBody'));
         inp.value = r.value; rv.textContent = '30초 후 가림';
         setTimeout(() => { if (inp.isConnected && inp.readOnly) { inp.value = cur[key]; rv.textContent = '전체 보기'; rv.disabled = false; } }, 30000);
@@ -4605,7 +4606,7 @@
         if (!r.ok) return toast(r.msg);
         const i = all.findIndex((x) => x.id === d.id);
         if (i >= 0) { const st = all[i].status; all.splice(i, 1); counts.all = Math.max(0, (counts.all || 1) - 1); if (counts[st] != null) counts[st] = Math.max(0, counts[st] - 1); }
-        closeDrawer(true); renderTabs(); renderRows();
+        if (!cur || cur.id === d.id) closeDrawer(true); /* (S581) 답을 기다리는 사이 연 다른 기사 창(고치던 내용)은 닫지 않음 */ renderTabs(); renderRows();
         toast(d.name + ' 기사님을 삭제했습니다.' + (r.docsTrashed ? ' 서류 폴더는 휴지통으로 옮겼습니다.' : ''));
       }).catch(() => {});
     });
@@ -8041,23 +8042,24 @@
     api('adm_bibSave', { driverId: b.dataset.id, kind: bkind }).then((r) => {
       if (!r.ok) { b.disabled = false; return toast(r.msg); }
       $('#pickModal').classList.add('hidden');
-      patchBib(r.app); showBibDrawer(); renderBib(r);
+      patchBib(r.app); showBibDrawer(); bibSeq++; renderBib(r);
       toast('신청서를 만들었습니다. 빈 항목을 채운 뒤 인쇄하세요.');
     }).catch(() => { b.disabled = false; });
   });
 
   // 상세
   function showBibDrawer() { $('#shade').classList.remove('hidden'); $('#bdrawer').classList.remove('hidden'); }
+  let bibSeq = 0; /* (S578) 신청 창을 열고 닫을 때마다 올림 — 늦게 온 앞 답을 버림 */
   function openBib(id) {
-    showBibDrawer();
+    showBibDrawer(); const bq = ++bibSeq;
     $('#bTitle').textContent = '불러오는 중…'; $('#bBadge').innerHTML = '';
     $('#bBody').innerHTML = '<div style="padding:40px"><div class="spin"></div></div>';
     setBDirty({});
-    api('adm_bibGet', id).then((r) => { if (!r.ok) { toast(r.msg); return closeBib(true); } renderBib(r); }).catch(() => { if (/불러오는 중/.test($('#bTitle').textContent)) closeBib(true); }); // (S330)
+    api('adm_bibGet', id).then((r) => { if (bq !== bibSeq) return; /* (S578) 그 사이 창을 닫았거나 다른 신청을 열었으면 늦은 답은 버림 */ if (!r.ok) { toast(r.msg); return closeBib(true); } renderBib(r); }).catch(() => { if (bq === bibSeq && /불러오는 중/.test($('#bTitle').textContent)) closeBib(true); }); // (S330)
   }
   function closeBib(force) {
     if (!force && Object.keys(bdirty).length && !confirm('저장하지 않은 변경이 있습니다. 닫을까요?')) return;
-    $('#bdrawer').classList.add('hidden');
+    $('#bdrawer').classList.add('hidden'); bibSeq++;
     if ($('#drawer').classList.contains('hidden')) $('#shade').classList.add('hidden');
     bcur = null; setBDirty({}); renderBRows();
   }
@@ -8199,10 +8201,13 @@
     }).catch(() => null);
   }
   function bibDocSave(f) { const u = URL.createObjectURL(f.blob), l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); }
+  /* (S580) 답을 기다리는 사이 창을 닫았거나 다른 신청을 열었으면 그 창을 앞 신청으로 덮어 그리지 않음 (목록 줄만 새 값) */
+  function bibDraw(id, r) { if (bcur && bcur.app.id === id) renderBib(r); }
   function bibStatus(action, value, msg) {
-    return api('adm_bibStatus', bcur.app.id, action, value).then((r) => {
+    const id = bcur.app.id;
+    return api('adm_bibStatus', id, action, value).then((r) => {
       if (!r.ok) return toast(r.msg);
-      toast(msg); renderBib(r); patchBib(r.app);
+      toast(msg); bibDraw(id, r); patchBib(r.app);
     }).catch(() => {});
   }
   $('#bBody').addEventListener('click', (e) => {
@@ -8231,7 +8236,7 @@
       const what = act === 'mailnoti' ? 'mail' : 'final';
       if (!confirm(a.name + ' 기사님에게 ' + (what === 'mail' ? '등기 보낼 주소를' : '최종 서류 3종 안내를') + ' 알릴까요?\n(기사앱 알림 + 휴대폰 알림)')) return;
       b.disabled = true;
-      api('adm_bibNotify', a.id, what).then((r) => { if (!r.ok) return toast(r.msg); toast('알림을 보냈습니다.'); renderBib(r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; });
+      api('adm_bibNotify', a.id, what).then((r) => { if (!r.ok) return toast(r.msg); toast('알림을 보냈습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; });
     } else if (act === 'sent') {
       if (confirm(a.name + ' 기사님 최종 서류 3종을 쿠팡에 메일로 보냈나요?\n오늘 날짜로 허가완료 처리합니다.')) bibStatus('sent', '', '허가완료로 바꿨습니다.');
     } else if (act === 'docview' || act === 'docdl') {
@@ -8243,11 +8248,11 @@
     } else if (act === 'docup') {
       const k = b.dataset.k, inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,application/pdf';
       inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8 * 1024 * 1024) return toast('8MB 보다 작은 파일로 올려 주세요.');
-        const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }).then((r) => { if (!r.ok) return toast(r.msg); toast('올렸습니다.'); renderBib(r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
+        const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }).then((r) => { if (!r.ok) return toast(r.msg); toast('올렸습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
       inp.click();
     } else if (act === 'docdel') {
       if (!confirm('이 서류를 지울까요? (기사가 다시 올릴 수 있습니다)')) return;
-      api('adm_bibDocUp', a.id, b.dataset.k, null).then((r) => { if (!r.ok) return toast(r.msg); renderBib(r); patchBib(r.app); }).catch(() => {});
+      api('adm_bibDocUp', a.id, b.dataset.k, null).then((r) => { if (!r.ok) return toast(r.msg); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {});
     } else if (act === 'submit') {
       if (confirm(a.name + ' 기사님 서류를 관할관청(협회)에 제출했나요?\n오늘 날짜로 제출 완료 처리합니다.')) bibStatus('submit', '', '제출 완료로 바꿨습니다.');
     } else if (act === 'approve') {
@@ -8263,7 +8268,7 @@
         if (!r.ok) return toast(r.msg);
         const i = bapps.findIndex((x) => x.id === a.id);
         if (i >= 0) { if (bcounts[bapps[i].status] != null) bcounts[bapps[i].status]--; bcounts.all--; bapps.splice(i, 1); }
-        closeBib(true); renderBTabs(); renderBRows(); toast('삭제했습니다.');
+        if (bcur && bcur.app.id === a.id) closeBib(true); /* (S580) 그 사이 연 다른 신청 창은 닫지 않음 */ renderBTabs(); renderBRows(); toast('삭제했습니다.');
       }).catch(() => {});
     } else if (act === 'driver') {
       const id = bcur.driver && bcur.driver.id;
