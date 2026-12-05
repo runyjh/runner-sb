@@ -1,0 +1,21 @@
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index 54b0d39..dd80157 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -275,6 +275,16 @@ function rpfRanRoutes_(driverId, camp, limit) {
+     });
+   };
+   scan(s.cells, camp, ''); // (다른 캠프 추가 배정 줄은 #279 에서 없앰)
++  // (S558 · 대표 결정 12-05) 품앗이로 받아 뛴 날의 노선도 「입차한 노선」에 — 배차 확정은 본인 줄이 아니라 품앗이 줄에 적혀 빠져 있었음. 출근일(rpfWorkDays_ · S118)과 같은 규칙: 배차 확정 · 본인 칸이 근무가 아닌 날만(칸으로 이미 센 날은 두 번 안 셈) · 오늘까지
++  try {
++    pmData_().jobs.forEach(function (j) {
++      if (j.status !== PST.DONE || String(j.acceptedId) !== String(driverId) || j.date < pd.from || j.date > pd.to || j.date > today) return;
++      const v0 = String((s.cells || {})[j.date] || '');
++      if (v0 && schWorkDay_(v0, subs)) return;
++      const cp = rpfCamp_(j.camp) || camp;
++      rpfBaseCodes_(String(normCode_(j.route) || '').toUpperCase()).forEach(function (code) { if (!/^\d/.test(code)) return; const k = cp + '|' + code; rec[k] = rec[k] || { camp: cp, code: code, days: 0 }; rec[k].days++; });
++    });
++  } catch (e) { /* 품앗이 자료 없음 */ }
+   // (S68) 그 뒤에 개명 · 이관된 라우트는 지금 코드로 합친다 (스케줄 칸엔 그날 코드 '안양1 110AB' 가 남아 있음 → 군포1 212AB)
+   let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
+   const merged = {};

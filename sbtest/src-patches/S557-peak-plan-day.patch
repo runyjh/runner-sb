@@ -1,0 +1,31 @@
+diff --git a/src/Index.html b/src/Index.html
+index 6855d41..7b182ce 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2708,7 +2708,8 @@
+     const q = PEAK && PEAK.q && PEAK.q[d]; if (!q || !r) return [];
+     const nz = (t) => String(t || '').replace(/\s|캠프$/g, ''), list = [], seen = {};
+     const add = (camp, code) => { const k = nz(camp) + '|' + code; if (!seen[k]) { seen[k] = 1; list.push({ camp: nz(camp), code }); } };
+-    const v = schOwn(String(r.cells[d] || ''), schIdsOf(r));
++    let v = schOwn(String((r.cells || {})[d] || ''), schIdsOf(r)), plan = false;
++    if (!String((r.cells || {})[d] || '')) { const pl = planOf(r, d); if (pl && pl.v) { v = String(pl.v); plan = true; } } /* (S557 · 대표 결정 12-05) 사무실이 아직 칸을 안 적은 「예정」 날은 예정 노선으로 물량을 보여 줌 — 예전: 달력에 🔥 와 예정 노선은 보이는데 물량 상자가 없고 홈 띠도 「예상 물량이 올라왔습니다」뿐 */
+     if (v && !/휴무|휴가|병가|퇴사|미입차|노쇼|용차/.test(v)) v.split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/).forEach((part, i) => { const pc = schParse(part, i === 0 ? brAt(r, d) : ''); pc.codes.forEach((c) => add(pc.camp || cpAt(r, d), c)); });
+     const pm = ((r.pumasi || {})[d] || []).filter((x) => x.status === '확정' && x.route);
+     pm.filter((x) => x.role === '수행').forEach((x) => schParse(x.route, '').codes.forEach((c) => add(x.camp || r.camp, c)));
+@@ -2720,6 +2721,7 @@
+       const avg = (PEAK.avg || {})[k] || 0;
+       out.push({ camp: k.split('|')[0], code: x.code, qty: q[k], avg, pct: avg ? Math.round((q[k] / avg - 1) * 100) : null });
+     });
++    out.plan = plan && out.length > 0;
+     return out;
+   }
+   const peakPct = (p) => (p == null ? '' : Math.abs(p) < 3 ? '<span class="eq">평소와 비슷</span>' : p > 0 ? '<span class="up">평소보다 +' + p + '%</span>' : '<span class="dn">평소보다 ' + p + '%</span>');
+@@ -2727,7 +2729,7 @@
+     const L = peakOfDay(r, d); if (!L.length) return '';
+     const sum = L.reduce((a, x) => a + x.qty, 0), many = new Set(L.map((x) => x.camp)).size > 1;
+     return '<div class="pkbox"><b>🔥 피크 예상 물량</b>' + L.map((x) => '<div class="pkr"><span class="rt">' + escH((many ? x.camp + ' ' : '') + x.code) + '</span><span class="q">' + x.qty.toLocaleString('ko-KR') + '건</span>' + peakPct(x.pct) + '</div>').join('') +
+-      '<div class="pkn">' + (L.length > 1 ? '합계 ' + sum.toLocaleString('ko-KR') + '건 · ' : '') + '쿠팡 예상치라 실제와 다를 수 있습니다.' + (L.some((x) => x.pct != null) ? ' 평소 = 전월 정산서의 하루 평균.' : '') + '</div></div>';
++      '<div class="pkn">' + (L.plan ? '예정 노선 기준 · ' : '') + (L.length > 1 ? '합계 ' + sum.toLocaleString('ko-KR') + '건 · ' : '') + '쿠팡 예상치라 실제와 다를 수 있습니다.' + (L.some((x) => x.pct != null) ? ' 평소 = 전월 정산서의 하루 평균.' : '') + '</div></div>';
+   }
+   /** 홈 배너: 피크 3일 전부터 끝나는 날까지 · 누르면 내 스케줄의 그 달로 */
+   // ───── 확인 기록: 공지 · 정산서를 처음 연 것, 앱을 연 것을 서버에 알린다 (기기에 '보냄' 표시 → 같은 것은 다시 안 보냄) · 스케줄 변경은 [확인했습니다] ─────

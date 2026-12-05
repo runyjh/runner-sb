@@ -1,0 +1,32 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 067d075..f05c16c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6090,6 +6090,7 @@
+   const isUnsetOf = (x) => x.kind === IS.unset;
+   /** 우리 인원이 대신 뛴 대체 (업체백업 = 우리 백업 기사 투입 · 품앗이 = 우리 기사끼리 일 주고받기) → 수행률에서 수행으로 봄 */
+   const IS_OURS = (s) => s === '업체백업' || s === '품앗이';
++  const IS_KEEP = (s) => IS_OURS(s) || s === '외부용차'; /* (S559 · 대표 규칙 12-05) 용차업체가 들어가면 수행률은 보존 — 등록 창 안내(「우리 기사 · 용차업체가 뛰면 수행률 유지」)와 같게. 예전: 노선 수행률 계산만 외부용차를 「뺀 회전」으로 셈 */
+   /** 결과 탭 이름: 결과가 없는 기록은 '기록만' — (S483) 줄의 이름표(isRc)와 같은 말 · 예전 기록뿐 아니라 S482 뒤로는 오늘 남긴 기록도 여기 들어옴 */
+   const IS_REC = '기록만';
+   const isTabOf = (x) => x.result || IS_REC;
+@@ -6253,7 +6254,7 @@
+           if (ro.length) Object.keys(r.u).forEach((rt) => { n += r.u[rt].filter((q) => ro.includes(q)).length; });
+           else { const cu = isUnits(x.cut, r.rots) || {}; Object.keys(cu).forEach((rt) => { if (r.u[rt]) n += r.u[rt].filter((q) => cu[rt].includes(q)).length; }); }
+         } else n = Object.keys(r.u).reduce((a, rt) => a + r.u[rt].length, 0);
+-        if (IS_OURS(x.sub)) r.pm += n; else r.lost += n;
++        if (IS_KEEP(x.sub)) r.pm += n; else r.lost += n;
+         const rk = x.kind || x.result; r.rs[rk] = (r.rs[rk] || 0) + 1;
+       });
+     });
+@@ -6261,8 +6262,8 @@
+     const pct = (p, l) => p ? Math.round((p - l) / p * 1000) / 10 : 100;
+     const bad = rows.filter((r) => r.lost || r.pm).sort((a, b) => pct(a.plan, a.lost) - pct(b.plan, b.lost));
+     $('#isPerf').innerHTML = '<div class="pf"><div class="pf-h"><b>노선 수행률</b><span class="big">' + pct(tot.plan, tot.lost) + '%</span>' +
+-      '<small>' + isMd0(from) + ' ~ ' + isMd0(to) + ' · 고정 노선 ' + rows.length + '개 · 계획 ' + tot.plan.toLocaleString() + '회전 · 뺀 ' + tot.lost + '회전' + (tot.pm ? ' · 우리 인원 대체(업체백업·품앗이) ' + tot.pm + '회전(수행으로 봄)' : '') + '</small></div>' +
+-      (bad.length ? '<table><thead><tr><th class="l">캠프</th><th class="l">노선</th><th class="l">기사</th><th>계획</th><th>뺀 회전</th><th>우리 인원 대체</th><th class="l">수행률</th><th class="l">사유</th></tr></thead><tbody>' +
++      '<small>' + isMd0(from) + ' ~ ' + isMd0(to) + ' · 고정 노선 ' + rows.length + '개 · 계획 ' + tot.plan.toLocaleString() + '회전 · 뺀 ' + tot.lost + '회전' + (tot.pm ? ' · 대체 투입(업체백업·품앗이·용차업체) ' + tot.pm + '회전(수행으로 봄)' : '') + '</small></div>' +
++      (bad.length ? '<table><thead><tr><th class="l">캠프</th><th class="l">노선</th><th class="l">기사</th><th>계획</th><th>뺀 회전</th><th>대체 투입</th><th class="l">수행률</th><th class="l">사유</th></tr></thead><tbody>' +
+         bad.map((r) => { const p = pct(r.plan, r.lost); return '<tr class="' + (p < 95 ? 'bad' : '') + '"><td class="l">' + esc(shortCampSafe(r.d.camp)) + '</td><td class="l"><b>' + esc(r.d.baseRoute) + '</b></td><td class="l">' + esc(r.d.name) + '</td><td>' + r.plan + '</td><td>' + (r.lost || '—') + '</td><td>' + (r.pm || '—') + '</td>' +
+           '<td class="l"><span class="bar"><em style="width:' + p + '%"></em></span><b>' + p + '%</b></td><td class="l">' + Object.keys(r.rs).map((k) => isKc(k) + (r.rs[k] > 1 ? '<span class="sub"> ' + r.rs[k] + '일</span>' : '')).join(' ') + '</td></tr>'; }).join('') + '</tbody></table>'
+         : '<div class="sub" style="padding:10px 14px">이 기간에 뺀 회전이 없습니다.</div>') + '</div>';

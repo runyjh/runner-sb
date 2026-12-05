@@ -6805,7 +6805,7 @@ function adm_campDelete(token, id) {
       const subs = readAll_(SH.CAMPS).filter(function (c) { return c.id && str_(c.parent) === id; });
       if (subs.length) fail_('이 캠프를 상위 캠프로 둔 서브캠프가 있습니다 (' + subs.map(function (c) { return c.name; }).join(', ') + '). 서브캠프의 상위 캠프를 먼저 풀어 주세요.');
       // (S118) 이 캠프가 소속인 기사 · 이 캠프로 가는 대기 중 노선 변경 예약이 있으면 막음 (적용일에 없는 캠프로 바뀌어 기사가 '캠프 없음' 줄로 빠졌음)
-      const dn = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.schCampId === id && d.status === ST.ACTIVE; });
+      const dn = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.schCampId === id && d.status === ST.ACTIVE && str_(d.workStatus) !== '퇴사'; }); // (S560) 퇴사한 기사는 세지 않음
       if (dn.length) fail_('이 캠프가 소속인 기사가 ' + dn.length + '명 있습니다 (' + dn.slice(0, 5).map(function (d) { return d.name; }).join(', ') + (dn.length > 5 ? ' 외' : '') + '). 먼저 다른 캠프로 옮겨 주세요.');
       const rw = rcRows_(true).filter(function (c) { return c.status === RCS.WAIT && c.toCampId === id; });
       if (rw.length) fail_('이 캠프로 가는 노선 변경 예약이 ' + rw.length + '건 있습니다 (' + rw.slice(0, 3).map(function (c) { return (c.name || '') + ' ' + c.date; }).join(', ') + '). 먼저 예약을 취소하거나 고쳐 주세요.');
@@ -7146,7 +7146,7 @@ function routeUnitsLost_(before, after) {
   const U = function (list) { const m = {}; list.forEach(function (r) { if (r.campId && r.code) rpfBaseCodes_(r.code).forEach(function (u) { m[r.campId + '|' + u] = 1; }); }); return m; };
   const b = U(before), a = U(after);
   const gone = function (campId, route) { return rpfBaseCodes_(String(route || '').replace(/\([^)]*\)|\[[^\]]*]/g, ' ')).some(function (u) { const k = campId + '|' + u; return b[k] && !a[k]; }); };
-  const dr = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.status === ST.ACTIVE && d.schCampId && gone(d.schCampId, d.baseRoute); });
+  const dr = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.status === ST.ACTIVE && str_(d.workStatus) !== '퇴사' && d.schCampId && gone(d.schCampId, d.baseRoute); }); // (S560 · 대표 결정 12-05) 퇴사한 기사는 세지 않음 (노선 표 「담당」 칸과 같게)
   const rw = rcRows_(true).filter(function (c) { return c.status === RCS.WAIT && gone(c.toCampId, c.toRoute); });
   if (!dr.length && !rw.length) return '';
   return (dr.length ? '이 노선이 기본노선인 기사 ' + dr.length + '명 (' + dr.slice(0, 5).map(function (d) { return d.name; }).join(', ') + ')' : '') + (dr.length && rw.length ? ' · ' : '') + (rw.length ? '이 노선으로 가는 노선 변경 예약 ' + rw.length + '건' : '') + ' 이 있습니다. 먼저 기사 노선을 바꾸거나 예약을 고쳐 주세요.';
@@ -18461,6 +18461,16 @@ function rpfRanRoutes_(driverId, camp, limit) {
     });
   };
   scan(s.cells, camp, ''); // (다른 캠프 추가 배정 줄은 #279 에서 없앰)
+  // (S558 · 대표 결정 12-05) 품앗이로 받아 뛴 날의 노선도 「입차한 노선」에 — 배차 확정은 본인 줄이 아니라 품앗이 줄에 적혀 빠져 있었음. 출근일(rpfWorkDays_ · S118)과 같은 규칙: 배차 확정 · 본인 칸이 근무가 아닌 날만(칸으로 이미 센 날은 두 번 안 셈) · 오늘까지
+  try {
+    pmData_().jobs.forEach(function (j) {
+      if (j.status !== PST.DONE || String(j.acceptedId) !== String(driverId) || j.date < pd.from || j.date > pd.to || j.date > today) return;
+      const v0 = String((s.cells || {})[j.date] || '');
+      if (v0 && schWorkDay_(v0, subs)) return;
+      const cp = rpfCamp_(j.camp) || camp;
+      rpfBaseCodes_(String(normCode_(j.route) || '').toUpperCase()).forEach(function (code) { if (!/^\d/.test(code)) return; const k = cp + '|' + code; rec[k] = rec[k] || { camp: cp, code: code, days: 0 }; rec[k].days++; });
+    });
+  } catch (e) { /* 품앗이 자료 없음 */ }
   // (S68) 그 뒤에 개명 · 이관된 라우트는 지금 코드로 합친다 (스케줄 칸엔 그날 코드 '안양1 110AB' 가 남아 있음 → 군포1 212AB)
   let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
   const merged = {};
