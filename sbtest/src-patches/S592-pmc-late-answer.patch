@@ -1,0 +1,31 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 41df750..90b105e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -14638,6 +14638,7 @@
+       $$('#pmcModal .pmc-x').forEach((x) => x.classList.toggle('hidden', !M.extOn)); $$('#pmcModal .pmc-w').forEach((x) => { x.textContent = '지원'; });
+       if (!/^\d/.test($('#pmcRoute').value.trim())) { $('#pmcRoute').value = ''; pmcFill(); } // '백업' 같은 글자는 노선이 아님 → 받은 기사 칸에서
+       pmcNote();
++      PMC.seq = (PMC.seq || 0) + 1; /* (S592) 창을 열 때마다 올림 — 늦게 온 앞 등록 답이 새로 연 창을 닫지 않게 */
+       $('#pmcModal').classList.remove('hidden');
+       (did ? $('#pmcTo') : $('#pmcPoster')).focus();
+     };
+@@ -14683,15 +14684,15 @@
+     if (!job.campId) return toast('캠프를 골라 주세요.');
+     if (/^(백업|예비|용차)/.test(String(job.route || '').trim())) return toast('대신 뛴 노선을 적어 주세요. (예: 212CD) — \'백업\'은 노선이 아닙니다.');
+     try { localStorage.setItem('runner.pmcKind', kind); } catch (e) {}
+-    const b = $('#pmcGo'); b.disabled = true;
++    const b = $('#pmcGo'), sq0 = PMC.seq, md0 = PMC.mode; b.disabled = true;
+     const send = (j) => api('adm_pmCreate', j).then((r) => (r && !r.ok && r.code === 'LOW' ? (confirm(r.msg + '\n\n그래도 이 단가로 등록할까요?') ? send(Object.assign({}, j, { okLow: true })) : null) : r));
+     send(job).then((r) => {
+       b.disabled = false;
+       if (r === null) return;
+       if (!r.ok) return toast(r.msg);
+-      $('#pmcModal').classList.add('hidden');
++      if (sq0 === PMC.seq) $('#pmcModal').classList.add('hidden'); /* (S592) 그 사이 창을 닫고 다시 열어 적는 중이면 그 창은 그대로 · 안내는 누를 때 고른 방식으로 */
+       if (r.dup) toast('방금 등록된 같은 일감이 있어 새로 만들지 않았습니다.'); else
+-      toast(PMC.mode === 'confirm' ? '등록하고 배차 확정했습니다.' : PMC.mode === 'offer' ? '등록하고 제안을 보냈습니다.' : '등록했습니다. 기사님들이 ' + (PMC.meta && PMC.meta.extOn ? '지원' : '지원') + '할 수 있습니다.');
++      toast(md0 === 'confirm' ? '등록하고 배차 확정했습니다.' : md0 === 'offer' ? '등록하고 제안을 보냈습니다.' : '등록했습니다. 기사님들이 ' + (PMC.meta && PMC.meta.extOn ? '지원' : '지원') + '할 수 있습니다.');
+       schedGo(SD.start);
+     }).catch(() => { b.disabled = false; });
+   });
