@@ -1,0 +1,25 @@
+diff --git a/src/Index.html b/src/Index.html
+index 24d49cc..4f1de10 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3042,6 +3042,9 @@
+       (c.done ? '로 바뀌었습니다.' : '로 바뀝니다.') + (c.fromCamp || c.fromRoute ? '<div style="color:var(--sub);font-size:13px">이전: ' + escH((c.fromCamp || '') + ' ' + (c.fromRoute || '')) + '</div>' : '') + '</div>').join('');
+   }
+   /** 고른 날 요약 카드 (한 달 · 내 캠프 공용): 날짜 + PDD/출근일 안내 · 내 노선 크게 · 인원 · 지시사항 */
++  /* (S606) 그날 카드의 노선 글자: 노선마다 회전을 따로 적은 칸(「205C(D1),205D」)은 그 노선 뒤에 회전을 붙임 「205C(D1) · 205D」 · 캠프가 둘인 날도 회전을 보임 — 예전: 「205C · 205D」만 나와 일부 회전만 뛰는 날인지 카드로는 알 수 없었음 (달력 칸 · 내 캠프 목록에는 나옴) */
++  const dselCodes = (q, camp) => { const full = fullRot(q.camp || camp); return q.codes.map((c) => { const rr = q.mixed ? (q.per[c] || q.rot) : ''; return c + (rr && rr !== full ? '(' + rr + ')' : ''); }).join(' · '); };
++  const dselRot = (q, camp) => (q.rot && !q.mixed && q.rot.replace(/\s/g, '').toUpperCase() !== fullRot(q.camp || camp) ? '<small>회전 ' + escH(q.rot) + '</small>' : '');
+   function dselCard(o) {
+     const cell0 = o.cell; o = Object.assign({}, o, { cell: schOwn(o.cell, o.ids) });
+     const d = o.d, p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+@@ -3050,8 +3053,8 @@
+     const mps = o.cell ? schParts(o.cell, o.baseRoute || '') : null; // (S230) 캠프가 둘인 날
+     const myLine = o.pmWork ? '<b class="tag" style="background:#c9efd6;color:#0b6b3a">' + PMI + ' 품앗이 근무</b>' + (o.cell ? ' <small style="color:var(--sub)">내 노선은 ' + escH(o.cell) + '</small>' : '')
+       : !o.cell ? '<span class="none">' + escH(o.noneTxt || '아직 정해지지 않음') + '</span>'
+-      : mps ? mps.map((q) => ((q.camp || o.camp) ? '<b>' + escH((q.camp || o.camp) + ' 캠프') + '</b> ' : '') + '<b class="rt">' + escH(q.codes.length ? q.codes.join(' · ') : q.raw) + '</b>').join(' <small>+</small> ')
+-      : mp.routes ? (mp.camp || o.camp ? '<b>' + escH((mp.camp || o.camp) + ' 캠프') + '</b> ' : '') + '<b class="rt">' + escH(mp.codes.join(' · ')) + '</b>' + (mp.rot && !mp.mixed && mp.rot.replace(/\s/g, '').toUpperCase() !== fullRot(mp.camp || o.camp) ? '<small>회전 ' + escH(mp.rot) + '</small>' : '') + (/출근/.test(o.cell) && !/\d/.test(o.cell) ? '<small>출근</small>' : '')
++      : mps ? mps.map((q) => ((q.camp || o.camp) ? '<b>' + escH((q.camp || o.camp) + ' 캠프') + '</b> ' : '') + '<b class="rt">' + escH(q.codes.length ? dselCodes(q, o.camp) : q.raw) + '</b>' + dselRot(q, o.camp)).join(' <small>+</small> ')
++      : mp.routes ? (mp.camp || o.camp ? '<b>' + escH((mp.camp || o.camp) + ' 캠프') + '</b> ' : '') + '<b class="rt">' + escH(dselCodes(mp, o.camp)) + '</b>' + (mp.rot && !mp.mixed && mp.rot.replace(/\s/g, '').toUpperCase() !== fullRot(mp.camp || o.camp) ? '<small>회전 ' + escH(mp.rot) + '</small>' : '') + (/출근/.test(o.cell) && !/\d/.test(o.cell) ? '<small>출근</small>' : '')
+       : '<b class="' + schKind(o.cell, o.ids) + ' tag">' + escH(mp.raw) + '</b>';
+     const rid = o.pmWork ? '' : schRegId(cell0, o.ids), oth = !o.pmWork && !rid && !mps && o.cell && mp.routes && schKind(o.cell, o.ids, o.baseRoute || '', o.camp || '') === 'k-other';
+     return '<div class="dsel' + (d === o.pdd ? ' pdd' : '') + '">' +
