@@ -10,7 +10,7 @@ const line = ad.slice(a, b).replace(/\s*return;\s*$/, '');
 (async () => {
   const m = { id: 'M1', cmts: [{ id: 'C1' }, { id: 'C2' }], files: [{ id: 'F0', cmtId: '' }, { id: 'F1', cmtId: 'C1' }, { id: 'F2', cmtId: 'C1' }, { id: 'F3', cmtId: 'C2' }, { id: 'F4' }] };
   const log = [];
-  const go = (res, mm) => new Function('api', 'm', 'cid', 'e', 'toast', 'DSB', 'renderCal', 'renderDay', line)(() => Promise.resolve(res), mm, 'C1', { target: {} }, (t) => log.push('toast ' + t), {}, () => log.push('cal ' + (mm.files || []).length), () => log.push('day'));
+  const go = (res, mm) => new Function('api', 'm', 'cid', 'e', 'toast', 'DSB', 'renderCal', 'renderDay', 'mfCur', line)(() => Promise.resolve(res), mm, 'C1', { target: {} }, (t) => log.push('toast ' + t), {}, () => log.push('cal ' + (mm.files || []).length), () => log.push('day'), (x) => x); /* (S605) 그 줄이 지금 목록의 메모(mfCur)를 고침 */
   go({ ok: true }, m); await new Promise((r) => setTimeout(r, 20));
   ok(m.cmts.map((c) => c.id).join() === 'C2', '댓글은 화면에서 빠짐');
   ok(m.files.map((f) => f.id).join() === 'F0,F3,F4', '그 댓글의 첨부만 화면에서 빠짐 (메모 첨부 · 다른 댓글 첨부는 그대로) — ' + m.files.map((f) => f.id).join());
