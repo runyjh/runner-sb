@@ -8124,7 +8124,7 @@ function adm_schSave(token, changes) {
       let noteRes = { saved: 0, conflicts: [] };
       if (noteCh.length) {
         noteRes = schNoteSave_(a, noteCh);
-        rcExtra.noteKept = noteRes.kept || [];
+        rcExtra.noteKept = noteRes.kept || []; rcExtra.noteNow = noteRes.now || [];
         changes = changes.filter(function (x) { return !/^NOTE\d+$/.test(x.row); });
         if (!changes.length) {
           if (noteRes.saved) logAdmin_(a, '기사스케줄 비고 수정', noteRes.saved + '칸', '업무스케줄에 저장');
@@ -8312,7 +8312,7 @@ function schNoteSave_(a, changes) {
   const notes = schNotes_(), byId = {};
   notes.forEach(function (n) { byId[n.id] = n; });
   const all = readAll_(SH.MEMO);
-  const now = nowText_(), conflicts = [], dels = [], kept = [];
+  const now = nowText_(), conflicts = [], dels = [], kept = [], done = [];
   let saved = 0;
   changes.forEach(function (x) {
     const n = byId[x.row];
@@ -8352,18 +8352,24 @@ function schNoteSave_(a, changes) {
       eds.slice(news.length).forEach(function (b) { b.o._gone = 1; dels.push(b.o._row); changed++; });
     });
     if (changed) saved++;
+    if (changed || keep) done.push(x);
     if (keep) kept.push({ row: x.row, date: x.date, n: keep });
   });
   if (dels.length) { rcvBump_('memo'); delRows_(sheet_(SH.MEMO), dels.sort(function (p, q) { return q - p; })); }
   // 지운 뒤 칸 글자 (보기만인 메모가 남았으면 화면에 그대로 다시 보이게)
-  if (kept.length) {
+  /* (S607) 저장된 뒤의 칸 글자가 보낸 글자와 다르면(새 줄은 만든 순서로 뒤에 · 시각 줄은 앞으로 · 9:30 → 09:30 · 빈 줄 빠짐 · 보기만인 메모 남음) 그 글자를 돌려줌
+     → 화면이 보낸 글자를 바탕으로 들고 있으면 같은 칸을 한 번 더 고칠 때 「다른 곳에서 먼저 바뀐 칸」으로 거절됨 */
+  const nowList = [];
+  if (kept.length || done.length) {
     const left = readAll_(SH.MEMO);
-    kept.forEach(function (k) {
-      const l = left.filter(function (o) { return (normDate_(o.date) || o.date) === k.date && schNoteOf_(notes, o.cat) === k.row; }).sort(function (p, q) { return memoSort_(memoView_(p), memoView_(q)); });
-      k.current = schNoteText_(l.map(memoView_));
-    });
+    const textOf = function (row, date) {
+      const l = left.filter(function (o) { return (normDate_(o.date) || o.date) === date && schNoteOf_(notes, o.cat) === row; }).sort(function (p, q) { return memoSort_(memoView_(p), memoView_(q)); });
+      return schNoteText_(l.map(memoView_));
+    };
+    kept.forEach(function (k) { k.current = textOf(k.row, k.date); });
+    done.forEach(function (x) { const t = textOf(x.row, x.date); if (t !== x.value) nowList.push({ row: x.row, date: x.date, current: t }); });
   }
-  return { saved: saved, conflicts: conflicts, kept: kept };
+  return { saved: saved, conflicts: conflicts, kept: kept, now: nowList };
 }
 /** 비고 줄 이름이 바뀌면 메모의 '비고 줄' 칸도 바꾼다 / 지우면 첫 줄로 돌린다 */
 function schNoteRelabel_(from, to) {
