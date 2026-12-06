@@ -1,0 +1,66 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c5fbfe4..436080b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3462,6 +3462,7 @@
+     if (currentView !== 'sched') return;
+     if (sEdit || document.hidden) return liveLater('sched', liveSched, 3000); // 칸을 입력 중이면 끝난 뒤에
+     const prev = JSON.parse(JSON.stringify(SD.cells || {})), y = window.scrollY, wrap = $('#sWrap'), x = wrap ? wrap.scrollLeft : 0;
++    const myMemo = Date.now() - (LIVE.memoMine || 0) < 120000; LIVE.memoMine = 0; /* (S609) 이 창이 방금 업무 메모를 고쳤으면(휴대폰 홈의 완료 체크 등) 비고 줄이 바뀐 것은 「바뀌었습니다」로 알리지 않음 */
+     loadSched(SD.start).then(() => {
+       if (currentView !== 'sched') return;
+       const tb = $('#sGrid'); if (!tb) return;
+@@ -3471,6 +3472,7 @@
+           const k = row.row + '|' + d; if (sPending[k] || (row.seg && !segIn(row.seg, d))) return;
+           const a = (prev[row.row] || {})[d] || '', b = (SD.cells[row.row] || {})[d] || '';
+           if (a === b) return;
++          if (myMemo && row.kind === 'n') return;
+           n++; const td = tb.querySelector('td.c[data-r="' + r + '"][data-c="' + c + '"]'); if (td) { td.classList.remove('live-chg'); void td.offsetWidth; td.classList.add('live-chg'); }
+         });
+       });
+@@ -3597,6 +3599,7 @@
+   async function api(fn, ...args) {
+     let r;
+     if (/(Save|Delete|Del|Note|Order|Move|Cancel|Action|Update|Bulk|Create|Approve|Status|Reset|Set|Import|Fill|Write)/.test(fn)) FSR.skipUntil = Date.now() + 120000; // 방금 고쳤으면 2분 동안은 서버에서 (사본이 다시 만들어질 때까지)
++    if (fn === 'adm_memoSave' || fn === 'adm_memoDelete') LIVE.memoMine = Date.now(); /* (S609) */
+     lbar(true);
+     try { r = await call(fn, store.get(), ...args); }
+     catch (e) { toast('연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.'); throw e; }
+diff --git a/src/Code.gs b/src/Code.gs
+index 45e2be0..f7ee655 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -3140,6 +3140,7 @@ function memoSave_(a, memo) {
+           pin: f.pin || '', until: f.until || '', rep: f.rep || '', color: f.color || '',
+           author: a.name, createdAt: now, updatedAt: now
+         });
++        memoSchMark_();
+         return { ok: true, memo: memoView_(readObj_(SH.MEMO, row)) };
+       }
+       const row = findRow_(SH.MEMO, 'id', String(memo.id));
+@@ -3153,6 +3154,7 @@ function memoSave_(a, memo) {
+       if (!Object.keys(f).length) return { ok: true, memo: view() };
+       f.updatedAt = now;
+       writeFields_(SH.MEMO, row, f);
++      memoSchMark_();
+       return { ok: true, memo: view() };
+     } finally {
+       lock.releaseLock();
+@@ -3160,6 +3162,9 @@ function memoSave_(a, memo) {
+   }
+ }
+ 
++/** (S609) 업무스케줄 메모는 기사스케줄 비고 줄에도 보임(S118) → 메모가 바뀌면 기사스케줄 영역의 바뀐 때도 올려, 열어 둔 다른 창의 기사스케줄이 다시 받게 함
++ *  (비고 칸에서 고칠 때(adm_schSave)는 올리는데 업무스케줄 · 기사앱 직함자 쪽에서 고칠 때만 빠져 있었음) */
++function memoSchMark_() { try { fsMark_('sch', { by: '-' }); } catch (e) { /* 알림 표시는 실패해도 저장은 됨 */ } } /* by 는 늘 '-': 비워 두면 앞사람 아이디가 남고, 아이디를 적으면 같은 아이디로 방금 칸을 저장한 다른 창이 「내가 저장한 것」으로 보고 안 받음 (그 판단은 칸 저장용) */
+ function adm_memoDelete(token, id) {
+   return run_(function () { requireAdmin_(token); return memoDelete_(id); });
+ }
+@@ -3173,6 +3178,7 @@ function memoDelete_(id) {
+       memoFileDrop_(function (o) { const b = String(id || '').split('@')[0]; return o.memoId === b || o.memoId.indexOf(b + '@') === 0; }); // (S545) 첨부도 (저장소 파일까지) · (S577) 첨부를 먼저 — 저장소가 안 되면 메모는 그대로 두고 오류로 답함 (예전: 메모만 지워지고 「오류」)
+       rcvBump_('memo'); sheet_(SH.MEMO).deleteRow(row);
+       memoCmtDropFor_(String(id || '').split('@')[0]); // (S57) 그 메모의 댓글도 (반복이면 모든 날짜)
++      memoSchMark_();
+       return { ok: true };
+     } finally {
+       lock.releaseLock();

@@ -1,0 +1,46 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4f0c4da..c5fbfe4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6307,7 +6307,7 @@
+     cells.forEach((c) => {
+       (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.value;
+       if (!c.value) delete SD.cells[c.row][c.date];
+-      try { sBase[c.row + '|' + c.date] = c.value; } catch (e) { /* 아직 기사스케줄을 안 열었음 */ }
++      try { sBase[c.row + '|' + c.date] = c.value; sWriteN++; } catch (e) { /* 아직 기사스케줄을 안 열었음 */ }
+       try { scPatch(c.row, c.date, c.value); } catch (e) { /* 아직 기사스케줄을 안 열었음 */ } // (S316) 칸 입력 창 · 이슈 · 품앗이로 바뀐 칸도 보관해 둔 다른 주 자료 · 미리 받기에 반영
+     });
+     try { if ($('#sGrid') && !$('#view-sched').classList.contains('hidden')) refreshAfterChange(); } catch (e) { /* 무시 */ }
+@@ -11590,6 +11590,7 @@
+   const SD = { start: '', today: '', dates: [], holidays: {}, camps: [], routes: {}, drivers: [], cells: {}, notes: [] };
+   let sHidRows = [], sKeep = new Set(), sKeepAt = '', srows = [], scalc = null, sAct = null, sAnchor = null, sEdit = null, sUndo = [], sBusy = false;
+   const sBase = {}, sPending = {};
++  let sWriteN = 0; /* (S608) 이 창이 서버에 저장한 칸이 화면에 반영된 횟수 — 표를 받는 사이 바뀌었으면 그 답은 버림 */
+   const sf = { camp: '', q: '', all: false, staffAll: false };
+   const TITLE_ORDER = { '대표': 0, '관리자': 1, '운영자': 2 };
+   const isStaffRow = (d) => !!(d.title || TITLES.includes(d.type));
+@@ -12105,6 +12106,7 @@
+     const sk = scKey(start), hit = SCACHE.get(sk);
+     if (sKeepAt !== sk) { sKeep.clear(); sKeepAt = sk; } // (S155) 다른 기간으로 옮기면 '방금 고친 줄 그대로 보이기'를 푼다
+     const seq = ++sLoadSeq; // ◀▶ 를 빠르게 누르거나 2주↔한 달을 바꾼 뒤 늦게 온 이전 응답은 버린다
++    const w0 = sWriteN; /* (S608) 받는 사이 이 창이 칸을 저장했는지 */
+     const apply = (r) => {
+       Object.assign(SD, r);
+       const keepB = {}; Object.keys(sPending).forEach((k) => { keepB[k] = sBase[k] || ''; }); // (S118 #47·#48) 저장 대기 칸은 '원래 값'을 그대로 (기간 밖이 되거나 그새 다른 관리자가 바꿔도 → 서버가 충돌로 알려 줌)
+@@ -12130,6 +12132,7 @@
+     return (SCFLY.get(sk) || fetchSched(start)).catch((e) => { if (seq === sLoadSeq) schFail(); throw e; }).then((r) => { /* (S583) 끊김 */
+       if (seq !== sLoadSeq) return;
+       if (!r.ok) { sStale = false; schFail(); return toast(r.msg); }
++      if (w0 !== sWriteN) return loadSched(start); /* (S608) 이 답을 기다리는 사이 이 창의 칸 저장이 끝남 → 이 답은 저장 전에 읽은 표일 수 있어(방금 저장한 칸이 옛 값으로 되돌아가 보이고 「모두 저장됨」) 버리고 다시 받음 · 저장 답이 아직 안 온 칸은 sPending 이 지킴 */
+       sStale = false;
+       apply(r); SD._sk = sk;
+       try { scPut(sk, JSON.parse(JSON.stringify(r))); } catch (e) { /* 무시 */ }
+@@ -13774,7 +13777,7 @@
+     items.forEach((x) => { sent[x.row + '|' + x.date] = x.value; });
+     let to = null;
+     Promise.race([api('adm_schSave', items), new Promise((_, no) => { to = setTimeout(() => no(new Error('TIMEOUT')), S_TIMEOUT); })]).then((r) => {
+-      sRetry = 0; LIVE.mySaveAt = Date.now();
++      sRetry = 0; LIVE.mySaveAt = Date.now(); sWriteN++;
+       if (!r.ok) { sStatus('err', '저장 실패: ' + r.msg); return toast(r.msg); }
+       if (r.tooLong && r.tooLong.length) { // (S118 #22) 너무 긴 칸만 빼고 저장됨 → 그 칸은 저장된 값으로 되돌림
+         r.tooLong.forEach((c) => { const k = c.row + '|' + c.date; delete sent[k]; delete sPending[k]; sBase[k] = c.current || ''; (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.current || ''; if (!c.current) delete SD.cells[c.row][c.date]; });
