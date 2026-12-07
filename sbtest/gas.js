@@ -376,6 +376,7 @@ function sbMakeGas(S, opt) {
   const fReq = function (url, o) {
     o = o || {};
     const r = { url: String(url), method: String(o.method || 'get').toUpperCase(), headers: o.headers || {}, contentType: o.contentType || null, body: null, mute: !!o.muteHttpExceptions };
+    if (o.sbBase64) r.b64 = true; // (S615) 파일 받기: 응답을 base64 글자로 (getContentText → Utilities.base64Decode)
     const p = o.payload;
     if (p != null) {
       if (typeof p === 'string') r.body = p;

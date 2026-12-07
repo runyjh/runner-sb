@@ -7,7 +7,7 @@
 function sbMakeExt(o) {
   o = o || {};
   var doFetch = o.fetch || fetch;
-  var HOSTS = o.hosts || ['oauth2.googleapis.com', 'fcm.googleapis.com'];
+  var HOSTS = o.hosts || ['oauth2.googleapis.com', 'fcm.googleapis.com', 'www.googleapis.com']; // (S615) www.googleapis.com = 구글 드라이브 읽기 (팀즈 리포트 · 서비스 계정 drive.readonly)
   var keys = new Map();
   var signedArr = function (u) { var a = new Array(u.length); for (var i = 0; i < u.length; i++) a[i] = u[i] > 127 ? u[i] - 256 : u[i]; return a; };
   async function one(r) {
@@ -18,9 +18,11 @@ function sbMakeExt(o) {
     if (r.contentType) h['Content-Type'] = r.contentType;
     try {
       var res = await doFetch(u.href, { method: r.method || 'GET', headers: h, body: r.method === 'GET' || r.body == null ? undefined : r.body, redirect: 'manual' });
-      var text = await res.text(), hd = {};
+      var text, hd = {};
+      if (r.b64) { var ab = new Uint8Array(await res.arrayBuffer()); if (ab.length > 8000000) return { code: 0, err: '파일이 너무 큽니다 (8MB 넘음)', text: '', headers: {} }; var bs = ''; for (var j = 0; j < ab.length; j += 32768) bs += String.fromCharCode.apply(null, ab.subarray(j, j + 32768)); text = btoa(bs); } // (S615) 파일 받기 → base64 글자로
+      else text = await res.text();
       res.headers.forEach(function (v, k) { hd[k] = v; });
-      return { code: res.status, text: text.length > 2000000 ? text.slice(0, 2000000) : text, headers: hd };
+      return { code: res.status, text: !r.b64 && text.length > 2000000 ? text.slice(0, 2000000) : text, headers: hd };
     } catch (e) { return { code: 0, err: String(e && e.message || e).slice(0, 200), text: '', headers: {} }; }
   }
   async function sign(req) {
