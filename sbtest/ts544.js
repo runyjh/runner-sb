@@ -12,7 +12,7 @@ function world(o) {
   const el = (hid) => ({ classList: { contains: () => hid } });
   const $ = (q) => (q === "#ntPop" ? el(!B.popup) : el(true));
   B.fn = new Function("$", "api", "store", "TOKEN", "BIBA", "bibPaint", "bibOpen", "lsGet", "lsSet", "BIB_SEEN", "PVT", "pwOn", "setTimeout",
-    src + "; return bibBoot;")($, () => { B.calls++; return Promise.resolve({ ok: true, items: o.items, labels: [] }); }, { get: () => "tok" }, "T", { items: [], labels: [] }, () => {}, () => { B.opened++; },
+    "function bibProgPaint() {} /* (S629) 마이페이지 진행현황은 이 시험과 무관 */ " + src + "; return bibBoot;")($, () => { B.calls++; return Promise.resolve({ ok: true, items: o.items, labels: [] }); }, { get: () => "tok" }, "T", { items: [], labels: [] }, () => {}, () => { B.opened++; },
     () => B.seen, (k, v) => { B.seen = v; }, "rn_bib_seen", !!o.pvt, () => false, (f, ms) => { B.timers.push({ f, ms }); });
   return B;
 }

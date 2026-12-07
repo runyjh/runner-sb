@@ -1,0 +1,466 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 58882df..1954545 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2791,6 +2791,18 @@
+   </form>
+ </div>
+ 
++<!-- ───────────── (S629) 배번호: 쿠팡에 메일 보내기 (미리보기) ───────────── -->
++<div class="modal hidden" id="bmModal">
++  <div class="m-box" style="width:min(540px,100%)">
++    <h3>쿠팡에 메일 보내기</h3>
++    <div id="bmInfo" style="font-size:13px;line-height:1.7;margin:0 0 10px"></div>
++    <textarea class="inp" id="bmBody" rows="5" style="width:100%;resize:vertical"></textarea>
++    <div id="bmFiles" style="font-size:13px;margin:10px 0 0"></div>
++    <p id="bmWarn" style="margin:10px 0 0;font-size:12.5px;color:var(--danger)"></p>
++    <div class="m-actions"><button type="button" class="btn ghost" id="bmCancel">취소</button><button type="button" class="btn" id="bmSend">보내기</button></div>
++  </div>
++</div>
++
+ <!-- ───────────── 품앗이 일감 상세 ───────────── -->
+ <div class="modal hidden" id="tiModal">
+   <div class="m-box" style="width:min(1180px,100%);max-height:94vh;overflow:auto;padding:0">
+@@ -8221,6 +8233,45 @@
+   const bInput = (key, label, val, type, ro) => '<div class="field"><label class="lb">' + label + '</label><input class="inp" data-b="' + key + '" type="' + (type || 'text') + '" value="' + esc(val) + '"' + (ro ? ' disabled' : '') + '></div>';
+   const bRadios = (key, list, val, ro) => '<div class="radios">' + list.map((x) => '<label><input type="radio" name="b-' + key + '" data-b="' + key + '" value="' + esc(x) + '"' + (x === val ? ' checked' : '') + (ro ? ' disabled' : '') + '> ' + esc(x) + '</label>').join('') + '</div>';
+ 
++  /** (S629) 쿠팡 쪽 현황 (쿠팡 「배번호 신청자 허가승인 필요 안내」 메일의 엑셀 · 메일 자동 수집) */
++  function bibCpBox(det) {
++    const c = det.cp; if (!c) return '';
++    const md = (t) => String(t || '').slice(5, 10).replace('-', '/');
++    return '<div class="bmail" id="bCpBox"><b>쿠팡 쪽 현황</b> · ' + esc(c.stage) + ' <span class="sub" style="font-size:12px">(' + esc(md(c.mailAt)) + ' 쿠팡 메일 기준' + (c.moved ? ' · 관청이관 ' + esc(c.moved) : '') + ')</span>' +
++      (c.reason ? '<div class="sub" style="font-size:12.5px;margin-top:4px">' + esc(c.reason) + '</div>' : '') + '</div>';
++  }
++  /** (S629) 쿠팡에 후속 서류 메일 보내기 — 누르면 미리보기, [보내기]를 눌러야 나감 (메일 계정의 수집기가 10분 안에 보냄) */
++  function bibMailBox(det) {
++    const o = det.mailOut, tm = (t) => String(t || '').slice(5, 16).replace('-', '/');
++    const st = !o ? '' : o.st === '보냄' ? '<span style="color:var(--ok)">✓ ' + esc(tm(o.doneAt)) + ' 쿠팡에 메일을 보냈습니다</span>'
++      : o.st === '실패' ? '<span style="color:var(--danger)">보내지 못했습니다 · ' + esc(o.err) + '</span>'
++      : o.stale ? '<span style="color:var(--danger)">보냈는지 확인이 필요합니다 · 메일의 보낸편지함을 확인해 주세요</span>'
++      : '<span class="sub">보내는 중입니다 · 10분 안에 나갑니다 (' + esc(tm(o.at)) + ' 누름)</span>';
++    const busy = o && (o.st === '대기' || (o.st === '보내는 중' && !o.stale));
++    return '<div class="bmail" id="bMailBox"><b>쿠팡에 후속 서류 보내기</b> <span class="sub" style="font-size:12px">최종 서류 3종을 붙여 쿠팡 메일에 답장합니다.</span>' +
++      '<div class="acts-row" style="margin-top:8px">' + (busy ? '' : '<button type="button" class="btn sm" data-bact="cpmail">✉ 쿠팡에 메일 보내기' + (o && o.st === '보냄' ? ' (다시)' : '') + '</button>') + st + '</div></div>';
++  }
++  const BCM = { id: '' };
++  $('#bmCancel').addEventListener('click', () => { $('#bmModal').classList.add('hidden'); });
++  $('#bmSend').addEventListener('click', () => {
++    const id = BCM.id, b = $('#bmSend'); if (!id) return;
++    const body = $('#bmBody').value.trim(); if (!body) return toast('메일 내용을 적어 주세요.');
++    b.disabled = true;
++    api('adm_bibMailSend', id, body).then((r) => { if (!r.ok) return toast(r.msg); $('#bmModal').classList.add('hidden'); toast('보내기를 맡겼습니다. 10분 안에 나갑니다.'); bibDraw(id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; });
++  });
++  function bibMailOpen(a, b) {
++    b.disabled = true;
++    api('adm_bibMailDraft', a.id).then((r) => {
++      if (!r.ok) return toast(r.msg);
++      BCM.id = a.id;
++      $('#bmInfo').innerHTML = '<div><span class="sub">받는 곳</span> ' + esc(r.to) + ' <span class="sub">(' + esc(String(r.mailAt || '').slice(5, 10).replace('-', '/')) + ' 받은 쿠팡 메일에 답장)</span></div><div><span class="sub">제목</span> ' + esc(r.subject) + '</div>';
++      $('#bmBody').value = r.body;
++      $('#bmFiles').innerHTML = '<span class="sub">첨부</span> ' + r.files.map((x) => '📎 ' + esc(x)).join(' · ');
++      $('#bmWarn').textContent = r.collector ? '' : '메일 수집기가 아직 새 코드가 아닙니다. 리포트 › 메일 자동 수집 › 설정 방법의 코드로 한 번 바꿔야 메일이 나갑니다. (바꾸기 전에 눌러 두면 바꾼 뒤에 나갑니다)';
++      $('#bmModal').classList.remove('hidden');
++    }).catch(() => {}).finally(() => { b.disabled = false; });
++  }
++
+   function renderBib(det) {
+     bcur = det; setBDirty({});
+     const a = det.app, d = det.driver || {}, locked = a.status === '허가' || a.status === '최종서류';
+@@ -8260,7 +8311,8 @@
+             '<button type="button" class="btn sm ghost" data-bact="docup" data-k="' + x[0] + '">' + (has ? '바꾸기' : '올리기') + '</button>' + (has ? '<button type="button" class="btn sm ghost" data-bact="docdel" data-k="' + x[0] + '" style="color:var(--danger)">지우기</button>' : '') + '</span>'; }).join('') + '</div>' +
+           '<div class="acts-row"><button type="button" class="btn sm ghost" data-bact="finalnoti">🔔 기사에게 다시 알림</button>' + md(a.finalNotiAt) +
+             (allDocs ? '<button type="button" class="btn sm ghost" data-bact="docall">3종 모두 내려받기</button><button type="button" class="btn sm ok" data-bact="sent">✉ 쿠팡에 보냈음 → 허가완료</button>' : '') + '</div>' +
+-          (allDocs ? '<p class="sub" style="margin:8px 0 0;font-size:12px">3종을 내려받아 쿠팡에 메일로 보낸 뒤 [쿠팡에 보냈음]을 누르면 허가완료가 됩니다.</p>' : '') + '</div>' : '') +
++          (allDocs ? '<p class="sub" style="margin:8px 0 0;font-size:12px">아래 [쿠팡에 메일 보내기]로 보내면 저절로 허가완료가 됩니다. 직접 메일을 보냈다면 [쿠팡에 보냈음]을 누르세요.</p>' : '') + '</div>' : '') +
++        bibCpBox(det) + (!re && (fin || a.status === '허가') && allDocs ? bibMailBox(det) : '') +
+         '<div class="radios" style="margin-top:8px;font-size:12px;min-height:0">' + Object.keys(bibDocsOf(a.kind)).map((k) => '<label><input type="checkbox" data-page="' + k + '"' + (BIB_DOC_OFF[k] ? '' : ' checked') + '> ' + bibDocsOf(a.kind)[k] + '</label>').join('') + '</div>' +
+       '</div>' +
+       '<div class="sec"><h4>기사 정보 <span style="font-weight:400;color:var(--sub);font-size:12px">(기사 정보관리에서 수정)</span></h4><div class="kv">' +
+@@ -8384,6 +8436,8 @@
+       if (!confirm(a.name + ' 기사님에게 ' + (what === 'mail' ? '등기 보낼 주소를' : '최종 서류 3종 안내를') + ' 알릴까요?\n(기사앱 알림 + 휴대폰 알림)')) return;
+       b.disabled = true;
+       api('adm_bibNotify', a.id, what).then((r) => { if (!r.ok) return toast(r.msg); toast('알림을 보냈습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; });
++    } else if (act === 'cpmail') { // (S629)
++      bibMailOpen(a, b);
+     } else if (act === 'sent') {
+       if (confirm(a.name + ' 기사님 최종 서류 3종을 쿠팡에 메일로 보냈나요?\n오늘 날짜로 허가완료 처리합니다.')) bibStatus('sent', '', '허가완료로 바꿨습니다.');
+     } else if (act === 'docview' || act === 'docdl') {
+@@ -10337,6 +10391,17 @@
+     '      });',
+     '    });',
+     "    P.setProperty('done', JSON.stringify(done.slice(-350)));",
++    '    for (let n = 0; n < 3 && !stop; n++) { // 올인원에서 [보내기]를 누른 메일을 이 계정에서 보냄 (쿠팡 메일에 답장 · 한 번에 3통까지)',
++    "      const o = JSON.parse(UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'api_mailOut', args: [MAIL_KEY] }) }).getContentText());",
++    '      if (!o || !o.ok || !o.mail) break;',
++    "      let sent = true, err = '';",
++    '      try {',
++    '        const at = (o.mail.files || []).map(function (f) { return Utilities.newBlob(Utilities.base64Decode(f.b64), f.mime, f.name); });',
++    '        let th = null; try { th = o.mail.replyId ? GmailApp.getMessageById(o.mail.replyId) : null; } catch (e) { th = null; }',
++    '        if (th) th.reply(o.mail.body, { attachments: at }); else GmailApp.sendEmail(o.mail.to, o.mail.subject, o.mail.body, { attachments: at });',
++    '      } catch (e) { sent = false; err = String(e).slice(0, 180); }',
++    "      UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'api_mailSent', args: [MAIL_KEY, o.mail.id, sent, err] }) });",
++    '    }',
+     '  } finally { lock.releaseLock(); }',
+     '}'
+   ].join('\n');
+@@ -10356,7 +10421,7 @@
+       '<ol class="ml-steps"><li><button class="btn sm" data-mlkey>' + (D.hasKey ? '수집 키 다시 만들기' : '수집 키 만들기') + '</button> ' + (ML.key ? '<span class="ml-key">' + esc(ML.key) + '</span><small class="sub">이 키는 지금만 보입니다. 아래 코드에 이미 들어 있습니다.</small>' : D.hasKey ? '<small class="sub">키는 이미 만들어져 있습니다. 수집기를 새로 설치할 때만 다시 만드세요 (다시 만들면 예전 키는 못 씁니다).</small>' : '<small class="sub">올인원과 수집기만 아는 암호입니다.</small>') + '</li>' +
+       '<li><b>쿠팡 메일을 받는 구글 계정</b>으로 로그인한 뒤 <b>script.google.com</b> → [새 프로젝트]를 엽니다.</li>' +
+       '<li>처음 있는 글자를 모두 지우고 아래 코드를 붙여 넣은 뒤 저장합니다. <button class="btn sm ghost" data-mlcopy>코드 복사</button><textarea class="ml-code" id="mlCode" readonly spellcheck="false">' + esc(mailCode(ML.key)) + '</textarea>' + (ML.key ? '' : '<small class="sub">※ 코드의 MAIL_KEY 자리는 [수집 키 만들기]를 누르면 자동으로 채워집니다.</small>') + '</li>' +
+-      '<li>위쪽 함수 고르는 칸에서 <b>install</b> 을 고르고 [실행] → 구글 권한 승인 화면에서 직접 승인합니다 (메일 읽기 · 외부 연결 · 예약 실행).</li>' +
++      '<li>위쪽 함수 고르는 칸에서 <b>install</b> 을 고르고 [실행] → 구글 권한 승인 화면에서 직접 승인합니다 (메일 읽기 · 보내기 · 외부 연결 · 예약 실행).</li>' +
+       '<li>끝입니다. 이 화면을 새로고침하면 아래 기록에 가져온 파일이 보입니다. 멈추려면 위 [끄기] 또는 수집기에서 uninstall 을 실행합니다.</li></ol></details></div>' +
+       (D.rows.length ? '<div class="al-card" style="margin-top:12px;padding:6px 4px">' + '<div class="sub" style="padding:4px 10px 6px;font-weight:700">수집 · 업로드 기록 <small style="font-weight:400">(메일 자동 수집 + 직접 올린 파일 · 업무스케줄에는 적지 않습니다)</small></div>' + D.rows.map((r) => '<div class="al-row"' + (warn(r) ? ' style="background:#fff7d6;border-radius:8px"' : '') + '><span class="tx"><b>' + (r.kind ? '<span class="ml-k ' + (kc[r.kind] || '') + '">' + esc(r.kind) + '</span> ' : '') + esc(r.file) + '</b><small>' + (r.period ? esc(r.period) + ' · ' : '') + esc(sigCut(r.detail)) + '</small><small>' + esc(alT(r.at)) + (manual(r) ? ' · ' + esc(r.from) : ' 처리 · 메일 ' + esc(r.mailAt || '') + ' · ' + esc(r.subject || '')) + '</small></span><span class="v ' + (warn(r) ? 'al-no' : stc(r.status)) + '">' + (warn(r) ? '확인할 것 있음' : esc(r.status)) + '</span></div>').join('') + '</div>'
+         : '<div class="empty" style="margin-top:12px">아직 가져온 메일이 없습니다.' + (D.hasKey ? ' 수집기가 설치되어 있으면 10분 안에 최근 7일 메일부터 들어옵니다.' : '') + '</div>') +
+diff --git a/src/BibFlow.gs b/src/BibFlow.gs
+index 40ae8da..139b4cb 100644
+--- a/src/BibFlow.gs
++++ b/src/BibFlow.gs
+@@ -119,7 +119,7 @@ function api_bibMine(token) {
+       if ((o.status === BST.PRINTED || o.status === BST.SUBMITTED) && o.mailNotiAt) return { id: o.id, step: 'mail', zip: m.zip, addr: m.addr, at: o.mailNotiAt, sent: o.status === BST.SUBMITTED };
+       return null;
+     }).filter(Boolean);
+-    return { ok: true, items: items, labels: BIB_FINAL.map(function (f) { return [f[0], f[2]]; }) };
++    return { ok: true, items: items, labels: BIB_FINAL.map(function (f) { return [f[0], f[2]]; }), prog: bibProgList_(u) }; // prog (S629): 마이페이지 진행현황
+   });
+ }
+ /** 기사앱: 최종 서류 한 개 올리기 (본인 신청서 · 최종서류 단계만) */
+diff --git a/src/BibMail.gs b/src/BibMail.gs
+new file mode 100644
+index 0000000..1835e6a
+--- /dev/null
++++ b/src/BibMail.gs
+@@ -0,0 +1,175 @@
++/**
++ * (S629) 배번호 — 쿠팡 진행 현황 메일 읽기 · 쿠팡에 후속 서류 메일 보내기 · 기사앱 진행현황
++ *  · 받기: 쿠팡 「배번호 신청자 허가승인 필요 안내」 메일의 엑셀(문서번호 · 관청이관 · 기사명 · 생년월일 · 진행현황 · 상세사유)을 수집기가 보내면
++ *          가장 최근 것 한 벌을 스크립트 속성 BIB_CP 에 둔다 → 신청서 창에 「쿠팡 쪽 현황」
++ *  · 보내기: 관리자가 신청서 창에서 [쿠팡에 메일 보내기] → 보낼 메일을 MAIL_OUT 에 줄 세움 → 수집기가 10분마다 가져가(api_mailOut) 그 메일 계정에서 답장으로 보내고
++ *          결과를 알려 줌(api_mailSent) → 보냈으면 허가완료 (손으로 누르던 「쿠팡에 보냈음」과 같음)
++ *  · 받는 곳은 쿠팡(coupangls.com)에서 온 그 메일의 보낸 사람으로만. 같은 메일을 두 번 내주지 않는다 (보내는 중 표시)
++ */
++const BIB_CP_SUBJ = /배번호\s*신청자\s*허가승인/, BIB_OUT_ST = { WAIT: '대기', GO: '보내는 중', DONE: '보냄', FAIL: '실패' };
++function bibJson_(k, d) { try { const v = JSON.parse(props_()[k] || 'null'); return v == null ? d : v; } catch (e) { return d; } }
++function bibPut_(k, v) { PropertiesService.getScriptProperties().setProperty(k, JSON.stringify(v)); _props = null; }
++/** 엑셀 → [{ doc, moved, name, birth, stage, reason }] · 그 파일이 아니면 null */
++function bibCpParse_(sheets) {
++  const t = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
++  for (let s = 0; s < (sheets || []).length; s++) {
++    const rows = sheets[s].rows || [];
++    for (let i = 0; i < Math.min(rows.length, 10); i++) {
++      const h = (rows[i] || []).map(t), c = function (re) { for (let k = 0; k < h.length; k++) if (re.test(h[k])) return k; return -1; };
++      const iN = c(/^기사명$/), iS = c(/^진행\s*현황$/), iD = c(/^문서\s*번호$/);
++      if (iN < 0 || iS < 0 || iD < 0) continue;
++      const iM = c(/관청\s*이관/), iB = c(/생년월일/), iR = c(/상세\s*사유/), out = [];
++      rows.slice(i + 1).forEach(function (r) {
++        const g = function (k) { return k < 0 ? '' : t((r || [])[k]); };
++        if (g(iN)) out.push({ doc: g(iD).slice(0, 20), moved: g(iM).slice(0, 20), name: g(iN).slice(0, 20), birth: g(iB).slice(0, 8), stage: g(iS).slice(0, 30), reason: g(iR).slice(0, 300) });
++      });
++      return out.slice(0, 200);
++    }
++  }
++  return null;
++}
++/** 수집한 현황 저장 (더 오래된 메일이 늦게 와도 최신 것을 덮지 않음) → 기록에 남길 한 줄 */
++function bibCpSave_(rows, f) {
++  const old = bibJson_('BIB_CP', null), mailAt = str_(f && f.date).slice(0, 16);
++  if (old && old.mailAt && mailAt && mailAt < old.mailAt) return { status: MAIL_ST.SAVED, period: mailAt.slice(0, 10), detail: '더 새 현황이 이미 있어 그대로 둠' };
++  bibPut_('BIB_CP', { at: nowText_(), mailAt: mailAt, rows: rows });
++  const apps = readAll_(SH.BIB).filter(function (o) { return o.id; });
++  const lost = rows.filter(function (r) { return !apps.some(function (o) { return str_(o.name) === r.name; }); }).map(function (r) { return r.name; });
++  return { status: MAIL_ST.SAVED, period: mailAt.slice(0, 10), detail: '배번호 현황 ' + rows.length + '명 (' + rows.slice(0, 6).map(function (r) { return r.name + ' ' + r.stage; }).join(' · ') + ')' + (lost.length ? ' · 신청서 없는 이름: ' + lost.slice(0, 5).join(', ') : '') };
++}
++/** 그 신청서의 쿠팡 쪽 현황 (이름 + 생년 두 자리가 같은 줄) */
++function bibCpOf_(app, d) {
++  const cp = bibJson_('BIB_CP', null); if (!cp || !cp.rows || app.kind === '재허가') return null;
++  const yy = String((d && d.birthDate) || '').replace(/\D/g, '').slice(2, 4);
++  const r = cp.rows.filter(function (x) { return x.name === str_(app.name) && (!yy || !/^\d\d/.test(x.birth) || x.birth.slice(0, 2) === yy); })[0];
++  return r ? { stage: r.stage, reason: r.reason, moved: r.moved, doc: r.doc, mailAt: cp.mailAt } : null;
++}
++/** 답장할 쿠팡 메일: 수집 기록에서 가장 최근의 그 메일 → { to, replyId, subject, mailAt } */
++function bibCpMail_() {
++  let best = null; // 받은 때가 가장 늦은 그 메일 (오래된 메일이 늦게 수집돼도 최신 것에 답장)
++  readAll_(SH.MAILLOG).forEach(function (o) {
++    const m = String(o.from || '').match(/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)*coupangls\.com/i);
++    if (m && BIB_CP_SUBJ.test(String(o.subject || '')) && (!best || str_(o.mailAt) >= best.mailAt)) best = { to: m[0], replyId: str_(o.msgId), subject: str_(o.subject), mailAt: str_(o.mailAt) };
++  });
++  return best;
++}
++function bibMailBody_(name) { return '안녕하세요 러너입니다.\n' + name + ' 배번호 허가완료되어 후속서류 회신드립니다.\n첨부서류 화물운송자격증,화물운송허가증,자동차등록증'; }
++/** 그 신청서의 가장 최근 보내기 기록 (화면용) */
++function bibOutOf_(id) {
++  const L = bibJson_('MAIL_OUT', []).filter(function (x) { return x.bibId === String(id); }), x = L[L.length - 1];
++  return x ? { st: x.st, at: x.at, doneAt: x.doneAt || '', err: x.err || '', to: x.to, stale: bibOutStale_(x) } : null;
++}
++/** 가져간 지 30분이 지나도록 결과가 안 온 것 (수집기가 중간에 멈춤 → 보냈는지 사람이 확인) */
++function bibOutStale_(x) { return x.st === BIB_OUT_ST.GO && (new Date(nowText_().replace(' ', 'T')) - new Date(String(x.doneAt || x.at).replace(' ', 'T'))) > 1800000; }
++function bibMailCheck_(app) {
++  if (app.kind === '재허가') fail_('재허가 신청서에는 후속 서류 단계가 없습니다.');
++  if (app.status !== BST.FINAL && app.status !== BST.APPROVED) fail_('허가가 난 신청서만 보낼 수 있습니다.');
++  if (!bibFinalAll_(app)) fail_('최종 서류 3종이 아직 다 올라오지 않았습니다.');
++  const m = bibCpMail_();
++  if (!m) fail_('쿠팡의 「배번호 신청자 허가승인 필요 안내」 메일을 아직 받은 기록이 없어 받는 곳을 알 수 없습니다.');
++  return m;
++}
++/** 관리자: 보낼 메일 미리보기 */
++function adm_bibMailDraft(token, id) {
++  return run_(function () {
++    requireAdmin_(token);
++    const app = bibById_(id); if (!app) fail_('신청서를 찾을 수 없습니다. 새로고침해 주세요.');
++    const m = bibMailCheck_(app), ping = str_(props_().MAIL_OUT_PING);
++    return { ok: true, to: m.to, subject: 'RE: ' + m.subject, mailAt: m.mailAt, body: bibMailBody_(str_(app.name)), files: BIB_FINAL.map(function (f) { return f[2]; }),
++      collector: !!ping && (new Date(nowText_().replace(' ', 'T')) - new Date(ping.replace(' ', 'T'))) < 3600000, last: bibOutOf_(app.id) };
++  });
++}
++/** 관리자: 쿠팡에 메일 보내기 (줄 세움 · 수집기가 10분 안에 보냄) */
++function adm_bibMailSend(token, id, body) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    const lock = scriptLock_(); lock.waitLock(20000);
++    try {
++      const app = bibById_(id); if (!app) fail_('신청서를 찾을 수 없습니다. 새로고침해 주세요.');
++      const m = bibMailCheck_(app), text = String(body || '').replace(/\r/g, '').trim().slice(0, 2000) || bibMailBody_(str_(app.name));
++      const L = bibJson_('MAIL_OUT', []);
++      if (L.some(function (x) { return x.bibId === String(app.id) && (x.st === BIB_OUT_ST.WAIT || (x.st === BIB_OUT_ST.GO && !bibOutStale_(x))); })) fail_('이미 보내는 중입니다. 잠시 뒤 다시 확인해 주세요.');
++      L.push({ id: 'MO' + Utilities.getUuid().replace(/-/g, '').slice(0, 16), bibId: String(app.id), name: str_(app.name), to: m.to, replyId: m.replyId, subject: 'RE: ' + m.subject, body: text, at: nowText_(), by: str_(a.name), st: BIB_OUT_ST.WAIT });
++      bibPut_('MAIL_OUT', L.slice(-40));
++      logAdmin_(a, '배번호 쿠팡 메일', app.name + ' (' + app.driverId + ')', '보내기 · ' + m.to);
++      return Object.assign({ ok: true }, bibDetail_(readObj_(SH.BIB, app._row)));
++    } finally { lock.releaseLock(); }
++  });
++}
++function bibMailKey_(key) { const cfg = mailCfg_(); return !!cfg.hash && !!key && sha256b64_(String(key)) === cfg.hash; }
++/** 수집기 → 올인원: 보낼 메일 하나 가져가기 → { ok, mail: { id, to, replyId, subject, body, files: [{ name, mime, b64 }] } | null } */
++function api_mailOut(key) {
++  return run_(function () {
++    if (!bibMailKey_(key)) return { ok: false, code: 'KEY', msg: '수집 키가 맞지 않습니다.' };
++    const lock = scriptLock_(); lock.waitLock(20000);
++    try {
++      PropertiesService.getScriptProperties().setProperty('MAIL_OUT_PING', nowText_()); _props = null;
++      const L = bibJson_('MAIL_OUT', []), x = L.filter(function (o) { return o.st === BIB_OUT_ST.WAIT; })[0];
++      if (!x) return { ok: true, mail: null };
++      const app = bibById_(x.bibId), files = [];
++      let err = '';
++      try {
++        if (!app || !bibFinalAll_(app)) throw new Error('최종 서류가 없습니다');
++        if (!/@([A-Za-z0-9-]+\.)*coupangls\.com$/i.test(x.to)) throw new Error('받는 곳이 쿠팡 메일이 아닙니다');
++        BIB_FINAL.forEach(function (f) {
++          const url = str_(app[f[1]]), m = url.match(/\/d\/([A-Za-z0-9_-]{10,})/) || url.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
++          if (!m) throw new Error(f[2] + ' 파일이 없습니다');
++          const blob = DriveApp.getFileById(m[1]).getBlob(), mime = String(blob.getContentType() || ''), ext = /pdf/.test(mime) ? 'pdf' : /png/.test(mime) ? 'png' : 'jpg';
++          files.push({ name: x.name + '_' + f[2].replace(/\s+/g, '') + '.' + ext, mime: mime, b64: Utilities.base64Encode(blob.getBytes()) });
++        });
++      } catch (e) { err = String(e && e.message || e).slice(0, 200); }
++      x.st = err ? BIB_OUT_ST.FAIL : BIB_OUT_ST.GO; x.doneAt = nowText_(); if (err) x.err = err;
++      bibPut_('MAIL_OUT', L);
++      return err ? { ok: true, mail: null } : { ok: true, mail: { id: x.id, to: x.to, replyId: x.replyId, subject: x.subject, body: x.body, files: files } };
++    } finally { lock.releaseLock(); }
++  });
++}
++/** 수집기 → 올인원: 보낸 결과. 보냈으면 최종서류 단계의 신청서는 허가완료로 */
++function api_mailSent(key, id, sent, err) {
++  return run_(function () {
++    if (!bibMailKey_(key)) return { ok: false, code: 'KEY', msg: '수집 키가 맞지 않습니다.' };
++    const lock = scriptLock_(); lock.waitLock(20000);
++    try {
++      const L = bibJson_('MAIL_OUT', []), x = L.filter(function (o) { return o.id === String(id || ''); })[0];
++      if (!x || x.st !== BIB_OUT_ST.GO) return { ok: true };
++      x.st = sent ? BIB_OUT_ST.DONE : BIB_OUT_ST.FAIL; x.doneAt = nowText_(); if (!sent) x.err = str_(err).slice(0, 200) || '보내지 못했습니다';
++      bibPut_('MAIL_OUT', L);
++      if (sent) {
++        const app = bibById_(x.bibId);
++        if (app) {
++          const f = { cpMailAt: nowText_(), updatedAt: nowText_() };
++          if (app.status === BST.FINAL) { f.status = BST.APPROVED; f.sentAt = todayText_(); }
++          writeFields_(SH.BIB, app._row, f);
++        }
++      }
++      return { ok: true };
++    } finally { lock.releaseLock(); }
++  });
++}
++/** 기사앱 진행현황 한 건: 단계 · 날짜 · 지금 할 일 (반려 사유 · 쿠팡 상세사유는 기사에게 안 보냄) */
++function bibProg_(o, d) {
++  const re = o.kind === '재허가', st = o.status, all = bibFinalAll_(o), docs = bibFinalDocs_(o), left = Object.keys(docs).filter(function (k) { return !docs[k]; }).length;
++  const md = function (v) { const s = String(v || ''); return /^\d{4}-\d\d-\d\d/.test(s) ? +s.slice(5, 7) + '/' + +s.slice(8, 10) : ''; };
++  const ord = [BST.DRAFT, BST.PRINTED, BST.SUBMITTED, BST.FINAL, BST.APPROVED], at = ord.indexOf(st);
++  const S = [['신청서 작성', md(o.createdAt), at >= 0], ['서류 준비', md(o.printedAt), at >= 1], ['서류 접수', md(o.submittedAt), at >= 2], ['허가', md(o.approvedAt), at >= 3]];
++  if (!re) { S.push(['최종 서류 3종', '', at >= 4 || (at === 3 && all)]); S.push(['쿠팡 전달 · 완료', md(o.sentAt), at >= 4]); }
++  let cur = -1; S.forEach(function (s, i) { if (cur < 0 && !s[2]) cur = i; });
++  const todo = st === BST.REJECTED ? '신청이 반려되었습니다. 사무실에 문의해 주세요.'
++    : st === BST.APPROVED ? '모두 끝났습니다.' + (str_(o.plateNo) ? ' 배 번호 ' + str_(o.plateNo) : '')
++    : st === BST.FINAL ? (all ? '서류를 모두 받았습니다. 쿠팡에 전달하는 중입니다.' : '허가가 났습니다. 서류 ' + left + '개를 앱에서 올려 주세요.')
++    : st === BST.SUBMITTED ? '서류를 받았습니다. 허가를 기다리는 중입니다.'
++    : st === BST.PRINTED && o.mailNotiAt ? '서류에 서명 · 도장 후 등기로 보내 주세요.' : '사무실에서 서류를 준비하고 있습니다.';
++  const cp = st === BST.PRINTED || st === BST.SUBMITTED ? bibCpOf_(o, d) : null;
++  return { id: o.id, kind: re ? '재허가' : '신규', stage: st === BST.REJECTED ? '반려' : st === BST.SUBMITTED ? '허가 대기' : st === BST.DRAFT || st === BST.PRINTED ? '서류 준비 중' : bibStage_(o), bad: st === BST.REJECTED, done: st === BST.APPROVED, act: st === BST.FINAL && !all,
++    steps: st === BST.REJECTED ? [] : S.map(function (s, i) { return { t: s[0], d: s[1], s: s[2] ? 'done' : i === cur ? 'cur' : '' }; }), todo: todo,
++    cp: cp ? { stage: cp.stage, at: md(cp.mailAt) } : null };
++}
++/** 기사앱: 내 배번호 신청 진행현황 목록 (끝났거나 반려된 지 30일이 지난 것은 안 보임) */
++function bibProgList_(u) {
++  const d = driverById_(u.id), cut = ymd_(new Date(Date.now() - 30 * 86400000));
++  return readAll_(SH.BIB).filter(function (o) {
++    if (!o.id || String(o.driverId) !== u.id) return false;
++    const end = o.status === BST.APPROVED ? str_(o.sentAt || o.approvedAt) : o.status === BST.REJECTED ? str_(o.rejectedAt) : '';
++    return !(o.status === BST.APPROVED || o.status === BST.REJECTED) || (end && end.slice(0, 10) >= cut);
++  }).slice(-3).reverse().map(function (o) { return bibProg_(o, d); });
++}
+diff --git a/src/Code.gs b/src/Code.gs
+index 7b7d7ed..b93cd9c 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -159,7 +159,7 @@ const M = {
+   pin: '항상 보기', until: '까지', rep: '반복', repDone: '반복 완료일', color: '글자색'
+ };
+ // 코드 업데이트로 새로 생긴 열 중, 비어 있어도 안전해서 자동으로 추가하는 열 (시트별)
+-const AUTO_ADD_COLS = { work_memo: ['cat', 'pin', 'until', 'rep', 'repDone', 'color'], camps: ['cpCode', 'guide'], notices: ['targetDrv'], bib_applications: ['kind', 'mailNotiAt', 'finalNotiAt', 'docPermit', 'docCar', 'docQual', 'sentAt'] };
++const AUTO_ADD_COLS = { work_memo: ['cat', 'pin', 'until', 'rep', 'repDone', 'color'], camps: ['cpCode', 'guide'], notices: ['targetDrv'], bib_applications: ['kind', 'mailNotiAt', 'finalNotiAt', 'docPermit', 'docCar', 'docQual', 'sentAt', 'cpMailAt'] };
+ // 예전 버전이 쓰던 머리글 (지금은 정산 DB 로 옮겨짐). 남아 있어도 '이름 바뀐 머리글'로 보지 않는다
+ const LEGACY_HEADS = { drivers: ['정산 대상 기사ID', '기사 일시단가', '기사 일시단가 노선', '기사 일시단가 시작일', '기사 일시단가 종료일'] };
+ // work_memo_comments 시트 (S57 업무스케줄 댓글). 메모ID = 메모 한 건 · 반복 메모는 그 날짜 (메모ID@날짜)
+@@ -226,7 +226,8 @@ const B = {
+   snapshotEnc: '마지막 출력 내용(암호화)',
+   kind: '구분', // (S54) 신규 / 재허가 — 비어 있으면 신규
+   // (S57) 진행 관리: 알림 보낸 때 · 최종 서류 3종(파일 주소) · 쿠팡에 보낸 날
+-  mailNotiAt: '등기 주소 알림', finalNotiAt: '최종 서류 알림', docPermit: '최종_화물운송 허가증', docCar: '최종_자동차등록증', docQual: '최종_화물운송 자격증', sentAt: '쿠팡 전달일'
++  mailNotiAt: '등기 주소 알림', finalNotiAt: '최종 서류 알림', docPermit: '최종_화물운송 허가증', docCar: '최종_자동차등록증', docQual: '최종_화물운송 자격증', sentAt: '쿠팡 전달일',
++  cpMailAt: '쿠팡 메일 보낸 일시' // (S629) 올인원에서 쿠팡에 후속 서류 메일을 보낸 때
+ };
+ const BIB_KINDS = ['신규', '재허가'];
+ const B_NOTES = {
+@@ -862,7 +863,7 @@ const FS_READ_FNS = ['adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'ad
+   'api_pmAttach', 'api_pmAvailList', 'api_pmAvailMine', 'api_pmForm', 'api_pmJob', 'api_pmList', 'api_pmMine', 'api_pmPrice', 'api_pmPushConfig', 'api_pmPushSave', 'api_pmPushDel',
+   // 읽기만 하는 함수인데 빠져 있던 것 (부를 때마다 '자료가 바뀜' 표시가 찍혔음 · 2026-11-11 점검)
+   'adm_stlAdjSummary', 'adm_campThumbs', 'adm_pmMeta', 'adm_bankList', 'adm_bankPreview', 'adm_accCats', 'adm_stlDriveList', 'adm_stlFbView', 'adm_stlReportExtra', 'adm_stlReportYear', 'adm_stlBank',
+-  'adm_seenList', 'adm_seenNudge', 'adm_seenRemind', 'api_seen', 'api_seenAck', 'adm_mailStatus', 'api_mailPing', 'adm_cpStlSched', 'api_bibMine', 'adm_bibDoc' // 확인 기록: 스케줄 · 공지 자료를 바꾸지 않음
++  'adm_seenList', 'adm_seenNudge', 'adm_seenRemind', 'api_seen', 'api_seenAck', 'adm_mailStatus', 'api_mailPing', 'adm_cpStlSched', 'api_bibMine', 'adm_bibDoc', 'adm_bibMailDraft' // 확인 기록: 스케줄 · 공지 자료를 바꾸지 않음
+ ];
+ /** Firestore 사본: 데이터가 바뀜 (Firebase.gs · 없으면 아무것도 안 함) */
+ function fsMark_(area, extra) { if (typeof fsDirty_ === 'function') fsDirty_(area, extra); }
+@@ -4104,6 +4105,7 @@ function bibDetail_(app) {
+   if (!view.manageMethod) view.manageMethod = '자동 증명';
+   return {
+     app: view, mail: bibMailInfo_(), // mail (S57): 등기 받는 곳 (화면 안내용)
++    cp: bibCpOf_(app, d), mailOut: bibOutOf_(app.id), // (S629) 쿠팡 쪽 현황(메일 수집) · 쿠팡에 보낸 메일
+     driver: d ? {
+       id: d.id, name: d.name, phone: d.phone, address: d.address, birthDate: d.birthDate, rrn: d.rrn,
+       licenseNo: d.licenseNo, licenseType: d.licenseType, qualNo: qualFmt_(d.qualNo), qualDate: d.qualDate,
+diff --git a/src/Index.html b/src/Index.html
+index 4f1de10..67b8b72 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -39,6 +39,13 @@
+   .back:active { background: #f2f4f6; }
+ 
+   .card { background: var(--card); border-radius: var(--radius); padding: 20px 16px; margin-bottom: 12px; }
++  /* (S629) 마이페이지 배번호 진행현황 */
++  .bibp { padding: 16px; } .bibp .h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; } .bibp .h b { font-size: 15.5px; }
++  .bibp .st { font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #e8f0fe; color: #1a56c4; white-space: nowrap; } .bibp .st.ok { background: #e6f6ec; color: #17803d; } .bibp .st.bad { background: #fdecec; color: #c62828; }
++  .bibp ol { list-style: none; margin: 0; padding: 0; } .bibp li { display: flex; gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.9; color: var(--sub); }
++  .bibp li i { font-style: normal; width: 18px; text-align: center; flex: none; } .bibp li.done { color: var(--ink); } .bibp li.done i { color: #17803d; } .bibp li.cur { color: var(--ink); font-weight: 700; } .bibp li.cur i { color: var(--brand); }
++  .bibp li small { color: var(--sub); font-weight: 400; } .bibp .todo { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13.5px; line-height: 1.6; }
++  .bibp .todo small { display: block; color: var(--sub); } .bibp .go { margin-top: 10px; width: 100%; }
+   /* (S81) 내 정보 수정 */
+   #v-myedit { padding-bottom: 96px; }
+   #v-myedit .card h3 { margin: 0 0 14px; }
+@@ -1218,6 +1225,7 @@
+   <section id="v-mypage" class="view">
+     <div class="topbar"><button class="back" id="myBack" aria-label="뒤로">←</button><h2>마이페이지</h2></div>
+     <div class="card" id="myCard"><div style="text-align:center;color:var(--sub)">불러오는 중…</div></div>
++    <div id="myBib"></div><!-- (S629) 배번호 진행현황: 배번호를 신청한 기사에게만 보임 -->
+     <!-- (S109) 메뉴를 묶음(알림 · 품앗이 · 내 노선 성적 · 내 계정)으로 · 묶음은 접혀 있고 한 번에 하나만 펼침 · 마지막에 펼친 묶음 기억 -->
+     <div class="mygrp"><button type="button" class="myg" data-my="alerts"><span class="ic">🔔</span><span class="tx">알림</span><em id="myAlertCnt"></em></button></div>
+     <div class="mygrp" id="myPmGrp" data-grp="pm">
+@@ -2846,8 +2854,8 @@
+     const token = store.get(TOKEN); if (!token) return;
+     api('api_bibMine', token).then((r) => {
+       if (!r || !r.ok || store.get(TOKEN) !== token) return;
+-      BIBA.items = r.items || []; BIBA.labels = r.labels || [];
+-      bibPaint();
++      BIBA.items = r.items || []; BIBA.labels = r.labels || []; BIBA.prog = r.prog || [];
++      bibPaint(); bibProgPaint();
+       const it = BIBA.items[0]; if (!it) return;
+       const k = it.id + '|' + it.step + '|' + (it.at || ''); // 새 안내는 한 번 자동으로 띄움
+       if (!open && (PVT || it.sent || lsGet(BIB_SEEN) === k)) return; /* (S544) 저절로 띄울 안내가 없으면 여기서 끝 — 예전: 이미 본 안내인데도 다른 창(공지 · 알림 켜기 · 지시사항 · 설치)이 떠 있는 동안 2.5초마다 서버에 다시 물어봄 */
+@@ -2866,6 +2874,19 @@
+       : '<b>📮 배번호 서류 등기 발송 안내드립니다</b><span>등기 보낼 주소 보기 ›</span>';
+     box.classList.remove('hidden');
+   }
++  /** (S629) 마이페이지 「배번호 진행현황」 — 지금 어느 단계인지 · 지금 할 일 한 줄 (신청한 기사에게만) */
++  function bibProgPaint() {
++    const box = $('#myBib'); if (!box) return;
++    const L = store.get(TOKEN) ? (BIBA.prog || []) : [];
++    box.innerHTML = L.map((p) => '<div class="card bibp"><div class="h"><b>배번호 진행현황' + (p.kind === '재허가' ? ' (재허가)' : '') + '</b><span class="st' + (p.done ? ' ok' : p.bad ? ' bad' : '') + '">' + esc(p.stage) + '</span></div>' +
++      (p.steps.length ? '<ol>' + p.steps.map((s) => '<li class="' + s.s + '"><i>' + (s.s === 'done' ? '✓' : s.s === 'cur' ? '●' : '○') + '</i><span>' + esc(s.t) + (s.d ? ' <small>' + esc(s.d) + '</small>' : '') + '</span></li>').join('') + '</ol>' : '') +
++      '<div class="todo">' + esc(p.todo) + (p.cp ? '<small>쿠팡 확인 (' + esc(p.cp.at) + ' 기준): ' + esc(p.cp.stage) + '</small>' : '') + '</div>' +
++      (p.act ? '<button type="button" class="btn go" data-bibgo="' + esc(p.id) + '">서류 올리기</button>' : '') + '</div>').join('');
++  }
++  document.addEventListener('click', (e) => {
++    const g = e.target.closest('[data-bibgo]'); if (!g) return;
++    const it = BIBA.items.find((x) => x.id === g.dataset.bibgo && x.step === 'final'); if (it) bibOpen(it);
++  });
+   function bibOpen(it) {
+     BIBA.cur = it;
+     if (it.step === 'final') {
+@@ -2904,7 +2925,7 @@
+     BIBA.busy = true; toast('올리는 중입니다…');
+     read.then((file) => api('api_bibDocUp', token, it.id, key, { data: file.data, mime: file.mime })).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      it.docs = r.docs; toast(r.all ? '3종을 모두 올렸습니다. 감사합니다.' : '올렸습니다.'); bibPaint(); bibOpen(it);
++      it.docs = r.docs; toast(r.all ? '3종을 모두 올렸습니다. 감사합니다.' : '올렸습니다.'); bibPaint(); bibOpen(it); api('api_bibMine', token).then((q) => { if (q && q.ok && store.get(TOKEN) === token) { BIBA.prog = q.prog || []; bibProgPaint(); } }).catch(() => {}); /* (S629) 진행현황도 새로 */
+     }).catch((err) => toast((err && err.message) || '올리지 못했습니다. 다시 시도해 주세요.')).finally(() => { BIBA.busy = false; });
+   });
+   /** 홈을 열 때 한 번 (같은 로그인으로 30분 안에 다시 열면 생략) */
+@@ -2958,7 +2979,7 @@
+     // (S100) 본 내용(바뀐 시각)까지만 확인 → 그 사이 또 바뀐 칸은 서버가 돌려준 대로 다시 띄움
+     api('api_seenAck', token, L.map((x) => ({ d: x.date, at: x.at || '' }))).then((r) => { if (r && r.ok) { SEEN.ackAt = Date.now(); SEEN.chg = Array.isArray(r.changes) ? r.changes : []; chgPaint(); seenAlertsRead(); if (SEEN.chg.length) toast('그 사이 스케줄이 또 바뀌었습니다. 다시 확인해 주세요.'); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
+   });
+-  window.seenReset = () => { SEEN.q = []; SEEN.chg = []; SEEN.boot = ''; try { chgPaint(); } catch (e) { /* 무시 */ } try { SEEN.fk = []; fkPaint(); BIBA.items = []; BIBA.cur = null; bibPaint(); } catch (e) { /* 무시 */ } }; // (S228) 로그아웃하면 앞 기사의 허위 배송 안내 · 배번호 상자도 비움
++  window.seenReset = () => { SEEN.q = []; SEEN.chg = []; SEEN.boot = ''; try { chgPaint(); } catch (e) { /* 무시 */ } try { SEEN.fk = []; fkPaint(); BIBA.items = []; BIBA.prog = []; BIBA.cur = null; bibPaint(); bibProgPaint(); } catch (e) { /* 무시 */ } }; // (S228) 로그아웃하면 앞 기사의 허위 배송 안내 · 배번호 상자도 비움
+   function loadPeakHome() {
+     const box = $('#pkBan'); if (!box) return;
+     loadPeak().then((P) => {
+diff --git a/src/MailIn.gs b/src/MailIn.gs
+index f46a86c..374aa9c 100644
+--- a/src/MailIn.gs
++++ b/src/MailIn.gs
+@@ -6,7 +6,7 @@
+  *  - 기간을 분명히 읽지 못한 파일은 저장하지 않고 '확인 필요' 로 남긴다.
+  */
+ const MAIL_ST = { SAVED: '저장', HOLD: '확인 필요', SKIP: '쿠팡 파일 아님', FAIL: '실패' };
+-const MAIL_KIND = { fc: '허위배송 의심', fk: '허위배송', wk: '주간 수행률', sla: 'SLA 점수', fb: '가중요인', pk: '피크 물량', st: '정산서' };
++const MAIL_KIND = { fc: '허위배송 의심', fk: '허위배송', wk: '주간 수행률', sla: 'SLA 점수', fb: '가중요인', pk: '피크 물량', st: '정산서', bc: '배번호 현황' };
+ const MAIL_STL_FROM = 27, MAIL_STL_TO = 5; // 정산서는 매달 27일 ~ 다음 달 5일에 온 메일만 자동 반영
+ var _sysAdmin = null; // 이 실행 안에서만 쓰는 '자동 수집' 관리자 (열쇠 확인 뒤에만 만들어짐 · 밖으로 나가지 않음)
+ 
+@@ -88,6 +88,7 @@ function pkFillCamp(rows) {
+ /** 시트 → 종류와 읽은 내용 (관리자앱 rpDetect 와 같은 순서). 쿠팡 파일이 아니면 null */
+ function mailDetect_(sheets, name) {
+   const has = function (re, top) { return sheets.some(function (sh) { return (top ? sh.rows.slice(0, top) : sh.rows).some(function (r) { return r && r.some(function (v) { return re.test(String(v == null ? '' : v)); }); }); }); };
++  const bc = bibCpParse_(sheets); if (bc) return { kind: 'bc', rows: bc }; // (S629) 쿠팡 배번호 허가 진행 현황
+   if (fcIsSheet_(sheets)) return { kind: 'fc' }; // (S65) 배송 전 임의 배송완료 의심 건 (쿠팡 CX)
+   const isSla = has(/data\s*end\s*date/i), isFb = !isSla && has(/가중요인/, 8);
+   if (isSla) { const b = MailParse_.sla(sheets); if (b.length) return { kind: 'sla', blocks: b }; }
+@@ -104,6 +105,7 @@ function mailSave_(U, name, sheets, f) {
+   const tok = _sysAdmin.token, cnt = function (r) { return '새로 ' + r.added + ' · 바뀜 ' + r.changed + ' · 같음 ' + r.unchanged; };
+   const need = function (r) { if (!r || !r.ok) throw new Error((r && r.msg) || '저장하지 못했습니다'); return r; };
+   const md = function (d) { return d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : ''; };
++  if (U.kind === 'bc') return bibCpSave_(U.rows, f); // (S629)
+   if (U.kind === 'fc') {
+     const L = fcParse_(sheets, fcImages_(Utilities.base64Decode(String(f.b64))));
+     if (!L.length) return { status: MAIL_ST.HOLD, period: '', detail: '의심 건 줄을 읽지 못했습니다. 관리자앱에서 직접 올려 주세요.' };
+diff --git a/src/Preview.gs b/src/Preview.gs
+index 07ce429..0975c65 100644
+--- a/src/Preview.gs
++++ b/src/Preview.gs
+@@ -14,7 +14,7 @@ const PVW = {
+     'api_mySettle', 'api_mySlip', 'api_seen', 'api_memoMonth', 'api_ntAdmList', 'api_ntAdmPhoto', 'api_bibMine'],
+   WRITE: ['api_fakeAck', 'api_pushState', 'api_appState', 'api_handoffMake', 'api_handoffUse', 'api_checkLoginId', 'api_login', 'api_logout', 'api_signup', 'api_resetVerify', 'api_resetPassword', 'api_changePassword',
+     'api_bdSave', 'api_bdDelete', 'api_bdComment', 'api_bdCommentDel', 'api_bdLike', 'api_bdReport', 'api_memoSave', 'api_memoDelete', 'api_ntAdmSave', 'api_ntAdmDelete',
+-    'api_fsToken', 'api_mailFile', 'api_mailBody', 'api_mailPing', 'api_perf', 'api_pmSave', 'api_pmApply', 'api_pmCancelApply', 'api_pmDecide', 'api_pmClose', 'api_pmAvailSave', 'api_pmOfferReply',
++    'api_fsToken', 'api_mailFile', 'api_mailBody', 'api_mailOut', 'api_mailSent', 'api_mailPing', 'api_perf', 'api_pmSave', 'api_pmApply', 'api_pmCancelApply', 'api_pmDecide', 'api_pmClose', 'api_pmAvailSave', 'api_pmOfferReply',
+     'api_pmAlertsRead', 'api_pmAlertsDel', 'api_pmPushConfig', 'api_pmPushSave', 'api_pmPushDel', 'api_pmPushLog', 'api_campImageDel', 'api_routeNoteSave', 'api_routeNoteDel', 'api_seenAck', 'api_bibDocUp', 'api_myProfileSave',
+     'api_pmGive', 'api_pmApplyMany', 'api_pmCancelMany', 'api_pmPick', 'api_pushRcv'] // (S186) S163 · S176 에 새로 만든 함수가 빠져 미리 보기 「일감 주기」 배차일자가 「불러오는 중」에서 멈췄음
+ };
