@@ -1,0 +1,294 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 47e69b4..c9b485d 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2003,6 +2003,16 @@
+   .al-pv b { font-size: 14px; color: #9a3412; white-space: nowrap; } .al-pv select { width: auto; min-width: 150px; max-width: 100%; flex: 0 1 220px; } .al-pv small { color: var(--sub); font-size: 12px; }
+   .al-row .bt [data-alpv] { white-space: nowrap; }
+   a.pv-open { text-decoration: none; display: inline-flex; align-items: center; background: #b45309; border-color: #b45309; color: #fff; }
++  /* (S622) 카페 모집광고 광고 목록 */
++  .nc-ad { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line) } .nc-ad:first-child { border-top: 0 }
++  .nc-ad-m { flex: 1; min-width: 0 } .nc-ad-m small { color: var(--sub) } .nc-ad-m s { color: var(--faint) } .nc-ad:not(.on) .nc-ad-m b { color: var(--sub) }
++  .nc-sw { position: relative; width: 38px; height: 22px; flex: none; cursor: pointer } .nc-sw input { opacity: 0; position: absolute } .nc-sw i { position: absolute; inset: 0; background: #cfd4da; border-radius: 11px; transition: .15s }
++  .nc-sw i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .15s } .nc-sw input:checked + i { background: var(--brand) } .nc-sw input:checked + i::after { left: 19px }
++  .nc-ed { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 12px }
++  .nc-b { display: grid; grid-template-columns: 1fr 130px auto; gap: 6px; margin-bottom: 6px }
++  .nc-chip { display: inline-flex; gap: 3px; align-items: center; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer }
++  .nc-tm { display: inline-flex; gap: 2px; align-items: center } .nc-tm .inp { width: 118px }
++  #ncTestBox summary { cursor: pointer; list-style: none } #ncTestBox[open] summary { margin-bottom: 10px }
+   /* (S621) 카페 모집광고 */
+   .nc-box { background: var(--card, #fff); border: 1px solid var(--line, #e3e6ea); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; max-width: 760px }
+   .nc-box h4 { margin: 0 0 10px; font-size: 15px }
+@@ -2235,7 +2245,12 @@
+       <div class="tools"><button class="btn ghost" id="ncReload">새로고침</button></div>
+     </div>
+     <div class="nc-box"><h4>① 네이버 연결</h4><div id="ncConn" class="sub">불러오는 중…</div></div>
+-    <div class="nc-box hidden" id="ncTestBox"><h4>② 테스트 글 1건</h4>
++    <div class="nc-box hidden" id="ncAdBox"><div class="nc-row" style="margin-bottom:8px"><h4 style="margin:0">② 광고</h4><span class="sub" id="ncNow"></span><span style="flex:1"></span><button class="btn sm" id="ncAdNew">+ 새 광고</button></div>
++      <div id="ncAdList"></div>
++      <div id="ncEd" class="nc-ed hidden"></div>
++      <p class="sub" style="margin:8px 0 0">켜 둔 광고는 정한 요일 · 시간에 서버가 올립니다 (PC를 꺼도 됨 · 5분 안). 30분 넘게 늦어진 칸은 건너뜁니다.</p>
++    </div>
++    <details class="nc-box hidden" id="ncTestBox"><summary><h4 style="display:inline">③ 테스트 글 1건</h4></summary>
+       <p class="sub nc-warn">올린 글은 여기서 고치거나 지울 수 없습니다. 카페에서 직접 지워 주세요.</p>
+       <label class="nc-f"><span>게시판 주소</span><input class="inp" id="ncBoard" placeholder="카페 게시판을 열고 주소창 주소를 붙여 넣기"></label>
+       <label class="nc-f"><span>제목</span><input class="inp" id="ncSubj" maxlength="100" value="[테스트] 러너 올인원 연결 확인"></label>
+@@ -2245,7 +2260,7 @@
+         <label class="check" title="글자가 깨져 올라가면 바꿔서 다시 시험"><input type="checkbox" id="ncHow1"> 글자 방식 B</label>
+         <span style="flex:1"></span><button class="btn" id="ncSend">테스트 글 올리기</button></div>
+       <div id="ncRes"></div>
+-    </div>
++    </details>
+     <div class="nc-box"><h4>최근 기록</h4><div id="ncLog" class="sub">-</div></div>
+    </section>
+    <section id="view-insrep" class="hidden">
+@@ -9740,8 +9755,10 @@
+       (info.err ? '<p style="margin:6px 0 0;color:var(--danger)">' + esc(info.err) + ' · 다시 연결해 주세요.</p>' : '');
+     $('#ncConn').innerHTML = h;
+     $('#ncTestBox').classList.toggle('hidden', !(r.ok && r.connected));
++    $('#ncAdBox').classList.toggle('hidden', !(r.ok && r.connected)); // (S622)
++    if (r.ok && r.connected) ncAdLoad();
+     const L = (r.log || []);
+-    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
++    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
+   }
+   function loadCafeAd() {
+     let cb = null;
+@@ -9777,6 +9794,100 @@
+       return call('adm_ncStatus', store.get()).then((s) => { if (s && s.ok) { NCV.r = s; ncPaint(); } });
+     }).catch(() => { $('#ncRes').innerHTML = '<p class="nc-bad">❌ 응답이 없습니다. 최근 기록을 확인해 주세요.</p>'; }).finally(() => { b.disabled = false; b.textContent = '테스트 글 올리기'; });
+   });
++  // ───── (S622) 광고 목록 · 편집 · 지금 올리기 ─────
++  const NCA = { r: null, ed: null };
++  const NC_DAYS = ['월', '화', '수', '목', '금', '토', '일'];
++  const ncDaysTxt = (d) => { d = d || []; if (d.length === 7) return '매일'; if (d.join() === '1,2,3,4,5') return '평일'; return d.map((x) => NC_DAYS[x - 1]).join('·'); };
++  function ncAdLoad() { call('adm_ncAds', store.get()).then((r) => { if (r && r.ok) { NCA.r = r; ncAdPaint(); } }).catch(() => {}); }
++  function ncAdPaint() {
++    const r = NCA.r || { ads: [] }, dn = r.doneToday || {};
++    $('#ncNow').textContent = r.now ? '지금 ' + r.now : '';
++    $('#ncAdList').innerHTML = r.ads.length ? r.ads.map((a) => '<div class="nc-ad' + (a.on ? ' on' : '') + '" data-id="' + esc(a.id) + '">' +
++      '<label class="nc-sw" title="켜면 정한 시간에 자동으로 올림"><input type="checkbox" data-nca="on"' + (a.on ? ' checked' : '') + '><i></i></label>' +
++      '<div class="nc-ad-m"><b>' + esc(a.name) + '</b> <span class="sub">' + esc(a.subject) + '</span><br><small>' + esc(ncDaysTxt(a.days)) + ' ' + (a.times.length ? a.times.map((t) => (dn[a.id] || []).includes(t) ? '<s title="오늘 올림">' + t + '</s>' : t).join(' · ') : '시간 없음') + ' · 게시판 ' + a.boards.length + '곳' + (a.open ? ' · 전체 공개' : '') +
++      (a.last ? ' · 마지막 ' + esc(String(a.last.at).slice(5, 16)) + ' ' + (a.last.ok === a.last.n ? '✅' : '❌') + ' ' + a.last.ok + '/' + a.last.n : '') + '</small></div>' +
++      '<button class="btn ghost sm" data-nca="now">지금 올리기</button><button class="btn ghost sm" data-nca="ed">수정</button><button class="btn ghost sm" data-nca="del">삭제</button></div>').join('') : '<p class="sub" style="margin:0">아직 광고가 없습니다. [+ 새 광고]로 만드세요.</p>';
++  }
++  function ncEdOpen(a) {
++    NCA.ed = a ? JSON.parse(JSON.stringify(a)) : { name: '', subject: '', content: '', open: false, boards: [{ url: '', label: '' }], times: ['07:00'], days: [1, 2, 3, 4, 5, 6, 7], on: true };
++    const e = NCA.ed;
++    $('#ncEd').innerHTML = '<h4 style="margin:0 0 10px">' + (e.id ? '광고 수정' : '새 광고') + '</h4>' +
++      '<label class="nc-f"><span>광고 이름</span><input class="inp" id="ncEName" maxlength="40" placeholder="예: 삼성1캠프 기사 모집" value="' + esc(e.name) + '"></label>' +
++      '<label class="nc-f"><span>제목</span><input class="inp" id="ncESubj" maxlength="100" value="' + esc(e.subject) + '"></label>' +
++      '<label class="nc-f"><span>내용</span><textarea class="inp" id="ncEBody" rows="8">' + esc(e.content) + '</textarea></label>' +
++      '<div class="nc-f"><span>게시판</span><div id="ncEBoards"></div></div>' +
++      '<div class="nc-f"><span>요일</span><div class="nc-row" id="ncEDays">' + NC_DAYS.map((d, i) => '<label class="nc-chip"><input type="checkbox" value="' + (i + 1) + '"' + (e.days.includes(i + 1) ? ' checked' : '') + '>' + d + '</label>').join('') + '<button type="button" class="btn ghost sm" data-ncd="all">매일</button><button type="button" class="btn ghost sm" data-ncd="wk">평일</button></div></div>' +
++      '<div class="nc-f"><span>시간</span><div class="nc-row" id="ncETimes"></div></div>' +
++      '<div class="nc-row" style="margin:4px 0 0 98px"><label class="check"><input type="checkbox" id="ncEOpen"' + (e.open ? ' checked' : '') + '> 전체 공개</label><label class="check"><input type="checkbox" id="ncEOn"' + (e.on ? ' checked' : '') + '> 자동 올리기 켜기</label><span style="flex:1"></span><button class="btn ghost" id="ncECancel">취소</button><button class="btn" id="ncESave">저장</button></div>';
++    ncEdLists();
++    $('#ncEd').classList.remove('hidden');
++    $('#ncEName').focus();
++  }
++  function ncEdRead() {
++    const e = NCA.ed; if (!e) return;
++    e.name = $('#ncEName').value; e.subject = $('#ncESubj').value; e.content = $('#ncEBody').value; e.open = $('#ncEOpen').checked; e.on = $('#ncEOn').checked;
++    e.boards = $$('#ncEBoards .nc-b').map((x) => ({ url: x.querySelector('[data-k="url"]').value.trim(), label: x.querySelector('[data-k="label"]').value.trim() }));
++    e.times = $$('#ncETimes input[type="time"]').map((x) => x.value);
++    e.days = $$('#ncEDays input:checked').map((x) => +x.value);
++  }
++  function ncEdLists() {
++    const e = NCA.ed;
++    $('#ncEBoards').innerHTML = e.boards.map((b) => '<div class="nc-b"><input class="inp" data-k="url" placeholder="카페 게시판 주소 (게시판을 열고 주소창 주소)" value="' + esc(b.url) + '"><input class="inp" data-k="label" placeholder="이름 (선택)" value="' + esc(b.label || '') + '"><button type="button" class="btn ghost sm" data-ncx="b">✕</button></div>').join('') +
++      (e.boards.length < 10 ? '<button type="button" class="btn ghost sm" data-nca2="b">+ 게시판 추가</button>' : '');
++    $('#ncETimes').innerHTML = e.times.map((t) => '<span class="nc-tm"><input class="inp" type="time" value="' + esc(t) + '"><button type="button" class="btn ghost sm" data-ncx="t">✕</button></span>').join('') +
++      (e.times.length < 6 ? '<button type="button" class="btn ghost sm" data-nca2="t">+ 시간 추가</button>' : '');
++  }
++  $('#ncAdNew').addEventListener('click', () => ncEdOpen(null));
++  $('#ncEd').addEventListener('click', (ev) => {
++    const t = ev.target;
++    const add = t.closest('[data-nca2]'), x = t.closest('[data-ncx]');
++    if (add || x) {
++      ncEdRead(); const e = NCA.ed;
++      if (add) { if (add.dataset.nca2 === 'b') e.boards.push({ url: '', label: '' }); else e.times.push(''); }
++      if (x) { const box = x.parentElement, list = x.dataset.ncx === 'b' ? $$('#ncEBoards .nc-b') : $$('#ncETimes .nc-tm'); const i = list.indexOf(box); if (x.dataset.ncx === 'b') e.boards.splice(i, 1); else e.times.splice(i, 1); }
++      ncEdLists(); return;
++    }
++    const d = t.closest('[data-ncd]');
++    if (d) { $$('#ncEDays input').forEach((c) => { c.checked = d.dataset.ncd === 'all' || +c.value <= 5; }); return; }
++    if (t.closest('#ncECancel')) { NCA.ed = null; $('#ncEd').classList.add('hidden'); return; }
++    if (t.closest('#ncESave')) {
++      ncEdRead(); const e = NCA.ed, b = t.closest('#ncESave');
++      e.times = e.times.filter(Boolean);
++      if (e.on && !e.times.length) return toast('자동으로 올리려면 시간을 넣어 주세요.');
++      b.disabled = true;
++      call('adm_ncAdSave', store.get(), e).then((r) => {
++        if (!r || !r.ok) return toast(r ? r.msg : '저장하지 못했습니다.');
++        NCA.r = r; NCA.ed = null; $('#ncEd').classList.add('hidden'); ncAdPaint(); toast('저장했습니다.');
++      }).catch(() => {}).finally(() => { b.disabled = false; });
++    }
++  });
++  $('#ncAdList').addEventListener('click', (ev) => {
++    const b = ev.target.closest('[data-nca]'), row = ev.target.closest('.nc-ad'); if (!b || !row) return;
++    const id = row.dataset.id, a = ((NCA.r || {}).ads || []).find((y) => y.id === id); if (!a) return;
++    const k = b.dataset.nca;
++    if (k === 'ed') return ncEdOpen(a);
++    if (k === 'on') {
++      ev.preventDefault();
++      call('adm_ncAdOn', store.get(), id, !a.on).then((r) => { if (!r || !r.ok) return toast(r ? r.msg : '실패했습니다.'); NCA.r = r; ncAdPaint(); toast(a.on ? '자동 올리기를 껐습니다.' : '자동 올리기를 켰습니다.'); });
++      return;
++    }
++    if (k === 'del') {
++      if (!confirm('「' + a.name + '」 광고를 지울까요?\n(이미 카페에 올라간 글은 그대로 남습니다)')) return;
++      call('adm_ncAdDel', store.get(), id).then((r) => { if (r && r.ok) { NCA.r = r; ncAdPaint(); } else toast(r ? r.msg : '실패했습니다.'); });
++      return;
++    }
++    if (k === 'now') {
++      if (!confirm('「' + a.name + '」을(를) 지금 ' + a.boards.length + '곳에 올립니다.\n올린 글은 카페에서 직접 지워야 합니다.')) return;
++      b.disabled = true; b.textContent = '올리는 중…';
++      call('adm_ncAdNow', store.get(), id).then((r) => {
++        if (!r || !r.ok) return toast(r ? r.msg : '실패했습니다.');
++        NCA.r = r; ncAdPaint();
++        const ok = r.res.filter((y) => y.ok).length;
++        toast(ok === r.res.length ? r.res.length + '곳에 올렸습니다.' : ok + '/' + r.res.length + '곳만 올렸습니다 — ' + (r.res.find((y) => !y.ok) || {}).msg);
++        call('adm_ncStatus', store.get()).then((s) => { if (s && s.ok) { NCV.r = s; ncPaint(); } });
++      }).catch(() => {}).finally(() => { b.disabled = false; b.textContent = '지금 올리기'; });
++    }
++  });
+   function loadAppLog(force) {
+     if (AL.loading) return AL.loading;
+     if (AL.d && !force && Date.now() - AL.at < 60000) { alRender(); return Promise.resolve(); }
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index e053615..7900ef8 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -151,3 +151,132 @@ function adm_ncTest(token, o) {
+     return Object.assign({ board: board }, r);
+   });
+ }
++
++/* ───────────── (S622) 카페 모집광고 2단계: 광고 · 게시판 여러 개 · 반복 일정 · 자동 올리기 ─────────────
++ *  - 광고 목록은 스크립트 속성 NC_ADS (JSON · 최대 20개) · 오늘 올린 칸은 NC_DONE ({ 'yyyy-MM-dd|HH:mm|광고id': 시각 })
++ *  - 서버 예약 작업이 5분마다 cafeAdTick → 시간이 됐고(30분 안) 오늘 아직 안 올린 칸만 올림 · 실패해도 그 칸은 한 번만 시도 (도배 방지)
++ *  - 사진은 아직 없음 (글자만)
++ */
++const NC_ADS = 'NC_ADS', NC_DONE = 'NC_DONE', NC_LATE = 30; // 정한 시간에서 30분 넘게 늦으면 그 칸은 건너뜀 (서버가 멈췄다 돌아온 경우 몰아서 올리지 않게)
++function ncAds_() { try { const a = JSON.parse(props_()[NC_ADS] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
++function ncDone_() { try { return JSON.parse(props_()[NC_DONE] || '{}') || {}; } catch (e) { return {}; } }
++function ncTime_(t) { const m = str_(t).trim().match(/^(\d{1,2}):?(\d{2})$/); if (!m || +m[1] > 23 || +m[2] > 59) return ''; return ('0' + (+m[1])).slice(-2) + ':' + m[2]; }
++function ncHtml_(text) { return str_(text).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>'); }
++/** 화면에서 받은 광고 → 검사 · 정리 */
++function ncAdClean_(o, old) {
++  o = o || {};
++  const name = str_(o.name).trim().slice(0, 40), subject = str_(o.subject).trim(), content = str_(o.content).replace(/\s+$/, '');
++  if (!name) fail_('광고 이름을 넣어 주세요.');
++  if (!subject) fail_('제목을 넣어 주세요.');
++  if (subject.length > 100) fail_('제목은 100자까지입니다.');
++  if (!content.trim()) fail_('내용을 넣어 주세요.');
++  if (content.length > 20000) fail_('내용이 너무 깁니다.');
++  const boards = [], seen = {};
++  (Array.isArray(o.boards) ? o.boards : []).slice(0, 10).forEach(function (b) {
++    const url = str_(b && b.url).trim(); if (!url) return;
++    const x = ncBoard_(url);
++    if (!x) fail_('게시판 주소를 알아보지 못했습니다: ' + url.slice(0, 60));
++    const k = x.club + '/' + x.menu; if (seen[k]) return; seen[k] = 1;
++    boards.push({ club: x.club, menu: x.menu, url: url.slice(0, 300), label: str_(b.label).trim().slice(0, 30) });
++  });
++  if (!boards.length) fail_('올릴 게시판을 하나 이상 넣어 주세요.');
++  const times = [];
++  (Array.isArray(o.times) ? o.times : []).forEach(function (t) { const v = ncTime_(t); if (v && times.indexOf(v) < 0) times.push(v); });
++  times.sort();
++  if (times.length > 6) fail_('시간은 하루 6번까지입니다.');
++  let days = (Array.isArray(o.days) ? o.days : []).map(Number).filter(function (d) { return d >= 1 && d <= 7; });
++  days = days.filter(function (d, i) { return days.indexOf(d) === i; }).sort();
++  if (!days.length) days = [1, 2, 3, 4, 5, 6, 7];
++  return { id: old ? old.id : 'ad' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), name: name, subject: subject, content: content, open: !!o.open, boards: boards, times: times, days: days, on: !!o.on && times.length > 0, at: nowText_(), last: old ? old.last || null : null };
++}
++function ncAdsOut_() {
++  const today = todayText_(), done = ncDone_(), out = {};
++  Object.keys(done).forEach(function (k) { if (k.indexOf(today + '|') === 0) { const p = k.split('|'); (out[p[2]] = out[p[2]] || []).push(p[1]); } });
++  return { ok: true, ads: ncAds_(), doneToday: out, now: Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm') };
++}
++function adm_ncAds(token) { return run_(function () { requireAdmin_(token); return ncAdsOut_(); }); }
++function adm_ncAdSave(token, o) {
++  return run_(function () {
++    const a = requireAdmin_(token), L = ncAds_();
++    const i = o && o.id ? L.findIndex(function (x) { return x.id === o.id; }) : -1;
++    if (o && o.id && i < 0) fail_('없는 광고입니다. 새로고침해 주세요.');
++    if (i < 0 && L.length >= 20) fail_('광고는 20개까지입니다.');
++    const ad = ncAdClean_(o, i >= 0 ? L[i] : null);
++    if (i >= 0) L[i] = ad; else L.push(ad);
++    ncSetProps_({ NC_ADS: JSON.stringify(L) });
++    logAdmin_(a, '카페 모집광고 저장', ad.name, (ad.on ? '켜짐 ' : '꺼짐 ') + ad.times.join(','));
++    return ncAdsOut_();
++  });
++}
++function adm_ncAdOn(token, id, on) {
++  return run_(function () {
++    const a = requireAdmin_(token), L = ncAds_(), ad = L.find(function (x) { return x.id === id; });
++    if (!ad) fail_('없는 광고입니다. 새로고침해 주세요.');
++    if (on && !ad.times.length) fail_('올릴 시간을 먼저 넣어 주세요.');
++    ad.on = !!on;
++    ncSetProps_({ NC_ADS: JSON.stringify(L) });
++    logAdmin_(a, '카페 모집광고 ' + (on ? '켜기' : '끄기'), ad.name, '');
++    return ncAdsOut_();
++  });
++}
++function adm_ncAdDel(token, id) {
++  return run_(function () {
++    const a = requireAdmin_(token), L = ncAds_(), ad = L.find(function (x) { return x.id === id; });
++    if (!ad) fail_('없는 광고입니다. 새로고침해 주세요.');
++    ncSetProps_({ NC_ADS: JSON.stringify(L.filter(function (x) { return x.id !== id; })) });
++    logAdmin_(a, '카페 모집광고 삭제', ad.name, '');
++    return ncAdsOut_();
++  });
++}
++/** 광고 1개를 모든 게시판에 올림 → [{ ok, url, msg, label }] · 기록 */
++function ncAdPost_(ad, by, why) {
++  const html = ncHtml_(ad.content), res = [];
++  ad.boards.forEach(function (b) {
++    let r;
++    try { r = ncPost_(b, ad.subject, html, !!ad.open, 2); } catch (e) { r = { ok: false, msg: str_(e && (e.userMsg || e.message)).slice(0, 160) }; }
++    const label = b.label || ('카페 ' + b.club + ' / 게시판 ' + b.menu);
++    res.push({ ok: !!r.ok, url: r.url || '', msg: r.ok ? '' : r.msg, label: label });
++    ncLogAdd_({ at: nowText_(), by: by, ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, subject: ad.subject.slice(0, 60), ok: !!r.ok, url: r.url || '', err: r.ok ? '' : r.msg, why: why });
++  });
++  return res;
++}
++function adm_ncAdNow(token, id) {
++  return run_(function () {
++    const a = requireAdmin_(token), L = ncAds_(), ad = L.find(function (x) { return x.id === id; });
++    if (!ad) fail_('없는 광고입니다. 새로고침해 주세요.');
++    const res = ncAdPost_(ad, a.name, '지금');
++    ad.last = { at: nowText_(), ok: res.filter(function (x) { return x.ok; }).length, n: res.length };
++    ncSetProps_({ NC_ADS: JSON.stringify(L) });
++    logAdmin_(a, '카페 모집광고 지금 올리기', ad.name, ad.last.ok + '/' + ad.last.n);
++    return Object.assign(ncAdsOut_(), { res: res });
++  });
++}
++/** 서버 예약 작업 (5분마다) — 정한 시간이 된 광고를 올림 */
++function cafeAdTick() {
++  const L = ncAds_().filter(function (x) { return x.on && x.times && x.times.length; });
++  if (!L.length || !props_()[NC.RT]) return { due: 0 };
++  const now = new Date(), today = todayText_(), hm = Utilities.formatDate(now, CFG.TZ, 'HH:mm'), dow = '월화수목금토일'.indexOf(Utilities.formatDate(now, CFG.TZ, 'E').charAt(0)) + 1; // 1 = 월 … 7 = 일
++  const mins = function (t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }, cur = mins(hm);
++  const done = ncDone_(), keep = {};
++  Object.keys(done).forEach(function (k) { if (k.indexOf(today + '|') === 0) keep[k] = done[k]; }); // 지난 날 칸은 버림
++  const due = [];
++  L.forEach(function (ad) {
++    if ((ad.days || []).indexOf(dow) < 0) return;
++    ad.times.forEach(function (t) { const k = today + '|' + t + '|' + ad.id, d = cur - mins(t); if (d >= 0 && d <= NC_LATE && !keep[k]) due.push({ ad: ad, k: k }); });
++  });
++  if (!due.length) { if (Object.keys(keep).length !== Object.keys(done).length) ncSetProps_({ NC_DONE: JSON.stringify(keep) }); return { due: 0 }; }
++  // 먼저 「올림」으로 적어 두고 올린다 → 실패하거나 겹쳐 돌아도 같은 칸을 두 번 올리지 않음
++  due.forEach(function (x) { keep[x.k] = nowText_(); });
++  ncSetProps_({ NC_DONE: JSON.stringify(keep) });
++  const all = ncAds_(); let ok = 0, n = 0;
++  due.forEach(function (x) {
++    let res;
++    try { res = ncAdPost_(x.ad, '자동', '자동 ' + x.k.split('|')[1]); } catch (e) { res = [{ ok: false }]; }
++    const g = all.find(function (y) { return y.id === x.ad.id; });
++    const c = res.filter(function (r) { return r.ok; }).length; ok += c; n += res.length;
++    if (g) g.last = { at: nowText_(), ok: c, n: res.length };
++  });
++  ncSetProps_({ NC_ADS: JSON.stringify(all) });
++  if (ok < n) { try { hbFail_('cafeAdTick', '카페 모집광고 ' + (n - ok) + '건 실패 (카페 모집광고 화면의 기록 확인)'); } catch (e) { /* 무시 */ } }
++  return { due: due.length, ok: ok, n: n };
++}

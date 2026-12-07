@@ -21,7 +21,7 @@ const got = (p) => p.evaluate(async () => (await fetch('/__nvgot')).json());
   await p.waitForTimeout(3000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
   await p.evaluate(() => document.querySelector('.nav a[data-view="cafead"]').click());
   await p.waitForSelector('#ncGo', { timeout: 20000 });
-  ok(/연결 안 됨/.test(await p.textContent('#ncConn')) && await p.$eval('#ncTestBox', (x) => x.classList.contains('hidden')), '1 메뉴 「카페 모집광고」 · 연결 전: [네이버 연결]만 (테스트 칸 숨김)');
+  ok(/연결 안 됨/.test(await p.textContent('#ncConn')) && await p.$eval('#ncTestBox', (x) => x.classList.contains('hidden')) && await p.$eval('#ncAdBox', (x) => x.classList.contains('hidden')), '1 메뉴 「카페 모집광고」 · 연결 전: [네이버 연결]만 (테스트 칸 숨김)');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace('.png', '-a.png') });
   await p.click('#ncGo');
   await p.waitForSelector('#ncTestBox:not(.hidden)', { timeout: 30000 }).catch(() => {});
@@ -34,6 +34,7 @@ const got = (p) => p.evaluate(async () => (await fetch('/__nvgot')).json());
   ok(JSON.parse(JSON.parse(await ev(p, 'JSON.stringify(decrypt_(props_().NC_RT))'))) === 'nrt1', '5 암호문을 풀면 같은 토큰');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   // 테스트 글
+  await p.evaluate(() => { document.querySelector('#ncTestBox').open = true; }); // (S622) 테스트 글 칸은 접혀 있음
   await p.fill('#ncBoard', 'https://cafe.naver.com/f-e/cafes/19801646/menus/125?viewType=L');
   await p.fill('#ncSubj', '[테스트] 기사 모집 "급구" & 확인');
   await p.fill('#ncBody', '첫 줄\n둘째 줄 <b>');
