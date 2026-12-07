@@ -9,4 +9,4 @@ ok(/function cafeAdTick\(\)/.test(eng) && /NC_LATE = 30/.test(eng), '2 자동 �
 ok(/due\.forEach\(function \(x\) \{ keep\[x\.k\] = nowText_\(\); \}\);\s*ncSetProps_\(\{ NC_DONE/.test(eng), '3 올리기 전에 「올림」으로 먼저 적음 (같은 칸 두 번 안 올림)');
 ok(/hbFail_\('cafeAdTick'/.test(eng), '4 실패하면 대시보드 경고');
 ok(/if \(times\.length > 6\) fail_/.test(eng) && /slice\(0, 10\)\.forEach\(function \(b\)/.test(eng) && /L\.length >= 20/.test(eng), '5 하루 6번 · 게시판 10곳 · 광고 20개까지');
-ok(/id="ncAdBox"/.test(adm) && /data-nca="now"/.test(adm) && /confirm\('「' \+ a\.name \+ '」을\(를\) 지금 '/.test(adm), '6 화면: 광고 목록 · 지금 올리기 전에 확인');
+ok(/id="ncAdBox"/.test(adm) && /data-nca="now"/.test(adm) && /confirm\(cutEul\('「' \+ a\.name \+ '」'\) \+ ' 지금 '/.test(adm) /* (S624) 받침 조사 */, '6 화면: 광고 목록 · 지금 올리기 전에 확인');

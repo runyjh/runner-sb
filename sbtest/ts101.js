@@ -139,7 +139,7 @@ let browser;
     items: { D0: { name: '강준길', camp: '군포1', items: [{ m: 'inst', t: '지시사항 11/21', d: '헬멧 꼭 쓰기', g: 'need', j: 'SC-CHK' }] } }, menus: [], clr: null, clrMenus: [], rule: { noticeDays: 7, autoMax: 3, callDays: 3, autoHour: 18 } };
   await page.evaluate(({ code, click, D }) => {
     window.calls = []; window.RUNNER_CONFIG = { ver: 'sb-cur' };
-    const env = { $: (s) => document.querySelector(s), $$: (s) => Array.from(document.querySelectorAll(s)), esc: (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), koSort: (a, b) => String(a).localeCompare(String(b), 'ko'),
+    const env = { $: (s) => document.querySelector(s) || document.createElement('div'), $$: (s) => Array.from(document.querySelectorAll(s)), esc: (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), koSort: (a, b) => String(a).localeCompare(String(b), 'ko'),
       api: (fn, a) => { window.calls.push([fn, a]); return Promise.resolve(fn === 'adm_seenList' ? D : { ok: true, target: 2, people: 1, pushed: 3, off: [] }); }, toast: (m) => { window.lastToast = m; }, pvOpen: () => {}, confirm: (m) => { window.lastConfirm = m; return true; } };
     new Function(...Object.keys(env), code + '\nAL.d = ' + JSON.stringify(D) + '; AL.at = Date.now(); window.AL = AL; window.alRender = alRender; alRender();\n' + click + '\n  });')(...Object.values(env));
   }, { code, click, D });
