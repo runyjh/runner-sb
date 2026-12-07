@@ -48,8 +48,8 @@ const SRC = 'https://m.cafe.naver.com/ca-fe/web/cafes/31828942/articles/3?fromLi
   const q = new URLSearchParams(g[0] ? g[0].body : '');
   const subj = decodeURIComponent(q.get('subject') || ''), body = decodeURIComponent(q.get('content') || '');
   ok(g.length === 2 && subj === '🚚퀵플렉스 F_삼성1캠프 기사님 모집', '5 원본 제목으로 2곳에 올림');
-  ok(/<table><tbody><tr><td>근무<\/td><td>주 5일<\/td>/.test(body) && /<img src="https:\/\/cafeptthumb-phinf\.pstatic\.net\/map\/서초1\.png\?type=w1600"/.test(body) && !/<script|<!--|text\/data/.test(body), '6 본문: 표 · 지도 그림 그대로 · 스크립트 · 주석은 뺌');
-  ok(/<p>문의 010-0000-0000<\/p>/.test(body) && !/&lt;/.test(body), '7 원본 HTML 은 글자로 바꾸지 않음');
+  ok(/<table><tr><td>근무<\/td><td>주 5일<\/td><\/tr><\/table>/.test(body) && /<img src='https:\/\/cafeptthumb-phinf\.pstatic\.net\/map\/서초1\.png\?type=w1600'>/.test(body) && !/<script|<!--|text\/data|"/.test(body), '6 본문: 표 · 지도 그림 그대로 · 스크립트 · 주석 · 큰따옴표는 뺌 (S624 단순화)');
+  ok(/문의 010-0000-0000/.test(body) && !/&lt;/.test(body) && !/<div|<span|class=/.test(body), '7 원본 HTML 은 글자로 바꾸지 않음 · div · span · class 는 뺌');
   // 두 번째 올리기 → 첫 글 2건이 지울 이전 글
   await p.click('#ncAdList [data-nca="now"]');
   await p.waitForFunction(() => /2건/.test(document.querySelector('#ncOldN').textContent), null, { timeout: 30000 }).catch(() => {});

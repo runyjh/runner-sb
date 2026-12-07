@@ -1,0 +1,179 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 237cc44..87b58d8 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -9806,6 +9806,7 @@
+   // ───── (S622) 광고 목록 · 편집 · 지금 올리기 ─────
+   const NCA = { r: null, ed: null };
+   const NC_DAYS = ['월', '화', '수', '목', '금', '토', '일'];
++  const NC_FMT = { a: '원본 그대로', b: '이모지 빼고', c: '그림 빼고', d: '글자만' }; // (S624)
+   const ncDaysTxt = (d) => { d = d || []; if (d.length === 7) return '매일'; if (d.join() === '1,2,3,4,5') return '평일'; return d.map((x) => NC_DAYS[x - 1]).join('·'); };
+   function ncAdLoad() { call('adm_ncAds', store.get()).then((r) => { if (r && r.ok) { NCA.r = r; ncAdPaint(); } }).catch(() => {}); ncOldLoad(false); }
+   function ncAdPaint() {
+@@ -9813,9 +9814,9 @@
+     $('#ncNow').textContent = r.now ? '지금 ' + r.now : '';
+     $('#ncAdList').innerHTML = r.ads.length ? r.ads.map((a) => '<div class="nc-ad' + (a.on ? ' on' : '') + '" data-id="' + esc(a.id) + '">' +
+       '<label class="nc-sw" title="켜면 정한 시간에 자동으로 올림"><input type="checkbox" data-nca="on"' + (a.on ? ' checked' : '') + '><i></i></label>' +
+-      '<div class="nc-ad-m"><b>' + esc(a.name) + '</b> ' + (a.src ? '<span class="nc-tag">원본 글</span> ' : '') + '<span class="sub">' + esc(a.subject || (a.src ? '(원본 제목)' : '')) + '</span><br><small>' + esc(ncDaysTxt(a.days)) + ' ' + (a.times.length ? a.times.map((t) => (dn[a.id] || []).includes(t) ? '<s title="오늘 올림">' + t + '</s>' : t).join(' · ') : '시간 없음') + ' · 게시판 ' + a.boards.length + '곳' + (a.open ? ' · 전체 공개' : '') +
++      '<div class="nc-ad-m"><b>' + esc(a.name) + '</b> ' + (a.src ? '<span class="nc-tag">원본 글</span> ' : '') + (a.fmt && a.fmt !== 'a' ? '<span class="nc-tag" title="[방식 찾기]로 정한 올리기 방식">' + esc(NC_FMT[a.fmt] || a.fmt) + '</span> ' : '') + '<span class="sub">' + esc(a.subject || (a.src ? '(원본 제목)' : '')) + '</span><br><small>' + esc(ncDaysTxt(a.days)) + ' ' + (a.times.length ? a.times.map((t) => (dn[a.id] || []).includes(t) ? '<s title="오늘 올림">' + t + '</s>' : t).join(' · ') : '시간 없음') + ' · 게시판 ' + a.boards.length + '곳' + (a.open ? ' · 전체 공개' : '') +
+       (a.last ? ' · 마지막 ' + esc(String(a.last.at).slice(5, 16)) + ' ' + (a.last.ok === a.last.n ? '✅' : '❌') + ' ' + a.last.ok + '/' + a.last.n : '') + '</small></div>' +
+-      '<button class="btn ghost sm" data-nca="now">지금 올리기</button><button class="btn ghost sm" data-nca="ed">수정</button><button class="btn ghost sm" data-nca="del">삭제</button></div>').join('') : '<p class="sub" style="margin:0">아직 광고가 없습니다. [+ 새 광고]로 만드세요.</p>';
++      '<button class="btn ghost sm" data-nca="diag" title="네이버가 거절할 때: 첫 게시판에 방식을 바꿔 가며 올려 보고, 처음 된 방식을 저장 (1건 올라감)">방식 찾기</button><button class="btn ghost sm" data-nca="now">지금 올리기</button><button class="btn ghost sm" data-nca="ed">수정</button><button class="btn ghost sm" data-nca="del">삭제</button></div>').join('') : '<p class="sub" style="margin:0">아직 광고가 없습니다. [+ 새 광고]로 만드세요.</p>';
+   }
+   function ncEdOpen(a) {
+     NCA.ed = a ? JSON.parse(JSON.stringify(a)) : { name: '', src: '', subject: '', content: '', open: false, boards: [{ url: '', label: '' }], times: ['07:00'], days: [1, 2, 3, 4, 5, 6, 7], on: true };
+@@ -9915,6 +9916,18 @@
+       call('adm_ncAdDel', store.get(), id).then((r) => { if (r && r.ok) { NCA.r = r; ncAdPaint(); } else toast(r ? r.msg : '실패했습니다.'); });
+       return;
+     }
++    if (k === 'diag') {
++      if (!confirm('「' + a.name + '」 올리기 방식 찾기\n\n첫 게시판(' + (a.boards[0].label || '게시판 1') + ')에 원본 그대로 → 이모지 빼고 → 그림 빼고 → 글자만 순서로 올려 보고, 처음 된 방식에서 멈춥니다.\n글은 1건 올라갑니다 (확인 후 카페에서 지워 주세요).')) return;
++      b.disabled = true; b.textContent = '찾는 중…';
++      call('adm_ncAdDiag', store.get(), id).then((r) => {
++        if (!r || !r.ok) return toast(r ? r.msg : '실패했습니다.');
++        NCA.r = r; ncAdPaint(); ncOldLoad(false);
++        const t = r.tries.map((x) => (x.ok ? '✅ ' : '❌ ') + x.name + (x.ok ? '' : ' — ' + x.msg)).join('\n');
++        alert(r.found ? '「' + NC_FMT[r.found] + '」 방식으로 올라갔습니다. 앞으로 이 방식으로 올립니다.\n\n' + t : '모든 방식이 실패했습니다.\n\n' + t);
++        call('adm_ncStatus', store.get()).then((s) => { if (s && s.ok) { NCV.r = s; ncPaint(); } });
++      }).catch(() => {}).finally(() => { b.disabled = false; b.textContent = '방식 찾기'; });
++      return;
++    }
+     if (k === 'now') {
+       if (!confirm('「' + a.name + '」을(를) 지금 ' + a.boards.length + '곳에 올립니다.\n올린 글은 카페에서 직접 지워야 합니다.')) return;
+       b.disabled = true; b.textContent = '올리는 중…';
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index f739726..7c0686c 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -7,6 +7,8 @@
+  *  - 올린 글은 API 로 고치거나 지울 수 없다 → 화면에서 미리 알림
+  */
+ const NC = { RT: 'NC_RT', INFO: 'NC_INFO', LOG: 'NC_LOG' };
++/** (S624) 수파베이스판 「외부 연결 기다리는 중」 신호는 잡지 말고 그대로 넘김 — 잡으면 다음 단계로 넘어가 글이 여러 번 올라감 (방식 찾기에서 4건) */
++function ncRe_(e) { if (e && e.sbExt) throw e; }
+ 
+ function ncKeys_() { const p = props_(); return { id: str_(p.NAVER_ID), secret: str_(p.NAVER_SECRET) }; }
+ function ncInfo_() { try { return JSON.parse(props_()[NC.INFO] || 'null') || null; } catch (e) { return null; } }
+@@ -96,7 +98,7 @@ function adm_ncConnect(token, code, state) {
+       const pr = UrlFetchApp.fetch('https://openapi.naver.com/v1/nid/me', { headers: { Authorization: 'Bearer ' + j.access_token }, muteHttpExceptions: true });
+       const pj = JSON.parse(pr.getContentText() || '{}'), r = pj.response || {};
+       name = str_(r.nickname || r.name).slice(0, 40);
+-    } catch (e) { name = ''; }
++    } catch (e) { ncRe_(e); name = ''; }
+     ncSetProps_({ NC_RT: encrypt_(j.refresh_token), NC_INFO: JSON.stringify({ at: nowText_(), by: a.name, name: name }) });
+     c.put('nc:at', j.access_token, Math.max(60, Math.min(3000, (Number(j.expires_in) || 3600) - 300)));
+     logAdmin_(a, '네이버 연결', name || '', '');
+@@ -106,7 +108,7 @@ function adm_ncConnect(token, code, state) {
+ function adm_ncDisconnect(token) {
+   return run_(function () {
+     const a = requireAdmin_(token), k = ncKeys_();
+-    try { const at = ncAccess_(false); ncTokenCall_({ grant_type: 'delete', client_id: k.id, client_secret: k.secret, access_token: at, service_provider: 'NAVER' }); } catch (e) { /* 끊기는 그대로 */ }
++    try { const at = ncAccess_(false); ncTokenCall_({ grant_type: 'delete', client_id: k.id, client_secret: k.secret, access_token: at, service_provider: 'NAVER' }); } catch (e) { ncRe_(e); /* 끊기는 그대로 */ }
+     cache_().remove('nc:at');
+     ncSetProps_({ NC_RT: null, NC_INFO: null });
+     logAdmin_(a, '네이버 연결 끊기', '', '');
+@@ -189,7 +191,7 @@ function ncAdClean_(o, old) {
+   let days = (Array.isArray(o.days) ? o.days : []).map(Number).filter(function (d) { return d >= 1 && d <= 7; });
+   days = days.filter(function (d, i) { return days.indexOf(d) === i; }).sort();
+   if (!days.length) days = [1, 2, 3, 4, 5, 6, 7];
+-  return { id: old ? old.id : 'ad' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), name: name, src: src, subject: subject, content: content, open: !!o.open, boards: boards, times: times, days: days, on: !!o.on && times.length > 0, at: nowText_(), last: old ? old.last || null : null };
++  return { id: old ? old.id : 'ad' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), name: name, src: src, subject: subject, content: content, open: !!o.open, boards: boards, times: times, days: days, on: !!o.on && times.length > 0, at: nowText_(), last: old ? old.last || null : null, fmt: old && old.src === src ? old.fmt || '' : '' }; // (S624) 원본이 바뀌면 방식은 다시 찾음
+ }
+ function ncAdsOut_() {
+   const today = todayText_(), done = ncDone_(), out = {};
+@@ -232,16 +234,14 @@ function adm_ncAdDel(token, id) {
+ }
+ /** 광고 1개를 모든 게시판에 올림 → [{ ok, url, msg, label }] · 기록 */
+ function ncAdPost_(ad, by, why) {
+-  let html = ncHtml_(ad.content), subject = ad.subject, srcErr = '';
++  let html = '', subject = '', srcErr = '';
+   const res = [];
+-  // (S623) 원본 글: 올릴 때마다 새로 읽음 (원본을 고치면 다음 글부터 반영) · 추가 내용은 원본 위에
+-  if (ad.src) {
+-    try { const o = ncSrcRead_(ad.src); subject = subject || o.subject; html = (str_(ad.content).trim() ? html + '<br><br>' : '') + o.html; } catch (e) { srcErr = str_(e && (e.userMsg || e.message)).slice(0, 160); }
+-  }
++  // (S623) 원본 글: 올릴 때마다 새로 읽음 (원본을 고치면 다음 글부터 반영) · 추가 내용은 원본 위에 · (S624) 본문 단순화 · 광고의 올리기 방식(fmt)
++  try { const x = ncAdBody_(ad); subject = x.subject; html = x.html; } catch (e) { ncRe_(e); srcErr = str_(e && (e.userMsg || e.message)).slice(0, 160); }
+   ad.boards.forEach(function (b) {
+     let r;
+     if (srcErr) r = { ok: false, msg: srcErr };
+-    else { try { r = ncPost_(b, subject, html, !!ad.open, 2); } catch (e) { r = { ok: false, msg: str_(e && (e.userMsg || e.message)).slice(0, 160) }; } }
++    else { try { r = ncPost_(b, subject, html, !!ad.open, 2); } catch (e) { ncRe_(e); r = { ok: false, msg: str_(e && (e.userMsg || e.message)).slice(0, 160) }; } }
+     const label = b.label || ('카페 ' + b.club + ' / 게시판 ' + b.menu);
+     res.push({ ok: !!r.ok, url: r.url || '', msg: r.ok ? '' : r.msg, label: label });
+     ncLogAdd_({ at: nowText_(), by: by, ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, subject: str_(subject).slice(0, 60), ok: !!r.ok, url: r.url || '', err: r.ok ? '' : r.msg, why: why });
+@@ -280,7 +280,7 @@ function cafeAdTick() {
+   const all = ncAds_(); let ok = 0, n = 0;
+   due.forEach(function (x) {
+     let res;
+-    try { res = ncAdPost_(x.ad, '자동', '자동 ' + x.k.split('|')[1]); } catch (e) { res = [{ ok: false }]; }
++    try { res = ncAdPost_(x.ad, '자동', '자동 ' + x.k.split('|')[1]); } catch (e) { ncRe_(e); res = [{ ok: false }]; }
+     const g = all.find(function (y) { return y.id === x.ad.id; });
+     const c = res.filter(function (r) { return r.ok; }).length; ok += c; n += res.length;
+     if (g) g.last = { at: nowText_(), ok: c, n: res.length };
+@@ -359,7 +359,7 @@ function adm_ncOld(token, check) {
+       let n = 0;
+       old.forEach(function (p) {
+         if (!p.art) return;
+-        try { const g = ncArtFetch_({ club: p.club, art: p.art }); if (String(g.r.errorCode) === '4003') { p.gone = 'check'; n++; } } catch (e) { /* 다음에 */ }
++        try { const g = ncArtFetch_({ club: p.club, art: p.art }); if (String(g.r.errorCode) === '4003') { p.gone = 'check'; n++; } } catch (e) { ncRe_(e); /* 다음에 */ }
+       });
+       if (n) ncSetProps_({ NC_POSTS: JSON.stringify(L) });
+       return Object.assign(ncOldOut_(), { checked: old.length, gone: n });
+@@ -378,3 +378,56 @@ function adm_ncOldDone(token, ids) {
+     return ncOldOut_();
+   });
+ }
++
++/* ───────────── (S624) 원본 글을 올리면 403 / 999 → 본문을 단순하게 + 올리기 방식 찾기 ─────────────
++ *  - 원본(스마트에디터) HTML 은 큰따옴표(") 700여 개 · div/span 겹겹 · 속성 안 JSON → 카페 API 가 999 로 거절 (큰따옴표가 있으면 오류라는 보고 있음)
++ *  - 글자 · 굵게 · 표 · 그림(src 만 · 작은따옴표)만 남기고 큰따옴표는 ' 로
++ *  - 방식: a 원본 그대로(단순화) · b 이모지 빼고 · c 그림도 빼고 · d 글자만 → [방식 찾기]가 첫 게시판에 a→d 차례로 시험, 처음 된 방식에서 멈추고 그 방식을 광고에 저장 (최대 1건 올라감)
++ */
++const NC_FMT = { a: '원본 그대로', b: '이모지 빼고', c: '그림 빼고', d: '글자만' };
++function ncSimple_(html) {
++  let h = ncClean_(html);
++  const tok = [], keep = function (t) { tok.push(t); return '\u0001' + (tok.length - 1) + '\u0002'; };
++  h = h.replace(/<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["'][^>]*>/gi, function (m, src) { return keep("<img src='" + src.replace(/'/g, '%27') + "'>"); });
++  h = h.replace(/<(\/?)(table|tr|td|th|b|strong)\b[^>]*>/gi, function (m, c, t) { t = t.toLowerCase(); return keep('<' + c + (t === 'strong' ? 'b' : t === 'th' ? 'td' : t) + '>'); });
++  h = h.replace(/<br\s*\/?>|<\/p>/gi, function () { return keep('<br>'); });
++  h = h.replace(/<[^>]*>/g, '').replace(/"/g, "'").replace(/[​\u0001\u0002]/g, function (c) { return c === '​' ? '' : c; });
++  h = h.replace(/\u0001(\d+)\u0002/g, function (m, i) { return tok[+i]; });
++  h = h.replace(/\s*\n\s*/g, ' ').replace(/<b>\s*<\/b>/g, '').replace(/<td>(\s*<br>)+/g, '<td>').replace(/(<br>\s*)+<\/td>/g, '</td>')
++    .replace(/(<\/?(?:table|tr)>)(\s*<br>)+/g, '$1').replace(/(<br>\s*)+(<\/?(?:table|tr)>)/g, '$2').replace(/(<br>\s*){3,}/g, '<br><br>').replace(/^(\s*<br>)+|(<br>\s*)+$/g, '').trim();
++  return h;
++}
++function ncNoEmoji_(s) { return str_(s).replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2300}-\u{27BF}\u{2B00}-\u{2BFF}\u{3297}\u{3299}\u{203C}\u{2049}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/ {2,}/g, ' ').trim(); }
++/** 방식에 맞춰 제목 · 본문 바꾸기 */
++function ncFmt_(subject, html, fmt) {
++  subject = str_(subject).replace(/"/g, "'"); html = str_(html).replace(/"/g, "'");
++  if (fmt === 'b' || fmt === 'c' || fmt === 'd') { subject = ncNoEmoji_(subject); html = ncNoEmoji_(html); }
++  if (fmt === 'c' || fmt === 'd') html = html.replace(/<img\b[^>]*>/gi, '');
++  if (fmt === 'd') html = html.replace(/<\/td>/g, ' ').replace(/<\/tr>/g, '<br>').replace(/<\/?(table|tr|td)>/g, '').replace(/(<br>\s*){3,}/g, '<br><br>');
++  return { subject: subject, html: html };
++}
++/** 광고 → 올릴 제목 · 본문 (원본이면 새로 읽음) · fmt 없으면 광고에 저장된 방식 */
++function ncAdBody_(ad, fmt) {
++  let html = ncHtml_(ad.content), subject = ad.subject;
++  if (ad.src) { const o = ncSrcRead_(ad.src); subject = subject || o.subject; html = (str_(ad.content).trim() ? html + '<br><br>' : '') + ncSimple_(o.html); }
++  return ncFmt_(subject, html, fmt || ad.fmt || 'a');
++}
++function adm_ncAdDiag(token, id) {
++  return run_(function () {
++    const a = requireAdmin_(token), L = ncAds_(), ad = L.find(function (x) { return x.id === id; });
++    if (!ad) fail_('없는 광고입니다. 새로고침해 주세요.');
++    const b = ad.boards[0], label = b.label || ('카페 ' + b.club + ' / 게시판 ' + b.menu), tries = [];
++    let found = '';
++    ['a', 'b', 'c', 'd'].some(function (f) {
++      let r;
++      try { const x = ncAdBody_(ad, f); r = ncPost_(b, x.subject, x.html, !!ad.open, 2); } catch (e) { ncRe_(e); r = { ok: false, msg: str_(e && (e.userMsg || e.message)).slice(0, 160) }; }
++      tries.push({ fmt: f, name: NC_FMT[f], ok: !!r.ok, msg: r.ok ? '' : r.msg, url: r.url || '' });
++      ncLogAdd_({ at: nowText_(), by: a.name, ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, subject: '방식 찾기 · ' + NC_FMT[f], ok: !!r.ok, url: r.url || '', err: r.ok ? '' : r.msg, why: '방식 찾기' });
++      if (r.ok) { found = f; ncPostAdd_({ id: 'p' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, url: r.url || '', art: str_(r.id), at: nowText_(), gone: '' }); }
++      return !!r.ok || /원본 글/.test(r.msg || ''); // 원본을 못 읽으면 다른 방식도 소용없음
++    });
++    if (found) { ad.fmt = found; ncSetProps_({ NC_ADS: JSON.stringify(L) }); }
++    logAdmin_(a, '카페 모집광고 방식 찾기', ad.name, found ? NC_FMT[found] : '모두 실패');
++    return Object.assign(ncAdsOut_(), { tries: tries, found: found });
++  });
++}
