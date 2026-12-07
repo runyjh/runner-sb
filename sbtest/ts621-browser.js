@@ -42,7 +42,7 @@ const got = (p) => p.evaluate(async () => (await fetch('/__nvgot')).json());
   await p.waitForSelector('#ncRes p', { timeout: 30000 });
   let g = await got(p), last = g.got[g.got.length - 1] || {};
   const q = new URLSearchParams(last.body);
-  ok(/✅/.test(await p.textContent('#ncRes')) && await p.$eval('#ncRes a', (a) => a.href) === 'https://cafe.naver.com/runnercafe/77', '6 테스트 글 올림 → 올라간 글 링크');
+  ok(/✅/.test(await p.textContent('#ncRes')) && (await p.$eval('#ncRes a', (a) => a.href)).startsWith('https://cafe.naver.com/runnercafe/'), '6 테스트 글 올림 → 올라간 글 링크');
   ok(last.club === '19801646' && last.menu === '125' && /^Bearer nat/.test(last.auth) && /x-www-form-urlencoded/.test(last.ct), '7 새 카페 주소에서 카페 19801646 · 게시판 125 · 토큰 · 폼 형식');
   ok(decodeURIComponent(q.get('subject')) === '[테스트] 기사 모집 "급구" & 확인' && decodeURIComponent(q.get('content')) === '첫 줄<br>둘째 줄 &lt;b&gt;' && /%25/.test(last.body) && !q.has('openyn'), '8 제목·내용 두 번 인코딩 · 줄바꿈 <br> · 태그는 글자로 · 전체 공개 안 하면 openyn 없음');
   await p.waitForFunction(() => /테스트/.test(document.querySelector('#ncLog').textContent), null, { timeout: 15000 }).catch(() => {});

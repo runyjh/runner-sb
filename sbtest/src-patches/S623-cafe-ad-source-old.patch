@@ -1,0 +1,278 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c9b485d..237cc44 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2003,6 +2003,10 @@
+   .al-pv b { font-size: 14px; color: #9a3412; white-space: nowrap; } .al-pv select { width: auto; min-width: 150px; max-width: 100%; flex: 0 1 220px; } .al-pv small { color: var(--sub); font-size: 12px; }
+   .al-row .bt [data-alpv] { white-space: nowrap; }
+   a.pv-open { text-decoration: none; display: inline-flex; align-items: center; background: #b45309; border-color: #b45309; color: #fff; }
++  /* (S623) 원본 글 · 지울 이전 글 */
++  .nc-tag { font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--brand-weak, #e8f0fe); color: var(--brand); font-weight: 600 }
++  .nc-cnt { font-size: 12.5px; color: #b26a00; margin-left: 4px }
++  .nc-box .nc-t { min-width: 0 !important; width: 100% } .nc-box .nc-t td { text-align: left } .nc-box .nc-t td:last-child { text-align: right; white-space: nowrap }
+   /* (S622) 카페 모집광고 광고 목록 */
+   .nc-ad { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line) } .nc-ad:first-child { border-top: 0 }
+   .nc-ad-m { flex: 1; min-width: 0 } .nc-ad-m small { color: var(--sub) } .nc-ad-m s { color: var(--faint) } .nc-ad:not(.on) .nc-ad-m b { color: var(--sub) }
+@@ -2250,7 +2254,11 @@
+       <div id="ncEd" class="nc-ed hidden"></div>
+       <p class="sub" style="margin:8px 0 0">켜 둔 광고는 정한 요일 · 시간에 서버가 올립니다 (PC를 꺼도 됨 · 5분 안). 30분 넘게 늦어진 칸은 건너뜁니다.</p>
+     </div>
+-    <details class="nc-box hidden" id="ncTestBox"><summary><h4 style="display:inline">③ 테스트 글 1건</h4></summary>
++    <div class="nc-box hidden" id="ncOldBox"><div class="nc-row" style="margin-bottom:6px"><h4 style="margin:0">③ 지울 이전 글 <span id="ncOldN" class="nc-cnt"></span></h4><span style="flex:1"></span><button class="btn ghost sm" id="ncOldChk" title="카페에서 지운 글을 찾아 목록에서 뺍니다">지웠는지 확인</button><button class="btn ghost sm" id="ncOldAll">모두 지웠음</button></div>
++      <p class="sub" style="margin:0 0 6px">같은 게시판에 새 글이 올라가면 이전 글이 여기 쌓입니다. [글 열기] → 카페에서 삭제 → [지웠음].</p>
++      <div id="ncOld"></div>
++    </div>
++    <details class="nc-box hidden" id="ncTestBox"><summary><h4 style="display:inline">④ 테스트 글 1건</h4></summary>
+       <p class="sub nc-warn">올린 글은 여기서 고치거나 지울 수 없습니다. 카페에서 직접 지워 주세요.</p>
+       <label class="nc-f"><span>게시판 주소</span><input class="inp" id="ncBoard" placeholder="카페 게시판을 열고 주소창 주소를 붙여 넣기"></label>
+       <label class="nc-f"><span>제목</span><input class="inp" id="ncSubj" maxlength="100" value="[테스트] 러너 올인원 연결 확인"></label>
+@@ -9756,6 +9764,7 @@
+     $('#ncConn').innerHTML = h;
+     $('#ncTestBox').classList.toggle('hidden', !(r.ok && r.connected));
+     $('#ncAdBox').classList.toggle('hidden', !(r.ok && r.connected)); // (S622)
++    $('#ncOldBox').classList.toggle('hidden', !(r.ok && r.connected)); // (S623)
+     if (r.ok && r.connected) ncAdLoad();
+     const L = (r.log || []);
+     $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
+@@ -9798,23 +9807,24 @@
+   const NCA = { r: null, ed: null };
+   const NC_DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+   const ncDaysTxt = (d) => { d = d || []; if (d.length === 7) return '매일'; if (d.join() === '1,2,3,4,5') return '평일'; return d.map((x) => NC_DAYS[x - 1]).join('·'); };
+-  function ncAdLoad() { call('adm_ncAds', store.get()).then((r) => { if (r && r.ok) { NCA.r = r; ncAdPaint(); } }).catch(() => {}); }
++  function ncAdLoad() { call('adm_ncAds', store.get()).then((r) => { if (r && r.ok) { NCA.r = r; ncAdPaint(); } }).catch(() => {}); ncOldLoad(false); }
+   function ncAdPaint() {
+     const r = NCA.r || { ads: [] }, dn = r.doneToday || {};
+     $('#ncNow').textContent = r.now ? '지금 ' + r.now : '';
+     $('#ncAdList').innerHTML = r.ads.length ? r.ads.map((a) => '<div class="nc-ad' + (a.on ? ' on' : '') + '" data-id="' + esc(a.id) + '">' +
+       '<label class="nc-sw" title="켜면 정한 시간에 자동으로 올림"><input type="checkbox" data-nca="on"' + (a.on ? ' checked' : '') + '><i></i></label>' +
+-      '<div class="nc-ad-m"><b>' + esc(a.name) + '</b> <span class="sub">' + esc(a.subject) + '</span><br><small>' + esc(ncDaysTxt(a.days)) + ' ' + (a.times.length ? a.times.map((t) => (dn[a.id] || []).includes(t) ? '<s title="오늘 올림">' + t + '</s>' : t).join(' · ') : '시간 없음') + ' · 게시판 ' + a.boards.length + '곳' + (a.open ? ' · 전체 공개' : '') +
++      '<div class="nc-ad-m"><b>' + esc(a.name) + '</b> ' + (a.src ? '<span class="nc-tag">원본 글</span> ' : '') + '<span class="sub">' + esc(a.subject || (a.src ? '(원본 제목)' : '')) + '</span><br><small>' + esc(ncDaysTxt(a.days)) + ' ' + (a.times.length ? a.times.map((t) => (dn[a.id] || []).includes(t) ? '<s title="오늘 올림">' + t + '</s>' : t).join(' · ') : '시간 없음') + ' · 게시판 ' + a.boards.length + '곳' + (a.open ? ' · 전체 공개' : '') +
+       (a.last ? ' · 마지막 ' + esc(String(a.last.at).slice(5, 16)) + ' ' + (a.last.ok === a.last.n ? '✅' : '❌') + ' ' + a.last.ok + '/' + a.last.n : '') + '</small></div>' +
+       '<button class="btn ghost sm" data-nca="now">지금 올리기</button><button class="btn ghost sm" data-nca="ed">수정</button><button class="btn ghost sm" data-nca="del">삭제</button></div>').join('') : '<p class="sub" style="margin:0">아직 광고가 없습니다. [+ 새 광고]로 만드세요.</p>';
+   }
+   function ncEdOpen(a) {
+-    NCA.ed = a ? JSON.parse(JSON.stringify(a)) : { name: '', subject: '', content: '', open: false, boards: [{ url: '', label: '' }], times: ['07:00'], days: [1, 2, 3, 4, 5, 6, 7], on: true };
++    NCA.ed = a ? JSON.parse(JSON.stringify(a)) : { name: '', src: '', subject: '', content: '', open: false, boards: [{ url: '', label: '' }], times: ['07:00'], days: [1, 2, 3, 4, 5, 6, 7], on: true };
+     const e = NCA.ed;
+     $('#ncEd').innerHTML = '<h4 style="margin:0 0 10px">' + (e.id ? '광고 수정' : '새 광고') + '</h4>' +
+       '<label class="nc-f"><span>광고 이름</span><input class="inp" id="ncEName" maxlength="40" placeholder="예: 삼성1캠프 기사 모집" value="' + esc(e.name) + '"></label>' +
+-      '<label class="nc-f"><span>제목</span><input class="inp" id="ncESubj" maxlength="100" value="' + esc(e.subject) + '"></label>' +
+-      '<label class="nc-f"><span>내용</span><textarea class="inp" id="ncEBody" rows="8">' + esc(e.content) + '</textarea></label>' +
++      '<div class="nc-f"><span>원본 글</span><div><div class="nc-row"><input class="inp" id="ncESrc" style="flex:1" placeholder="가져올 카페 글 주소 (비우면 아래 제목 · 내용으로)" value="' + esc(e.src || '') + '"><button type="button" class="btn ghost sm" id="ncEPeek">불러와 보기</button></div><div id="ncEPeekR" class="sub" style="margin-top:4px">올릴 때마다 원본의 제목 · 본문 · 표 · 지도 그림을 그대로 가져옵니다 (전체 공개 글).</div></div></div>' +
++      '<label class="nc-f"><span>제목</span><input class="inp" id="ncESubj" maxlength="100" placeholder="원본 글이면 비워 두면 원본 제목" value="' + esc(e.subject) + '"></label>' +
++      '<label class="nc-f"><span id="ncEBodyL">' + (e.src ? '추가 내용' : '내용') + '</span><textarea class="inp" id="ncEBody" rows="' + (e.src ? 3 : 8) + '" placeholder="원본 글이면 비워 두세요 (넣으면 원본 위에 붙음)">' + esc(e.content) + '</textarea></label>' +
+       '<div class="nc-f"><span>게시판</span><div id="ncEBoards"></div></div>' +
+       '<div class="nc-f"><span>요일</span><div class="nc-row" id="ncEDays">' + NC_DAYS.map((d, i) => '<label class="nc-chip"><input type="checkbox" value="' + (i + 1) + '"' + (e.days.includes(i + 1) ? ' checked' : '') + '>' + d + '</label>').join('') + '<button type="button" class="btn ghost sm" data-ncd="all">매일</button><button type="button" class="btn ghost sm" data-ncd="wk">평일</button></div></div>' +
+       '<div class="nc-f"><span>시간</span><div class="nc-row" id="ncETimes"></div></div>' +
+@@ -9825,7 +9835,7 @@
+   }
+   function ncEdRead() {
+     const e = NCA.ed; if (!e) return;
+-    e.name = $('#ncEName').value; e.subject = $('#ncESubj').value; e.content = $('#ncEBody').value; e.open = $('#ncEOpen').checked; e.on = $('#ncEOn').checked;
++    e.name = $('#ncEName').value; e.src = $('#ncESrc').value.trim(); e.subject = $('#ncESubj').value; e.content = $('#ncEBody').value; e.open = $('#ncEOpen').checked; e.on = $('#ncEOn').checked;
+     e.boards = $$('#ncEBoards .nc-b').map((x) => ({ url: x.querySelector('[data-k="url"]').value.trim(), label: x.querySelector('[data-k="label"]').value.trim() }));
+     e.times = $$('#ncETimes input[type="time"]').map((x) => x.value);
+     e.days = $$('#ncEDays input:checked').map((x) => +x.value);
+@@ -9838,6 +9848,27 @@
+       (e.times.length < 6 ? '<button type="button" class="btn ghost sm" data-nca2="t">+ 시간 추가</button>' : '');
+   }
+   $('#ncAdNew').addEventListener('click', () => ncEdOpen(null));
++  $('#ncEd').addEventListener('input', (ev) => { if (ev.target.id === 'ncESrc') { const on = !!ev.target.value.trim(); $('#ncEBodyL').textContent = on ? '추가 내용' : '내용'; $('#ncEBody').rows = on ? 3 : 8; } });
++  // ───── (S623) 지울 이전 글 ─────
++  function ncOldPaint(r) {
++    const L = (r && r.old) || [];
++    $('#ncOldN').textContent = L.length ? L.length + '건' : '';
++    $('#ncOld').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr data-pid="' + esc(x.id) + '"><td>' + esc(String(x.at).slice(5, 16)) + '</td><td>' + esc(x.adName) + ' <small>· ' + esc(x.board) + '</small></td><td style="white-space:nowrap"><a class="btn ghost sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">글 열기</a> <button class="btn ghost sm" data-nco="done">지웠음</button></td></tr>').join('') + '</tbody></table>' : '<p class="sub" style="margin:0">지울 글이 없습니다.</p>';
++  }
++  function ncOldLoad(check) {
++    const b = $('#ncOldChk'); if (check) { b.disabled = true; b.textContent = '확인하는 중…'; }
++    return call('adm_ncOld', store.get(), !!check).then((r) => { if (r && r.ok) { ncOldPaint(r); if (check) toast(r.gone ? r.gone + '건은 카페에서 지워진 것을 확인했습니다.' : '아직 지워지지 않았습니다 (' + r.checked + '건 확인).'); } }).catch(() => {}).finally(() => { b.disabled = false; b.textContent = '지웠는지 확인'; });
++  }
++  $('#ncOldChk').addEventListener('click', () => ncOldLoad(true));
++  $('#ncOldAll').addEventListener('click', () => {
++    const ids = $$('#ncOld tr[data-pid]').map((x) => x.dataset.pid); if (!ids.length) return;
++    if (!confirm(ids.length + '건을 모두 지웠다고 표시할까요?\n(카페에서 실제로 지웠는지는 [지웠는지 확인]으로 볼 수 있습니다)')) return;
++    call('adm_ncOldDone', store.get(), ids).then((r) => { if (r && r.ok) ncOldPaint(r); });
++  });
++  $('#ncOld').addEventListener('click', (ev) => {
++    const b = ev.target.closest('[data-nco="done"]'); if (!b) return;
++    call('adm_ncOldDone', store.get(), [b.closest('tr').dataset.pid]).then((r) => { if (r && r.ok) ncOldPaint(r); });
++  });
+   $('#ncEd').addEventListener('click', (ev) => {
+     const t = ev.target;
+     const add = t.closest('[data-nca2]'), x = t.closest('[data-ncx]');
+@@ -9847,6 +9878,14 @@
+       if (x) { const box = x.parentElement, list = x.dataset.ncx === 'b' ? $$('#ncEBoards .nc-b') : $$('#ncETimes .nc-tm'); const i = list.indexOf(box); if (x.dataset.ncx === 'b') e.boards.splice(i, 1); else e.times.splice(i, 1); }
+       ncEdLists(); return;
+     }
++    if (t.closest('#ncEPeek')) {
++      const u = $('#ncESrc').value.trim(); if (!u) return toast('원본 글 주소를 넣어 주세요.');
++      $('#ncEPeekR').textContent = '불러오는 중…';
++      call('adm_ncSrcPeek', store.get(), u).then((r) => {
++        $('#ncEPeekR').innerHTML = r && r.ok ? '✅ <b>' + esc(r.subject) + '</b> · 그림 ' + r.imgs + '장' + (r.table ? ' · 표 있음' : '') + '<br><small>' + esc(r.text) + '…</small>' : '<span style="color:var(--danger)">❌ ' + esc(r ? r.msg : '불러오지 못했습니다.') + '</span>';
++      }).catch(() => { $('#ncEPeekR').textContent = '불러오지 못했습니다.'; });
++      return;
++    }
+     const d = t.closest('[data-ncd]');
+     if (d) { $$('#ncEDays input').forEach((c) => { c.checked = d.dataset.ncd === 'all' || +c.value <= 5; }); return; }
+     if (t.closest('#ncECancel')) { NCA.ed = null; $('#ncEd').classList.add('hidden'); return; }
+@@ -9881,7 +9920,7 @@
+       b.disabled = true; b.textContent = '올리는 중…';
+       call('adm_ncAdNow', store.get(), id).then((r) => {
+         if (!r || !r.ok) return toast(r ? r.msg : '실패했습니다.');
+-        NCA.r = r; ncAdPaint();
++        NCA.r = r; ncAdPaint(); ncOldLoad(false);
+         const ok = r.res.filter((y) => y.ok).length;
+         toast(ok === r.res.length ? r.res.length + '곳에 올렸습니다.' : ok + '/' + r.res.length + '곳만 올렸습니다 — ' + (r.res.find((y) => !y.ok) || {}).msg);
+         call('adm_ncStatus', store.get()).then((s) => { if (s && s.ok) { NCV.r = s; ncPaint(); } });
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index 7900ef8..f739726 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -166,10 +166,12 @@ function ncHtml_(text) { return str_(text).trim().replace(/&/g, '&amp;').replace
+ function ncAdClean_(o, old) {
+   o = o || {};
+   const name = str_(o.name).trim().slice(0, 40), subject = str_(o.subject).trim(), content = str_(o.content).replace(/\s+$/, '');
++  const src = str_(o.src).trim().slice(0, 400); // (S623) 원본 글 주소
+   if (!name) fail_('광고 이름을 넣어 주세요.');
+-  if (!subject) fail_('제목을 넣어 주세요.');
++  if (src && !ncSrc_(src)) fail_('원본 글 주소를 알아보지 못했습니다. 카페에서 그 글을 열고 주소창 주소를 붙여 넣어 주세요.');
++  if (!src && !subject) fail_('제목을 넣어 주세요.');
+   if (subject.length > 100) fail_('제목은 100자까지입니다.');
+-  if (!content.trim()) fail_('내용을 넣어 주세요.');
++  if (!src && !content.trim()) fail_('내용을 넣어 주세요.');
+   if (content.length > 20000) fail_('내용이 너무 깁니다.');
+   const boards = [], seen = {};
+   (Array.isArray(o.boards) ? o.boards : []).slice(0, 10).forEach(function (b) {
+@@ -187,12 +189,12 @@ function ncAdClean_(o, old) {
+   let days = (Array.isArray(o.days) ? o.days : []).map(Number).filter(function (d) { return d >= 1 && d <= 7; });
+   days = days.filter(function (d, i) { return days.indexOf(d) === i; }).sort();
+   if (!days.length) days = [1, 2, 3, 4, 5, 6, 7];
+-  return { id: old ? old.id : 'ad' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), name: name, subject: subject, content: content, open: !!o.open, boards: boards, times: times, days: days, on: !!o.on && times.length > 0, at: nowText_(), last: old ? old.last || null : null };
++  return { id: old ? old.id : 'ad' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), name: name, src: src, subject: subject, content: content, open: !!o.open, boards: boards, times: times, days: days, on: !!o.on && times.length > 0, at: nowText_(), last: old ? old.last || null : null };
+ }
+ function ncAdsOut_() {
+   const today = todayText_(), done = ncDone_(), out = {};
+   Object.keys(done).forEach(function (k) { if (k.indexOf(today + '|') === 0) { const p = k.split('|'); (out[p[2]] = out[p[2]] || []).push(p[1]); } });
+-  return { ok: true, ads: ncAds_(), doneToday: out, now: Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm') };
++  return { ok: true, ads: ncAds_(), doneToday: out, now: Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm'), oldN: ncOld_().length };
+ }
+ function adm_ncAds(token) { return run_(function () { requireAdmin_(token); return ncAdsOut_(); }); }
+ function adm_ncAdSave(token, o) {
+@@ -230,13 +232,20 @@ function adm_ncAdDel(token, id) {
+ }
+ /** 광고 1개를 모든 게시판에 올림 → [{ ok, url, msg, label }] · 기록 */
+ function ncAdPost_(ad, by, why) {
+-  const html = ncHtml_(ad.content), res = [];
++  let html = ncHtml_(ad.content), subject = ad.subject, srcErr = '';
++  const res = [];
++  // (S623) 원본 글: 올릴 때마다 새로 읽음 (원본을 고치면 다음 글부터 반영) · 추가 내용은 원본 위에
++  if (ad.src) {
++    try { const o = ncSrcRead_(ad.src); subject = subject || o.subject; html = (str_(ad.content).trim() ? html + '<br><br>' : '') + o.html; } catch (e) { srcErr = str_(e && (e.userMsg || e.message)).slice(0, 160); }
++  }
+   ad.boards.forEach(function (b) {
+     let r;
+-    try { r = ncPost_(b, ad.subject, html, !!ad.open, 2); } catch (e) { r = { ok: false, msg: str_(e && (e.userMsg || e.message)).slice(0, 160) }; }
++    if (srcErr) r = { ok: false, msg: srcErr };
++    else { try { r = ncPost_(b, subject, html, !!ad.open, 2); } catch (e) { r = { ok: false, msg: str_(e && (e.userMsg || e.message)).slice(0, 160) }; } }
+     const label = b.label || ('카페 ' + b.club + ' / 게시판 ' + b.menu);
+     res.push({ ok: !!r.ok, url: r.url || '', msg: r.ok ? '' : r.msg, label: label });
+-    ncLogAdd_({ at: nowText_(), by: by, ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, subject: ad.subject.slice(0, 60), ok: !!r.ok, url: r.url || '', err: r.ok ? '' : r.msg, why: why });
++    ncLogAdd_({ at: nowText_(), by: by, ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, subject: str_(subject).slice(0, 60), ok: !!r.ok, url: r.url || '', err: r.ok ? '' : r.msg, why: why });
++    if (r.ok) ncPostAdd_({ id: 'p' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), ad: ad.id, adName: ad.name, club: b.club, menu: b.menu, board: label, url: r.url || '', art: str_(r.id), at: nowText_(), gone: '' }); // (S623) 지울 이전 글 기록
+   });
+   return res;
+ }
+@@ -280,3 +289,92 @@ function cafeAdTick() {
+   if (ok < n) { try { hbFail_('cafeAdTick', '카페 모집광고 ' + (n - ok) + '건 실패 (카페 모집광고 화면의 기록 확인)'); } catch (e) { /* 무시 */ } }
+   return { due: due.length, ok: ok, n: n };
+ }
++
++/* ───────────── (S623) 원본 글 가져오기 · 지울 이전 글 (반자동) ─────────────
++ *  - 광고에 「원본 글 주소」를 넣으면 올릴 때마다 그 카페 글의 제목 · 본문(표 · 지도 그림 포함)을 읽어 그대로 올린다 (전체 공개 글만 읽힘 · 로그인 없이)
++ *  - 카페 API 에는 글 지우기가 없다 → 올린 글을 NC_POSTS 에 적어 두고, 같은 광고 · 같은 게시판에 새 글이 올라가면 이전 글을 「지울 이전 글」로 보여 준다 (대표가 카페에서 지움)
++ *  - [지웠는지 확인] = 그 글을 읽어 보고 「삭제되었거나 존재하지 않는 게시글」(4003)이면 지운 것으로 표시
++ */
++const NC_POSTS = 'NC_POSTS';
++/** 카페 글 주소 → { club | name, art } */
++function ncSrc_(s) {
++  let t = str_(s).trim();
++  try { t = decodeURIComponent(decodeURIComponent(t)); } catch (e) { /* 그대로 */ }
++  let m = t.match(/cafes\/(\d+)\/articles\/(\d+)/);
++  if (m) return { club: m[1], art: m[2] };
++  const c = t.match(/clubid=(\d+)/i), a = t.match(/articleid=(\d+)/i);
++  if (c && a) return { club: c[1], art: a[1] };
++  m = t.match(/cafe\.naver\.com\/([A-Za-z0-9_-]+)\/(\d+)(?:[?#/]|$)/);
++  if (m && m[1] !== 'f-e' && m[1] !== 'ca-fe') return { name: m[1], art: m[2] };
++  return null;
++}
++function ncArtFetch_(x) {
++  const url = 'https://apis.naver.com/cafe-web/cafe-articleapi/v2.1/cafes/' + encodeURIComponent(x.club || x.name) + '/articles/' + encodeURIComponent(x.art) + '?useCafeId=' + (x.club ? 'true' : 'false') + '&requestFrom=A';
++  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Referer: 'https://cafe.naver.com/' } });
++  let j = {};
++  try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) { j = {}; }
++  return { code: res.getResponseCode(), r: j.result || {} };
++}
++/** 원본 글 HTML 정리: 스크립트 · 주석 · 스타일 · iframe 빼고 태그 사이 빈칸 줄임 (표 · 글 · 그림은 그대로) */
++function ncClean_(h) {
++  return str_(h).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<iframe[\s\S]*?<\/iframe>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim();
++}
++/** 원본 글 → { subject, html, imgs, club, art } · 못 읽으면 fail_ */
++function ncSrcRead_(src) {
++  const x = ncSrc_(src);
++  if (!x) fail_('원본 글 주소를 알아보지 못했습니다. 카페에서 그 글을 열고 주소창 주소를 붙여 넣어 주세요.');
++  const g = ncArtFetch_(x), a = g.r.article;
++  if (g.code !== 200 || !a || !a.contentHtml) fail_('원본 글을 읽지 못했습니다 (' + str_(g.r.reason || g.code).slice(0, 60) + ') — 전체 공개 글인지 확인해 주세요.');
++  const html = ncClean_(a.contentHtml);
++  return { subject: str_(a.subject), html: html, imgs: (html.match(/<img\b/gi) || []).length, table: /<table\b/i.test(html), club: String(g.r.cafeId || x.club || ''), art: String(a.id || x.art) };
++}
++function adm_ncSrcPeek(token, src) {
++  return run_(function () {
++    requireAdmin_(token);
++    const o = ncSrcRead_(src);
++    return { ok: true, subject: o.subject, imgs: o.imgs, table: o.table, len: o.html.length, text: o.html.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140) };
++  });
++}
++function ncPosts_() { try { const a = JSON.parse(props_()[NC_POSTS] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
++/** 지울 이전 글 = 같은 광고 · 같은 게시판에 더 새 글이 있는, 아직 안 지운 글 */
++function ncOld_(L) {
++  L = L || ncPosts_();
++  const newest = {};
++  L.forEach(function (p) { newest[p.ad + '|' + p.club + '|' + p.menu] = p; }); // 뒤에 적힌 것이 더 새 글
++  return L.filter(function (p) { return !p.gone && newest[p.ad + '|' + p.club + '|' + p.menu] !== p; });
++}
++function ncPostAdd_(x) {
++  const L = ncPosts_(); L.push(x);
++  // 지운 글은 7일 뒤 기록에서 뺌 · 전체 300건까지
++  const cut = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
++  const keep = L.filter(function (p) { return !p.gone || p.at > cut; }).slice(-300);
++  ncSetProps_({ NC_POSTS: JSON.stringify(keep) });
++}
++function ncOldOut_() { const L = ncOld_(); return { ok: true, old: L.slice().reverse() }; }
++function adm_ncOld(token, check) {
++  return run_(function () {
++    requireAdmin_(token);
++    if (check) {
++      const L = ncPosts_(), old = ncOld_(L).slice(0, 30);
++      let n = 0;
++      old.forEach(function (p) {
++        if (!p.art) return;
++        try { const g = ncArtFetch_({ club: p.club, art: p.art }); if (String(g.r.errorCode) === '4003') { p.gone = 'check'; n++; } } catch (e) { /* 다음에 */ }
++      });
++      if (n) ncSetProps_({ NC_POSTS: JSON.stringify(L) });
++      return Object.assign(ncOldOut_(), { checked: old.length, gone: n });
++    }
++    return ncOldOut_();
++  });
++}
++function adm_ncOldDone(token, ids) {
++  return run_(function () {
++    const a = requireAdmin_(token), L = ncPosts_(), set = {};
++    (Array.isArray(ids) ? ids : []).forEach(function (i) { set[str_(i)] = 1; });
++    let n = 0;
++    L.forEach(function (p) { if (set[p.id] && !p.gone) { p.gone = 'hand'; n++; } });
++    if (n) ncSetProps_({ NC_POSTS: JSON.stringify(L) });
++    logAdmin_(a, '카페 모집광고 이전 글 지움 표시', n + '건', '');
++    return ncOldOut_();
++  });
++}

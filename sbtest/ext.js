@@ -7,7 +7,7 @@
 function sbMakeExt(o) {
   o = o || {};
   var doFetch = o.fetch || fetch;
-  var HOSTS = o.hosts || ['oauth2.googleapis.com', 'fcm.googleapis.com', 'www.googleapis.com', 'nid.naver.com', 'openapi.naver.com']; // (S615) www.googleapis.com = 구글 드라이브 읽기 (팀즈 리포트 · 서비스 계정 drive.readonly) · (S621) nid · openapi.naver.com = 네이버 로그인 토큰 · 카페 글쓰기
+  var HOSTS = o.hosts || ['oauth2.googleapis.com', 'fcm.googleapis.com', 'www.googleapis.com', 'nid.naver.com', 'openapi.naver.com', 'apis.naver.com']; // (S623) apis.naver.com = 카페 원본 글 읽기 (전체 공개 글) · (S615) www.googleapis.com = 구글 드라이브 읽기 (팀즈 리포트 · 서비스 계정 drive.readonly) · (S621) nid · openapi.naver.com = 네이버 로그인 토큰 · 카페 글쓰기
   var keys = new Map();
   var signedArr = function (u) { var a = new Array(u.length); for (var i = 0; i < u.length; i++) a[i] = u[i] > 127 ? u[i] - 256 : u[i]; return a; };
   async function one(r) {
