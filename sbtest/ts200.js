@@ -20,7 +20,7 @@ const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: 'F_삼성1캠프' }]);
 const CAMP = call('adm_routeAll', [tok]).camps[0].id;
 ['204A', '204B', '204C'].forEach((r) => call('adm_routeSave', [tok, { campId: CAMP, code: r }]));
-const NM = { G: '김기화X', O: '김도윤X', H: '맡긴H' };
+const NM = { G: '김고요X', O: '김나봄X', H: '맡긴H' };
 Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'cx01', driverType: k === 'O' ? '백업' : '고정', phone: '010-4900-10' + (10 + i), schCampId: CAMP, baseRoute: k === 'O' ? '' : '204ABC' }]));
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
 const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
@@ -47,7 +47,7 @@ const FX = call('adm_cpFixList', [tok]).list || [];
 const n0 = J("readAll_(SH.PALERT).filter(function (a) { return a.kind === 'cpdone'; }).length + JSON.parse(props_()[PUSH_Q.PROP] || '[]').filter(function (a) { return a.kind === 'cpdone'; }).length");
 r = call('adm_cpFixDone', [tok, FX.filter((x) => x.date === '2026-11-30').reduce((a, x) => a.concat(x.ids), [])]);
 const al = J("readAll_(SH.PALERT).filter(function (a) { return a.kind === 'cpdone'; }).map(function (a) { return a.name + '|' + a.text; }).concat(JSON.parse(props_()[PUSH_Q.PROP] || '[]').filter(function (a) { return a.kind === 'cpdone'; }).map(function (a) { return a.name + '|' + a.text; }))");
-ok(r.ok && al.length - n0 >= 2 && al.some((x) => /^김기화X\|/.test(x)) && al.some((x) => /^김도윤X\|.*204ABC.*반영/.test(x)) && al.filter((x) => /^김도윤X/.test(x)).length === 1, '4 [반영했어요] → 맡긴 · 받은 기사에게 「반영 완료」 한 건씩 (' + al.join(' / ').slice(0, 200) + ')');
+ok(r.ok && al.length - n0 >= 2 && al.some((x) => /^김고요X\|/.test(x)) && al.some((x) => /^김나봄X\|.*204ABC.*반영/.test(x)) && al.filter((x) => /^김나봄X/.test(x)).length === 1, '4 [반영했어요] → 맡긴 · 받은 기사에게 「반영 완료」 한 건씩 (' + al.join(' / ').slice(0, 200) + ')');
 // 확정을 하나씩 풀면 그 코드가 칸에 돌아오고, 다 풀면 원래 「출근」
 r = call('adm_pmAction', [tok, ids[0], 'cancel']);
 const c1 = cell('G', '2026-11-30');

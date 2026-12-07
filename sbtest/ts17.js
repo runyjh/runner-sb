@@ -22,7 +22,7 @@ const tok = fresh().__sbLogin('boss', true).token;
 const l0 = call('adm_live', [tok]);
 call('adm_campSave', [tok, { name: '강서1캠프', rot: 'D1,D2,F3' }]);
 const camps = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { camps[c.name] = c.id; });
-call('adm_createDriver', [tok, { name: '김창호', loginId: 'k@df', driverType: '백업', phone: '010-3000-1001', schCampId: camps['강서1캠프'], baseRoute: '백업' }]);
+call('adm_createDriver', [tok, { name: '김보리', loginId: 'k@df', driverType: '백업', phone: '010-3000-1001', schCampId: camps['강서1캠프'], baseRoute: '백업' }]);
 const id = call('adm_listDrivers', [tok]).rows[0].id, today = ev('todayText_()');
 call('adm_schSave', [tok, [{ row: id, date: today, value: '527B', old: '' }]]);
 const l1 = call('adm_live', [tok]);

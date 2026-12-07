@@ -20,7 +20,7 @@ const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '일산5캠프', rot: 'D1,D2' }]);
 const camps = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { camps[c.name] = c.id; });
 call('adm_routeSave', [tok, { campId: camps['일산5캠프'], code: '527B' }]);
-call('adm_createDriver', [tok, { name: '임동준', loginId: 'id1@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['일산5캠프'], baseRoute: '527B' }]);
+call('adm_createDriver', [tok, { name: '임가온', loginId: 'id1@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['일산5캠프'], baseRoute: '527B' }]);
 const d = call('adm_listDrivers', [tok]).rows[0];
 const days = ['2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21'];
 call('adm_schSave', [tok, days.map((x) => ({ row: d.id, date: x, value: '출근', old: '' }))]);
@@ -53,15 +53,15 @@ ok(call('adm_schUploadTable', [tok, '', '4w']).target === '2026-11-21', '19일 1
 const fs = require('fs');
 const html = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 const fnSrc = html.slice(html.indexOf('function upCpRows('), html.indexOf('function upXlsxNow('));
-const sample = [['2026-11-20', '654-37-01141', '일산5캠프', 'WAVE1', 'lyomvke', '출근', 'D1,D2,F3', '408A', '표시: 408A(D2,F3)', '', '용민경'],
-  ['2026-11-20', '654-37-01141', '인천8', 'WAVE1', 'leey510', '출근', 'D1,D2,F3', '122D', '', '', '이용(김대현)'],
+const sample = [['2026-11-20', '654-37-01141', '일산5캠프', 'WAVE1', 'lyomvke', '출근', 'D1,D2,F3', '408A', '표시: 408A(D2,F3)', '', '용가람'],
+  ['2026-11-20', '654-37-01141', '인천8', 'WAVE1', 'leey510', '출근', 'D1,D2,F3', '122D', '', '', '이용(김고은)'],
   ['2026-11-20', '', '일산5', 'WAVE1', '미입차', '', 'D1', '408A', '', '', '']];
 const upCpRows = new Function('upRows', 'upRes', fnSrc + '; return upCpRows;')(() => sample, { cpVendor: '러너/RUNNER', cpBizNo: '6543701141' });
 const cp = upCpRows('w1', true).rows;
 ok(cp.length === 2, '복사: 미입차 묶음 줄은 빠짐 (' + cp.length + '줄)');
-ok(cp[0].join('\t') === '2026-11-20\t러너/RUNNER\t6543701141\t일산5\tWAVE1\t용민경\tlyomvke\t출근\tD1,D2,F3\t408A', '복사: 쿠팡 양식 10열 그대로 (캠프 글자 빼고 · 비고 없음)');
+ok(cp[0].join('\t') === '2026-11-20\t러너/RUNNER\t6543701141\t일산5\tWAVE1\t용가람\tlyomvke\t출근\tD1,D2,F3\t408A', '복사: 쿠팡 양식 10열 그대로 (캠프 글자 빼고 · 비고 없음)');
 ok(cp[1][5] === '이용', '복사: 이름은 아이디 주인 (괄호 뺌)');
 ok(/\(wk\?\[CP_HEAD\.concat\(\['비고'\]\)\]:\[\]\)\.concat\(rows\)/.test(html.slice(html.indexOf("$('#upCopy')"), html.indexOf('function upCopyFallback')).replace(/\s/g, '')), '복사: 주차 탭은 머리글(업무일 벤더명 … 비고) 포함');
 const cpy = html.slice(html.indexOf("$('#upCopy')"), html.indexOf('function upCopyFallback'));
 ok(/cp\.src\[i\]\[8\]/.test(cpy), '복사: 업무라우트 옆 칸 = 비고 (표시: 408A(D2,F3))');
-ok(upCpRows('w1', true).src[0][8] === '표시: 408A(D2,F3)', '복사: 용민경 줄 비고 = 표시: 408A(D2,F3)');
+ok(upCpRows('w1', true).src[0][8] === '표시: 408A(D2,F3)', '복사: 용가람 줄 비고 = 표시: 408A(D2,F3)');

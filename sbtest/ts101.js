@@ -133,10 +133,10 @@ let browser;
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   await page.setContent('<style>:root{--line:#e5e8ee;--sub:#6b7280;--brand:#1b64da}body{font-family:sans-serif;background:#f3f5f8;margin:0;padding:18px;font-size:14px}.btn{border:1px solid #cfd6e2;background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}.btn.ghost{background:#f6f8fb}.empty{background:#fff;border-radius:14px;padding:28px;text-align:center;color:#6b7280}.sub{color:#6b7280}' + css + '</style><div id="view-applog"><span id="alCount"></span><div id="alTabs" class="al-tabs"></div><div id="alBody"></div></div>');
-  const D = { ok: true, today: '2026-11-20', drivers: [{ id: 'D0', name: '강준길', camp: '군포1', title: '' }, { id: 'D1', name: '고광필', camp: '안양1', title: '', mc: 1 }, { id: 'D2', name: '김기화', camp: '군포1', title: '', mc: 1, lg: Date.now() - 3600000 }, { id: 'D3', name: '박성훈', camp: '군포1', title: '' }],
+  const D = { ok: true, today: '2026-11-20', drivers: [{ id: 'D0', name: '강가람', camp: '군포1', title: '' }, { id: 'D1', name: '고가람', camp: '안양1', title: '', mc: 1 }, { id: 'D2', name: '김고요', camp: '군포1', title: '', mc: 1, lg: Date.now() - 3600000 }, { id: 'D3', name: '박가람', camp: '군포1', title: '' }],
     notices: [], rows: [{ k: 'inst', d: 'D3', key: '2026-11-20|123', at: '2026-11-19 19:00:00' }, { k: 'sch', d: 'D0', key: '2026-11-24', old: '출근', text: '휴무', at: '2026-11-20 10:00:00', ack: '', skip: 1 }],
     act: {}, now: Date.now(), nowMs: 300000, remind: {}, pushOff: {}, appSt: { D0: { s: 'app', at: Date.now() - 60000, dev: '안드로이드 크롬', app: { at: Date.now() - 60000, dev: '안드로이드 크롬' }, ver: 'sb-old' }, D3: { s: 'app', at: Date.now() - 60000, dev: '안드로이드 삼성인터넷', app: { at: Date.now() - 60000, dev: 'x' }, ver: 'sb-cur' } },
-    items: { D0: { name: '강준길', camp: '군포1', items: [{ m: 'inst', t: '지시사항 11/21', d: '헬멧 꼭 쓰기', g: 'need', j: 'SC-CHK' }] } }, menus: [], clr: null, clrMenus: [], rule: { noticeDays: 7, autoMax: 3, callDays: 3, autoHour: 18 } };
+    items: { D0: { name: '강가람', camp: '군포1', items: [{ m: 'inst', t: '지시사항 11/21', d: '헬멧 꼭 쓰기', g: 'need', j: 'SC-CHK' }] } }, menus: [], clr: null, clrMenus: [], rule: { noticeDays: 7, autoMax: 3, callDays: 3, autoHour: 18 } };
   await page.evaluate(({ code, click, D }) => {
     window.calls = []; window.RUNNER_CONFIG = { ver: 'sb-cur' };
     const env = { $: (s) => document.querySelector(s) || document.createElement('div'), $$: (s) => Array.from(document.querySelectorAll(s)), esc: (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), koSort: (a, b) => String(a).localeCompare(String(b), 'ko'),
@@ -148,13 +148,13 @@ let browser;
   ok(/「꼭 확인」이 남은 기사/.test(await page.evaluate(() => window.lastConfirm)) && /2명 중 1명에게 보냈습니다/.test(await page.evaluate(() => window.lastToast)), '21 확인 창에 「꼭 확인」 (예전엔 need) · 결과는 「N명 중 M명에게 보냈습니다」 → ' + (await page.evaluate(() => window.lastToast)));
   await page.evaluate(() => { window.AL.tab = 'log'; window.AL.sub = 'inst'; window.alRender(); });
   const it = (await page.locator('#alBody').innerText()).replace(/\s+/g, ' ');
-  ok(await page.locator('[data-alsub="inst"]').count() === 1 && /내일 지시사항 안 누른 사람 1명/.test(it) && /강준길/.test(it) && /11\/20 · 박성훈/.test(it), '22 메뉴별 기록 › 지시사항: 안 누른 사람 · 누른 기록');
+  ok(await page.locator('[data-alsub="inst"]').count() === 1 && /내일 지시사항 안 누른 사람 1명/.test(it) && /강가람/.test(it) && /11\/20 · 박가람/.test(it), '22 메뉴별 기록 › 지시사항: 안 누른 사람 · 누른 기록');
   await page.evaluate(() => { window.AL.sub = 'sch'; window.AL.only = false; window.alRender(); });
   ok(/아직 안 보냄 그 주 일요일부터 기사앱에 뜸/.test((await page.locator('#alBody').innerText()).replace(/\s+/g, ' ')), '23 다음 주 변경: 「아직 안 보냄 · 그 주 일요일부터」');
   await page.evaluate(() => { window.AL.tab = 'app'; window.alRender(); });
   const n2 = async (k) => Number((await page.locator('.tdx-c.aps-' + k + ' b').innerText()).replace(/\D/g, ''));
   const rowOf = async (nm) => (await page.locator('.aps-row', { hasText: nm }).innerText()).replace(/\s+/g, ' ');
-  ok(await n2('pw') === 2 && await n2('app') === 2 && /로그인 기록 없음/.test(await rowOf('고광필')) && /로그인 · 변경 안 함/.test(await rowOf('김기화')), '24 기사앱 상태: 「비밀번호 안 바꿈」 2명 (로그인 기록 없음 · 들어왔지만 변경 안 함)');
-  ok(/예전 화면/.test(await rowOf('강준길')) && /최신 화면/.test(await rowOf('박성훈')), '25 기기 칸에 「예전 화면」 · 「최신 화면」');
+  ok(await n2('pw') === 2 && await n2('app') === 2 && /로그인 기록 없음/.test(await rowOf('고가람')) && /로그인 · 변경 안 함/.test(await rowOf('김고요')), '24 기사앱 상태: 「비밀번호 안 바꿈」 2명 (로그인 기록 없음 · 들어왔지만 변경 안 함)');
+  ok(/예전 화면/.test(await rowOf('강가람')) && /최신 화면/.test(await rowOf('박가람')), '25 기기 칸에 「예전 화면」 · 「최신 화면」');
   if (process.argv[3]) await page.screenshot({ path: process.argv[3], fullPage: true });
 })().catch((e) => { console.log('FAIL 화면 시험 오류: ' + e.message); process.exitCode = 1; }).finally(() => browser && browser.close());

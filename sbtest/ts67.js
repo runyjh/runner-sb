@@ -14,11 +14,11 @@ const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSO
 const ev = (src) => fresh().__sbEval(src);
 KDate.__setClock(() => Date.parse('2026-11-19T21:30:00+09:00'));
 fresh().ensureColumns_();
-ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); appendObj_(SH.DRIVERS, { id: 'D1', loginId: 'd1', name: '서석조', status: ST.ACTIVE, schCamp: '인천7캠프', baseRoute: '917D', createdAt: nowText_() }); appendObj_(SH.DRIVERS, { id: 'D2', loginId: 'd2', name: '김다른', status: ST.ACTIVE, schCamp: '인천7캠프', baseRoute: '919C', createdAt: nowText_() }); 1");
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); appendObj_(SH.DRIVERS, { id: 'D1', loginId: 'd1', name: '서가나', status: ST.ACTIVE, schCamp: '인천7캠프', baseRoute: '917D', createdAt: nowText_() }); appendObj_(SH.DRIVERS, { id: 'D2', loginId: 'd2', name: '김다른', status: ST.ACTIVE, schCamp: '인천7캠프', baseRoute: '919C', createdAt: nowText_() }); 1");
 const tok = fresh().__sbLogin('boss', true).token, T1 = ev("createSession_('D1', true).token"), T2 = ev("createSession_('D2', true).token");
 ev("(function () { schEnsureDates_(parseYmd_('2026-11-15'), parseYmd_('2026-11-28')); var sh = schSheet_(), h = schHeader_(true), r = sh.getLastRow() + 1, w = sh.getLastColumn(); var put = function (row, id, cells) { var a = new Array(w).fill(''); a[h.fixed['행ID']] = id; a[h.fixed['구분']] = '기사'; Object.keys(cells).forEach(function (d) { a[h.dates[d]] = cells[d]; }); sh.getRange(row, 1, 1, w).setValues([a]); }; put(r, 'D1', { '2026-11-18': '출근', '2026-11-23': '출근' }); put(r + 1, 'D2', { '2026-11-23': '출근' }); return 1; })()");
 // 0. S67 전에 보낸 알림(의심 건 1 · 3~4등급 1)이 있던 상태 → 처음 열 때 확인 기록으로 채움
-ev("appendObj_(SH.RFKC, { key: '2026-11-17|인천7|917D02|2026-11-17 07:10:00', date: '2026-11-17', camp: '인천7', code: '917D', route: '917D02', wave: '1W', doneAt: '2026-11-17 07:10:00', photo: 'https://image11.coupangcdn.com/p.jpg', driverId: 'D1', driver: '서석조', file: 'f', uploadedAt: nowText_(), by: '대표' }); appendObj_(SH.RFAKE, { key: '2026-W46|인천7|919C', week: '2026-W46', wk: 'WK46', from: '2026-11-08', to: '2026-11-14', camp: '인천7', code: '919C', rate: '5', grade: '3', file: 'f' }); PropertiesService.getScriptProperties().setProperty('FK_NOTI', JSON.stringify(['2026-W46|인천7|919C|D2'])); 1");
+ev("appendObj_(SH.RFKC, { key: '2026-11-17|인천7|917D02|2026-11-17 07:10:00', date: '2026-11-17', camp: '인천7', code: '917D', route: '917D02', wave: '1W', doneAt: '2026-11-17 07:10:00', photo: 'https://image11.coupangcdn.com/p.jpg', driverId: 'D1', driver: '서가나', file: 'f', uploadedAt: nowText_(), by: '대표' }); appendObj_(SH.RFAKE, { key: '2026-W46|인천7|919C', week: '2026-W46', wk: 'WK46', from: '2026-11-08', to: '2026-11-14', camp: '인천7', code: '919C', rate: '5', grade: '3', file: 'f' }); PropertiesService.getScriptProperties().setProperty('FK_NOTI', JSON.stringify(['2026-W46|인천7|919C|D2'])); 1");
 let r = call('adm_seenList', [tok]);
 const fk = () => call('adm_seenList', [tok]).rows.filter((x) => x.k === 'fake');
 let F0 = r.rows.filter((x) => x.k === 'fake');
@@ -31,7 +31,7 @@ ok(call('api_seen', [T2, []]).fakes.length === 1, '4 다른 기사는 자기 것
 r = call('api_fakeAck', [T1, [s1.fakes[0].key]]);
 ok(r.ok && r.n === 1 && call('api_seen', [T1, []]).fakes.length === 0, '5 [확인했습니다] → 다시 안 뜸');
 F0 = fk();
-ok(F0.find((x) => x.d === 'D1').ack === '2026-11-19 21:30:00' && !F0.find((x) => x.d === 'D2').ack, '6 관리자 확인 기록: 서석조 확인 시각 · 김다른 미확인');
+ok(F0.find((x) => x.d === 'D1').ack === '2026-11-19 21:30:00' && !F0.find((x) => x.d === 'D2').ack, '6 관리자 확인 기록: 서가나 확인 시각 · 김다른 미확인');
 // 2. 새 알림은 바로 확인 기록에 (3~4등급 · 의심 건)
 r = call('adm_fakeSave', [tok, { year: 2026, wk: 48, file: 'f', rows: [{ wk: 48, wave: 'W1', camp: '인천7', code: '917_D', perf: '7%', grade: '4' }] }]);
 F0 = fk();

@@ -11,11 +11,11 @@ Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_O
 const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
 KDate.__setClock(() => Date.parse('2026-11-20T12:30:00+09:00'));
 fresh().ensureColumns_();
-const stub = "stlClosedInfo_ = function () { return { at: '2026-11-10', admin: '대표' }; }; stlClosedLoad_ = function () { return { summary: { drivers: [{ id: 'jrd', name: '유정근', net: 8000000 }, { id: 'kim', name: '김기사', net: 3000000 }] }, slips: {} }; }; ";
+const stub = "stlClosedInfo_ = function () { return { at: '2026-11-10', admin: '대표' }; }; stlClosedLoad_ = function () { return { summary: { drivers: [{ id: 'jrd', name: '유가온', net: 8000000 }, { id: 'kim', name: '김기사', net: 3000000 }] }, slips: {} }; }; ";
 const look = () => JSON.parse(fresh().__sbEval(stub + "JSON.stringify(stlResult_('2026-10', false).summary.drivers.map(function (d) { return d.id + ':' + d.checked + ':' + d.payDate; }))"));
-fresh().__sbEval("stlAppend_('stl_pay', [{ month: '2026-10', acct: 'jrd', name: '유정근', checked: 'TRUE', date: '2026-11-18' }]); 1");
+fresh().__sbEval("stlAppend_('stl_pay', [{ month: '2026-10', acct: 'jrd', name: '유가온', checked: 'TRUE', date: '2026-11-18' }]); 1");
 const a = look(), b = look(); // 두 번째는 캐시에서
-ok(a[0] === 'jrd:true:2026-11-18', '1 처음 (스냅샷에서): 유정근 입금 체크 · 11/18 ' + a[0]);
+ok(a[0] === 'jrd:true:2026-11-18', '1 처음 (스냅샷에서): 유가온 입금 체크 · 11/18 ' + a[0]);
 ok(b[0] === 'jrd:true:2026-11-18' && b[1] === 'kim:false:', '2 캐시에서 꺼내도 체크 그대로 (예전엔 풀려 보임) ' + JSON.stringify(b));
 fresh().__sbEval("stlAppend_('stl_pay', [{ month: '2026-10', acct: 'kim', name: '김기사', checked: 'TRUE', date: '2026-11-20' }]); 1");
 const c = look();

@@ -20,7 +20,7 @@ const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '삼성1캠프' }]);
 const C1 = call('adm_routeAll', [tok]).camps[0].id;
 ['204D', '205A', '205B'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
-call('adm_createDriver', [tok, { name: '김도윤', loginId: 'kdy01', driverType: '고정', phone: '010-4300-1010', schCampId: C1, baseRoute: '204D' }]);
+call('adm_createDriver', [tok, { name: '김나봄', loginId: 'kdy01', driverType: '고정', phone: '010-4300-1010', schCampId: C1, baseRoute: '204D' }]);
 call('adm_createDriver', [tok, { name: '기사X', loginId: 'kx01', driverType: '고정', phone: '010-4300-1011', schCampId: C1, baseRoute: '205AB' }]);
 call('adm_createDriver', [tok, { name: '실장', loginId: 'boss01', driverType: '고정', phone: '010-4300-1019', schCampId: C1, baseRoute: '' }]);
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { D[d.name] = d.id; });
@@ -28,17 +28,17 @@ ev("writeFields_(SH.DRIVERS, findRow_(SH.DRIVERS, 'id', '" + D['실장'] + "'), 
 const TK = (n) => ev("createSession_('" + D[n] + "', true).token");
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
 const AL = (n, k) => J("readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + D[n] + "' && a.kind === '" + k + "'; }).map(function (a) { return a.text; })");
-call('adm_schSave', [tok, [{ row: D['김도윤'], date: '2026-11-26', value: '204D', old: '' }, { row: D['기사X'], date: '2026-11-26', value: '205AB', old: '' }, { row: D['김도윤'], date: '2026-11-25', value: '204D', old: '' }]]);
-const j1 = call('api_pmGive', [TK('김도윤'), { date: '2026-11-26' }]).ids[0];
+call('adm_schSave', [tok, [{ row: D['김나봄'], date: '2026-11-26', value: '204D', old: '' }, { row: D['기사X'], date: '2026-11-26', value: '205AB', old: '' }, { row: D['김나봄'], date: '2026-11-25', value: '204D', old: '' }]]);
+const j1 = call('api_pmGive', [TK('김나봄'), { date: '2026-11-26' }]).ids[0];
 const j2 = call('api_pmGive', [TK('기사X'), { date: '2026-11-26' }]).ids[0];
-call('adm_schSave', [tok, [{ row: D['김도윤'], date: '2026-11-26', value: '휴무', old: '' }]]);
-call('api_pmApplyMany', [TK('김도윤'), [j2], '']); // 기사X 일감에는 신청자 있음
+call('adm_schSave', [tok, [{ row: D['김나봄'], date: '2026-11-26', value: '휴무', old: '' }]]);
+call('api_pmApplyMany', [TK('김나봄'), [j2], '']); // 기사X 일감에는 신청자 있음
 // 저녁 18시: 내일 밤 입차(11/26) 일감
 KDate.__setClock(() => Date.parse('2026-11-24T18:00:00+09:00'));
 const n = J("pmRemind_('tomorrow')");
-const a1 = AL('김도윤', 'nobody'), s1 = AL('실장', 'nobody');
+const a1 = AL('김나봄', 'nobody'), s1 = AL('실장', 'nobody');
 ok(a1.length === 1 && /204D/.test(a1[0]) && /내일 밤 입차/.test(a1[0]) && /사무실에도/.test(a1[0]), '1 맡긴 기사에게 「아직 아무도 안 맡음」 (' + (a1[0] || '') + ')');
-ok(s1.length === 1 && /김도윤 기사님 일감에 지원한 기사가 없습니다/.test(s1[0]), '2 사무실(관리자 직함)에도 알림 (' + (s1[0] || '') + ')');
+ok(s1.length === 1 && /김나봄 기사님 일감에 지원한 기사가 없습니다/.test(s1[0]), '2 사무실(관리자 직함)에도 알림 (' + (s1[0] || '') + ')');
 ok(!AL('기사X', 'nobody').length && AL('기사X', 'remind').length === 1, '3 신청자 있는 일감은 「골라 주세요」만 (지원자 없음 알림 아님)');
 const L = call('adm_pmList', [tok, {}]).jobs || [];
 ok((L.find((j) => j.id === j1) || {}).nobody === true && (L.find((j) => j.id === j2) || {}).nobody === false, '4 관리자 품앗이 목록에 「지원자 없음」 표시');
@@ -47,5 +47,5 @@ ok(/j\.nobody \? '<span class="badge b-반려"[^>]*>⚠ 지원자 없음<\/span>
 // 아침 7시: 오늘 밤 입차 — 한 번 더
 KDate.__setClock(() => Date.parse('2026-11-25T07:00:00+09:00'));
 J("pmRemind_('today')");
-ok(AL('김도윤', 'nobody').some((t) => /오늘 밤 입차/.test(t)), '6 아침 7시에 한 번 더 (오늘 밤 입차)');
+ok(AL('김나봄', 'nobody').some((t) => /오늘 밤 입차/.test(t)), '6 아침 7시에 한 번 더 (오늘 밤 입차)');
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);

@@ -1324,7 +1324,7 @@ function bkClassify_(r, ctx) {
   if (/지로/.test(kind) || /지로|우체국/.test(m0)) return out('미분류', '', m0, '미분류', '지로 납부 — 사업장 공과금이면 운영비, 개인이면 사업 무관');
   return out('미분류', '', m0, '미분류');
 }
-/** 거래내용에서 사람 이름 부분: '김기화(개인용달)' → '김기화', '이용(김대현)가불금' → '이용(김대현)' 는 그대로 두되 괄호 앞 이름도 시도 */
+/** 거래내용에서 사람 이름 부분: '김고요(개인용달)' → '김고요', '이용(김고은)가불금' → '이용(김고은)' 는 그대로 두되 괄호 앞 이름도 시도 */
 function bkName_(m0) { return str_(m0).replace(/\(.*?\)/g, '').replace(/[^가-힣A-Za-z]/g, '').slice(0, 12); }
 function bkYm_(m) { const p = str_(m).split('-'); return p.length === 2 ? Number(p[0]) + '년 ' + Number(p[1]) + '월' : m; }
 /** 쿠팡 입금 → 정산월: 입금일이 속한 달의 전월 정산 (10월 정산 → 11월 10일쯤 입금). 금액이 계산 금액과 가까우면 확정 */
@@ -8798,7 +8798,7 @@ function schPeerCell_(v) {
 }
 
 /**
- * 기사 앱용: 내 캠프의 날짜별 백업 명단 { camp: '강서1', list: { 'yyyy-MM-dd': ['527B 김영환', …] } }
+ * 기사 앱용: 내 캠프의 날짜별 백업 명단 { camp: '강서1', list: { 'yyyy-MM-dd': ['527B 김마음', …] } }
  * 관리자 화면 SchedCalc 의 백업 명단 계산(운영시트 updateBackupRoster)과 같은 규칙.
  * 백업 기사 = 기본노선에 백업·예비·용차, 또는 단가코드이 백업·외부용차.
  * 그 기사의 칸에서 '캠프명 + 노선' 을 찾고, 캠프명이 없으면 그 기사 소속 캠프로 본다.
@@ -9970,7 +9970,7 @@ function schBuildUpload_(data, opt) {
           const union = {}; rl.forEach(function (rt) { (per[rt] || rots).forEach(function (x) { union[x] = 1; }); });
           const all = defRotArr(finalCamp);
           // S14 (2026-11-18 · 모든 캠프): 회전을 나눠 맡은 노선이 있으면 (칸 '출근' = 기본노선 · 칸에 '408A(D1),408B' 처럼 회전까지 적은 날 모두)
-          //   예) 이용석 408A(D1),408B → 쿠팡 408B (비고 '표시: 408A(D1)') · 용민경 408A (D2,F3) → 쿠팡 408A 전체 회전 (비고 '표시: 408A(D2,F3)')
+          //   예) 이고은 408A(D1),408B → 쿠팡 408B (비고 '표시: 408A(D1)') · 용가람 408A (D2,F3) → 쿠팡 408A 전체 회전 (비고 '표시: 408A(D2,F3)')
           //   = 온전히 맡은 노선이 있으면 그것만 올리고, 나눠 맡은 노선만 있으면 그 노선을 캠프 전체 회전으로 올린다.
           //   칸에 노선을 직접 적은 날(예: '408A')은 적힌 그대로 · 그날 물량조율 이슈가 있으면 예전처럼 · 기사스케줄 표시와 미입차·중복 계산은 적힌 회전 그대로
           const partRt = rl.filter(function (rt) { return (per[rt] || rots).length < all.length; });
@@ -9987,10 +9987,10 @@ function schBuildUpload_(data, opt) {
     });
 
     // S31 (11/18 · 모든 캠프) — 쿠팡 한 줄 = 아이디 하나 · 회전 하나 (그 줄의 노선 모두 같은 회전)
-    //   ① 한 사람이 맡은 노선의 회전이 모두 같으면 적힌 그대로: 임동준 527B(D1,D2) → 527B D1,D2 · 황의식 527B(F3) → 527B F3
-    //   ② 회전이 섞여 한 줄로 못 올리면(이용석 408A(D1),408B): 회전이 많은 노선(408B 전체)만 올리고 나머지(408A D1)는 비고 '표시: 408A(D1)'
-    //      → 뺀 회전은 그날 그 노선만 올리는 다른 사람 줄에 합친다 (용민경 408A D2,F3 → 408A D1,D2,F3 · 비고 '표시: 408A(D2,F3)')
-    //      → 합칠 줄이 없으면 그 노선 미입차 줄 + '확인: 이용석 408A(D1)만 맡음'
+    //   ① 한 사람이 맡은 노선의 회전이 모두 같으면 적힌 그대로: 임가온 527B(D1,D2) → 527B D1,D2 · 황가람 527B(F3) → 527B F3
+    //   ② 회전이 섞여 한 줄로 못 올리면(이고은 408A(D1),408B): 회전이 많은 노선(408B 전체)만 올리고 나머지(408A D1)는 비고 '표시: 408A(D1)'
+    //      → 뺀 회전은 그날 그 노선만 올리는 다른 사람 줄에 합친다 (용가람 408A D2,F3 → 408A D1,D2,F3 · 비고 '표시: 408A(D2,F3)')
+    //      → 합칠 줄이 없으면 그 노선 미입차 줄 + '확인: 이고은 408A(D1)만 맡음'
     //   ③ 줄 비고 '미입차(…)' 는 그날 아무도 안 맡은 회전만 (다른 사람이 맡은 회전은 미입차 아님)
     {
       const drops = [], mine = [];
@@ -10024,7 +10024,7 @@ function schBuildUpload_(data, opt) {
       });
     }
     // (S187) 회전 없이 노선만 적힌 칸(전체 회전)인데 같은 날 같은 노선을 다른 사람이 일부 회전으로 맡았으면 → 남은 회전만 올린다
-    //   예) 배만호 '강서1 527B (D1,D2)' · 유정근 '강서1 527B' → 배만호 527B D1,D2 · 유정근 527B F3 (예전: 유정근 D1,D2,F3 로 겹쳐 올라감)
+    //   예) 배가나 '강서1 527B (D1,D2)' · 유가온 '강서1 527B' → 배가나 527B D1,D2 · 유가온 527B F3 (예전: 유가온 D1,D2,F3 로 겹쳐 올라감)
     //   줄의 노선마다 남는 회전이 같고 비어 있지 않을 때만 (다르면 · 다 맡겨졌으면 예전 그대로 → 중복 · 확인 신호로 잡힘)
     {
       // 실제로 올라가는 줄 기준: 다른 사람의 '일부 회전' 줄이 맡은 회전 (S31 로 뺀 회전 · 합친 줄은 빼고 셈)
@@ -10161,7 +10161,7 @@ function schBuildUpload_(data, opt) {
       }
       gap.forEach(function (x) { addMissing(s[0], s[1], s[2], x); });
     });
-    // 쿠팡에서 뺀 나눠 맡은 노선을 그날 아무도 안 올리면: 노선 전체 미입차 줄 + 사유 '확인: 이용석 408A(D1)' (실제 누가 뛰는지 확인)
+    // 쿠팡에서 뺀 나눠 맡은 노선을 그날 아무도 안 올리면: 노선 전체 미입차 줄 + 사유 '확인: 이고은 408A(D1)' (실제 누가 뛰는지 확인)
     Object.keys(dropped).forEach(function (k) {
       if (upBy[k]) return;
       const s = k.split('|');
@@ -12669,7 +12669,7 @@ function frRun_(dry, force, date) {
   try { pmPushSend_(alerts); } catch (e) { softFail_('처음 가는 노선 푸시 실패', e); }
   return { date: date, list: list };
 }
-/** 관리자 업무스케줄 (오늘 날짜 · 미완료): '내일 11/17(화) 처음 가는 기사 2명 — 강준길 군포1 212CD(처음 캠프) · …' */
+/** 관리자 업무스케줄 (오늘 날짜 · 미완료): '내일 11/17(화) 처음 가는 기사 2명 — 강가람 군포1 212CD(처음 캠프) · …' */
 function frMemo_(date, list) {
   try {
     const today = todayText_(), now = nowText_();
@@ -15691,7 +15691,7 @@ function pmWorkCell_(driverId, date) {
   try { const c = schCellsOf_(k, [date])[date]; let subs = []; try { subs = schSubIdsOf_(driverById_(k)); } catch (e) { subs = []; } return c && schIsWork_(c, subs) ? str_(c).split(/\r?\n/)[0].slice(0, 20) : ''; } catch (e) { return ''; }
 }
 /**
- * (S184) 출근 칸이 바로 이 품앗이 노선이면(사무실이 받은 기사 칸에 그 노선을 미리 적어 둔 경우 · 예: 김창호 11/24 칸 '103AB') 막지 않는다
+ * (S184) 출근 칸이 바로 이 품앗이 노선이면(사무실이 받은 기사 칸에 그 노선을 미리 적어 둔 경우 · 예: 김보리 11/24 칸 '103AB') 막지 않는다
  *  칸의 노선 코드가 모두 이 일감 노선 안에 있으면 '' · 아니면 칸 글자 그대로
  */
 function pmWorkClash_(cell, j) {
@@ -15891,7 +15891,7 @@ function pmWorkDays_(me) {
       if (ri >= 0) row = sh.getRange(ri + 2, c0 + 1, 1, Math.max.apply(null, cols) - c0 + 1).getValues()[0];
     }
   } catch (e) { row = []; }
-  // (S190) 기본노선 전부 (예전: 첫 노선만 → 김도윤 '204D,205AB' 인데 출근일에 204D 한 코드만 보였음)
+  // (S190) 기본노선 전부 (예전: 첫 노선만 → 김나봄 '204D,205AB' 인데 출근일에 204D 한 코드만 보였음)
   const base = String(me.baseRoute || '').replace(/\(.*?\)|\[.*?\]/g, ' ').toUpperCase().split(/[\s,]+/).filter(function (x) { return /^\d+[A-Z]*$/.test(x); }).join(',');
   dates.forEach(function (d) {
     const c = h ? h.dates[d] : undefined, v = c === undefined ? '' : str_(row[c - c0]), t = v.replace(/\s+/g, '');
@@ -19751,8 +19751,8 @@ function adm_peakSave(token, p) {
     let pushed = 0;
     if (p.push && pkSettings_().drvOn) {
       try {
-        const camps = {}; list.forEach(function (o) { camps[o.camp] = 1; });
-        const L = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && camps[rpfCamp_(o.schCamp || '')]; }).map(function (o) {
+        const camps = {}, pkToday = todayText_(); list.forEach(function (o) { camps[o.camp] = 1; });
+        const L = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seenGone_(o, pkToday) && camps[rpfCamp_(o.schCamp || '')]; }).map(function (o) { /* (S627) 퇴사일이 지난 기사는 받는 사람에서 뺌 (앱이 아직 정지 안 된 퇴사자 · 규칙은 공지 알림 S425 와 같게 · 퇴사 예정은 그대로 받음) */
           return { driverId: String(o.id), name: o.name, title: '🔥 ' + mm + '월 피크데이 예상 물량이 올라왔습니다', text: md(ds[0]) + '~' + md(ds[ds.length - 1]) + ' · 내 스케줄에서 그날 내 노선의 예상 물량을 확인해 주세요.', jobId: 'SC-PEAK', kind: 'peak' }; // (S114) 누르면 내 스케줄 · 알림함에도
         });
         try { pmAlertAdd_(L); } catch (e) { /* 알림함은 없어도 됨 */ }
@@ -19866,7 +19866,7 @@ function adm_peakMap(token) {
 /**
  * 같은 근무자 연결 — 한 사람이 날짜를 나눠 두 명의의 아이디를 쓰는 경우 (한 아이디로 주 7일 등록이 안 돼서)
  *  서브아이디와 다른 점: 정산서 · 세금계산서가 명의별로 따로 나온다 (매출을 합치지 않음)
- *  설정: 명의 기사(예: 이윤형)의 '실제 근무자 기사ID' = 근무자(예: 정유정)
+ *  설정: 명의 기사(예: 이나봄)의 '실제 근무자 기사ID' = 근무자(예: 정고은)
  *  스케줄: 근무자 한 줄. 다른 명의 아이디로 뛰는 날은 칸에 '노선 (그 아이디) 업무등록' (칸 입력 창에서 버튼으로 고름)
  *  근무일수: 근무자 본인 정산서 = 본인 아이디·서브아이디로 뛴 날 / 명의 정산서 = 근무자 줄에서 그 아이디가 적힌 날
  */
@@ -23181,7 +23181,7 @@ function stlMoveOf_(ctx, idx, worker, r, warn) {
   }
   return null;
 }
-/** 옮긴 줄 기록: 일한 기사 쪽 '+ 윤미경(정민녕) 아이디 사용' / 명의자 쪽 '- 타인 민경진이 사용' (아이디 칸 = 사용된 아이디) */
+/** 옮긴 줄 기록: 일한 기사 쪽 '+ 윤미경(정민녕) 아이디 사용' / 명의자 쪽 '- 타인 민가람이 사용' (아이디 칸 = 사용된 아이디) */
 function stlMoveNote_(sIn, sOut, r, worker, X, D, idx, amt, qty, wkey) {
   const cid = String(r.cid).replace(/@.*$/, ''), ownerName = X.groups[idx.mainKey].ownerId && D.byId[X.groups[idx.mainKey].ownerId] ? D.byId[X.groups[idx.mainKey].ownerId].name : '명의자 없음';
   const wName = D.byId[worker] ? D.byId[worker].name : worker;
@@ -23190,7 +23190,7 @@ function stlMoveNote_(sIn, sOut, r, worker, X, D, idx, amt, qty, wkey) {
   const b = sOut.movedOut[worker + '|' + cid] || (sOut.movedOut[worker + '|' + cid] = { label: '- 타인 ' + wName + stlIga_(wName) + ' 사용', cid: cid, who: wName, wCid: wCid, qty: 0, amt: 0, dates: {} });
   [a, b].forEach(function (x) { x.qty += qty; x.amt += amt; if (qty) x.dates[r.date] = 1; });
 }
-/** 이름 뒤 조사: 받침 있으면 '이', 없으면 '가' (민경진 → 민경진이, 김도유 → 김도유가) */
+/** 이름 뒤 조사: 받침 있으면 '이', 없으면 '가' (민가람 → 민가람이, 김도유 → 김도유가) */
 function stlIga_(name) {
   const c = String(name || '').trim().slice(-1).charCodeAt(0);
   if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 ? '이' : '가';
@@ -24980,7 +24980,7 @@ function adm_stlTableSave(token, name, month, rows, seen) {
     if (!Array.isArray(rows) || rows.length > 3000) fail_('줄이 너무 많습니다.');
     const D = stlDrivers_(), X = stlIds_(D);
     const seenCid = {};
-    // 일시단가: 기사 칸에 '배만호,임동준,강준길' 처럼 쉼표로 여러 명 → 한 사람씩 같은 내용의 줄로 나눠 저장
+    // 일시단가: 기사 칸에 '배가나,임가온,강가람' 처럼 쉼표로 여러 명 → 한 사람씩 같은 내용의 줄로 나눠 저장
     if (name === 'tmp') {
       rows = [].concat.apply([], rows.map(function (r) {
         const names = str_(r && r.name).split(/[,，、]/).map(function (x) { return x.trim(); }).filter(Boolean);

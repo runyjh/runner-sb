@@ -12,8 +12,8 @@ const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
 KDate.__setClock(() => Date.parse('2026-11-20T12:00:00+09:00'));
 fresh().ensureColumns_();
 // 정산 결과는 흉내 (선지급 1명 · 일반 1명)
-const stub = "stlResult_ = function () { return { summary: { drivers: [{ id: 'jrd', cid: 'jrd', cids: ['jrd'], name: '유정근', net: 8000000, checked: CK, payDate: PD }, { id: 'kim', cid: 'kim', cids: ['kim'], name: '김기사', net: 3000000 }], total: { net: 11000000 }, company: {}, dates: { coupang: '2026-11-16', pay: '2026-11-20' } }, slips: {} }; }; " +
-  "stlCfg_ = function () { return { earlyPay: '유정근' }; }; stlPnl_ = function () { return { net: 0, vatDue: 0, ins: { total: 0 }, staff: 0 }; }; ";
+const stub = "stlResult_ = function () { return { summary: { drivers: [{ id: 'jrd', cid: 'jrd', cids: ['jrd'], name: '유가온', net: 8000000, checked: CK, payDate: PD }, { id: 'kim', cid: 'kim', cids: ['kim'], name: '김기사', net: 3000000 }], total: { net: 11000000 }, company: {}, dates: { coupang: '2026-11-16', pay: '2026-11-20' } }, slips: {} }; }; " +
+  "stlCfg_ = function () { return { earlyPay: '유가온' }; }; stlPnl_ = function () { return { net: 0, vatDue: 0, ins: { total: 0 }, staff: 0 }; }; ";
 const fund = (ck, pd) => JSON.parse(fresh().__sbEval("var CK = " + ck + ", PD = '" + pd + "'; " + stub + "JSON.stringify(stlFund_('2026-10').items.filter(function (x) { return x.key === 'early'; })[0])"));
 const a = fund(false, ''), b = fund(true, '2026-11-18');
 ok(a && !a.done && a.amt === 8000000, '1 입금확인에서 체크 안 했으면 선지급 줄은 미완료 · 금액 = 선지급 기사 실입금액');

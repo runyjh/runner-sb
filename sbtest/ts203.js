@@ -5,8 +5,8 @@ const SRC = path.join(process.argv[2], 'src');
 const A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), P = fs.readFileSync(path.join(SRC, 'Pumasi.gs'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
 const grab = (name) => { const i = A.indexOf('function ' + name + '('); if (i < 0) return ''; let d = 0, j = A.indexOf('{', i); for (let k = j; k < A.length; k++) { if (A[k] === '{') d++; else if (A[k] === '}' && !--d) return A.slice(i, k + 1); } return ''; };
-const SD = { drivers: [{ id: 'D1', name: '김창호', campId: 'C8' }, { id: 'D2', name: '윤진', campId: 'C8' }], camps: [{ id: 'C8', name: '인천8캠프' }],
-  pmTips: { D1: { '2026-11-24': [{ id: 'J1', from: '윤진', to: '김창호', camp: '인천8캠프', route: '103AB' }] }, D2: { '2026-11-24': [{ id: 'J1', from: '윤진', to: '김창호', camp: '인천8캠프', route: '103AB' }] } } };
+const SD = { drivers: [{ id: 'D1', name: '김보리', campId: 'C8' }, { id: 'D2', name: '윤결', campId: 'C8' }], camps: [{ id: 'C8', name: '인천8캠프' }],
+  pmTips: { D1: { '2026-11-24': [{ id: 'J1', from: '윤결', to: '김보리', camp: '인천8캠프', route: '103AB' }] }, D2: { '2026-11-24': [{ id: 'J1', from: '윤결', to: '김보리', camp: '인천8캠프', route: '103AB' }] } } };
 let F = null;
 try { F = new Function('SD', 'const shortCamp = (n) => String(n || \'\').replace(/\\s*캠프\\s*$/, \'\').trim();\n' + ['parseBR', 'pmCodesJoin', 'pmRecvDup'].map(grab).join('\n') + '; return pmRecvDup;')(SD); } catch (e) { F = null; }
 const t = (row, dt, v) => (F ? F(row, dt, v) : ['없음']).join(',');

@@ -24,13 +24,13 @@ const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '삼성1캠프' }]);
 const C1 = call('adm_routeAll', [tok]).camps[0].id;
 ['204D', '205A', '205B'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
-call('adm_createDriver', [tok, { name: '김도윤', loginId: 'kdy01', driverType: '고정', phone: '010-4300-1010', schCampId: C1, baseRoute: '204D' }]);
+call('adm_createDriver', [tok, { name: '김나봄', loginId: 'kdy01', driverType: '고정', phone: '010-4300-1010', schCampId: C1, baseRoute: '204D' }]);
 call('adm_createDriver', [tok, { name: '기사X', loginId: 'kx01', driverType: '고정', phone: '010-4300-1011', schCampId: C1, baseRoute: '205AB' }]);
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { D[d.name] = d.id; });
 const TK = (n) => ev("createSession_('" + D[n] + "', true).token");
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
-call('adm_schSave', [tok, [{ row: D['김도윤'], date: '2026-11-26', value: '204D', old: '' }]]);
-const j1 = call('api_pmGive', [TK('김도윤'), { date: '2026-11-26' }]).ids[0];
+call('adm_schSave', [tok, [{ row: D['김나봄'], date: '2026-11-26', value: '204D', old: '' }]]);
+const j1 = call('api_pmGive', [TK('김나봄'), { date: '2026-11-26' }]).ids[0];
 // ── S295: 카드에도 서버 판단
 let L = call('api_pmList', [TK('기사X'), {}]);
 const c1 = (L.jobs || []).find((j) => j.id === j1);
@@ -42,16 +42,16 @@ ok(/!j\.work && !j\.canApply;/.test(ix) && /else if \(j\.canApply\) \{ cls = 'x'
 ok(/const PM_ADD_T = '⚠ 출근입니다\. 추가물량 지원하시는 겁니까\?';/.test(ix) && /pmAsk\(add \? PM_ADD_T : off \|\| !pmExt/.test(ix) && /pmAsk\(add \? PM_ADD_T : '이 코드에 품앗이 지원할까요\?'/.test(ix) && /add \? PM_ADD_T : lab \+ ' 품앗이 지원할까요\?'/.test(ix), 'S295-4 추가 물량 확인 창이 카드 · 상세 · 정보 창 세 곳 모두에 (S197 문구 하나)');
 ok(/off = PM_DET_OFFICE && !add;/.test(ix), 'S295-5 사무실 일감이라도 추가 물량이면 「바로 확정」이라고 하지 않음 (S234)');
 // ── S285: 확인 숫자
-const m1 = call('api_pmList', [TK('김도윤'), {}]), m2 = call('api_pmMine', [TK('김도윤'), 'posted']), m3 = call('api_myInfo', [TK('김도윤')]);
+const m1 = call('api_pmList', [TK('김나봄'), {}]), m2 = call('api_pmMine', [TK('김나봄'), 'posted']), m3 = call('api_myInfo', [TK('김나봄')]);
 ok(m1.chk && m1.chk.waiting === 1 && m1.chk.offers === 0 && m2.chk && m2.chk.waiting === 1, 'S285-1 목록 · 확인 탭이 같은 숫자를 받음 (새 지원 ' + (m1.chk && m1.chk.waiting) + ')');
 ok(m3.stats && m3.stats.waiting === m1.chk.waiting, 'S285-2 마이페이지 숫자와도 같음');
-call('api_pmClose', [TK('김도윤'), j1, 'close']);
-const m4 = call('api_pmMine', [TK('김도윤'), 'posted']);
+call('api_pmClose', [TK('김나봄'), j1, 'close']);
+const m4 = call('api_pmMine', [TK('김나봄'), 'posted']);
 ok(m4.chk && m4.chk.waiting === 0, 'S285-3 마감한 일감의 지원은 세지 않음 (예전: 확인 탭만 계속 셈) (' + JSON.stringify(m4.chk) + ')');
 ok(/let PMN = \{ w: 0, of: 0 \};/.test(ix) && /const w = PMN\.w, of = PMN\.of;/.test(ix) && !/PMC\.posted\.forEach\(\(j\) => \(j\.apps \|\| \[\]\)\.forEach\(\(a\) => \{ if \(a\.status === '지원'\) k\[/.test(ix), 'S285-4 화면은 서버 숫자만 씀 (다시 세지 않음)');
 // ── S290: 맡긴 일감 7일
-clock = '2026-11-29T11:00:00+09:00'; const p3 = call('api_pmMine', [TK('김도윤'), 'posted']);
-clock = '2026-12-06T11:00:00+09:00'; const p10 = call('api_pmMine', [TK('김도윤'), 'posted']);
+clock = '2026-11-29T11:00:00+09:00'; const p3 = call('api_pmMine', [TK('김나봄'), 'posted']);
+clock = '2026-12-06T11:00:00+09:00'; const p10 = call('api_pmMine', [TK('김나봄'), 'posted']);
 ok((p3.jobs || []).some((j) => j.id === j1) && !(p10.jobs || []).some((j) => j.id === j1), 'S290-1 끝난 맡긴 일감은 배차일 뒤 7일까지만 보임 (3일 뒤 ' + (p3.jobs || []).length + '건 · 10일 뒤 ' + (p10.jobs || []).length + '건)');
 clock = '2026-11-24T11:00:00+09:00';
 // ── S292: 끈 메뉴

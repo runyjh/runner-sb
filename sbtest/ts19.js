@@ -34,11 +34,11 @@ const f1 = ev("(function(){ var I = stlPriceIndex_(); var a = I.find('서초1', 
 ok(ps.ok !== false && f1.a === 'F_삼성1캠프' && f1.ar && f1.ak && f1.b === 'F_삼성1캠프' && f1.br, '3 정산서 캠프가 서초1 이든 F_삼성1 이든 204D 단가를 F_삼성1 에서 찾음 (' + f1.a + ')');
 ok(f1.c === '서초1캠프' && f1.ck && f1.d === '강서1캠프', '4 상위 캠프 자기 노선 · 다른 캠프(강서1 204A)는 그대로');
 // 5. 쿠팡 업로드는 F_삼성1 이름 그대로
-call('adm_createDriver', [tok, { name: '김기화', loginId: 'k1@df', driverType: '고정', phone: '010-3000-1001', schCampId: cp['F_삼성1캠프'].id, baseRoute: '204ABC' }]);
-const id = call('adm_listDrivers', [tok]).rows.find((d) => d.name === '김기화').id;
+call('adm_createDriver', [tok, { name: '김고요', loginId: 'k1@df', driverType: '고정', phone: '010-3000-1001', schCampId: cp['F_삼성1캠프'].id, baseRoute: '204ABC' }]);
+const id = call('adm_listDrivers', [tok]).rows.find((d) => d.name === '김고요').id;
 const A = (() => { const x = new Date(today + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 2); return x.toISOString().slice(0, 10); })();
 call('adm_schSave', [tok, [{ row: id, date: A, value: '출근', old: '' }]]);
-const up = call('adm_schUploadTable', [tok, A, '4w']); const r = [].concat(...up.weeks).find((x) => x[0] === A && x[10] === '김기화') || [];
+const up = call('adm_schUploadTable', [tok, A, '4w']); const r = [].concat(...up.weeks).find((x) => x[0] === A && x[10] === '김고요') || [];
 ok(up.ok && r[2] === 'F_삼성1', '5 쿠팡 어드민 업로드 캠프 = ' + r[2]);
 // 6. 기사스케줄 자료에 상위 캠프가 실려 감 (화면 정렬 · 필터용)
 const sr = call('adm_schRange', [tok, A, A]); const sc = (sr.camps || []).find((c) => c.name === 'F_삼성1캠프') || {};

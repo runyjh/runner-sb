@@ -1,4 +1,4 @@
-// (S187) 쿠팡 업로드 표: 회전 없이 노선만 적힌 칸 + 같은 노선을 다른 사람이 일부 회전으로 맡음 → 남은 회전만 (배만호 527B D1,D2 · 유정근 527B → F3)
+// (S187) 쿠팡 업로드 표: 회전 없이 노선만 적힌 칸 + 같은 노선을 다른 사람이 일부 회전으로 맡음 → 남은 회전만 (배가나 527B D1,D2 · 유가온 527B → F3)
 //  사용: node sbtest/ts187.js <runner-allinone 폴더>
 const path = require('path');
 const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
@@ -20,7 +20,7 @@ const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '강서1캠프', rot: 'D1,D2,F3' }]);
 const C1 = call('adm_routeAll', [tok]).camps[0].id;
 ['527B', '529A', '529B'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
-const NM = { B: '배만호', Y: '유정근', K: '계동희', H: '황의식' };
+const NM = { B: '배가나', Y: '유가온', K: '계고요', H: '황가람' };
 Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'up01', driverType: ['백업', '백업', '고정', '백업'][i], phone: '010-4100-20' + (10 + i), schCampId: C1, baseRoute: ['', '', '529AB', ''][i] }]));
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
@@ -32,8 +32,8 @@ call('adm_schSave', [tok, [
 const up = call('adm_schUploadTable', [tok, '2026-11-29', '4w']);
 const rows = [].concat.apply([], up.weeks || []);
 const R = (d, id) => rows.filter((x) => String(x[0]) === d && String(x[4]) === id).map((x) => x[6] + ' ' + x[7]).join(' | ');
-ok(R(DT, 'bup01') === 'D1,D2 527B', '1 배만호 527B D1,D2 그대로 (' + R(DT, 'bup01') + ')');
-ok(R(DT, 'yup01') === 'F3 527B', '2 유정근 (회전 없이 527B) → 남은 F3 만 (' + R(DT, 'yup01') + ')');
+ok(R(DT, 'bup01') === 'D1,D2 527B', '1 배가나 527B D1,D2 그대로 (' + R(DT, 'bup01') + ')');
+ok(R(DT, 'yup01') === 'F3 527B', '2 유가온 (회전 없이 527B) → 남은 F3 만 (' + R(DT, 'yup01') + ')');
 ok(R(DT, 'kup01') === 'D1,D2,F3 529A,529B', '3 다른 노선 기사는 그대로 (' + R(DT, 'kup01') + ')');
 ok(R(DT2, 'yup01') === 'F3 527B' && R(DT2, 'bup01') === 'D1,D2 527B', '4 둘 다 회전을 적은 날은 적힌 그대로');
 ok(R(DT3, 'bup01') === 'D1,D2,F3 527B' && R(DT3, 'yup01') === 'D1,D2,F3 527B' && (up.dups || []).some((x) => String(x[0]) === DT3), '5 둘 다 회전 없이 같은 노선 → 예전처럼 중복으로 잡힘');

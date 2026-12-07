@@ -11,7 +11,7 @@ async function phone(b, pv) {
   const calls = [];
   await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://localhost:8771')) return r.continue();
     if (/functions\/v1\/api/.test(u)) { let bd = {}; try { bd = JSON.parse(r.request().postData() || '{}'); } catch (e) {} calls.push(bd.fn); let out = { ok: true };
-      if (bd.fn === 'api_checkSession') out = { ok: true, user: { name: '유지호', loginId: 'y' }, slipClose: '', menuOff: [], pv: Object.assign({ name: '유지호', until: Date.now() + 600000, online: false, lastAt: 0, mc: false, push: '' }, pv) };
+      if (bd.fn === 'api_checkSession') out = { ok: true, user: { name: '유고요', loginId: 'y' }, slipClose: '', menuOff: [], pv: Object.assign({ name: '유고요', until: Date.now() + 600000, online: false, lastAt: 0, mc: false, push: '' }, pv) };
       if (bd.fn === 'api_notices') out = { ok: true, today: '2026-11-21', notices: [], seenIds: [] };
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ out }) }); }
     return r.fulfill({ status: 200, body: '' }); });
@@ -23,7 +23,7 @@ async function phone(b, pv) {
     let P = await phone(b, {});
     await P.pg.goto('http://localhost:8771/?pvt=1#pv=' + KEY, { waitUntil: 'commit' }); await P.pg.waitForTimeout(4500);
     const vis = await P.pg.locator('#pushPop:not(.hidden)').count(), t = vis ? (await P.pg.locator('#pushPop').innerText()).replace(/\s+/g, ' ') : '';
-    ok(vis === 1 && /알림을 켜야 러너 앱을 쓸 수 있습니다/.test(t) && /미리 보기 · 기사 휴대폰에서는 이 창이 먼저 뜹니다/.test(t), '1 알림 등록 없는 기사(유지호) 미리 보기 → 실제처럼 「알림 켜기」 창 (' + t.slice(0, 60) + '…)');
+    ok(vis === 1 && /알림을 켜야 러너 앱을 쓸 수 있습니다/.test(t) && /미리 보기 · 기사 휴대폰에서는 이 창이 먼저 뜹니다/.test(t), '1 알림 등록 없는 기사(유고요) 미리 보기 → 실제처럼 「알림 켜기」 창 (' + t.slice(0, 60) + '…)');
     if (process.argv[3]) await P.pg.screenshot({ path: process.argv[3] });
     await P.pg.click('#pushPopGo'); await P.pg.waitForTimeout(600);
     ok(await P.pg.locator('#pushPop.hidden').count() === 1, '2 [알림 켜기] 누르면 창 닫힘');

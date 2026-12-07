@@ -36,7 +36,7 @@ async function phone(b, o) {
   await ctx.addInitScript(() => { try { if (!localStorage.getItem('sbt:runner.token')) { localStorage.setItem('sbt:runner.token', 'OWNTOK_boss'); localStorage.setItem('sbt:runner.user', JSON.stringify({ name: '유정훈', loginId: 'boss' })); } } catch (e) {} });
   const calls = [];
   await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://localhost:8767')) return r.continue(); if (/functions\/v1\/api/.test(u)) { let bd = {}; try { bd = JSON.parse(r.request().postData() || '{}'); } catch (e) {} const t = String((bd.args || [])[0] || ''); calls.push(bd.fn + ' ' + t.slice(0, 6)); let out = { ok: false };
-      if (bd.fn === 'api_checkSession') out = t === KEY ? { ok: true, user: { name: '한민석', loginId: 'h' }, slipClose: '', menuOff: [], pv: Object.assign({ name: '한민석', until: Date.now() + 600000, online: false, lastAt: 0, mc: false, push: null }, o.pv || {}) } : t.indexOf('PV') === 0 ? { ok: false, code: 'EXPIRED' } : { ok: true, user: { name: '유정훈', loginId: 'boss' }, menuOff: [] };
+      if (bd.fn === 'api_checkSession') out = t === KEY ? { ok: true, user: { name: '한가람', loginId: 'h' }, slipClose: '', menuOff: [], pv: Object.assign({ name: '한가람', until: Date.now() + 600000, online: false, lastAt: 0, mc: false, push: null }, o.pv || {}) } : t.indexOf('PV') === 0 ? { ok: false, code: 'EXPIRED' } : { ok: true, user: { name: '유정훈', loginId: 'boss' }, menuOff: [] };
       if (bd.fn === 'api_notices') out = { ok: true, today: '2026-11-20', notices: [] };
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ out }) }); } return r.fulfill({ status: 200, body: '' }); });
   const pg = await ctx.newPage();

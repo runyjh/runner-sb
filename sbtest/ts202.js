@@ -8,12 +8,12 @@ const grab = (name) => { const i = A.indexOf('function ' + name + '('); if (i < 
 const src = ['pmCodesJoin', 'ceJobGroups'].map(grab);
 let G = null; try { G = new Function(src.join('\n') + '; return ceJobGroups;')(); } catch (e) { G = null; }
 const job = (id, from, to, route, kind) => ({ id, from, to, route, camp: '군포1캠프', kind: kind || '야간', time: '' });
-const L = [job('j1', '김기화', '김도윤', '204A'), job('j2', '김기화', '김도윤', '204B'), job('j3', '김기화', '김도윤', '204C')];
+const L = [job('j1', '김고요', '김나봄', '204A'), job('j2', '김고요', '김나봄', '204B'), job('j3', '김고요', '김나봄', '204C')];
 let g = G ? G(L) : [];
 ok(g.length === 1 && g[0].route === '204ABC' && g[0].ids.join(',') === 'j1,j2,j3', '1 한 사람이 다 받으면 한 카드 「204ABC」 (' + g.map((x) => x.route).join(',') + ')');
-g = G ? G([job('j1', '김기화', '김도윤', '204A'), job('j2', '김기화', '김도윤', '204B'), job('j3', '김기화', '배만호', '204C')]) : [];
-ok(g.length === 2 && g.map((x) => x.route + '→' + x.to).sort().join(',') === '204AB→김도윤,204C→배만호', '2 나눠 받으면 사람마다 따로');
-g = G ? G([job('j1', '김기화', '김도윤', '204A', '주간'), job('j2', '김기화', '김도윤', '204B', '야간')]) : [];
+g = G ? G([job('j1', '김고요', '김나봄', '204A'), job('j2', '김고요', '김나봄', '204B'), job('j3', '김고요', '배가나', '204C')]) : [];
+ok(g.length === 2 && g.map((x) => x.route + '→' + x.to).sort().join(',') === '204AB→김나봄,204C→배가나', '2 나눠 받으면 사람마다 따로');
+g = G ? G([job('j1', '김고요', '김나봄', '204A', '주간'), job('j2', '김고요', '김나봄', '204B', '야간')]) : [];
 ok(g.length === 2, '3 주간 · 야간은 따로');
 ok(/data-cetake="' \+ esc\(t\.ids\.join\(','\)\)/.test(A) && /const ids = String\(jobId \|\| ''\)\.split\(','\)/.test(grab('ceTakeBack')) && /api\('adm_pmAction', id, 'cancel'\)/.test(grab('ceTakeBack')), '4 묶음 [취소하고 출근으로]는 묶인 일감 모두 취소');
 ok(/pmCodesJoin\(t\._r\)/.test(grab('pmTipHtml')), '5 칸 말풍선도 묶어서');

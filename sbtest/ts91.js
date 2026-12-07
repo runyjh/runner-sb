@@ -19,23 +19,23 @@ call('adm_campSave', [tok, { name: '안양1캠프' }]);
 const camps = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { camps[c.name] = c.id; });
 ['723D', '116C', '723ABC', '724A'].forEach((r) => call('adm_routeSave', [tok, { campId: camps['안양1캠프'], code: r }]));
 const mk = (name, lid, base) => call('adm_createDriver', [tok, { name, loginId: lid, driverType: '고정', phone: '010-3000-' + String(1000 + lid.length * 7 + name.length), schCampId: camps['안양1캠프'], baseRoute: base }]);
-mk('강준길', 'kjg@df', '723ABC'); mk('임동준', 'ldj@df', '724A'); mk('고광필', 'kkp@df', '723D,116C'); mk('이윤형', 'lyh@df', '116C,723D');
+mk('강가람', 'kjg@df', '723ABC'); mk('임가온', 'ldj@df', '724A'); mk('고가람', 'kkp@df', '723D,116C'); mk('이나봄', 'lyh@df', '116C,723D');
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { D[d.name] = d.id; });
-call('adm_schSave', [tok, [{ row: D['강준길'], date: '2026-11-26', value: '안양1 723ABC', old: '' }, { row: D['고광필'], date: '2026-11-29', value: '출근', old: '' }, { row: D['이윤형'], date: '2026-11-29', value: '출근', old: '' }]]);
+call('adm_schSave', [tok, [{ row: D['강가람'], date: '2026-11-26', value: '안양1 723ABC', old: '' }, { row: D['고가람'], date: '2026-11-29', value: '출근', old: '' }, { row: D['이나봄'], date: '2026-11-29', value: '출근', old: '' }]]);
 // 옛 서버에서 확정된 품앗이 (맡긴 기사 칸이 그대로 남은 상태)
-ev("appendObj_(SH.PJOB, { id: 'J1', date: '2026-11-26', camp: '안양1캠프', route: '723ABC', status: PST.DONE, posterId: '" + D['강준길'] + "', poster: '강준길', acceptedId: '" + D['임동준'] + "', accepted: '임동준', createdAt: '2026-11-15 01:36:10' }); pmTouch_(); 1");
+ev("appendObj_(SH.PJOB, { id: 'J1', date: '2026-11-26', camp: '안양1캠프', route: '723ABC', status: PST.DONE, posterId: '" + D['강가람'] + "', poster: '강가람', acceptedId: '" + D['임가온'] + "', accepted: '임가온', createdAt: '2026-11-15 01:36:10' }); pmTouch_(); 1");
 const cellOf = (who, d) => ev("(function () { var h = schHeader_(true), sh = schSheet_(), last = sh.getLastRow(), ids = sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).getValues(); for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === '" + who + "') return String(sh.getRange(i + 2, h.dates['" + d + "'] + 1).getValue()); return '?'; })()");
-ok(cellOf(D['강준길'], '2026-11-26') === '안양1 723ABC', '0 처음: 맡긴 기사(강준길) 칸에 노선이 남아 있음');
+ok(cellOf(D['강가람'], '2026-11-26') === '안양1 723ABC', '0 처음: 맡긴 기사(강가람) 칸에 노선이 남아 있음');
 call('adm_schRange', [tok, '2026-11-22', '2026-11-30']);
-ok(cellOf(D['강준길'], '2026-11-26') === '휴무' && S.props.PM_GIVE_FILL && /안양1 723ABC/.test(S.props.PM_GIVE_OFF || ''), '1 기사스케줄을 열면 한 번: 맡긴 기사 칸 → 휴무 (원래 값 기억 · 품앗이 취소하면 되돌아감)');
+ok(cellOf(D['강가람'], '2026-11-26') === '휴무' && S.props.PM_GIVE_FILL && /안양1 723ABC/.test(S.props.PM_GIVE_OFF || ''), '1 기사스케줄을 열면 한 번: 맡긴 기사 칸 → 휴무 (원래 값 기억 · 품앗이 취소하면 되돌아감)');
 const colTxt = JSON.parse(ev("(function () { var h = schHeader_(true), sh = schSheet_(), last = sh.getLastRow(); return JSON.stringify(sh.getRange(2, 1, last - 1, h.dates['2026-11-26'] + 1).getValues().map(function (r) { return [r[h.fixed['행ID']], r[h.dates['2026-11-26']]]; })); })()"));
-ok(colTxt.some((r) => String(r[0]) !== D['강준길'] && /723ABC/.test(r[1])), '2 받은 기사(임동준) 쪽에는 그 노선이 적힘 (' + colTxt.filter((r) => /723/.test(r[1])).length + '칸)');
-ok(ev('pmGiveFill_()') === 0 && cellOf(D['강준길'], '2026-11-26') === '휴무', '3 한 번만 (표시 있으면 다시 안 돌림)');
+ok(colTxt.some((r) => String(r[0]) !== D['강가람'] && /723ABC/.test(r[1])), '2 받은 기사(임가온) 쪽에는 그 노선이 적힘 (' + colTxt.filter((r) => /723/.test(r[1])).length + '칸)');
+ok(ev('pmGiveFill_()') === 0 && cellOf(D['강가람'], '2026-11-26') === '휴무', '3 한 번만 (표시 있으면 다시 안 돌림)');
 // 같은 날 같은 노선 두 명 — 기본 노선만 겹치면 경고 안 함 · 칸에 노선을 직접 적으면 경고
 const sameList = () => { const r = JSON.parse(ev("JSON.stringify(dataCheckLive_(readAll_(SH.DRIVERS).filter(function (o) { return o.id; }), '2026-11-20'))")); const c = r.find((x) => x.k === 'sameRoute'); return c ? c.list : []; };
-ok(!sameList().some((t) => /고광필|이윤형/.test(t)), '4 둘 다 「출근」(기본 노선 723D·116C 공유) → 같은 노선 경고 없음');
-call('adm_schSave', [tok, [{ row: D['이윤형'], date: '2026-11-29', value: '안양1 723D', old: '출근' }]]);
-ok(sameList().some((t) => /고광필/.test(t) && /이윤형/.test(t)), '5 한 명이라도 칸에 723D 를 직접 적으면 → 경고 (진짜 겹침)');
+ok(!sameList().some((t) => /고가람|이나봄/.test(t)), '4 둘 다 「출근」(기본 노선 723D·116C 공유) → 같은 노선 경고 없음');
+call('adm_schSave', [tok, [{ row: D['이나봄'], date: '2026-11-29', value: '안양1 723D', old: '출근' }]]);
+ok(sameList().some((t) => /고가람/.test(t) && /이나봄/.test(t)), '5 한 명이라도 칸에 723D 를 직접 적으면 → 경고 (진짜 겹침)');
 // 실입금 마이너스 설명 · 대시보드 문구
 const settle = fs.readFileSync(path.join(SRC, 'Settle.gs'), 'utf8'), home = fs.readFileSync(path.join(SRC, 'Home.gs'), 'utf8');
 ok(/받을 돈 ' \+/.test(settle) && /공제 ' \+/.test(settle) && /가불 상환 '/.test(settle) && /이 달 근무 아직 없음/.test(settle), '6 마이너스 항목: 받을 돈 · 공제 · 가불 상환(건수·상계일) · 근무 없음');

@@ -22,22 +22,22 @@ const D0 = addDays(today, 3), DB = addDays(today, 1), D1 = addDays(today, 4), D2
 call('adm_campSave', [tok, { name: 'F_삼성1캠프', rot: 'D1,D2' }]);
 const camps = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { camps[c.name] = c.id; });
 ['204ABCD', '205ABCD'].forEach((code) => call('adm_routeSave', [tok, { campId: camps['F_삼성1캠프'], code }]));
-call('adm_createDriver', [tok, { name: '김도윤', loginId: 'k1@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['F_삼성1캠프'], baseRoute: '204D,205AB' }]);
+call('adm_createDriver', [tok, { name: '김나봄', loginId: 'k1@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['F_삼성1캠프'], baseRoute: '204D,205AB' }]);
 call('adm_createDriver', [tok, { name: '이용', loginId: 'k2@df', driverType: '백업', phone: '010-3000-1002', baseRoute: '백업' }]);
 const drv = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { drv[d.name] = d; });
 const A = addDays(today, 2);
-call('adm_schSave', [tok, [{ row: drv['김도윤'].id, date: A, value: '휴무', old: '' }, { row: drv['이용'].id, date: A, value: 'F_삼성1 204D,205AB', old: '' }]]);
+call('adm_schSave', [tok, [{ row: drv['김나봄'].id, date: A, value: '휴무', old: '' }, { row: drv['이용'].id, date: A, value: 'F_삼성1 204D,205AB', old: '' }]]);
 const up = call('adm_schUploadTable', [tok, A, '4w']);
 const rows = [].concat(...up.weeks).filter((r) => r[0] === A);
 const mine = rows.filter((r) => r[10] === '이용'); if (process.env.DBG) console.log(JSON.stringify(mine));
 ok(up.ok && mine.length && mine.every((r) => r[2] === 'F_삼성1') && ['204D', '205A', '205B'].every((u) => mine.some((r) => String(r[7]).split(',').includes(u))), '1 업로드표: 이용 → ' + mine.map((r) => r[2] + ' ' + r[7]).join(' / '));
-ok(!up.missing.some((r) => String(r[0]) === A && /204D|205A|205B/.test(r[7])), '2 김도윤 휴무 날 204D · 205AB 미입차 아님 (이용이 탐)');
+ok(!up.missing.some((r) => String(r[0]) === A && /204D|205A|205B/.test(r[7])), '2 김나봄 휴무 날 204D · 205AB 미입차 아님 (이용이 탐)');
 // 3. 화면 계산 (SchedCalc): 캠프 글자가 영문으로 시작해도 그 캠프 노선으로 셈
 const fs = require('fs'), H = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 const i0 = H.indexOf('const SchedCalc = (function () {'), i1 = H.indexOf('return { compute, routeExpand, isWorkDay };', i0);
 const SC = new Function(H.slice(i0, i1) + 'return { compute, routeExpand, isWorkDay }; })(); return SchedCalc;')();
 const res = SC.compute([
-  { key: 'K1', camp: 'F_삼성1', name: '김도윤', baseRoute: '204D,205AB', type: '고정', cells: ['휴무'] },
+  { key: 'K1', camp: 'F_삼성1', name: '김나봄', baseRoute: '204D,205AB', type: '고정', cells: ['휴무'] },
   { key: 'K2', camp: '', name: '이용', baseRoute: '백업', type: '백업', cells: ['F_삼성1 204D,205AB'] }], { 'F_삼성1': ['D1', 'D2'] }, 1, []);
 const miss = JSON.stringify(res.missing || []);
 ok(!/204D|205A|205B/.test(miss), '3 화면 미입차 계산: 비어 있는 노선 없음 ' + miss.slice(0, 120));

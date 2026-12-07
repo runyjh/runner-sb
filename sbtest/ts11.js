@@ -20,8 +20,8 @@ const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x
 call('adm_campSave', [tok, { name: '강서1캠프', rot: 'D1,D2,F3' }]);
 const camps = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { camps[c.name] = c.id; });
 call('adm_routeSave', [tok, { campId: camps['강서1캠프'], code: '529AB' }]);
-call('adm_createDriver', [tok, { name: '계동희', loginId: 'gye@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['강서1캠프'], baseRoute: '529AB' }]);
-const id = call('adm_listDrivers', [tok]).rows.find((d) => d.name === '계동희').id;
+call('adm_createDriver', [tok, { name: '계고요', loginId: 'gye@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['강서1캠프'], baseRoute: '529AB' }]);
+const id = call('adm_listDrivers', [tok]).rows.find((d) => d.name === '계고요').id;
 const A = addDays(today, 2), B = addDays(today, 3), C = addDays(today, 4);
 call('adm_schSave', [tok, [A, B, C].map((d) => ({ row: id, date: d, value: '출근', old: '' }))]);
 const cell = (d) => ev("schCellsOf_('" + id + "', ['" + d + "'])['" + d + "']");

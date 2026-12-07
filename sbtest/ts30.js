@@ -30,10 +30,10 @@ const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '강서1캠프', rot: 'D1,D2' }]);
 const camps = {}; call('adm_routeAll', [tok]).camps.forEach((c) => { camps[c.name] = c.id; });
 call('adm_routeSave', [tok, { campId: camps['강서1캠프'], code: '527B' }]);
-call('adm_createDriver', [tok, { name: '임동준', loginId: 'id1@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['강서1캠프'], baseRoute: '527B' }]);
+call('adm_createDriver', [tok, { name: '임가온', loginId: 'id1@df', driverType: '고정', phone: '010-3000-1001', schCampId: camps['강서1캠프'], baseRoute: '527B' }]);
 const d = call('adm_listDrivers', [tok]).rows[0];
 // 지난주(11/12)에 미리 고쳐 둔 이번 주 날짜(예전 방식으로 남은 기록) + 이번 주에 고친 것
-ev("seenAppend_([{ kind: 'sch', driverId: " + JSON.stringify(d.id) + ", name: '임동준', key: '2026-11-20', old: '출근', text: '휴무', at: '2026-11-12 10:00:00', by: '대표' }, { kind: 'sch', driverId: " + JSON.stringify(d.id) + ", name: '임동준', key: '2026-11-19', old: '출근', text: '강서1 529A', at: '2026-11-17 10:00:00', by: '대표' }]); 1");
+ev("seenAppend_([{ kind: 'sch', driverId: " + JSON.stringify(d.id) + ", name: '임가온', key: '2026-11-20', old: '출근', text: '휴무', at: '2026-11-12 10:00:00', by: '대표' }, { kind: 'sch', driverId: " + JSON.stringify(d.id) + ", name: '임가온', key: '2026-11-19', old: '출근', text: '강서1 529A', at: '2026-11-17 10:00:00', by: '대표' }]); 1");
 const src = fs.readFileSync(path.join(SRC, 'Seen.gs'), 'utf8'), home = fs.readFileSync(path.join(SRC, 'Home.gs'), 'utf8');
 ok(/o\.key >= today && seenWeekOk_\(o\.key, today\)/.test(src), '6 기사앱: (S100) 오늘 기준 이번 주 날짜만 내려 줌 (다음 주는 그 주 일요일부터)');
 ok(/seenWeekOk_\(r\.key, today\)/.test(home), '7 대시보드 "스케줄 변경 미확인 기사"도 같은 규칙');
