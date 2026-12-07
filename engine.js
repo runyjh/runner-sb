@@ -25973,6 +25973,13 @@ function teamsReport_(fresh) {
   if (!sa) return { ok: false, setup: 'sa' };
   const root = str_(appSet_().teamsFolder) || TEAMS_FOLDER;
   const at = teamsToken_(sa);
+  // (S616) 먼저 폴더 자체를 열어 본다 — 서비스 계정에 공유가 안 된 폴더는 목록이 오류 없이 「비어 있음」으로 와서 「날짜 폴더 없음」으로 잘못 보였음
+  const fr = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(root) + '?supportsAllDrives=true&fields=id,name,trashed', { headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true });
+  if (fr.getResponseCode() >= 400) {
+    let j = {}; try { j = JSON.parse(fr.getContentText() || '{}'); } catch (e) { j = {}; }
+    const er = j.error || {}, d = ((er.errors || [])[0]) || {}, det = (er.details || []).find(function (x) { return x && x.reason; }) || {};
+    return teamsSetupErr_({ code: fr.getResponseCode(), reason: String(det.reason || d.reason || er.status || ''), msg: String(er.message || '').slice(0, 300) }, sa);
+  }
   // 날짜 폴더: 오늘 것 → 없으면 오늘보다 이른 가장 최근 것
   const fl = teamsList_(at, "'" + root + "' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false", 'name desc');
   if (fl.err) return teamsSetupErr_(fl.err, sa);
