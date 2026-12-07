@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-179561bb","vat":1796605328696,"upd":"S617 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-203fac7e","vat":1796607294219,"upd":"S618 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1988,7 +1988,7 @@
   .tm-sh button.on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
   .tm-t { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
   .tm-t table { width: 100%; min-width: 680px; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; } .tm-t th, .tm-t td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: center; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .tm-t th { background: #f4f6f9; color: var(--sub); font-weight: 700; } .tm-t tr:last-child td { border-bottom: 0; } .tm-t td.n { text-align: right; }
+  .tm-t th { background: #f4f6f9; color: var(--sub); font-weight: 700; } .tm-t tr:last-child td { border-bottom: 0; } .tm-t td.n { text-align: right; white-space: nowrap; overflow-wrap: normal; } .tm-t th { word-break: keep-all; } /* (S618) 숫자는 한 줄 · 머리글은 낱말 단위로 줄바꿈 */
   .tm-t td.wide, .tm-t th.wide { text-align: left; } .tm-t td.sec1 { text-align: left; } .tm-t tr.sec td { background: #f8fafc; font-weight: 700; }
   .tm-set { font-size: 13px; line-height: 1.7; } .tm-set code { background: #f1f3f6; padding: 2px 6px; border-radius: 6px; user-select: all; overflow-wrap: anywhere; }
   .hm-week, .hm-cells { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
@@ -5148,50 +5148,64 @@
       A.week.map((d) => { const w = dhDow(d.date); return '<div class="' + (d.date === A.today ? 'on' : '') + '"><s class="' + (w === 0 || d.holiday ? 'sun' : w === 6 ? 'sat' : '') + '">' + '일월화수목금토'[w] + ' ' + +d.date.slice(8) + '</s><b>' + d.work + '</b>' + ((d.mi && d.date <= A.today) || (d.empty && (d.date === A.today || d.date === A.tom)) ? '<em>' + (d.mi ? '미입차 ' + d.mi + ' ' : '') + (d.empty && d.date >= A.today ? '빈 칸 ' + d.empty : '') + '</em>' : '') + '</div>'; }).join('') + '</div></div>' : '';
     return tiles + todoCard + soonCard + week + tmHtml();
   }
-  // ───── (S615) 팀즈 리포트: 구글 드라이브 「팀즈 리포트 / 오늘 날짜」 폴더의 엑셀을 그대로 표로 (시트 고르기 · 처음 12줄 + 더 보기) ─────
-  const TMR = { r: null, busy: false, at: 0, sheet: (() => { try { return localStorage.getItem('tmSheet') || ''; } catch (e) { return ''; } })(), more: false, fold: (() => { try { return localStorage.getItem('tmFold') === '1'; } catch (e) { return false; } })() }; // (S617) fold = 접음 (기억)
-  function tmLoad(fresh) {
-    if (TMR.busy || (!fresh && TMR.r && Date.now() - TMR.at < 300000)) return;
-    TMR.busy = true; if (fresh) dhPaint();
-    api('adm_teamsReport', !!fresh).then((r) => { TMR.r = r || { ok: false, msg: '불러오지 못했습니다.' }; TMR.at = Date.now(); }).catch(() => { TMR.r = TMR.r || { ok: false, msg: '불러오지 못했습니다.' }; }).finally(() => { TMR.busy = false; dhPaint(); });
+  // ───── (S615) 팀즈 리포트 · (S618) 어드민 리포트: 구글 드라이브 폴더의 오늘 날짜 엑셀을 그대로 표로 (시트 고르기 · 처음 12줄 + 더 보기 · 접기) ─────
+  //  같은 모양의 칸 두 개 — teams: 「팀즈 리포트 / 날짜 폴더」 · admin: 「퀵플렉스 리포트」 폴더 바로 안 (하루 여러 파일이면 고르기)
+  const rpLs = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+  const rpMk = (key, title, id, ls) => ({ key, title, id, ls, r: null, busy: false, at: 0, sheet: rpLs(ls + 'Sheet', ''), file: '', more: false, fold: rpLs(ls + 'Fold', '0') === '1' });
+  const RPS = { teams: rpMk('teams', '팀즈 리포트', 'tmCard', 'tm'), admin: rpMk('admin', '어드민 리포트', 'arCard', 'ar') };
+  const TMR = RPS.teams;
+  function tmLoad(fresh, S) {
+    S = S || TMR;
+    if (S.busy || (!fresh && S.r && Date.now() - S.at < 300000)) return;
+    S.busy = true; if (fresh) dhPaint();
+    api('adm_teamsReport', !!fresh, S.key, S.file || '').then((r) => { S.r = r || { ok: false, msg: '불러오지 못했습니다.' }; S.at = Date.now(); }).catch(() => { S.r = S.r || { ok: false, msg: '불러오지 못했습니다.' }; }).finally(() => { S.busy = false; dhPaint(); });
   }
-  function tmHtml() {
-    if (!TMR.r && !TMR.busy) setTimeout(() => tmLoad(false), 800);
-    const R = TMR.r, md = (d) => (d ? dhMd(d) + ' ' + '일월화수목금토'[dhDow(d)] : '');
-    const top = '<div class="db-top"><b>팀즈 리포트</b>' + (R && R.date ? '<span class="sub" style="font-size:11.5px">' + esc(md(R.date)) + (R.fallback ? ' · 오늘 리포트 아직 없음' : '') + '</span>' : '') +
-      '<span style="margin-left:auto;display:flex;gap:10px;align-items:center">' + (R && R.file ? '<a href="' + esc(R.file.url) + '" target="_blank" rel="noopener">드라이브 →</a>' : '') + '<a data-tm="re">' + (TMR.busy ? '읽는 중…' : '새로고침') + '</a><a data-tm="fold">' + (TMR.fold ? '펼치기 ▼' : '접기 ▲') + '</a></span></div>';
-    if (TMR.fold) return '<div class="db-card" id="tmCard">' + top + '</div>'; // (S617) 접으면 머릿글만
+  function tmHtml() { return rpHtml(RPS.teams) + rpHtml(RPS.admin); }
+  function rpHtml(S) {
+    if (!S.r && !S.busy) setTimeout(() => tmLoad(false, S), 800);
+    const R = S.r, md = (d) => (d ? dhMd(d) + ' ' + '일월화수목금토'[dhDow(d)] : ''), at = ' data-rk="' + S.key + '"';
+    const top = '<div class="db-top"><b>' + esc(S.title) + '</b>' + (R && R.date ? '<span class="sub" style="font-size:11.5px">' + esc(md(R.date)) + (R.fallback ? ' · 오늘 리포트 아직 없음' : '') + '</span>' : '') +
+      '<span style="margin-left:auto;display:flex;gap:10px;align-items:center">' + (R && R.file ? '<a href="' + esc(R.file.url) + '" target="_blank" rel="noopener">드라이브 →</a>' : '') + '<a data-tm="re"' + at + '>' + (S.busy ? '읽는 중…' : '새로고침') + '</a><a data-tm="fold"' + at + '>' + (S.fold ? '펼치기 ▼' : '접기 ▲') + '</a></span></div>';
+    if (S.fold) return '<div class="db-card" id="' + S.id + '">' + top + '</div>'; // (S617) 접으면 머릿글만
     let body;
-    if (!R) body = '<div class="db-load">팀즈 리포트를 불러오는 중…</div>';
+    if (!R) body = '<div class="db-load">' + esc(S.title) + '를 불러오는 중…</div>';
     else if (!R.ok && R.setup === 'sa') body = '<div class="db-empty">구글 드라이브를 읽을 서비스 계정 키가 없습니다.</div>';
     else if (!R.ok && (R.setup === 'share' || R.setup === 'api')) body = '<div class="tm-set">' + (R.setup === 'api' ? '① 구글 드라이브 읽기를 한 번 켜 주세요 · <a href="' + esc(R.link) + '" target="_blank" rel="noopener">켜는 화면 열기 →</a> (「사용」 누르기)<br>② ' : '') +
-        '구글 드라이브 「팀즈 리포트」 폴더를 아래 주소에 <b>보기</b> 권한으로 공유해 주세요.<br><code>' + esc(R.email) + '</code> <a data-tm="cp" data-v="' + esc(R.email) + '">복사</a><br><span class="sub" style="font-size:12px">공유한 뒤 [새로고침]을 누르면 나옵니다.</span></div>';
+        '구글 드라이브의 이 리포트 폴더를 아래 주소에 <b>보기</b> 권한으로 공유해 주세요.<br><code>' + esc(R.email) + '</code> <a data-tm="cp"' + at + ' data-v="' + esc(R.email) + '">복사</a><br><span class="sub" style="font-size:12px">공유한 뒤 [새로고침]을 누르면 나옵니다.</span></div>';
     else if (!R.ok) body = '<div class="db-empty">' + esc(R.msg || '불러오지 못했습니다.') + '</div>';
-    else if (R.none) body = '<div class="db-empty">팀즈 리포트 폴더에 날짜 폴더가 없습니다.</div>';
+    else if (R.none) body = '<div class="db-empty">' + (R.flat ? '리포트 폴더에 엑셀 파일이 없습니다.' : '리포트 폴더에 날짜 폴더가 없습니다.') + '</div>';
     else if (R.nofile) body = '<div class="db-empty">' + esc(md(R.date)) + ' 폴더에 엑셀 파일이 아직 없습니다.</div>';
     else {
-      const sh = R.sheets.find((x) => x.name === TMR.sheet) || R.sheets[0], rows = sh ? sh.rows : [];
+      const sh = R.sheets.find((x) => x.name === S.sheet) || R.sheets[0], rows = sh ? sh.rows : [];
       const ne = (r) => r.filter((v) => v !== '').length, cols = Math.max(1, ...rows.map((r) => r.length));
-      const head = rows.length && ne(rows[0]) >= 2 ? rows[0] : null, data = head ? rows.slice(1) : rows, show = TMR.more ? data : data.slice(0, 12);
+      // (S618) 머리글 줄 = 앞쪽 15줄 중 칸이 가장 많이 찬 줄 (위의 제목 · 합계 줄은 그 위에 그대로)
+      let hi = -1, hn = 1; rows.slice(0, 15).forEach((r, i) => { const n = ne(r); if (n > hn) { hn = n; hi = i; } });
+      const pre = hi > 0 ? rows.slice(0, hi) : [], head = hi >= 0 ? rows[hi] : null, data = hi >= 0 ? rows.slice(hi + 1) : rows, show = S.more ? data : data.slice(0, 12);
       const wideCol = (() => { let best = -1, w = 0; for (let c = 0; c < cols; c++) { const t = data.reduce((a, r) => a + String(r[c] == null ? '' : r[c]).length, 0); if (t > w) { w = t; best = c; } } return best; })();
       const cw = Array.from({ length: cols }, (_, c) => { const xs = rows.map((r) => String(r[c] == null ? '' : r[c]).replace(/\n[\s\S]*/, '')).filter(Boolean); const a = xs.length ? xs.reduce((t, x) => t + x.length, 0) / xs.length : 4; return Math.max(9, Math.min(c === wideCol ? 60 : 24, a)); });
       const cwT = cw.reduce((a, b) => a + b, 0), colg = '<colgroup>' + cw.map((w) => '<col style="width:' + (w / cwT * 100).toFixed(1) + '%">').join('') + '</colgroup>'; // 칸 너비 = 글 길이에 맞춰 (한 화면에 모든 칸)
-      const cell = (v, c) => '<td class="' + (typeof v === 'number' ? 'n' : c === wideCol ? 'wide' : '') + '">' + esc(typeof v === 'number' ? v.toLocaleString('ko-KR') : String(v == null ? '' : v)) + '</td>';
-      const tr = (r) => (ne(r) === 1 && r[0] !== '' && cols > 1 ? '<tr class="sec"><td class="sec1" colspan="' + cols + '">' + esc(String(r[0])) + '</td></tr>' : '<tr>' + Array.from({ length: cols }, (_, c) => cell(r[c], c)).join('') + '</tr>');
-      body = (R.sheets.length > 1 ? '<div class="tm-sh">' + R.sheets.map((x) => '<button type="button" data-tm="sh" data-v="' + esc(x.name) + '" class="' + (x === sh ? 'on' : '') + '">' + esc(x.name) + '</button>').join('') + '</div>' : '') +
-        '<div class="tm-t"><table>' + colg + (head ? '<thead><tr>' + Array.from({ length: cols }, (_, c) => '<th' + (c === wideCol ? ' class="wide"' : '') + '>' + esc(String(head[c] == null ? '' : head[c])) + '</th>').join('') + '</tr></thead>' : '') + '<tbody>' + show.map(tr).join('') + '</tbody></table></div>' +
-        (data.length > 12 ? '<button type="button" class="hm-morebtn" data-tm="more">' + (TMR.more ? '접기 ▲' : '더 보기 ' + (data.length - 12) + '줄 ▼') + '</button>' : '') +
+      // (S618) 「…율 · …률」 칸의 0~1 숫자는 백분율로 (엑셀의 % 서식을 그대로 보이게) — 그 칸 위쪽 가까운 글자(머리글)로 판단
+      const lab = (ri, c) => { if (head && ri > hi) return String(head[c] == null ? '' : head[c]); for (let k = ri - 1; k >= Math.max(0, ri - 3); k--) { const v = rows[k] && rows[k][c]; if (typeof v === 'string' && v) return v; } return ''; };
+      const fmt = (v, ri, c) => (typeof v === 'number' ? (v >= 0 && v <= 1 && /[율률]/.test(lab(ri, c)) ? (Math.round(v * 1000) / 10).toFixed(1) + '%' : v.toLocaleString('ko-KR')) : String(v == null ? '' : v));
+      const cell = (v, c, ri) => '<td class="' + (typeof v === 'number' ? 'n' : c === wideCol ? 'wide' : '') + '">' + esc(fmt(v, ri, c)) + '</td>';
+      const tr = (r, ri) => (ne(r) === 1 && r[0] !== '' && cols > 1 ? '<tr class="sec"><td class="sec1" colspan="' + cols + '">' + esc(String(r[0])) + '</td></tr>' : '<tr>' + Array.from({ length: cols }, (_, c) => cell(r[c], c, ri)).join('') + '</tr>');
+      body = (R.files && R.files.length > 1 ? '<div class="tm-sh">' + R.files.map((x) => '<button type="button" data-tm="f"' + at + ' data-v="' + esc(x.id) + '" class="' + (x.id === R.file.id ? 'on' : '') + '" title="' + esc(x.name) + '">' + esc((x.name.replace(/\.xlsx$/i, '').match(/[^_]+$/) || [x.name])[0]) + '</button>').join('') + '</div>' : '') +
+        (R.sheets.length > 1 ? '<div class="tm-sh">' + R.sheets.map((x) => '<button type="button" data-tm="sh"' + at + ' data-v="' + esc(x.name) + '" class="' + (x === sh ? 'on' : '') + '">' + esc(x.name) + '</button>').join('') + '</div>' : '') +
+        '<div class="tm-t"><table style="min-width:' + Math.max(680, cols * 64) + 'px">' + colg + (() => { const hr = head ? '<tr>' + Array.from({ length: cols }, (_, c) => '<th' + (c === wideCol ? ' class="wide"' : '') + '>' + esc(String(head[c] == null ? '' : head[c])) + '</th>').join('') + '</tr>' : '', dr = show.map((r, i) => tr(r, (hi >= 0 ? hi + 1 : 0) + i)).join('');
+          return pre.length ? '<tbody>' + pre.map((r, i) => tr(r, i)).join('') + hr + dr + '</tbody>' : (hr ? '<thead>' + hr + '</thead>' : '') + '<tbody>' + dr + '</tbody>'; })() + '</table></div>' +
+        (data.length > 12 ? '<button type="button" class="hm-morebtn" data-tm="more"' + at + '>' + (S.more ? '접기 ▲' : '더 보기 ' + (data.length - 12) + '줄 ▼') + '</button>' : '') +
         '<div class="sub" style="font-size:11.5px;margin-top:6px">' + esc(R.file.name) + '</div>';
     }
-    return '<div class="db-card" id="tmCard">' + top + body + '</div>';
+    return '<div class="db-card" id="' + S.id + '">' + top + body + '</div>';
   }
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('#tmCard [data-tm]'); if (!t) return;
-    const k = t.dataset.tm;
-    if (k === 're') return tmLoad(true);
-    if (k === 'sh') { TMR.sheet = t.dataset.v; TMR.more = false; try { localStorage.setItem('tmSheet', TMR.sheet); } catch (er) { /* 무시 */ } return dhPaint(); }
-    if (k === 'more') { TMR.more = !TMR.more; return dhPaint(); }
-    if (k === 'fold') { TMR.fold = !TMR.fold; try { localStorage.setItem('tmFold', TMR.fold ? '1' : '0'); } catch (er) { /* 무시 */ } return dhPaint(); } // (S617) 접기 · 펼치기
+    const t = e.target.closest('#tmCard [data-tm], #arCard [data-tm]'); if (!t) return;
+    const k = t.dataset.tm, S = RPS[t.dataset.rk] || TMR;
+    if (k === 're') return tmLoad(true, S);
+    if (k === 'sh') { S.sheet = t.dataset.v; S.more = false; try { localStorage.setItem(S.ls + 'Sheet', S.sheet); } catch (er) { /* 무시 */ } return dhPaint(); }
+    if (k === 'f') { S.file = t.dataset.v; S.more = false; return tmLoad(true, S); } // (S618) 같은 날 다른 파일 (wave)
+    if (k === 'more') { S.more = !S.more; return dhPaint(); }
+    if (k === 'fold') { S.fold = !S.fold; try { localStorage.setItem(S.ls + 'Fold', S.fold ? '1' : '0'); } catch (er) { /* 무시 */ } return dhPaint(); } // (S617) 접기 · 펼치기
     if (k === 'cp') { try { navigator.clipboard.writeText(t.dataset.v); toast('복사했습니다.'); } catch (er) { /* 무시 */ } }
   });
   // (S225) 매일 자동 점검 보고 카드 (PC 홈 오른쪽 · 휴대폰 홈 아래 공용): K = 최근 요약 · rows = 최근 보고들 · open = 펼쳤는지

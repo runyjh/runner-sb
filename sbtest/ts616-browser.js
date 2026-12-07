@@ -24,7 +24,7 @@ const SA = require('fs').readFileSync('/tmp/tz/sa.json', 'utf8');
   const c2 = await p.$eval('#tmCard', (x) => ({ sec: x.querySelectorAll('tr.sec').length, first: (x.querySelector('tbody tr') || {}).textContent }));
   ok(c2.sec >= 3 && /팀즈 키워드 리포트/.test(c2.first), '4 시트 바꾸기 (요약 및 확인정보 · 제목 줄은 한 칸으로)');
   if (process.env.SHOT) { await p.click('#tmCard [data-tm="sh"][data-v="전체 원문 내역"]'); await p.waitForTimeout(300); await (await p.$('#tmCard')).screenshot({ path: process.env.SHOT }); }
-  const cache = await ev(p, 'JSON.stringify(!!cache_().get("teams:rep:" + todayText_()))');
+  const cache = await ev(p, 'JSON.stringify(!!cache_().get("rp:teams:" + todayText_() + ":"))');
   ok(JSON.parse(cache) === 'true', '5 5분 기억 (대시보드 열 때마다 드라이브에 안 감)');
   const R = async (mode, days) => { await p.evaluate(async (b) => fetch('/__gd', { method: 'POST', body: b }), JSON.stringify({ mode: mode, days: days || null })); return JSON.parse(JSON.parse(await ev(p, '(function(){ cache_().remove("gd:at"); var r = teamsReport_(true); return JSON.stringify({ ok: r.ok, setup: r.setup, email: r.email, link: r.link, date: r.date, fb: r.fallback, n: r.sheets && r.sheets.length }); })()'))); };
   const a1 = await R('share'), a2 = await R('api'), a3 = await R('ok', ['2026-12-08', '2026-12-06', '2026-12-05']);

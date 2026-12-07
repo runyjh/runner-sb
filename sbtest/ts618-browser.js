@@ -1,0 +1,31 @@
+// S618 대시보드 「어드민 리포트」(퀵플렉스 리포트 폴더 · 이름에 날짜 든 엑셀 · 하루 여러 개) (로컬 시험 서버 server3.js)
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+const SA = require('fs').readFileSync('/tmp/tz/sa.json', 'utf8');
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const p = await (await b.newContext({ viewport: { width: +process.env.VW || 1400, height: 1000 } })).newPage();
+  p.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await ev(p, 'PropertiesService.getScriptProperties().setProperty("FCM_SA", ' + JSON.stringify(SA) + '); "sa ok"');
+  await p.evaluate(async () => fetch('/__gd', { method: 'POST', body: '{"mode":"ok"}' }));
+  await p.waitForTimeout(4000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  await p.evaluate(() => { const a = document.querySelector('.nav a[data-view="dash"]'); a && a.click(); });
+  await p.waitForSelector('#arCard .tm-t', { timeout: 30000 }).catch(() => {});
+  ok(await p.evaluate(() => { const cs = [...document.querySelectorAll('#dsRes > .db-card')]; const i = cs.findIndex((c) => /이번 주 근무 인원/.test(c.textContent)); return cs[i + 1] && cs[i + 1].id === 'tmCard' && cs[i + 2] && cs[i + 2].id === 'arCard'; }), '1 자리: 이번 주 근무 인원 → 팀즈 리포트 → 어드민 리포트');
+  const a = await p.$eval('#arCard', (x) => ({ title: x.querySelector('.db-top b').textContent, files: [...x.querySelectorAll('[data-tm="f"]')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')), sh: [...x.querySelectorAll('[data-tm="sh"]')].map((b) => b.textContent), hd: [...x.querySelectorAll('th')].map((t) => t.textContent).slice(0, 4), sec: [...x.querySelectorAll('tr.sec')].map((t) => t.textContent).slice(0, 2), txt: x.innerText }));
+  console.log(JSON.stringify(a).slice(0, 600));
+  ok(a.title === '어드민 리포트' && a.files.join() === 'wave2*,wave1' && a.sh.join() === '캠프별 현황,라우트별 전체', '2 오늘 파일 두 개(wave2 · wave1) 중 최근 것 · 시트 2개 (지난 날짜 파일은 안 보임)');
+  ok(a.hd.join() === '캠프,배송 위탁,배송 스캔,배송 완료' && /CLS Quickflex/.test(a.sec[0]), '3 머리글 줄 = 칸이 가장 많이 찬 줄 (위 제목 · 합계 줄은 그 위에)');
+  ok(/99\.8%/.test(a.txt) && /99\.5%/.test(a.txt) && /9,828/.test(a.txt) && !/0\.998/.test(a.txt), '4 「완료율 · 회수율」 0~1 숫자는 백분율 (99.8% · 99.5%) · 건수는 쉼표');
+  if (process.env.SHOT) await (await p.$('#arCard')).screenshot({ path: process.env.SHOT });
+  await p.click('#arCard [data-tm="f"][data-v="Qw1"]'); await p.waitForTimeout(3000);
+  const got = await p.evaluate(async () => (await fetch('/__gdgot')).json());
+  ok(await p.$eval('#arCard [data-tm="f"].on', (x) => x.textContent) === 'wave1' && got.some((x) => /Qw1/.test(x)), '5 wave1 누르면 그 파일을 읽어 보여 줌');
+  await p.click('#arCard [data-tm="fold"]'); await p.waitForTimeout(300);
+  ok(!(await p.$('#arCard .tm-t')) && !!(await p.$('#tmCard .tm-t')), '6 어드민 리포트만 접힘 (팀즈 리포트는 그대로)');
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message.slice(0, 400)); process.exitCode = 1; });

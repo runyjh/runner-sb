@@ -2,4 +2,4 @@
 const fs = require('fs'), path = require('path');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const adm = fs.readFileSync(path.join(process.argv[2] || path.join(__dirname, '..'), 'admin', 'index.html'), 'utf8');
-ok(/data-tm="fold"/.test(adm) && /localStorage\.setItem\('tmFold'/.test(adm) && /if \(TMR\.fold\) return '<div class="db-card" id="tmCard">' \+ top \+ '<\/div>';/.test(adm), '1 접기 단추 · 접으면 머릿글만 · 접은 상태 기억');
+ok(/data-tm="fold"/.test(adm) && /localStorage\.setItem\(S\.ls \+ 'Fold'/.test(adm) && /if \(S\.fold\) return '<div class="db-card" id="' \+ S\.id \+ '">' \+ top \+ '<\/div>';/.test(adm), '1 접기 단추 · 접으면 머릿글만 · 접은 상태 기억');

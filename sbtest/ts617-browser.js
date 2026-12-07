@@ -32,7 +32,7 @@ const SA = require('fs').readFileSync('/tmp/tz/sa.json', 'utf8');
   const f3 = await p.$eval('#tmCard', (x) => !!x.querySelector('.tm-t'));
   ok(!f1.t && /펼치기/.test(f1.b) && !f2.t && /펼치기/.test(f2.b) && f3, '11 (S617) 접기 → 머릿글만 · 새로 열어도 접힌 채 · 펼치기 → 표 ' + JSON.stringify([f1, f2, f3]));
   if (process.env.SHOT) { await p.click('#tmCard [data-tm="sh"][data-v="전체 원문 내역"]'); await p.waitForTimeout(300); await (await p.$('#tmCard')).screenshot({ path: process.env.SHOT }); }
-  const cache = await ev(p, 'JSON.stringify(!!cache_().get("teams:rep:" + todayText_()))');
+  const cache = await ev(p, 'JSON.stringify(!!cache_().get("rp:teams:" + todayText_() + ":"))');
   ok(JSON.parse(cache) === 'true', '5 5분 기억 (대시보드 열 때마다 드라이브에 안 감)');
   const R = async (mode, days) => { await p.evaluate(async (b) => fetch('/__gd', { method: 'POST', body: b }), JSON.stringify({ mode: mode, days: days || null })); return JSON.parse(JSON.parse(await ev(p, '(function(){ cache_().remove("gd:at"); var r = teamsReport_(true); return JSON.stringify({ ok: r.ok, setup: r.setup, email: r.email, link: r.link, date: r.date, fb: r.fallback, n: r.sheets && r.sheets.length }); })()'))); };
   const a1 = await R('share'), a2 = await R('api'), a3 = await R('ok', ['2026-12-08', '2026-12-06', '2026-12-05']);

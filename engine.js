@@ -25922,6 +25922,11 @@ function adm_tiPngSave(token, data, name, date) {
  */
 const TEAMS_FOLDER = '1amSv050FcqYrvLiNF2fSqKg6CIopOmhM'; // 러너 올인원 데이터 / 팀즈 리포트 (app_settings teamsFolder 로 바꿀 수 있음)
 const TEAMS_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+// (S618) 같은 방식으로 읽는 리포트 목록: day = 날짜 폴더(YYYY-MM-DD) 안의 엑셀 · flat = 폴더 바로 안, 이름에 날짜가 든 엑셀 (하루에 여러 개면 고를 수 있음)
+const RP_SRC = {
+  teams: { folder: TEAMS_FOLDER, set: 'teamsFolder', mode: 'day' },
+  admin: { folder: '18LtxHDZm8clFkq7T0oq17tqq2eT3_KQo', set: 'adminRepFolder', mode: 'flat' } // 러너 올인원 데이터 / 퀵플렉스 리포트 (어드민 리포트)
+};
 
 function teamsSa_() {
   const p = props_();
@@ -25965,13 +25970,14 @@ function teamsSetupErr_(e, sa) {
   if (e.code === 404 || e.code === 403) return { ok: false, setup: 'share', email: sa.client_email };
   return { ok: false, msg: '구글 드라이브를 읽지 못했습니다 (' + e.code + ' ' + e.msg + ')' };
 }
-/** 오늘(또는 가장 최근) 팀즈 리포트 엑셀 → { ok, date, today, fallback, file, sheets: [{ name, rows }] } */
-function teamsReport_(fresh) {
-  const today = todayText_(), key = 'teams:rep:' + today;
+/** 오늘(또는 가장 최근) 리포트 엑셀 → { ok, date, today, fallback, file, files, sheets: [{ name, rows }] } · key = teams | admin · fileId = 같은 날 다른 파일 고르기 */
+function teamsReport_(fresh, rk, fileId) {
+  rk = RP_SRC[rk] ? rk : 'teams'; fileId = str_(fileId);
+  const src = RP_SRC[rk], today = todayText_(), key = 'rp:' + rk + ':' + today + ':' + fileId;
   if (!fresh) { try { const hit = cache_().get(key); if (hit) return JSON.parse(hit); } catch (e) { /* 다시 읽음 */ } }
   const sa = teamsSa_();
   if (!sa) return { ok: false, setup: 'sa' };
-  const root = str_(appSet_().teamsFolder) || TEAMS_FOLDER;
+  const root = str_(appSet_()[src.set]) || src.folder;
   const at = teamsToken_(sa);
   // (S616) 먼저 폴더 자체를 열어 본다 — 서비스 계정에 공유가 안 된 폴더는 목록이 오류 없이 「비어 있음」으로 와서 「날짜 폴더 없음」으로 잘못 보였음
   const fr = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(root) + '?supportsAllDrives=true&fields=id,name,trashed', { headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true });
@@ -25980,16 +25986,30 @@ function teamsReport_(fresh) {
     const er = j.error || {}, d = ((er.errors || [])[0]) || {}, det = (er.details || []).find(function (x) { return x && x.reason; }) || {};
     return teamsSetupErr_({ code: fr.getResponseCode(), reason: String(det.reason || d.reason || er.status || ''), msg: String(er.message || '').slice(0, 300) }, sa);
   }
-  // 날짜 폴더: 오늘 것 → 없으면 오늘보다 이른 가장 최근 것
-  const fl = teamsList_(at, "'" + root + "' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false", 'name desc');
-  if (fl.err) return teamsSetupErr_(fl.err, sa);
-  const days = fl.files.filter(function (f) { return /^\d{4}-\d{2}-\d{2}$/.test(f.name) && f.name <= today; });
-  const day = days.find(function (f) { return f.name === today; }) || days[0];
-  if (!day) return { ok: true, today: today, date: '', none: true };
-  const xl = teamsList_(at, "'" + day.id + "' in parents and mimeType='" + TEAMS_XLSX + "' and trashed=false", 'modifiedTime desc');
-  if (xl.err) return teamsSetupErr_(xl.err, sa);
-  const f = xl.files.find(function (x) { return x.name.indexOf(day.name) >= 0; }) || xl.files[0];
-  if (!f) return { ok: true, today: today, date: day.name, fallback: day.name !== today, nofile: true };
+  let date = '', list = [];
+  if (src.mode === 'day') {
+    // 날짜 폴더: 오늘 것 → 없으면 오늘보다 이른 가장 최근 것
+    const fl = teamsList_(at, "'" + root + "' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false", 'name desc');
+    if (fl.err) return teamsSetupErr_(fl.err, sa);
+    const days = fl.files.filter(function (f) { return /^\d{4}-\d{2}-\d{2}$/.test(f.name) && f.name <= today; });
+    const day = days.find(function (f) { return f.name === today; }) || days[0];
+    if (!day) return { ok: true, today: today, date: '', none: true };
+    const xl = teamsList_(at, "'" + day.id + "' in parents and mimeType='" + TEAMS_XLSX + "' and trashed=false", 'modifiedTime desc');
+    if (xl.err) return teamsSetupErr_(xl.err, sa);
+    date = day.name; list = xl.files;
+  } else {
+    // (S618) 폴더 바로 안: 이름에 든 날짜(YYYY-MM-DD)로 묶음 → 오늘 것 (없으면 가장 최근 날짜) · 같은 날 여러 개(wave1 · wave2 …)는 최근 것부터
+    const xl = teamsList_(at, "'" + root + "' in parents and mimeType='" + TEAMS_XLSX + "' and trashed=false", 'modifiedTime desc');
+    if (xl.err) return teamsSetupErr_(xl.err, sa);
+    const dOf = function (f) { const m = String(f.name).match(/(\d{4}-\d{2}-\d{2})/); return m ? m[1] : String(f.modifiedTime || '').slice(0, 10); };
+    const ds = xl.files.map(dOf).filter(function (d) { return d && d <= today; }).sort().reverse();
+    date = ds.indexOf(today) >= 0 ? today : ds[0] || '';
+    if (!date) return { ok: true, today: today, date: '', none: true, flat: true };
+    list = xl.files.filter(function (f) { return dOf(f) === date; });
+  }
+  const files = list.map(function (x) { return { id: x.id, name: x.name, modified: x.modifiedTime }; });
+  const f = (fileId && list.find(function (x) { return x.id === fileId; })) || list.find(function (x) { return x.name.indexOf(date) >= 0; }) || list[0];
+  if (!f) return { ok: true, today: today, date: date, fallback: date !== today, nofile: true };
   const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true, sbBase64: true });
   if (res.getResponseCode() >= 400) return { ok: false, msg: '리포트 파일을 받지 못했습니다 (' + res.getResponseCode() + ')' };
   const sheets = mailXlsx_(Utilities.base64Decode(res.getContentText())).map(function (s) {
@@ -25998,12 +26018,12 @@ function teamsReport_(fresh) {
     if (rows.length > 600) rows = rows.slice(0, 600);
     return { name: s.name, rows: rows };
   });
-  const out = { ok: true, today: today, date: day.name, fallback: day.name !== today, file: { name: f.name, id: f.id, modified: f.modifiedTime, url: 'https://drive.google.com/file/d/' + f.id + '/view' }, sheets: sheets };
+  const out = { ok: true, key: rk, today: today, date: date, fallback: date !== today, file: { name: f.name, id: f.id, modified: f.modifiedTime, url: 'https://drive.google.com/file/d/' + f.id + '/view' }, files: files, sheets: sheets };
   try { const s = JSON.stringify(out); if (s.length < 95000) cache_().put(key, s, 300); } catch (e) { /* 기억 못 해도 그대로 */ }
   return out;
 }
-function adm_teamsReport(token, fresh) {
-  return run_(function () { requireAdmin_(token); return teamsReport_(!!fresh); });
+function adm_teamsReport(token, fresh, key, fileId) {
+  return run_(function () { requireAdmin_(token); return teamsReport_(!!fresh, key, fileId); });
 }
 
 ;
