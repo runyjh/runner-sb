@@ -6,7 +6,7 @@
 import postgres from 'npm:postgres@3.4.7';
 
 const ENGINE_URL = 'https://runyjh.github.io/runner-sb/engine.js';
-const ENGINE_SHA256 = '488ee6026af33ce663857e36e0a297f1b1d9d30e1efea153f7c1daea6b1f61d2';
+const ENGINE_SHA256 = '9277359442658f8318af8d3993cc7468caf7b7e167d0c567c4e0abddfb9c1ece';
 const ENGINE_OLD: string[] = ["488ee6026af33ce663857e36e0a297f1b1d9d30e1efea153f7c1daea6b1f61d2"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
 const ORIGINS = ['https://runyjh.github.io'];
 const SB_URL = Deno.env.get('SUPABASE_URL')!, ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -63,6 +63,7 @@ const storage = {
 };
 // (S545) 파일 저장소 서명 주소 (업무스케줄 첨부): 큰 파일은 화면이 저장소로 바로 올리고 바로 받는다 · 길은 memo/… 만 · 서비스 키는 이 함수 안에서만
 const STORE_PATH = /^memo\/[A-Za-z0-9_-]{6,80}(\.[A-Za-z0-9]{1,8})?$/;
+const PUB_PATH = /^cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/; // (S626)
 const store = async (q: any) => {
   const paths = (Array.isArray(q.paths) ? q.paths : []).map(String).filter((p: string) => STORE_PATH.test(p)).slice(0, 200);
   const base = SB_URL + '/storage/v1', H = { Authorization: 'Bearer ' + SVC, apikey: SVC, 'Content-Type': 'application/json' };
@@ -71,6 +72,13 @@ const store = async (q: any) => {
     const urls: string[] = [];
     for (const p of paths) { const r = await fetch(base + '/object/upload/sign/files/' + p, { method: 'POST', headers: H, body: '{}' }); if (!r.ok) await bad(r, '올리기 주소'); const j = await r.json(); urls.push(base + String(j.url || '')); }
     return { urls };
+  }
+  // (S626) 카페 모집광고 편집창 사진: 공개 버킷 cafeimg 의 cafe/… 에만 · 올릴 주소 + 공개 주소
+  if (q.op === 'signUpPub') {
+    const pp = (Array.isArray(q.paths) ? q.paths : []).map(String).filter((p: string) => PUB_PATH.test(p)).slice(0, 10);
+    const urls: string[] = [], pub: string[] = [];
+    for (const p of pp) { const r = await fetch(base + '/object/upload/sign/cafeimg/' + p, { method: 'POST', headers: H, body: '{}' }); if (!r.ok) await bad(r, '사진 올리기 주소'); const j = await r.json(); urls.push(base + String(j.url || '')); pub.push(base + '/object/public/cafeimg/' + p); }
+    return { urls, pub };
   }
   if (q.op === 'signGet') {
     if (!paths.length) return { urls: [] };

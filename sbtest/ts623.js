@@ -7,4 +7,4 @@ ok(/'openapi\.naver\.com', 'apis\.naver\.com'\]/.test(eng), '1 엔진: 카페 �
 ok(/function ncClean_\(h\)/.test(eng) && /<script\[\\s\\S\]\*\?<\\\/script>/.test(eng), '2 원본 HTML 에서 스크립트를 뺌');
 ok(/String\(g\.r\.errorCode\) === '4003'/.test(eng), '3 「삭제되었거나 존재하지 않는 게시글」(4003)일 때만 지운 것으로 봄');
 ok(!/function adm_ncDelete|\/articles\/[^'"]*\/delete/.test(eng), '4 카페 글을 서버가 지우지는 않음 (반자동 · 대표가 카페에서 지움)');
-ok(/id="ncOldBox"/.test(adm) && /id="ncESrc"/.test(adm) && /id="ncEPeek"/.test(adm), '5 화면: 원본 글 칸 · 불러와 보기 · 지울 이전 글');
+ok(/id="ncOldBox"/.test(adm), '5 화면: 지울 이전 글 (원본 글 칸은 S625 에서 없앰)');

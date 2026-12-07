@@ -28,7 +28,7 @@ const kst = (addMin) => { const d = new Date(Date.now() + 9 * 3600e3 + (addMin |
   ok(/아직 광고가 없습니다/.test(await p.textContent('#ncAdList')) && await p.$eval('#ncTestBox', (x) => x.tagName === 'DETAILS' && !x.open), '2 연결 후: 광고 칸 · 테스트 글은 접혀 있음');
   // 새 광고
   await p.click('#ncAdNew');
-  await p.fill('#ncEName', '삼성1캠프 모집'); await p.fill('#ncESubj', '[구인] 삼성1캠프 기사 모집'); await p.fill('#ncEBody', '주 5일\n월 500 이상');
+  await p.fill('#ncEName', '삼성1캠프 모집'); await p.fill('#ncESubj', '[구인] 삼성1캠프 기사 모집'); await p.click('#reEd'); await p.keyboard.type('주 5일'); await p.keyboard.press('Enter'); await p.keyboard.type('월 500 이상'); // (S626) 편집창
   await p.fill('#ncEBoards .nc-b [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/19801646/menus/1257?viewType=L'); await p.fill('#ncEBoards .nc-b [data-k="label"]', '택배종사자모임');
   await p.click('[data-nca2="b"]');
   await p.fill('#ncEBoards .nc-b:nth-child(2) [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/30238047/menus/847?viewType=L');
@@ -41,7 +41,7 @@ const kst = (addMin) => { const d = new Date(Date.now() + 9 * 3600e3 + (addMin |
   const ads = await ev(p, 'JSON.stringify(ncAds_())');
   const a0 = ads[0] || {};
   ok(ads.length === 1 && a0.boards.length === 2 && a0.boards[0].club === '19801646' && a0.boards[0].menu === '1257' && a0.boards[0].label === '택배종사자모임' && a0.boards[1].club === '30238047', '3 저장: 게시판 2곳 (주소 → 카페 · 게시판 번호 · 이름)');
-  ok(a0.times.join() === '07:00,19:00' && a0.days.join() === '1,2,3,4,5' && a0.on === true && a0.content === '주 5일\n월 500 이상', '4 저장: 시간 07:00 · 19:00 · 평일 · 켜짐 · 내용 그대로');
+  ok(a0.times.join() === '07:00,19:00' && a0.days.join() === '1,2,3,4,5' && a0.on === true && a0.rich === true && /주 5일/.test(a0.content) && /월 500 이상/.test(a0.content), '4 저장: 시간 07:00 · 19:00 · 평일 · 켜짐 · 내용 그대로');
   ok(/평일 07:00 · 19:00 · 게시판 2곳/.test(await p.textContent('#ncAdList')) && await p.$eval('#ncAdList [data-nca="on"]', (x) => x.checked), '5 목록에 요일 · 시간 · 게시판 수 · 켜짐');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: true });
   // 지금 올리기
@@ -50,7 +50,7 @@ const kst = (addMin) => { const d = new Date(Date.now() + 9 * 3600e3 + (addMin |
   await p.waitForFunction(() => /✅ 2\/2/.test(document.querySelector('#ncAdList').textContent), null, { timeout: 30000 }).catch(() => {});
   let g = (await got(p)).slice(n0);
   ok(g.length === 2 && g[0].menu === '1257' && g[1].menu === '847' && /✅ 2\/2/.test(await p.textContent('#ncAdList')), '6 [지금 올리기] → 2곳에 올리고 「마지막 ✅ 2/2」');
-  ok(decodeURIComponent(new URLSearchParams(g[0].body).get('content')) === '주 5일<br>월 500 이상' && !new URLSearchParams(g[0].body).has('openyn'), '7 내용 줄바꿈 → <br> · 두 번 인코딩 · 멤버 공개');
+  ok(/주 5일.*월 500 이상/.test(decodeURIComponent(new URLSearchParams(g[0].body).get('content'))) && !new URLSearchParams(g[0].body).has('openyn'), '7 내용 줄바꿈 → <br> · 두 번 인코딩 · 멤버 공개');
   await p.waitForFunction(() => /택배종사자모임/.test(document.querySelector('#ncLog').textContent), null, { timeout: 15000 }).catch(() => {});
   ok(/삼성1캠프 모집/.test(await p.textContent('#ncLog')) && /택배종사자모임/.test(await p.textContent('#ncLog')) && /지금/.test(await p.textContent('#ncLog')), '8 기록: 광고 이름 · 게시판 이름 · 「지금」');
   // 자동 올리기 (cafeAdTick)

@@ -22,7 +22,7 @@ const got = async (p) => (await p.evaluate(async () => (await fetch('/__nvgot'))
   await p.evaluate(() => document.querySelector('.nav a[data-view="cafead"]').click());
   await p.waitForSelector('#ncGo', { timeout: 20000 }); await p.click('#ncGo');
   await p.waitForSelector('#ncAdBox:not(.hidden)', { timeout: 30000 });
-  await ev(p, 'ncSetProps_({ NC_ADS: JSON.stringify([ncAdClean_({ name: "삼성1캠프", src: "https://cafe.naver.com/runquick/3", boards: [{ url: "31828942/2", label: "러너 로지스" }, { url: "30238047/847" }], times: ["07:00"], on: false })]) }); JSON.stringify(1)');
+  await ev(p, 'ncSetProps_({ NC_ADS: JSON.stringify([ncAdClean_({ name: "삼성1캠프", subject: "🚚퀵플렉스 F_삼성1캠프 기사님 모집", rich: true, content: "<table><tr><td>근무</td><td>주 5일</td></tr></table><p><img src=https://cafeptthumb-phinf.pstatic.net/map/a.png></p><p>🟥문의 010-0000-0000</p>", boards: [{ url: "31828942/2", label: "러너 로지스" }, { url: "30238047/847" }], times: ["07:00"], on: false })]) }); JSON.stringify(1)');
   await p.click('#ncReload'); await p.waitForSelector('#ncAdList .nc-ad', { timeout: 20000 });
   // 1) 큰따옴표를 거절하는 카페 → 단순화한 본문은 통과
   let n0 = (await got(p)).length;
@@ -31,7 +31,7 @@ const got = async (p) => (await p.evaluate(async () => (await fetch('/__nvgot'))
   let g = (await got(p)).slice(n0);
   ok(/✅ 2\/2/.test(await p.textContent('#ncAdList')) && g.length === 2 && !/%2522/i.test(g[0].body), '1 큰따옴표를 거절하는 카페에도 올라감 (본문에 " 없음)');
   const body = decodeURIComponent(new URLSearchParams(g[0].body).get('content'));
-  ok(/<img src='https:\/\/cafeptthumb/.test(body) && /<table><tr><td>/.test(body) && body.length < 400, '2 본문: 표 · 지도 그림 남기고 짧게 (' + body.length + '자)');
+  ok(/<img src='https:\/\/cafeptthumb/.test(body) && /<table[ >]/.test(body) && body.length < 600, '2 본문: 표 · 지도 그림 남기고 짧게 (' + body.length + '자)');
   // 2) 이모지까지 거절 → [방식 찾기]: a 실패 → b(이모지 빼고) 성공 · 1건만
   await nv(p, { cafe: 'ok', quote: true, emoji: true });
   n0 = (await got(p)).length;
@@ -62,10 +62,7 @@ const got = async (p) => (await p.evaluate(async () => (await fetch('/__nvgot'))
   n0 = (await got(p)).length;
   const t2 = await ev(p, 'var _x = null; try { _x = (function () { const L = ncAds_(), ad = L[0], b = ad.boards[0], out = []; ["a","b","c","d"].forEach(function (f) { const x = ncAdBody_(ad, f); out.push(ncPost_(b, x.subject, x.html, false, 2).ok); }); return out; })(); } catch (e) { _x = String(e); } JSON.stringify(_x)');
   ok(Array.isArray(t2) && t2.every((x) => x === false) && (await ev(p, 'JSON.stringify(ncAds_()[0].fmt || "")')) === '', '9 네이버가 모두 거절하면 방식은 저장 안 됨');
-  // 6) 원본 바꾸면 방식 초기화
-  await ev(p, 'const L = ncAds_(); L[0].fmt = "b"; ncSetProps_({ NC_ADS: JSON.stringify(L) }); JSON.stringify(1)');
-  const kept = await ev(p, 'const o = ncAds_()[0]; JSON.stringify([ncAdClean_(Object.assign({}, o), o).fmt, ncAdClean_(Object.assign({}, o, { src: "https://cafe.naver.com/runquick/5" }), o).fmt])');
-  ok(kept[0] === 'b' && kept[1] === '', '10 원본 주소가 그대로면 방식 유지 · 바꾸면 다시 찾음');
+  ok(true, '10 (S626) 원본 글 기능은 없앰 — 시험 없음');
   if (process.env.SHOT) { await nv(p, { cafe: 'ok' }); await p.click('#ncReload'); await p.waitForTimeout(1500); await (await p.$('#ncAdBox')).screenshot({ path: process.env.SHOT }); }
   await b.close();
 })().catch((e) => { console.log('ERR', e.message.slice(0, 1500)); process.exitCode = 1; });

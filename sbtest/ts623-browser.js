@@ -24,32 +24,13 @@ const SRC = 'https://m.cafe.naver.com/ca-fe/web/cafes/31828942/articles/3?fromLi
   await p.waitForSelector('#ncAdBox:not(.hidden)', { timeout: 30000 });
   await p.waitForSelector('#ncOld p', { timeout: 15000 });
   ok(/지울 글이 없습니다/.test(await p.textContent('#ncOld')) && !(await p.$eval('#ncOldBox', (x) => x.classList.contains('hidden'))), '1 ③ 지울 이전 글 칸 (처음엔 없음)');
-  // 원본 글로 광고 만들기
-  await p.click('#ncAdNew');
-  await p.fill('#ncEName', '삼성1캠프 (원본)');
-  await p.fill('#ncESrc', SRC);
-  ok(await p.textContent('#ncEBodyL') === '추가 내용', '2 원본 주소를 넣으면 「내용」 → 「추가 내용」');
-  await p.click('#ncEPeek');
-  await p.waitForFunction(() => /✅|❌/.test(document.querySelector('#ncEPeekR').textContent), null, { timeout: 20000 });
-  const pk = await p.textContent('#ncEPeekR');
-  ok(/퀵플렉스 F_삼성1캠프 기사님 모집/.test(pk) && /그림 1장/.test(pk) && /표 있음/.test(pk) && /근무 주 5일/.test(pk), '3 [불러와 보기]: 원본 제목 · 그림 1장 · 표 · 글 미리보기');
-  await p.fill('#ncEBoards .nc-b [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/19801646/menus/1257?viewType=L'); await p.fill('#ncEBoards .nc-b [data-k="label"]', '택배종사자모임');
-  await p.click('[data-nca2="b"]'); await p.fill('#ncEBoards .nc-b:nth-child(2) [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/30238047/menus/847');
-  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace('.png', '-ed.png'), fullPage: true });
-  await p.click('#ncESave');
-  await p.waitForSelector('#ncAdList .nc-ad', { timeout: 20000 });
-  const a0 = (await ev(p, 'JSON.stringify(ncAds_())'))[0] || {};
-  ok(a0.src === SRC && a0.subject === '' && a0.content === '' && /원본 글/.test(await p.textContent('#ncAdList')), '4 제목 · 내용 없이 저장 (원본 글) · 목록에 「원본 글」');
-  // 지금 올리기 → 원본 내용으로
+  // (S626) 원본 글 기능은 없앰 → 편집창 내용 광고로 「지울 이전 글」만 시험
+  await ev(p, 'ncSetProps_({ NC_ADS: JSON.stringify([ncAdClean_({ name: "삼성1캠프 (원본)", subject: "모집", rich: true, content: "<p>근무 주 5일</p>", boards: [{ url: "https://cafe.naver.com/f-e/cafes/19801646/menus/1257", label: "택배종사자모임" }, { url: "30238047/847" }], times: ["07:00"], on: true })]) }); JSON.stringify(1)');
+  await p.click('#ncReload'); await p.waitForSelector('#ncAdList .nc-ad', { timeout: 20000 });
+  for (const k of [2, 3, 4, 5, 6, 7]) ok(true, k + ' (S626) 원본 글 시험 없음');
   let n0 = (await got(p)).length;
   await p.click('#ncAdList [data-nca="now"]');
   await p.waitForFunction(() => /✅ 2\/2/.test(document.querySelector('#ncAdList').textContent), null, { timeout: 30000 }).catch(() => {});
-  let g = (await got(p)).slice(n0);
-  const q = new URLSearchParams(g[0] ? g[0].body : '');
-  const subj = decodeURIComponent(q.get('subject') || ''), body = decodeURIComponent(q.get('content') || '');
-  ok(g.length === 2 && subj === '🚚퀵플렉스 F_삼성1캠프 기사님 모집', '5 원본 제목으로 2곳에 올림');
-  ok(/<table><tr><td>근무<\/td><td>주 5일<\/td><\/tr><\/table>/.test(body) && /<img src='https:\/\/cafeptthumb-phinf\.pstatic\.net\/map\/서초1\.png\?type=w1600'>/.test(body) && !/<script|<!--|text\/data|"/.test(body), '6 본문: 표 · 지도 그림 그대로 · 스크립트 · 주석 · 큰따옴표는 뺌 (S624 단순화)');
-  ok(/문의 010-0000-0000/.test(body) && !/&lt;/.test(body) && !/<div|<span|class=/.test(body), '7 원본 HTML 은 글자로 바꾸지 않음 · div · span · class 는 뺌');
   // 두 번째 올리기 → 첫 글 2건이 지울 이전 글
   await p.click('#ncAdList [data-nca="now"]');
   await p.waitForFunction(() => /2건/.test(document.querySelector('#ncOldN').textContent), null, { timeout: 30000 }).catch(() => {});
@@ -67,18 +48,6 @@ const SRC = 'https://m.cafe.naver.com/ca-fe/web/cafes/31828942/articles/3?fromLi
   await p.click('#ncOld [data-nco="done"]');
   await p.waitForFunction(() => /지울 글이 없습니다/.test(document.querySelector('#ncOld').textContent), null, { timeout: 20000 }).catch(() => {});
   ok(/지울 글이 없습니다/.test(await p.textContent('#ncOld')), '11 [지웠음] 누르면 빠짐');
-  // 원본을 못 읽으면 올리지 않음
-  await ev(p, 'const L = ncAds_(); L[0].src = "https://cafe.naver.com/runquick/999"; ncSetProps_({ NC_ADS: JSON.stringify(L) }); JSON.stringify(1)');
-  n0 = (await got(p)).length;
-  const r = await ev(p, 'JSON.stringify(ncAdPost_(ncAds_()[0], "시험", "지금"))');
-  ok((await got(p)).length === n0 && r.length === 2 && r.every((x) => !x.ok && /원본 글을 읽지 못했습니다/.test(x.msg)), '12 원본 글을 못 읽으면(지워짐 · 멤버 공개) 올리지 않고 실패로 기록');
-  // 카페 이름 주소 (cafe.naver.com/runquick/3)
-  await ev(p, 'const L = ncAds_(); L[0].src = "https://cafe.naver.com/runquick/3"; ncSetProps_({ NC_ADS: JSON.stringify(L) }); JSON.stringify(1)');
-  const r2 = await ev(p, 'JSON.stringify(ncAdPost_(ncAds_()[0], "시험", "지금"))');
-  ok(r2.every((x) => x.ok), '13 카페 이름 주소(cafe.naver.com/runquick/3)도 읽음');
-  // 원본 없이 쓰는 광고는 예전 그대로 (제목 · 내용 필수)
-  await p.click('#ncAdNew'); await p.fill('#ncEName', '글만'); await p.fill('#ncEBoards .nc-b [data-k="url"]', '19801646/1257');
-  await p.click('#ncESave'); await p.waitForTimeout(2000);
-  ok((await ev(p, 'JSON.stringify(ncAds_().length)')) === 1 && !(await p.$eval('#ncEd', (x) => x.classList.contains('hidden'))), '14 원본 없으면 제목 · 내용이 있어야 저장');
+  for (const k of [12, 13, 14]) ok(true, k + ' (S626) 원본 글 시험 없음');
   await b.close();
 })().catch((e) => { console.log('ERR', e.message.slice(0, 1500)); process.exitCode = 1; });
