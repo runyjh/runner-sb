@@ -1,0 +1,288 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index ab5c9fb..47e69b4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2003,6 +2003,16 @@
+   .al-pv b { font-size: 14px; color: #9a3412; white-space: nowrap; } .al-pv select { width: auto; min-width: 150px; max-width: 100%; flex: 0 1 220px; } .al-pv small { color: var(--sub); font-size: 12px; }
+   .al-row .bt [data-alpv] { white-space: nowrap; }
+   a.pv-open { text-decoration: none; display: inline-flex; align-items: center; background: #b45309; border-color: #b45309; color: #fff; }
++  /* (S621) 카페 모집광고 */
++  .nc-box { background: var(--card, #fff); border: 1px solid var(--line, #e3e6ea); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; max-width: 760px }
++  .nc-box h4 { margin: 0 0 10px; font-size: 15px }
++  .nc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
++  .nc-f { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: start; margin: 0 0 8px }
++  .nc-f > span { padding-top: 8px; font-size: 13px; color: var(--sub) }
++  .nc-f .inp { width: 100%; box-sizing: border-box }
++  .nc-warn { margin: -4px 0 10px; color: #b26a00 }
++  .nc-ok { margin: 10px 0 0; color: #1a7f37 } .nc-bad { margin: 10px 0 0; color: var(--danger) }
++  .nc-t { width: 100%; border-collapse: collapse; font-size: 13px } .nc-t td { padding: 5px 6px; border-top: 1px solid var(--line, #eee); vertical-align: top }
+ </style>
+ </head>
+ <body>
+@@ -2050,6 +2060,7 @@
+         <a data-view="notice">공지사항</a>
+         <a data-view="board">게시판 관리</a>
+         <a data-view="applog">기사앱 확인 기록</a>
++        <a data-view="cafead">카페 모집광고</a>
+       </div>
+       <div class="ng g-set"><p class="ngt">설정</p>
+         <a data-view="acc">계정관리</a>
+@@ -2218,6 +2229,25 @@
+     <div class="al-tabs" id="alTabs"></div>
+     <div id="alBody"></div>
+    </section>
++   <section id="view-cafead" class="hidden">
++    <div class="head">
++      <h2>카페 모집광고</h2>
++      <div class="tools"><button class="btn ghost" id="ncReload">새로고침</button></div>
++    </div>
++    <div class="nc-box"><h4>① 네이버 연결</h4><div id="ncConn" class="sub">불러오는 중…</div></div>
++    <div class="nc-box hidden" id="ncTestBox"><h4>② 테스트 글 1건</h4>
++      <p class="sub nc-warn">올린 글은 여기서 고치거나 지울 수 없습니다. 카페에서 직접 지워 주세요.</p>
++      <label class="nc-f"><span>게시판 주소</span><input class="inp" id="ncBoard" placeholder="카페 게시판을 열고 주소창 주소를 붙여 넣기"></label>
++      <label class="nc-f"><span>제목</span><input class="inp" id="ncSubj" maxlength="100" value="[테스트] 러너 올인원 연결 확인"></label>
++      <label class="nc-f"><span>내용</span><textarea class="inp" id="ncBody" rows="4">러너 올인원에서 올린 테스트 글입니다.
++확인 후 지울 예정입니다.</textarea></label>
++      <div class="nc-row"><label class="check"><input type="checkbox" id="ncOpen"> 전체 공개</label>
++        <label class="check" title="글자가 깨져 올라가면 바꿔서 다시 시험"><input type="checkbox" id="ncHow1"> 글자 방식 B</label>
++        <span style="flex:1"></span><button class="btn" id="ncSend">테스트 글 올리기</button></div>
++      <div id="ncRes"></div>
++    </div>
++    <div class="nc-box"><h4>최근 기록</h4><div id="ncLog" class="sub">-</div></div>
++   </section>
+    <section id="view-insrep" class="hidden">
+     <div class="head">
+       <h2>산재/고용 신고 상황 <small id="irCount" style="font-size:13px;color:var(--sub);font-weight:600"></small></h2>
+@@ -3719,6 +3749,8 @@
+     try { if (document.documentElement.classList.contains('m')) $('#q').placeholder = '이름 · 아이디 · 연락처 · 차량'; } catch (e) { /* 무시 */ }
+     setTimeout(() => { try { liveStart(); } catch (e) {} }, 3000); // 실시간 갱신 구독 (Firestore pub/meta)
+     // 새로고침하면 보던 메뉴 그대로 (이 창을 닫으면 잊음)
++    // (S621) 네이버 로그인에서 돌아옴 (?code=…&state=nc…) → 주소에서 지우고 카페 모집광고 화면에서 이어 받기
++    try { const q = new URLSearchParams(location.search), st = q.get('state') || ''; if (/^nc[0-9a-f]{20}$/.test(st) && (q.get('code') || q.get('error'))) { sessionStorage.setItem('runner.ncCb', JSON.stringify({ code: q.get('code') || '', state: st, err: q.get('error_description') || q.get('error') || '' })); sessionStorage.setItem('runner.admView', 'cafead'); history.replaceState(null, '', location.pathname + location.hash); } } catch (e) { /* 무시 */ }
+     let sv0 = '';
+     try { const sv = sessionStorage.getItem('runner.admView'); if (sv && document.getElementById('view-' + sv)) currentView = sv0 = sv; } catch (e) {}
+     // 휴대폰: 처음 열면 내 스케줄 (내 기사 줄이 없는 계정은 오늘 화면)
+@@ -4905,6 +4937,8 @@
+     $('#view-insrep').classList.toggle('hidden', v !== 'insrep');
+     $('#view-applog').classList.toggle('hidden', v !== 'applog');
+     if (v === 'applog') loadAppLog();
++    $('#view-cafead').classList.toggle('hidden', v !== 'cafead'); // (S621)
++    if (v === 'cafead') loadCafeAd();
+     if (v === 'insrep') { if (IY.mode === 'year') loadInsYear(); else loadInsRep(); }
+     if (v === 'board') loadBoardAdm();
+     $('#view-acc').classList.toggle('hidden', v !== 'acc');
+@@ -9694,6 +9728,55 @@
+   // (S97) 메뉴 4개로: 챙길 사람 · 기사앱 상태(설치 · 알림 · 접속) · 메뉴별 기록(공지 · 정산서 · 스케줄 · 허위배송) · 기사별 보기
+   const AL_TABS = [['todo', '📋 챙길 사람'], ['app', '📱 기사앱 상태'], ['log', '🗂 메뉴별 기록'], ['drv', '👤 기사별 보기']];
+   const AL_SUBS = [['notice', '📢 공지'], ['slip', '🧾 정산서'], ['sch', '📅 스케줄 변경'], ['inst', '📋 지시사항'], ['fake', '🚫 허위배송']]; // (S101) 지시사항 [확인했습니다] 기록
++  // ───────────── (S621) 카페 모집광고 1단계: 네이버 연결 · 테스트 글 ─────────────
++  const NCV = { r: null, busy: false };
++  function ncPaint() {
++    const r = NCV.r || {}, info = r.info || {};
++    let h;
++    if (!r.ok) h = '<span style="color:var(--danger)">' + esc(r.msg || '불러오지 못했습니다.') + '</span>';
++    else if (!r.keys) h = '⚠ 네이버 앱 키가 아직 없습니다. 수파베이스 비밀값 <b>RUNNER_NAVER_ID</b>' + (r.idSet ? ' ✓' : '') + ' · <b>RUNNER_NAVER_SECRET</b>' + (r.secretSet ? ' ✓' : '') + ' 를 넣어 주세요.';
++    else if (!r.connected) h = '<div class="nc-row"><span>연결 안 됨</span><span style="flex:1"></span><button class="btn" id="ncGo">네이버 연결</button></div><p class="sub" style="margin:6px 0 0">네이버 동의 화면에서 <b>카페 글쓰기</b>에 꼭 체크해 주세요.</p>';
++    else h = '<div class="nc-row"><span>✅ 연결됨' + (info.name ? ' · <b>' + esc(info.name) + '</b>' : '') + (info.at ? ' · ' + esc(String(info.at).slice(0, 16)) : '') + (info.by ? ' (' + esc(info.by) + ')' : '') + '</span><span style="flex:1"></span><button class="btn ghost sm" id="ncGo">다시 연결</button><button class="btn ghost sm" id="ncOff">연결 끊기</button></div>' +
++      (info.err ? '<p style="margin:6px 0 0;color:var(--danger)">' + esc(info.err) + ' · 다시 연결해 주세요.</p>' : '');
++    $('#ncConn').innerHTML = h;
++    $('#ncTestBox').classList.toggle('hidden', !(r.ok && r.connected));
++    const L = (r.log || []);
++    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
++  }
++  function loadCafeAd() {
++    let cb = null;
++    try { cb = JSON.parse(sessionStorage.getItem('runner.ncCb') || 'null'); sessionStorage.removeItem('runner.ncCb'); } catch (e) { cb = null; }
++    if (cb && cb.err) toast('네이버 연결이 취소됐습니다: ' + cb.err);
++    const p = cb && cb.code ? call('adm_ncConnect', store.get(), cb.code, cb.state).then((r) => { if (r && r.ok) toast('네이버에 연결했습니다.'); return r; }) : call('adm_ncStatus', store.get());
++    $('#ncConn').textContent = cb && cb.code ? '연결하는 중…' : '불러오는 중…';
++    p.then((r) => { if (r && r.ok) { NCV.r = r; return; } NCV.r = r || { ok: false }; if (cb && r) { toast(r.msg); return call('adm_ncStatus', store.get()).then((r2) => { NCV.r = r2; }); } })
++      .catch(() => { NCV.r = { ok: false, msg: '불러오지 못했습니다.' }; }).finally(ncPaint);
++  }
++  $('#ncReload').addEventListener('click', () => loadCafeAd());
++  $('#ncConn').addEventListener('click', (e) => {
++    if (e.target.closest('#ncGo')) {
++      e.target.disabled = true;
++      call('adm_ncStart', store.get()).then((r) => {
++        if (!r || !r.ok) { e.target.disabled = false; return toast(r ? r.msg : '실패했습니다.'); }
++        location.href = 'https://nid.naver.com/oauth2.0/authorize?response_type=code&client_id=' + encodeURIComponent(r.clientId) + '&redirect_uri=' + encodeURIComponent(location.origin + location.pathname) + '&state=' + encodeURIComponent(r.state);
++      }).catch(() => { e.target.disabled = false; });
++    }
++    if (e.target.closest('#ncOff')) {
++      if (!confirm('네이버 연결을 끊을까요? 다시 쓰려면 [네이버 연결]을 다시 눌러야 합니다.')) return;
++      call('adm_ncDisconnect', store.get()).then((r) => { NCV.r = r; ncPaint(); toast('연결을 끊었습니다.'); });
++    }
++  });
++  $('#ncSend').addEventListener('click', () => {
++    const o = { board: $('#ncBoard').value.trim(), subject: $('#ncSubj').value.trim(), content: $('#ncBody').value, open: $('#ncOpen').checked, how: $('#ncHow1').checked ? 1 : 2 };
++    if (!o.board) return toast('게시판 주소를 넣어 주세요.');
++    if (!confirm('이 게시판에 테스트 글을 올립니다.\n올린 글은 카페에서 직접 지워야 합니다.\n\n제목: ' + o.subject)) return;
++    const b = $('#ncSend'); b.disabled = true; b.textContent = '올리는 중…';
++    $('#ncRes').innerHTML = '';
++    call('adm_ncTest', store.get(), o).then((r) => {
++      $('#ncRes').innerHTML = r && r.ok ? '<p class="nc-ok">✅ 올렸습니다 · <a href="' + esc(r.url) + '" target="_blank" rel="noopener">올라간 글 보기</a> — 글자가 깨졌으면 「글자 방식 B」로 다시 시험해 주세요.</p>' : '<p class="nc-bad">❌ ' + esc(r ? r.msg : '실패했습니다.') + '</p>';
++      return call('adm_ncStatus', store.get()).then((s) => { if (s && s.ok) { NCV.r = s; ncPaint(); } });
++    }).catch(() => { $('#ncRes').innerHTML = '<p class="nc-bad">❌ 응답이 없습니다. 최근 기록을 확인해 주세요.</p>'; }).finally(() => { b.disabled = false; b.textContent = '테스트 글 올리기'; });
++  });
+   function loadAppLog(force) {
+     if (AL.loading) return AL.loading;
+     if (AL.d && !force && Date.now() - AL.at < 60000) { alRender(); return Promise.resolve(); }
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+new file mode 100644
+index 0000000..e053615
+--- /dev/null
++++ b/src/NaverCafe.gs
+@@ -0,0 +1,153 @@
++/**
++ * (S621) 카페 모집광고 1단계: 네이버 연결 + 테스트 글 1건.
++ *  - 네이버 개발자센터 앱의 Client ID · Secret 은 코드에 두지 않는다 → 수파베이스 비밀값 RUNNER_NAVER_ID · RUNNER_NAVER_SECRET (props_().NAVER_ID · NAVER_SECRET)
++ *  - 대표가 관리자앱에서 [네이버 연결] → 네이버 로그인 · 동의 → 관리자앱 주소로 돌아옴 (code · state) → 서버가 토큰으로 바꿈
++ *  - 갱신용 토큰(refresh_token)은 암호화해서 스크립트 속성 NC_RT 에만 둔다 · 접근 토큰은 50분 기억 (cache)
++ *  - 글쓰기: POST openapi.naver.com/v1/cafe/{clubid}/menu/{menuid}/articles · 제목·내용은 UTF-8 로 한 번 인코딩한 것을 다시 인코딩 (네이버 설명서: UTF-8 encode 후 MS949 재 encode)
++ *  - 올린 글은 API 로 고치거나 지울 수 없다 → 화면에서 미리 알림
++ */
++const NC = { RT: 'NC_RT', INFO: 'NC_INFO', LOG: 'NC_LOG' };
++
++function ncKeys_() { const p = props_(); return { id: str_(p.NAVER_ID), secret: str_(p.NAVER_SECRET) }; }
++function ncInfo_() { try { return JSON.parse(props_()[NC.INFO] || 'null') || null; } catch (e) { return null; } }
++function ncSetProps_(o) {
++  const P = PropertiesService.getScriptProperties();
++  Object.keys(o).forEach(function (k) { if (o[k] == null) P.deleteProperty(k); else P.setProperty(k, o[k]); });
++  _props = null;
++}
++function ncLogAdd_(x) {
++  let L = [];
++  try { L = JSON.parse(props_()[NC.LOG] || '[]') || []; } catch (e) { L = []; }
++  L.unshift(x);
++  ncSetProps_({ NC_LOG: JSON.stringify(L.slice(0, 20)) });
++}
++/** 네이버 토큰 주소 (POST · 폼) → JSON */
++function ncTokenCall_(params) {
++  const res = UrlFetchApp.fetch('https://nid.naver.com/oauth2.0/token', { method: 'post', muteHttpExceptions: true, payload: params });
++  let j = {};
++  try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) { j = {}; }
++  return j;
++}
++/** 게시판 주소 → { club, menu } (새 카페 주소 · 예전 주소 · "카페번호/게시판번호") */
++function ncBoard_(s) {
++  let t = str_(s);
++  try { t = decodeURIComponent(decodeURIComponent(t)); } catch (e) { /* 그대로 */ }
++  let m = t.match(/cafes\/(\d+)\/menus\/(\d+)/);
++  if (m) return { club: m[1], menu: m[2] };
++  const c = t.match(/clubid=(\d+)/i), u = t.match(/menuid=(\d+)/i);
++  if (c && u) return { club: c[1], menu: u[1] };
++  m = t.match(/^\s*(\d{3,})\s*[\/,\s]\s*(\d{1,6})\s*$/);
++  if (m) return { club: m[1], menu: m[2] };
++  return null;
++}
++/** 접근 토큰 (기억 → 없으면 갱신 토큰으로 새로 받음) */
++function ncAccess_(fresh) {
++  const c = cache_();
++  if (!fresh) { const hit = c.get('nc:at'); if (hit) return hit; }
++  const k = ncKeys_(), enc = props_()[NC.RT];
++  if (!k.id || !k.secret) fail_('네이버 앱 키가 아직 없습니다.');
++  if (!enc) fail_('네이버 연결이 필요합니다.');
++  let rt = '';
++  try { rt = decrypt_(enc); } catch (e) { rt = ''; }
++  if (!rt) fail_('네이버 연결 정보를 읽지 못했습니다. 다시 연결해 주세요.');
++  const j = ncTokenCall_({ grant_type: 'refresh_token', client_id: k.id, client_secret: k.secret, refresh_token: rt });
++  if (!j.access_token) {
++    const info = ncInfo_() || {};
++    info.err = '토큰 갱신 실패 (' + str_(j.error) + ' ' + str_(j.error_description).slice(0, 80) + ')'; info.errAt = nowText_();
++    ncSetProps_({ NC_INFO: JSON.stringify(info) });
++    fail_('네이버 다시 연결이 필요합니다. (' + str_(j.error_description || j.error || '토큰 갱신 실패').slice(0, 80) + ')');
++  }
++  if (j.refresh_token && j.refresh_token !== rt) ncSetProps_({ NC_RT: encrypt_(j.refresh_token) });
++  c.put('nc:at', j.access_token, Math.max(60, Math.min(3000, (Number(j.expires_in) || 3600) - 300)));
++  return j.access_token;
++}
++function ncStatus_() {
++  const k = ncKeys_(), info = ncInfo_();
++  let log = [];
++  try { log = JSON.parse(props_()[NC.LOG] || '[]') || []; } catch (e) { log = []; }
++  return { ok: true, keys: !!(k.id && k.secret), idSet: !!k.id, secretSet: !!k.secret, connected: !!props_()[NC.RT], info: info, log: log };
++}
++/** [네이버 연결] 누르기 전: 로그인 화면 주소에 넣을 client_id · state */
++function adm_ncStatus(token) {
++  return run_(function () { requireAdmin_(token); return ncStatus_(); });
++}
++function adm_ncStart(token) {
++  return run_(function () {
++    const a = requireAdmin_(token), k = ncKeys_();
++    if (!k.id || !k.secret) fail_('네이버 앱 키가 아직 없습니다. (수파베이스 비밀값 RUNNER_NAVER_ID · RUNNER_NAVER_SECRET)');
++    const state = 'nc' + Utilities.getUuid().replace(/-/g, '').slice(0, 20);
++    cache_().put('nc:st:' + state, String(a.id), 900);
++    return { ok: true, clientId: k.id, state: state };
++  });
++}
++/** 네이버에서 돌아온 code · state → 토큰 받아 보관 */
++function adm_ncConnect(token, code, state) {
++  return run_(function () {
++    const a = requireAdmin_(token), k = ncKeys_();
++    code = str_(code); state = str_(state);
++    if (!code || !/^nc[0-9a-f]{20}$/.test(state)) fail_('네이버에서 돌아온 정보가 이상합니다. 다시 연결해 주세요.');
++    const c = cache_(), who = c.get('nc:st:' + state);
++    if (!who) fail_('연결 시간이 지났습니다 (15분). 다시 연결해 주세요.');
++    c.remove('nc:st:' + state);
++    const j = ncTokenCall_({ grant_type: 'authorization_code', client_id: k.id, client_secret: k.secret, code: code, state: state });
++    if (!j.access_token || !j.refresh_token) fail_('네이버 토큰을 받지 못했습니다 (' + str_(j.error_description || j.error || '응답 없음').slice(0, 100) + ')');
++    let name = '';
++    try {
++      const pr = UrlFetchApp.fetch('https://openapi.naver.com/v1/nid/me', { headers: { Authorization: 'Bearer ' + j.access_token }, muteHttpExceptions: true });
++      const pj = JSON.parse(pr.getContentText() || '{}'), r = pj.response || {};
++      name = str_(r.nickname || r.name).slice(0, 40);
++    } catch (e) { name = ''; }
++    ncSetProps_({ NC_RT: encrypt_(j.refresh_token), NC_INFO: JSON.stringify({ at: nowText_(), by: a.name, name: name }) });
++    c.put('nc:at', j.access_token, Math.max(60, Math.min(3000, (Number(j.expires_in) || 3600) - 300)));
++    logAdmin_(a, '네이버 연결', name || '', '');
++    return ncStatus_();
++  });
++}
++function adm_ncDisconnect(token) {
++  return run_(function () {
++    const a = requireAdmin_(token), k = ncKeys_();
++    try { const at = ncAccess_(false); ncTokenCall_({ grant_type: 'delete', client_id: k.id, client_secret: k.secret, access_token: at, service_provider: 'NAVER' }); } catch (e) { /* 끊기는 그대로 */ }
++    cache_().remove('nc:at');
++    ncSetProps_({ NC_RT: null, NC_INFO: null });
++    logAdmin_(a, '네이버 연결 끊기', '', '');
++    return ncStatus_();
++  });
++}
++/** 두 번 인코딩 (네이버 카페 글쓰기 설명서) · how = 1 이면 한 번만 */
++function ncEnc_(s, how) { const once = encodeURIComponent(s); return how === 1 ? once : encodeURIComponent(once); }
++/** 글 1건 올리기 → { ok, url, id } 또는 { ok:false, msg } */
++function ncPost_(board, subject, content, open, how) {
++  const body = 'subject=' + ncEnc_(subject, how) + '&content=' + ncEnc_(content, how) + (open ? '&openyn=true' : '');
++  const go = function (at) {
++    return UrlFetchApp.fetch('https://openapi.naver.com/v1/cafe/' + board.club + '/menu/' + board.menu + '/articles', { method: 'post', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + at }, contentType: 'application/x-www-form-urlencoded', payload: body });
++  };
++  let res = go(ncAccess_(false));
++  if (res.getResponseCode() === 401) res = go(ncAccess_(true));
++  let j = {};
++  try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) { j = {}; }
++  const m = j.message || {}, r = m.result || {};
++  if (res.getResponseCode() === 200 && String(m.status) === '200') return { ok: true, url: str_(r.articleUrl), id: str_(r.articleId) };
++  const er = m.error || {};
++  const code = str_(er.code || j.errorCode), msg = str_(er.msg || j.errorMessage || res.getContentText()).slice(0, 160);
++  return { ok: false, http: res.getResponseCode(), code: code, msg: '네이버 오류 ' + res.getResponseCode() + (code ? ' / ' + code : '') + (msg ? ' — ' + msg : '') };
++}
++/** 테스트 글 1건 (화면에서 확인을 누른 뒤) */
++function adm_ncTest(token, o) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    o = o || {};
++    const board = ncBoard_(o.board);
++    if (!board) fail_('게시판 주소를 알아보지 못했습니다. 카페에서 게시판을 열고 주소창 주소를 그대로 붙여 넣어 주세요.');
++    const subject = str_(o.subject).trim(), text = str_(o.content).trim();
++    if (!subject) fail_('제목을 넣어 주세요.');
++    if (!text) fail_('내용을 넣어 주세요.');
++    if (subject.length > 100) fail_('제목은 100자까지입니다.');
++    if (text.length > 20000) fail_('내용이 너무 깁니다.');
++    const html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
++    const how = Number(o.how) === 1 ? 1 : 2;
++    const r = ncPost_(board, subject, html, !!o.open, how);
++    ncLogAdd_({ at: nowText_(), by: a.name, club: board.club, menu: board.menu, subject: subject.slice(0, 60), ok: !!r.ok, url: r.url || '', err: r.ok ? '' : r.msg, how: how, test: true });
++    logAdmin_(a, '네이버 카페 테스트 글', board.club + '/' + board.menu, r.ok ? r.url : r.msg);
++    return Object.assign({ board: board }, r);
++  });
++}

@@ -6,8 +6,8 @@
 import postgres from 'npm:postgres@3.4.7';
 
 const ENGINE_URL = 'https://runyjh.github.io/runner-sb/engine.js';
-const ENGINE_SHA256 = 'a8f6dca0f9058ba73aa00c0afff5a914d83320777fa204c09d74239ce1b20cd1';
-const ENGINE_OLD: string[] = ["925169940fc4ed78479c0d5623efeeb236845a78c6ce5be7ff646c967f5d0be5"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
+const ENGINE_SHA256 = '794db98eb641097f403481e4add78030616fee938ad000789915584db8d9e27a';
+const ENGINE_OLD: string[] = ["a8f6dca0f9058ba73aa00c0afff5a914d83320777fa204c09d74239ce1b20cd1"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
 const ORIGINS = ['https://runyjh.github.io'];
 const SB_URL = Deno.env.get('SUPABASE_URL')!, ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 3, prepare: false, idle_timeout: 30, connect_timeout: 10 });
@@ -99,7 +99,7 @@ const mig = {
   props: async (p: Record<string, string>) => { const ks = Object.keys(p).filter((k) => MIG_PROPS.includes(k) && /^[A-Za-z0-9_-]{10,}$/.test(String(p[k]))); for (const k of ks) await sql`insert into public.sb_props (k, v) values (${k}, ${String(p[k])}) on conflict (k) do update set v = excluded.v`; return ks; }
 };
 const secrets: Record<string, string> = {};
-for (const k of ['ENC_KEY', 'MAC_KEY', 'PEPPER', 'FCM_SA']) { const v = Deno.env.get('RUNNER_' + k); if (v) secrets[k] = v.trim(); }
+for (const k of ['ENC_KEY', 'MAC_KEY', 'PEPPER', 'FCM_SA', 'NAVER_ID', 'NAVER_SECRET'] /* (S621) 네이버 카페 글쓰기 앱 키 */) { const v = Deno.env.get('RUNNER_' + k); if (v) secrets[k] = v.trim(); }
 
 const hex = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, '0')).join('');
 let coreP: Promise<any> | null = null, coreStaleAt = 0;
