@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const root = process.argv[2] || '/home/claude/runner-allinone';
 const s = fs.readFileSync(path.join(root, 'src/Admin.html'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok', m); };
-const i = s.indexOf("} else if (TAB === 'app') {"), j = s.indexOf("const ST = new Map(drv.map", i);
+const i = s.indexOf("} else if (TAB === 'app') {"), j = s.indexOf("const ali = (D.alias", i);
 ok(i > 0 && j > i, 'stOf 찾음');
 const src = s.slice(i, j);
 const m = src.match(/const stOf = \(x\) => \{[\s\S]*?o \}; \};/);

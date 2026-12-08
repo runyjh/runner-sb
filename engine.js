@@ -20627,6 +20627,11 @@ function adm_seenList(token) {
     const seenAl = seenAliasIds_();
     const drivers = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seenAl[String(o.id)]; })
       .map(function (o) { return { id: String(o.id), name: o.name, camp: short(cn[o.schCampId] || o.schCamp || ''), title: titleOf_(o) || '', mc: mustChange_(o) ? 1 : 0, lg: LG[String(o.id)] || 0, gone: seenGone_(o, today) ? 1 : 0 }; }); // (S425) gone = 퇴사일이 지남 → 화면이 「안 봄 · 미확인 · 앱 안 엶」 수에서 뺌 (알림 대상 seenUnseen_ 과 같게)
+    // (S631) 명의만 있는 기사(실제 근무자가 따로 있음): 챙길 사람에는 안 넣지만, 앱을 쓰는 경우 「기사앱 상태」에는 보이게 따로 내려 줌
+    const nameOf = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) nameOf[String(o.id)] = str_(o.name); });
+    const alias = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && seenAl[String(o.id)] && !seenGone_(o, today); })
+      .map(function (o) { return { id: String(o.id), name: o.name, camp: short(cn[o.schCampId] || o.schCamp || ''), title: '', mc: mustChange_(o) ? 1 : 0, lg: LG[String(o.id)] || 0, alias: 1, worker: nameOf[seenAl[String(o.id)]] || '' }; });
+    const ids2 = drivers.concat(alias).map(function (d) { return d.id; });
     const lim = Utilities.formatDate(new Date(Date.now() - 60 * 86400000), CFG.TZ, 'yyyy-MM-dd');
     const notices = noticeAll_().filter(function (n) { return n.status === NST.ON && (!n.end || n.end >= lim); }).sort(function (x, y) { const p = x.start || x.createdAt, q = y.start || y.createdAt; return p < q ? 1 : p > q ? -1 : 0; }).slice(0, 60)
       .map(function (n) { return { id: n.id, title: n.title, date: (n.start || n.createdAt || '').slice(0, 10), targets: noticeTargets_(n.target), targetDrv: n.targetDrv || [], live: noticeLive_(n, today), important: n.important }; });
@@ -20637,7 +20642,7 @@ function adm_seenList(token) {
         if (o.kind === SEEN_KIND.SCH && !str_(o.ackAt) && !seenWeekOk_(o.key, today)) r.skip = 1;
         return r;
       });
-    return { ok: true, today: today, drivers: drivers, notices: notices, rows: rows, act: onlineMap_(drivers.map(function (d) { return d.id; })), now: Date.now(), nowMs: ONLINE.NOW_MS, remind: seenRemindMap_(), pushOff: pushOffMap_(drivers.map(function (d) { return d.id; })), appSt: appStateMap_(), items: (function () { const I = seenItems_(); Object.keys(I).forEach(function (id) { I[id].items.forEach(function (y) { delete y.sg; }); }); return I; })(), menus: SEEN_MENU, clr: (function () { const c = seenClr_(); return c.at ? { at: c.at, by: c.by, menu: c.menu, n: c.n, people: c.people, undo: !!c.prev } : null; })(), clrMenus: SEEN_CLR.MENUS, rule: { noticeDays: SEEN_RULE.NOTICE_DAYS, autoMax: SEEN_RULE.AUTO_MAX, callDays: SEEN_RULE.CALL_DAYS, autoHour: (typeof FR !== 'undefined' && FR.HOUR) || 18 }, bak: (function () { try { const b = JSON.parse(props_().SEEN_BAK || 'null'); return b ? { at: b.at, n: (b.rows || []).length } : null; } catch (e) { return null; } })() };
+    return { ok: true, today: today, drivers: drivers, alias: alias, notices: notices, rows: rows, act: onlineMap_(ids2), now: Date.now(), nowMs: ONLINE.NOW_MS, remind: seenRemindMap_(), pushOff: pushOffMap_(ids2), appSt: appStateMap_(), items: (function () { const I = seenItems_(); Object.keys(I).forEach(function (id) { I[id].items.forEach(function (y) { delete y.sg; }); }); return I; })(), menus: SEEN_MENU, clr: (function () { const c = seenClr_(); return c.at ? { at: c.at, by: c.by, menu: c.menu, n: c.n, people: c.people, undo: !!c.prev } : null; })(), clrMenus: SEEN_CLR.MENUS, rule: { noticeDays: SEEN_RULE.NOTICE_DAYS, autoMax: SEEN_RULE.AUTO_MAX, callDays: SEEN_RULE.CALL_DAYS, autoHour: (typeof FR !== 'undefined' && FR.HOUR) || 18 }, bak: (function () { try { const b = JSON.parse(props_().SEEN_BAK || 'null'); return b ? { at: b.at, n: (b.rows || []).length } : null; } catch (e) { return null; } })() };
   });
 }
 // ───── 기사앱 접속 중 · 마지막 활동 시각 ─────
