@@ -5,7 +5,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
 const OUT = process.argv[2] || path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
 ok(/\.menu \.tile > \.ti \{ height: 32px; display: flex; align-items: center; \}/.test(html) && /\.menu \.tile > \.ti \.pmi \{ width: 30px; height: 30px; vertical-align: 0; \}/.test(html), '1 타일 아이콘 칸 높이 고정 · 품앗이 그림 30px');
-ok(/\.menu \.bdtile \.ti \{ display: inline; font-size: 20px;/.test(html) && /<b><i class="ti">💬<\/i>자유게시판<\/b>/.test(html), '2 자유게시판 줄 아이콘(제목 안)은 그대로');
+ok(/\.menu \.bdtile \.ti \{ display: inline; font-size: 20px;/.test(html) && /<b><i class="ti( hc-s)?">(💬|<svg class="hi"[^]*?<\/svg>)<\/i>자유게시판<\/b>/.test(html) /* (S634) 선 아이콘 */, '2 자유게시판 줄 아이콘(제목 안)은 그대로');
 (async () => {
   let pw; try { pw = require('/opt/npm-tools/node_modules/playwright'); } catch (e) { console.log('SKIP 3 브라우저 없음'); return; }
   const css = html.match(/<style>([\s\S]*?)<\/style>/)[1], tiles = html.match(/<button class="tile" id="mSched"[\s\S]*?id="mMy"[^]*?<\/button>/)[0];
