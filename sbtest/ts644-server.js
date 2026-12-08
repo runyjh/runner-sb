@@ -26,11 +26,11 @@ try {
   try { var P0 = stlPnl_('2026-11', { drivers: [], company: {} }); out.pnl0 = [P0.staff, P0.staffN]; } catch (e) { out.pnl0 = String(e.message || e); }
   out.tp0 = (adm_stlTaxPack('x', ['2026-11'], '').staff || []).filter(function (x) { return x.name === '쉬는직원'; }).length;
   // 4-0 지급 완료도 옛 화면이면 막음
-  out.p40 = adm_payPaid('x', '2026-11', [], true, '2026-12-10', out.d1.stamp);
+  out.p40 = adm_payPaid('x', '2026-11', ['가족직원', '쉬는직원', '삼삼직원'], true, '2026-12-10', out.d1.stamp);
   // 4 지급 완료: 한 줄이라도 확정 전이면 아무것도 안 바꿈
   var all = stlRead_('stl_payroll').map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; }); return o; });
   all.forEach(function (r) { if (r.name === '삼삼직원') r.status = '작성'; }); stlWriteAll_('stl_payroll', all);
-  out.p4 = adm_payPaid('x', '2026-11', [], true, '2026-12-10', adm_payList('x', '2026-11').stamp); out.p4n = adm_payPaid('x', '2026-11', [], true, '2026-12-10');
+  out.p4 = adm_payPaid('x', '2026-11', ['가족직원', '쉬는직원', '삼삼직원'], true, '2026-12-10', adm_payList('x', '2026-11').stamp); out.p4n = adm_payPaid('x', '2026-11', ['가족직원', '쉬는직원', '삼삼직원'], true, '2026-12-10');
   out.p4st = stlRead_('stl_payroll').filter(function (r) { return r.month === '2026-11'; }).map(function (r) { return r.status; });
   all.forEach(function (r) { if (r.name === '삼삼직원') r.status = '확정'; }); stlWriteAll_('stl_payroll', all);
   // 5 통장 출금: 이름이 다른 「직원 급여」 출금 · 24일 이전 출금은 아님 / 이름 맞고 기간 안이면 맞음

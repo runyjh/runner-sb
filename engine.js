@@ -15051,7 +15051,7 @@ function payBankHit_(month, list) {
   list.forEach(function (x) {
     if (!(x.net > 0)) return;
     const names = []; [x.name, x.holder].forEach(function (n) { n = str_(n).replace(/\s+/g, ' ').trim(); if (n) names.push(n, n.replace(/ /g, '')); }); // (S647) 「홍 길동」 · 「홍길동」 둘 다
-    const r = rows.filter(function (b) { const d = str_(b.date).slice(0, 10); return !used[b.key + '|' + b.date + '|' + b.time + '|' + b.amt] && b.io === '출금' && d >= from && d <= to && Math.abs(Math.abs(stlNum_(b.amt)) - x.net) <= 10 && names.some(function (n) { return payNameIn_(str_(b.memo), n) || str_(b.refName).replace(/\s+/g, '') === n; }); })[0];
+    const r = rows.filter(function (b) { const d = str_(b.date).slice(0, 10), memo2 = str_(b.memo).replace(/\s+/g, ''); /* (S648) 「홍 길동」 메모 ↔ 「홍길동」 등록명 */ return !used[b.key + '|' + b.date + '|' + b.time + '|' + b.amt] && b.io === '출금' && d >= from && d <= to && Math.abs(Math.abs(stlNum_(b.amt)) - x.net) <= 10 && names.some(function (n) { return payNameIn_(str_(b.memo), n) || (n.indexOf(' ') < 0 && payNameIn_(memo2, n)) || str_(b.refName).replace(/\s+/g, '') === n; }); })[0];
     if (r) used[r.key + '|' + r.date + '|' + r.time + '|' + r.amt] = 1;
     if (r) hit[x.name] = { date: str_(r.date), memo: str_(r.memo) };
   });
@@ -15081,7 +15081,7 @@ function payFolder_() {
 }
 /** (S644) 그 달 저장 상태 표시 — 다른 창에서 저장 · 확정 · 지급 완료하면 바뀜 */
 function payStamp_(month) { // (S647) 금액 · 직원 탭 계좌까지 — 시트를 직접 고쳐도 옛 화면으로 저장 · 이체 파일 · 지급 완료를 못 하게
-  const st = {}; try { payStaffOf_(month).forEach(function (s) { st[s.name] = [s.bank, s.account, s.holder].join('/'); }); } catch (e) { /* 직원 탭 없음 */ }
+  const st = {}; try { payStaffOf_(month).forEach(function (s) { st[s.name] = [s.bank, s.account, s.holder, s.pay].join('/'); }); } /* (S648) 월 급여(초안 원천)도 */ catch (e) { /* 직원 탭 없음 */ }
   return payRowsOf_(month).map(function (x) { return [x.name, x.status, x.at, x.paidAt].concat(PAY_NUM.map(function (k) { return x[k]; }), [st[x.name] || '']).join('|'); }).sort().join(';') + '#' + Object.keys(st).sort().map(function (n) { return n + '=' + st[n]; }).join(';');
 }
 /** 화면: 그 달 급여 (없으면 지난달 줄을 복사한 초안 · 지난달도 없으면 직원 탭 월 급여로) */
@@ -15153,6 +15153,7 @@ function adm_payPaid(token, month, names, on, date, stamp) {
   return run_(function () {
     const a = requireAdmin_(token);
     if (!stlMonthOk_(month)) fail_('귀속월을 확인해 주세요.');
+    if (on && !(Array.isArray(names) && names.length)) fail_('지급 완료로 체크할 직원을 골라 주세요.'); // (S648) 빈 명단 = 전원 으로 보지 않음 (지급 완료 풀기는 전원 가능)
     const d = str_(date) || todayText_();
     if (on && !/^\d{4}-\d{2}-\d{2}$/.test(d)) fail_('지급일을 확인해 주세요.');
     const lock = scriptLock_(); lock.waitLock(20000);
@@ -26886,7 +26887,7 @@ function tiAutoClose_(a, month, res) {
       if (!tiAutoShape_(o, mm)) { out.manual.push(d.name); return; }
       const oo = tiOut_(o);
       Object.assign(t, { date: oo.date || t.date, kind: oo.kind, pub: oo.pub, note: oo.note, book1: oo.book1, book2: oo.book2, serial: oo.serial });
-      t.items[0].md = oo.items[0] && str_(oo.items[0].md) ? t.date.slice(5) : ''; // (S647) 품목 월일이 비어 있던 계산서는 비운 채로
+      t.items[0].md = t.date.slice(5); // (S648) 되돌림: tiRow_ 가 빈 품목 월일을 작성일로 채우는 것이 원래 규칙 (빈 칸 = 작성일)
       const row = tiRow_(t); row.updatedAt = now; row.admin = a.name;
       writeFields_(SH.TAXINV, o._row, row);
       out.fixed.push({ id: d.ids[0], ids: d.ids, name: d.name, from: from, to: d.invoice, alert: oo.pub });

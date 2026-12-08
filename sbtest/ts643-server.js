@@ -16,7 +16,7 @@ try {
   out.s2 = adm_paySave('x', '2026-11', out.d1.rows.map(function (x) { return x; }), '확정', S('2026-11'));
   out.p0 = adm_paySave('x', '2026-11', out.d1.rows, '작성', S('2026-11')).ok;
   adm_paySave('x', '2026-11', out.d1.rows, '확정', S('2026-11'));
-  out.paid = adm_payPaid('x', '2026-11', [], true, '2026-12-10', S('2026-11'));
+  out.paid = adm_payPaid('x', '2026-11', ['가족직원', '일반직원'], true, '2026-12-10', S('2026-11'));
   out.again = adm_paySave('x', '2026-11', out.d1.rows, '작성', S('2026-11'));
   out.d2 = adm_payList('x', '2026-11');
   out.d3 = adm_payList('x', '2026-12');

@@ -23,6 +23,10 @@ try {
   // 3 고른 직원만 지급 완료
   out.p3 = adm_payPaid('x', '2026-11', ['갑직원'], true, '2026-12-10', S('2026-11'));
   out.st3 = stlRead_('stl_payroll').filter(function (r) { return r.month === '2026-11'; }).map(function (r) { return r.name + ':' + r.status; }).sort();
+  out.empty = adm_payPaid('x', '2026-11', [], true, '2026-12-10', S('2026-11'));
+  var s2 = S('2026-11');
+  stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).map(function (r) { if (r.name === '을직원') r.pay = '1100000'; return r; }));
+  out.payChg = adm_payPaid('x', '2026-11', ['을직원'], true, '2026-12-10', s2);
   // 4 상쇄 줄(지급 0원)은 다음 달 초안에 안 옮김
   adm_paySave('x', '2027-03', [row('갑직원', 0, 50000, -50000)], '작성', S('2027-03'));
   out.d4 = adm_payList('x', '2027-04').rows.filter(function (x) { return x.name === '갑직원'; })[0];
@@ -34,6 +38,8 @@ requireAdmin_ = oa; JSON.stringify(out);`);
   ok(a.zero && a.zero.ok, '1 전원 0원인 달도 확정 (손익이 직원 탭 월 급여로 다시 세지 않게) ' + JSON.stringify(a.zero));
   ok(a.amt && a.amt.ok === false && a.acct && a.acct.ok === false, '2 시트에서 금액 · 직원 계좌를 바꾸면 옛 화면으로 지급 완료 못 함');
   ok(a.p3 && a.p3.ok && JSON.stringify(a.st3) === JSON.stringify(['갑직원:지급완료', '을직원:확정']), '3 고른 직원만 지급 완료 ' + JSON.stringify(a.st3));
+  ok(a.empty && a.empty.ok === false && /골라/.test(a.empty.msg), '3-2 빈 명단은 전원으로 보지 않음 (옛 화면 요청 막음)');
+  ok(a.payChg && a.payChg.ok === false, '3-3 직원 탭 월 급여를 바꿔도 옛 화면 막음');
   ok(a.d4 && a.d4.base === 1000000 && a.d4.net === 1000000, '4 상쇄 줄(지급 0원)은 다음 달 초안에 안 옮김 · 직원 탭 월 급여로');
   ok(JSON.stringify(a.nm) === '[false,true,true,true,true]', '5 통장 이름: 「민수」≠김민수 · 「급여김민수」 OK · 공백 이름 ' + JSON.stringify(a.nm));
 })();

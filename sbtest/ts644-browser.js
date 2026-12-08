@@ -37,6 +37,11 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   const bc = await p.$eval(sel('other'), (x) => x.style.borderColor + '|' + x.value);
   dlg.length = 0; await p.click('#prSave'); await p.waitForTimeout(800);
   ok(/50000-1000/.test(bc) && /rgb\(192, 57, 43\)|#c0392b/.test(bc) && dlg.some((m) => /숫자를 확인/.test(m)), '5-2 숫자 사이 「-」(50000-1000)는 빨간 칸 · 저장 안 함 (예전: −5천만 원대로 읽음) ' + bc);
+  // (S648) 일부만 지급 완료한 달: 남은 직원의 이체 파일 · 지급 완료 단추가 그대로 있어야 함 (예전: 첫 줄 상태만 봐서 사라짐)
+  await ev(p, "var cp = function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; }); return o; }; stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).filter(function (r) { return r.name !== '둘째직원'; }).concat([{ name: '둘째직원', kind: '근로소득', related: 'Y', pay: '1000000', bank: '우리', account: '1002-9', from: '2026-01' }])); var oa = requireAdmin_; requireAdmin_ = function () { return { name: 't' }; }; var L = adm_payList('x', '2026-05'); adm_paySave('x', '2026-05', L.rows, '확정', L.stamp); adm_payPaid('x', '2026-05', [L.rows[0].name], true, '2026-06-10', adm_payList('x', '2026-05').stamp); requireAdmin_ = oa; 'ok'");
+  await p.evaluate(() => { const m = document.querySelector('#prMonth'); m.value = '2026-05'; m.dispatchEvent(new Event('change')); });
+  await p.waitForTimeout(3000);
+  ok(await p.$('#prBulk') !== null && await p.$('#prPaid') !== null && await p.$('#prUnpaid') !== null && await p.$('#prUndo') === null, '5-3 일부 지급 완료 뒤에도 남은 직원 이체 파일 · 지급 완료 단추 있음 ' + await p.$eval('#prCount', (x) => x.textContent));
   ok(!errs.length, '6 화면 오류 없음 ' + errs.join(' | '));
   await b.close();
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

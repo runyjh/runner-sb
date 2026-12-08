@@ -12,7 +12,7 @@ try {
   out.s1 = adm_paySave('x', '2026-11', [row('상쇄직원', 0, 50000, -50000), row('쉰직원', 0, 0, 0)], '확정', S('2026-11'));
   var P = stlPnl_('2026-11', { drivers: [], company: {} }); out.pnl = [P.staff, P.staffWht, P.staffN];
   out.tp = (adm_stlTaxPack('x', ['2026-11'], '').staff || []).filter(function (x) { return x.name === '상쇄직원' || x.name === '쉰직원'; }).map(function (x) { return [x.name, x.pay, x.wht]; });
-  out.noStamp = [adm_paySave('x', '2026-11', [row('상쇄직원', 0, 0, 0)], '작성'), adm_payPaid('x', '2026-11', [], true, '2026-12-10')];
+  out.noStamp = [adm_paySave('x', '2026-11', [row('상쇄직원', 0, 0, 0)], '작성'), adm_payPaid('x', '2026-11', ['상쇄직원'], true, '2026-12-10')];
   out.next = adm_payList('x', '2026-12').rows.filter(function (x) { return x.name === '쉰직원'; })[0];
   out.nm = [payNameIn_('급여 김민수', '김민수'), payNameIn_('급여김민수', '김민수'), payNameIn_('김민수 급여', '김민'), payNameIn_('Anna pay', 'Ann'), payNameIn_('pay Ann', 'Ann'), payNameIn_('(주)러너 김민수11월', '김민수')];
 } catch (e) { out.err = String(e.stack || e); }
