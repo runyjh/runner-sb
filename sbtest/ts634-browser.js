@@ -33,6 +33,11 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.click('#hmBell'); await p.waitForTimeout(1200);
   ok(await p.$eval('#v-pmalerts', (x) => x.classList.contains('on')), '10 종을 누르면 알림');
   if (process.env.SHOT) { await p.click('#pmBack, #paBack').catch(() => {}); await p.evaluate(() => { try { history.back(); } catch (e) {} }); await p.waitForTimeout(1500); await p.screenshot({ path: process.env.SHOT }); }
+  // (S636) 로그인한 채로 새로고침해도 다음 출근 카드가 채워짐
+  await p.evaluate(() => { try { sessionStorage.removeItem('runner.view'); } catch (e) {} });
+  await p.goto('http://127.0.0.1:8765/runner-sb/'); await p.waitForSelector('#hmDay', { state: 'visible', timeout: 30000 }); await p.waitForTimeout(5000);
+  const rr = await p.$eval('#hmDayR', (x) => x.textContent);
+  ok(/군포1 212C · 212D/.test(rr), '12 새로고침 뒤에도 다음 출근 카드 채워짐 (' + rr + ')');
   ok(!errs.length, '11 화면 오류 없음 ' + errs.slice(0, 2).join(' | '));
   await b.close();
 })().catch((e) => { console.log('ERR', e.message.slice(0, 800)); process.exitCode = 1; });
