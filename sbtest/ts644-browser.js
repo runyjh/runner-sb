@@ -23,7 +23,7 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   const row = (await p.$$eval('#prTbl [data-pri]', (rs) => rs.map((r) => r.innerText))).findIndex((t) => /화면직원/.test(t));
   const sel = (k) => '#prTbl [data-pri="' + row + '"] [data-prk="' + k + '"]';
   const set = async (k, v) => { await p.fill(sel(k), String(v)); await p.dispatchEvent(sel(k), 'input'); };
-  await set('base', 2300000); await set('free', 0); await set('health', 100000); await set('incTax', '-50000');
+  await set('base', 2300000); await set('free', 0); await set('health', 100000); await set('incTax', '0-50000'); /* (S645) 0 뒤에 - 를 쳐도 */
   const net = await p.$eval('#prTbl [data-pri="' + row + '"] [data-prnet]', (x) => x.textContent);
   const tot = await p.$eval('#prTbl [data-prt="net"]', (x) => x.textContent);
   ok(net === '2,250,000', '2 소득세 마이너스(환급)를 실지급에 더함: ' + net);

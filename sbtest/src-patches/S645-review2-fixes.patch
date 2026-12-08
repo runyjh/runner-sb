@@ -1,0 +1,195 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index ab00bcf..eed68cb 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -19719,7 +19719,7 @@
+   const PR_COLS = [['base', '과세 지급'], ['free', '비과세'], ['pension', '국민연금'], ['health', '건강보험'], ['care', '장기요양'], ['employ', '고용보험'], ['incTax', '소득세'], ['locTax', '지방소득세'], ['other', '기타 공제']];
+   const PR_DED = ['pension', 'health', 'care', 'employ', 'incTax', 'locTax', 'other'];
+   const prW = (v) => (Math.round(Number(v) || 0)).toLocaleString('ko-KR');
+-  const prNum = (v) => { const t = String(v == null ? '' : v).replace(/[^\d-]/g, ''); return Number(t.replace(/(?!^)-/g, '')) || 0; }; /* (S644) 연말정산 환급 등 마이너스(-) 유지 */
++  const prNum = (v) => { const t = String(v == null ? '' : v), n = Number(t.replace(/\D/g, '')) || 0; return /[-−]/.test(t) ? -n : n; }; /* (S644 · S645) 환급 마이너스(-) 유지 — 「-」가 어디에 있어도 (예: 0 뒤에 -50000) */
+   function prDefMonth() { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() - 1, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } /* 기본 = 지난달분 급여 */
+   function prCalc(x) { const ded = PR_DED.reduce((s, k) => s + (Number(x[k]) || 0), 0); x.ded = ded; x.gross = (Number(x.base) || 0) + (Number(x.free) || 0); x.net = x.gross - ded; return x; }
+   function prLoad() {
+@@ -19754,10 +19754,10 @@
+   function prSave(status) {
+     if (PR.busy) return; const rows = prRead();
+     if (status === '확정') {
+-      const ys = rows.map((x) => prCalc(Object.assign({}, x))), empty = PR.d.rows.filter((x, i) => !ys[i].gross && !ys[i].ded).map((x) => x.name);
+-      const warn = PR.d.rows.map((x, i) => { const y = ys[i], w = []; if (!y.gross && !y.ded) return ''; if (x.kind === '근로소득' && !x.related && (!y.pension || !y.employ)) w.push('국민연금 · 고용보험 0원'); if (x.kind === '근로소득' && y.base > 0 && !y.health) w.push('건강보험 0원'); if (x.kind && x.kind !== '근로소득' && y.base > 0 && !y.incTax) w.push('소득세 0원'); if (!(y.net > 0)) w.push('실지급 0원 이하'); return w.length ? x.name + ' (' + w.join(' · ') + ')' : ''; }).filter(Boolean);
++      const ys = rows.map((x) => prCalc(Object.assign({}, x))), isEmpty = (i) => PR_COLS.every((c) => !Number(rows[i][c[0]])), empty = PR.d.rows.filter((x, i) => isEmpty(i)).map((x) => x.name);
++      const warn = PR.d.rows.map((x, i) => { const y = ys[i], w = []; if (isEmpty(i)) return ''; if (x.kind === '근로소득' && !x.related && (!y.pension || !y.employ)) w.push('국민연금 · 고용보험 0원'); if (x.kind === '근로소득' && y.base > 0 && !y.health) w.push('건강보험 0원'); if (x.kind && x.kind !== '근로소득' && y.base > 0 && !y.incTax) w.push('소득세 0원'); if (!(y.net > 0)) w.push('실지급 0원 이하'); return w.length ? x.name + ' (' + w.join(' · ') + ')' : ''; }).filter(Boolean);
+       const sum = ys.reduce((s, y) => s + y.net, 0), n = rows.length - empty.length;
+-      if (!confirm(PR.month + ' 급여를 확정할까요?\n실지급 합계 ' + prW(sum) + '원 (' + n + '명)\n\n대장 합계와 같은지 한 번 더 확인해 주세요.' + (empty.length ? '\n\n금액이 없는 ' + empty.join(', ') + ' 줄은 빼고 확정합니다.' : '') + (warn.length ? '\n\n⚠ 확인 필요: ' + warn.join(', ') : ''))) return;
++      if (!confirm(PR.month + ' 급여를 확정할까요?\n실지급 합계 ' + prW(sum) + '원 (' + n + '명)\n\n대장 합계와 같은지 한 번 더 확인해 주세요.' + (empty.length ? '\n\n이번 달 0원: ' + empty.join(', ') + ' (0원으로 확정 · 이체 안 함)' : '') + (warn.length ? '\n\n⚠ 확인 필요: ' + warn.join(', ') : ''))) return;
+     }
+     PR.busy = true;
+     api('adm_paySave', PR.month, rows, status, PR.d.stamp == null ? '' : PR.d.stamp).then((r) => { PR.busy = false; if (!r.ok) { if (/다른 창/.test(String(r.msg || ''))) alert(r.msg); return toast(r.msg); } toast(status === '확정' ? '확정했습니다.' : '저장했습니다.'); prLoad(); }).catch(() => { PR.busy = false; });
+@@ -19792,16 +19792,16 @@
+       const on = !!t.closest('#prPaid'); let d = '';
+       if (on) { const hit = PR.d.rows.map((x) => x.bankHit && x.bankHit.date).filter(Boolean)[0], noHit = PR.d.rows.filter((x) => x.net > 0 && !x.bankHit).map((x) => x.name); d = (prompt(PR.d.rows.length + '명을 지급 완료로 체크합니다.' + (noHit.length ? '\n⚠ 통장 출금 기록에서 아직 못 찾은 직원: ' + noHit.join(', ') + ' (이체했는지 확인해 주세요)' : '') + '\n\n지급일 (YYYY-MM-DD)', hit || ymdLocal(new Date())) || '').trim(); if (!d) return; } /* (S644) 오늘 = 내 컴퓨터 날짜 (예전: UTC라 아침 9시 전엔 어제) */
+       else if (!confirm('지급 완료를 풀까요?')) return;
+-      api('adm_payPaid', PR.month, [], on, d).then((r) => { if (!r.ok) return toast(r.msg); toast(on ? r.n + '명 지급 완료로 체크했습니다.' : '지급 완료를 풀었습니다.'); prLoad(); }).catch(() => {});
++      api('adm_payPaid', PR.month, [], on, d, PR.d.stamp == null ? '' : PR.d.stamp).then((r) => { if (!r.ok) { if (/다른 창/.test(String(r.msg || ''))) { alert(r.msg); prLoad(); } return toast(r.msg); } toast(on ? r.n + '명 지급 완료로 체크했습니다.' : '지급 완료를 풀었습니다.'); prLoad(); }).catch(() => {});
+       return;
+     }
+     if (t.closest('#prBulk')) {
+       const rows = [], skip = []; let sum = 0;
+-      PR.d.rows.forEach((x) => { const dg = String(x.account || '').replace(/\D/g, ''); if (!dg || !(x.net > 0)) { skip.push(x.name); return; } sum += x.net; rows.push([payBankName(x.bank), { v: dg, txt: true }, x.net, x.holder || x.name, '', '', '러너 급여', String(x.name).slice(0, 10)]); });
++      PR.d.rows.forEach((x) => { const dg = String(x.account || '').replace(/\D/g, ''); if (!(x.net > 0)) return; if (!dg) { skip.push(x.name); return; } /* (S645) 0원 직원은 조용히 뺌 · 알림은 계좌 없는 직원만 */ sum += x.net; rows.push([payBankName(x.bank), { v: dg, txt: true }, x.net, x.holder || x.name, '', '', '러너 급여', String(x.name).slice(0, 10)]); });
+       if (!rows.length) return toast('계좌가 있는 직원이 없습니다. 직원 설정에서 계좌를 넣어 주세요.');
+       const a = document.createElement('a'); a.href = URL.createObjectURL(XLSW.xls(rows, [10, 20, 14, 16, 12, 10, 16, 24]));
+       a.download = '우리은행_대량이체_직원급여_' + PR.month.replace('-', '') + '_' + rows.length + '명.xls'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
+-      if (skip.length) alert('⚠ 대량이체 파일에서 뺀 직원 ' + skip.length + '명: ' + skip.join(', ') + '\n(계좌 없음 또는 실지급 0원 · 따로 이체해 주세요)'); /* (S644) 토스트는 놓치기 쉬움 */
++      if (skip.length) alert('⚠ 대량이체 파일에서 뺀 직원 ' + skip.length + '명: ' + skip.join(', ') + '\n(직원 탭에 계좌 없음 · 따로 이체해 주세요)'); /* (S644) 토스트는 놓치기 쉬움 */
+       return toast(rows.length + '명 · 합계 ' + prW(sum) + '원 대량이체 파일을 내려받았습니다.');
+     }
+     const fv = t.closest('[data-prf]'); if (fv) { e.preventDefault(); const f = PR.d.files.find((x) => x.id === fv.dataset.prf); if (f) prFileView(f); return; }
+diff --git a/src/Payroll.gs b/src/Payroll.gs
+index 3eb2361..d9766d6 100644
+--- a/src/Payroll.gs
++++ b/src/Payroll.gs
+@@ -9,7 +9,7 @@ const PAY_NUM = ['base', 'free', 'pension', 'health', 'care', 'employ', 'incTax'
+ const PAY_DED = ['pension', 'health', 'care', 'employ', 'incTax', 'locTax', 'other'];
+ const PAY_ST = { DRAFT: '작성', DONE: '확정', PAID: '지급완료' };
+ const PAY_FILE_BYTES = 8 * 1024 * 1024, PAY_FILE_MAX = 5;
+-const PAY_NEG = { incTax: 1, locTax: 1, other: 1 }; // (S644) 연말정산 환급 · 정산 차감은 마이너스 가능
++const PAY_NEG = { pension: 1, health: 1, care: 1, employ: 1, incTax: 1, locTax: 1, other: 1 }; // (S644 · S645) 공제는 마이너스 가능 (연말정산 · 건강보험 정산 환급) · 지급(과세 · 비과세)은 0 이상
+ function payNum_(v, k) { const n = Math.round(stlNum_(v) || 0); return isFinite(n) && (n > 0 || (n < 0 && PAY_NEG[k])) ? n : 0; }
+ function payCalc_(x) { const ded = PAY_DED.reduce(function (s, k) { return s + (x[k] || 0); }, 0); return { ded: ded, gross: (x.base || 0) + (x.free || 0), net: (x.base || 0) + (x.free || 0) - ded }; }
+ /** 그 달 급여 줄 (숫자로) */
+@@ -34,27 +34,33 @@ function payWarn_(x, st) {
+   if (st && st.kind === '근로소득' && !st.related) { if (!x.pension) w.push('국민연금 0원'); if (!x.employ) w.push('고용보험 0원'); }
+   if (st && st.kind === '근로소득' && x.base > 0 && !x.health) w.push('건강보험 0원');
+   if (st && st.kind !== '근로소득' && x.base > 0 && !x.incTax) w.push('소득세 0원 (3.3%)');
+-  if (!(x.net > 0) && (x.gross || x.ded)) w.push('실지급 0원 이하');
++  if (!(x.net > 0) && PAY_NUM.some(function (k) { return x[k]; })) w.push('실지급 0원 이하');
+   if (st && !str_(st.account).replace(/\D/g, '')) w.push('계좌 없음 (직원 탭)');
+   if (!st) w.push('직원 탭에 없는 이름');
+   return w;
+ }
+ /** 통장 출금 기록(통장 내역 올리기)에서 그 직원 실지급과 같은 출금 → { date } (귀속월 · 다음 달) */
+ function payBankHit_(month, list) {
+-  // (S644) 기간: 귀속월 25일 ~ 다음 달 말일 · 이름(또는 예금주)이 맞는 출금만 (분류가 「직원 급여」여도 이름이 다르면 다른 사람)
+-  const hit = {}, next = stlAddMonth_(month, 1), from = month + '-25', to = next + '-31';
++  // (S644 · S645) 기간: 귀속월 25일 ~ 다음 달 24일 · 이름(또는 예금주)이 맞는 출금만 (앞뒤에 한글이 붙으면 다른 이름: 「김민」 ≠ 「김민수」) (분류가 「직원 급여」여도 이름이 다르면 다른 사람)
++  const hit = {}, next = stlAddMonth_(month, 1), from = month + '-25', to = next + '-24'; // (S645) 다음 달 25일부터는 다음 달 급여 몫 (두 달에 같이 잡히지 않게)
+   let rows = [];
+   [month, next].forEach(function (m) { try { rows = rows.concat(stlReadMonth_('stl_bankrows', m)); } catch (e) { /* 없음 */ } });
+   const used = {};
+   list.forEach(function (x) {
+     if (!(x.net > 0)) return;
+     const names = [x.name].concat(x.holder && x.holder !== x.name ? [x.holder] : []).map(function (n) { return str_(n).replace(/\s+/g, ''); }).filter(String);
+-    const r = rows.filter(function (b) { const d = str_(b.date).slice(0, 10); return !used[b.key + '|' + b.date + '|' + b.time + '|' + b.amt] && b.io === '출금' && d >= from && d <= to && Math.abs(Math.abs(stlNum_(b.amt)) - x.net) <= 10 && names.some(function (n) { return str_(b.memo).replace(/\s+/g, '').indexOf(n) >= 0 || str_(b.refName).replace(/\s+/g, '') === n; }); })[0];
++    const r = rows.filter(function (b) { const d = str_(b.date).slice(0, 10); return !used[b.key + '|' + b.date + '|' + b.time + '|' + b.amt] && b.io === '출금' && d >= from && d <= to && Math.abs(Math.abs(stlNum_(b.amt)) - x.net) <= 10 && names.some(function (n) { return payNameIn_(str_(b.memo), n) || str_(b.refName).replace(/\s+/g, '') === n; }); })[0];
+     if (r) used[r.key + '|' + r.date + '|' + r.time + '|' + r.amt] = 1;
+     if (r) hit[x.name] = { date: str_(r.date), memo: str_(r.memo) };
+   });
+   return hit;
+ }
++/** (S645) 거래내용에 그 이름이 「낱말로」 들어 있나 — 앞뒤 글자가 한글이면 다른 사람 이름의 일부 */
++function payNameIn_(memo, n) {
++  const m = str_(memo).replace(/\s+/g, ''), H = /[가-힣]/;
++  for (let i = m.indexOf(n); i >= 0; i = m.indexOf(n, i + 1)) { if (!H.test(m.charAt(i - 1) || '') && !H.test(m.charAt(i + n.length) || '')) return true; }
++  return false;
++}
+ function payFilesRead_() { try { const v = JSON.parse(PropertiesService.getScriptProperties().getProperty('PAY_FILES') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
+ function payFilesWrite_(v) { PropertiesService.getScriptProperties().setProperty('PAY_FILES', JSON.stringify(v)); _props = null; }
+ function payFolder_() {
+@@ -78,7 +84,7 @@ function adm_payList(token, month) {
+       const prevM = stlAddMonth_(month, -1), prev = payRowsOf_(prevM), pBy = {}; prev.forEach(function (x) { pBy[x.name] = x; });
+       rows = staff.map(function (s) {
+         const p = pBy[s.name], x = { month: month, name: s.name, status: PAY_ST.DRAFT, paidAt: '', memo: '', at: '', by: '' };
+-        PAY_NUM.forEach(function (k) { x[k] = p ? p[k] : 0; });
++        PAY_NUM.forEach(function (k) { x[k] = p ? Math.max(0, p[k]) : 0; }); // (S645) 환급(마이너스)은 그 달 한 번뿐 → 다음 달 초안에 안 옮김
+         if (!p) x.base = s.pay;
+         const c = payCalc_(x); x.ded = c.ded; x.gross = c.gross; x.net = c.net;
+         return x;
+@@ -112,19 +118,18 @@ function adm_paySave(token, month, rows, status, stamp) {
+       const all = stlRead_('stl_payroll'), old = {}; all.forEach(function (r) { if (r.month === month) old[r.name] = r; });
+       if (Object.keys(old).some(function (n) { return str_(old[n].status) === PAY_ST.PAID; })) fail_('이미 지급 완료로 체크한 달입니다. 지급 완료를 먼저 풀어 주세요.');
+       if (stamp != null && String(stamp) !== payStamp_(payRowsOf_(month))) fail_('다른 창에서 이 달 급여가 바뀌었습니다. 새로고침한 뒤 다시 저장해 주세요.');
+-      let mine = rows.map(function (r) {
++      const mine = rows.map(function (r) {
+         const name = safeText_(str_(r && r.name).slice(0, 30));
+         if (!name) fail_('이름이 빈 줄이 있습니다.');
+         if (seen[name]) fail_('같은 이름이 두 줄입니다: ' + name); seen[name] = 1;
+         const x = { month: month, name: name, status: st, paidAt: '', at: now, by: str_(a.name), memo: safeText_(str_(r.memo).slice(0, 100)) };
+         PAY_NUM.forEach(function (k) { const v = stlNum_(r[k]); if (!isFinite(v) || (v < 0 && !PAY_NEG[k])) fail_(name + ': ' + (PAY_NEG[k] ? '금액은 숫자로' : '금액은 0 이상 숫자로') + ' 넣어 주세요.'); x[k] = Math.round(v || 0); });
+-        const c = payCalc_(x); x.net = c.net; x._empty = !c.gross && !c.ded;
+-        if (st === PAY_ST.DONE && !x._empty && !(x.net > 0)) fail_(name + ': 실지급이 0원 이하라 확정할 수 없습니다.');
++        x.net = payCalc_(x).net;
++        // (S645) 금액이 하나도 없는 줄(이번 달 쉬는 직원)은 0원 그대로 확정 — 빼 버리면 손익 · 세무사 자료가 직원 탭 월 급여로 다시 셈
++        const g = payCalc_(x).gross; if (st === PAY_ST.DONE && (x.net < 0 || (g > 0 && !(x.net > 0)))) fail_(name + ': 실지급이 0원 이하라 확정할 수 없습니다.');
+         return x;
+       });
+-      if (st === PAY_ST.DONE) mine = mine.filter(function (x) { return !x._empty; }); // (S644) 확정할 때 금액이 하나도 없는 줄(이번 달 쉬는 직원)은 빼고 저장
+-      if (!mine.length) fail_('금액이 있는 줄이 없습니다.');
+-      mine.forEach(function (x) { delete x._empty; });
++      if (st === PAY_ST.DONE && !mine.some(function (x) { return x.net > 0; })) fail_('실지급이 있는 줄이 없습니다.');
+       stlWriteAll_('stl_payroll', all.filter(function (r) { return r.month !== month; }).concat(mine));
+       stlBump_();
+       const sum = mine.reduce(function (s, x) { return s + x.net; }, 0);
+@@ -134,7 +139,7 @@ function adm_paySave(token, month, rows, status, stamp) {
+   });
+ }
+ /** 지급 완료 체크 · 풀기: names = 그 이름들 (비우면 그 달 전부) · on = true/false · date = 지급일 (비우면 오늘) */
+-function adm_payPaid(token, month, names, on, date) {
++function adm_payPaid(token, month, names, on, date, stamp) {
+   return run_(function () {
+     const a = requireAdmin_(token);
+     if (!stlMonthOk_(month)) fail_('귀속월을 확인해 주세요.');
+@@ -144,6 +149,7 @@ function adm_payPaid(token, month, names, on, date) {
+     let n = 0;
+     try {
+       stlFreshIn_('stl_payroll');
++      if (stamp != null && String(stamp) !== payStamp_(payRowsOf_(month))) fail_('다른 창에서 이 달 급여가 바뀌었습니다. 새로고침한 뒤 금액을 다시 확인해 주세요.'); // (S645) 옛 화면 금액을 보고 지급 완료 찍기 막음
+       const all = stlRead_('stl_payroll'), pick = Array.isArray(names) && names.length ? names.map(String) : null;
+       // (S644) 먼저 전부 확인한 뒤에 바꿈 (중간에 멈춰 일부만 바뀌지 않게)
+       const todo = all.filter(function (r) {
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 3317097..3771ebc 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -2793,7 +2793,7 @@ function stlPnl_(month, sum) {
+   o.lossGain = 0; o.surplus = o.otherInc.total;
+   const cat = function (k, v) { if (v) o.byCat[k || '기타'] = (o.byCat[k || '기타'] || 0) + v; };
+   const payM = payRowsOf_(month), payBy = {}; payM.forEach(function (x) { payBy[x.name] = x; }); // (S643) 직원 급여 메뉴에 그 달 급여가 있으면 그 금액 (근로소득: 4대보험 · 비과세 포함)
+-  payM.forEach(function (x) { o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffN++; });
++  payM.forEach(function (x) { if (!x.gross && !x.ded) return; /* (S645) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffN++; });
+   stlRead_('stl_staff').forEach(function (r) {
+     const pay = stlR0_(stlNum_(r.pay));
+     if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name]) return;
+@@ -5189,7 +5189,7 @@ function adm_stlTaxPack(token, months, extraTo) {
+       stlRead_('stl_expense').forEach(function (r) { if (r.month !== m || !stlNum_(r.amt)) return; const x = stlSplitVat_(r.amt, r.proof), noPnl = STL_NOPNL_CATS.indexOf(r.cat) >= 0; out.costs.push({ month: m, date: r.date || '', kind: noPnl ? '세금·보험 납부' : '지출 기록', cat: r.cat || '', name: r.name || '', vendor: r.vendor || '', amt: stlNum_(r.amt), supply: noPnl ? stlNum_(r.amt) : x.supply, vat: noPnl ? 0 : x.vat, proof: r.proof || '', bank: r.bank || '', pnl: !noPnl, memo: r.memo || '' }); });
+       // 직원 급여 (그 달 유효)
+       const payM = payRowsOf_(m), payBy = {}; // (S644) 직원 급여 메뉴에 그 달 급여가 있으면 그 금액
+-      payM.forEach(function (x) { payBy[x.name] = x; const st = stlRead_('stl_staff').filter(function (r) { return r.name === x.name; })[0] || {}; out.staff.push({ month: m, name: x.name, pay: x.base + x.free, rate: str_(st.kind) || '급여 메뉴', wht: x.incTax + x.locTax, net: x.net, day: x.paidAt || st.day || '', bank: st.bank || '', memo: [x.ded - x.incTax - x.locTax ? '4대보험 · 기타 공제 ' + won_(x.ded - x.incTax - x.locTax) + '원' : '', x.memo || ''].filter(String).join(' · ') }); });
++      payM.forEach(function (x) { payBy[x.name] = x; if (!x.gross && !x.ded) return; const stAll = stlRead_('stl_staff').filter(function (r) { return r.name === x.name; }), st = stAll.filter(function (r) { return stlActiveIn_(r, m); })[0] || stAll[0] || {}; /* (S645) 같은 이름이 두 줄이면 그 달에 일한 줄 */ out.staff.push({ month: m, name: x.name, pay: x.base + x.free, rate: str_(st.kind) || '급여 메뉴', wht: x.incTax + x.locTax, net: x.net, day: x.paidAt || st.day || '', bank: st.bank || '', memo: [x.ded - x.incTax - x.locTax ? '4대보험 · 기타 공제 ' + won_(x.ded - x.incTax - x.locTax) + '원' : '', x.memo || ''].filter(String).join(' · ') }); });
+       stlRead_('stl_staff').forEach(function (r) { const pay = stlR0_(stlNum_(r.pay)); if (!r.name || !pay || !stlActiveIn_(r, m) || payBy[r.name]) return; const w = stlWht_(pay, r.taxRate); out.staff.push({ month: m, name: r.name, pay: pay, rate: str_(r.taxRate) || '3.3%', wht: w, net: pay - w, day: r.day || '', bank: r.bank || '', memo: r.memo || '' }); });
+       // 쿠팡 정산서 원본
+       stlRead_('stl_rounds').filter(function (r) { return r.month === m && r.file; }).forEach(function (r) { const k = m + '|' + r.round + '|' + r.file; if (!out.files.some(function (f) { return f.k === k; })) out.files.push({ k: k, month: m, round: stlNum_(r.round), file: r.file, url: r.url || '', at: r.at || '' }); });
+diff --git a/src/Tax.gs b/src/Tax.gs
+index c699331..7ee75d2 100644
+--- a/src/Tax.gs
++++ b/src/Tax.gs
+@@ -253,8 +253,9 @@ function tiGroups_(res) {
+   return by;
+ }
+ /** (S642) 자동으로 고쳐도 되는 계산서인가: 품목이 「N월 용역비」 한 줄뿐 (사무실이 품목을 손으로 나눠 적은 계산서는 덮어쓰지 않음) */
+-function tiAutoShape_(o, mm) {
++function tiAutoShape_(o, mm, md) {
+   const t = tiOut_(o), it = t.items;
++  if (md && str_(it[0] && it[0].md) !== md) return false; // (S645) 품목 월일을 손으로 고친 계산서도 덮어쓰지 않음
+   // (S644) 한 줄이어도 규격 · 수량 · 비고 · 결제 수단(현금 · 수표 · 어음 · 외상)을 손으로 적었으면 덮어쓰지 않음
+   return it.length === 1 && str_(it[0].name) === mm + '월 용역비' && !str_(it[0].spec) && !str_(it[0].note) && (it[0].qty || 1) === 1 && !t.cash && !t.check && !t.bill && !t.credit;
+ }
+@@ -295,7 +296,7 @@ function tiAutoClose_(a, month, res) {
+       if (olds.length > 1) { out.multi.push(d.name); return; }
+       const o = olds[0], from = tiNum_(o.total);
+       if (str_(o.nts) === '등록' || d.ids.some(function (id) { return issued[id]; })) { out.held.push(d.name); return; }
+-      if (!tiAutoShape_(o, mm)) { out.manual.push(d.name); return; }
++      if (!tiAutoShape_(o, mm, dates.writeDate.slice(5))) { out.manual.push(d.name); return; }
+       const oo = tiOut_(o);
+       Object.assign(t, { date: oo.date || t.date, kind: oo.kind, pub: oo.pub, note: oo.note, book1: oo.book1, book2: oo.book2, serial: oo.serial });
+       t.items[0].md = t.date.slice(5);

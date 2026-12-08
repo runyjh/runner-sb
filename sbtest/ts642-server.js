@@ -45,7 +45,7 @@ out.r7 = tiAutoClose_(A, M, R([dr('t1', two.id, 330000)])); out.a7 = readAll_(SH
 // 8) 한 명에서 오류가 나도 나머지는 처리하고 errs 로 (me 의 계산서 날짜를 깨뜨림)
 var M3 = '${rnd()}'.replace(/^20/, '19');
 var s2 = tiSuppliers_().filter(function (x) { return x.id === me.id; })[0];
-appendObjs_(SH.TAXINV, [Object.assign({ id: 'TXd' + Math.random().toString(36).slice(2, 8) }, tiRow_({ month: M3, date: M3 + '-28', supId: me.id, supDriverId: me.id, sup: s2, buy: tiBuyer_(), items: [{ name: Number(M3.slice(5, 7)) + '월 용역비', qty: 1, price: 500000 }] }))]);
+appendObjs_(SH.TAXINV, [Object.assign({ id: 'TXd' + Math.random().toString(36).slice(2, 8) }, tiRow_({ month: M3, date: M3 + '-28', supId: me.id, supDriverId: me.id, sup: s2, buy: tiBuyer_(), items: [{ md: stlDates_(M3, stlCfg_()).writeDate.slice(5), name: Number(M3.slice(5, 7)) + '월 용역비', qty: 1, price: 500000 }] }))]); /* (S645) 품목 월일도 자동 계산서와 같게 */
 var bad = readAll_(SH.TAXINV).filter(function (r) { return r.month === M3 && r.supDriverId === me.id; })[0]; writeFields_(SH.TAXINV, bad._row, { date: '11/31' });
 out.r8 = tiAutoClose_(A, M3, R([dr('s1', me.id, 600000), dr('t1', two.id, 200000)]));
 out.t8 = readAll_(SH.TAXINV).filter(function (r) { return r.month === M3 && r.supDriverId === two.id; }).map(function (r) { return tiNum_(r.total); });
