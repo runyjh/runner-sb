@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-fb533553","vat":1796701122258,"upd":"S638 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a0078e3d","vat":1796708185711,"upd":"S639 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1972,7 +1972,7 @@
   let hmSeq = 0;
   function hmPaint(r) {
     const d = pddOf(r.today);
-    if (!r.dates || !r.dates.includes(d)) return;
+    if (!r.dates || !r.dates.includes(d)) return false; /* (S639) 폰 날짜와 서버 날짜가 달을 넘어 어긋나면 그 달에 내일이 없음 → hmLoad 가 서버 날짜의 달로 한 번 더 받음 */
     const myIds = schIdsOf(r), p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), prev = new Date(+p[0], +p[1] - 1, +p[2] - 1);
     const v = schOwn(String(r.cells[d] || ''), myIds), pl = planOf(r, d), pmW = pmOfDay(r, d).some((x) => x.role === '수행' && x.status === '확정');
     const vv = v || (pl && pl.v) || '';
@@ -1994,12 +1994,12 @@
     $('#hmWork').textContent = work + '일'; $('#hmOff').textContent = off + '일';
     htSync();
   }
-  function hmLoad() {
+  function hmLoad(want) {
     const box = document.getElementById('hmDay'), tok = store.get(TOKEN); if (!box || !tok) return;
     if (menuBlocked('sched', true)) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
-    const t1 = new Date(), month = ymdOf(new Date(t1.getFullYear(), t1.getMonth(), t1.getDate() + 1)).slice(0, 7), seq = ++hmSeq;
-    api('api_mySchedule', tok, month).then((r) => { if (seq !== hmSeq || !r || !r.ok) { if (r && !r.ok && seq === hmSeq) $('#hmDayR').innerHTML = '<span class="none">스케줄을 불러오지 못했습니다</span>'; return; } if (r.campRots) CAMP_ROTS = r.campRots; try { hmPaint(r); } catch (e) { $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } })
+    const t1 = new Date(), month = want || ymdOf(new Date(t1.getFullYear(), t1.getMonth(), t1.getDate() + 1)).slice(0, 7), seq = ++hmSeq;
+    api('api_mySchedule', tok, month).then((r) => { if (seq !== hmSeq || !r || !r.ok) { if (r && !r.ok && seq === hmSeq) $('#hmDayR').innerHTML = '<span class="none">스케줄을 불러오지 못했습니다</span>'; return; } if (r.campRots) CAMP_ROTS = r.campRots; try { if (hmPaint(r) === false) { const m2 = pddOf(r.today).slice(0, 7); if (!want && m2 && m2 !== month) return hmLoad(m2); $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } } catch (e) { $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } })
       .catch(() => { if (seq === hmSeq) $('#hmDayR').innerHTML = '<span class="none">인터넷 연결을 확인해 주세요</span>'; });
   }
   function goLogin() {
