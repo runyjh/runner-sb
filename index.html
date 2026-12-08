@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-73568de7","vat":1796715962605,"upd":"S641 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4368af6f","vat":1796724169689,"upd":"S642 수파베이스"};</script>
 <script src="app.js?v=d14102df"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1735,7 +1735,7 @@
       if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('section.view.on')) return;
       if (overlayOpen()) return;
       const f = {
-        home: () => { loadNotices(true); if (window.bdRecent) window.bdRecent(); try { loadPeakHome(); } catch (e) { /* 무시 */ } },
+        home: () => { loadNotices(true); if (window.bdRecent) window.bdRecent(); try { loadPeakHome(); } catch (e) { /* 무시 */ } try { hmLoad(); } catch (e) { /* (S642) 다음 출근 카드도 새 자료로 (예전: 어제 받아 둔 자료의 날짜 · 노선 그대로) */ } },
         notice: () => loadNotices(true), sched: () => loadSched(), pumasi: () => loadPmList(), pmdetail: () => loadPmDetail(), pmmine: () => loadPmMine(),
         mypage: () => openMyPage(), settle: () => { const m = $('#slMonth').value; if (m) loadSlip(m); else openSettle(); },
         board: () => { if (bdPage === 0) loadBoard(false); }, bdpost: () => loadBdPost(true)
@@ -1989,10 +1989,22 @@
     const s1 = $('#hmDayS'); s1.textContent = st; s1.className = stc;
     $('#hmDayR').innerHTML = main;
     $('#hmDayX').textContent = (prev.getMonth() + 1) + '/' + prev.getDate() + ' (' + DOWK[prev.getDay()] + ') 저녁 입차' + (r.camp ? ' · ' + r.camp + ' 캠프' : '');
-    let work = 0, off = 0;
-    r.dates.forEach((x) => { const w = String(r.cells[x] || ''); const pw = pmOfDay(r, x).some((y) => y.role === '수행' && y.status === '확정'); if (pw && (!w || /휴무|휴가/.test(w))) { work++; return; } if (!w) return; if (/휴무|휴가|병가|퇴사/.test(w)) off++; else if (schWork(w, myIds)) work++; });
-    $('#hmWork').textContent = work + '일'; $('#hmOff').textContent = off + '일';
+    // (S642) 「이번 달」 근무 · 휴무 = 서버 날짜(오늘)의 달 — 말일에는 내일이 다음 달이라 받은 자료가 다음 달 → 이번 달 자료를 따로 받아 셈
+    const tm = String(r.today || '').slice(0, 7);
+    if (r.dates.some((x) => x.slice(0, 7) === tm)) hmStat(r, tm);
+    else { const tok = store.get(TOKEN), sq = hmSeq; $('#hmWork').textContent = '-'; $('#hmOff').textContent = '-'; if (tok && tm) api('api_mySchedule', tok, tm).then((q) => { if (sq === hmSeq && q && q.ok && q.dates) hmStat(q, tm); }).catch(() => {}); }
     htSync();
+  }
+  function hmStat(r, tm) {
+    const myIds = schIdsOf(r);
+    let work = 0, off = 0;
+    r.dates.forEach((x) => { if (x.slice(0, 7) !== tm) return; const w = String(r.cells[x] || ''); const pw = pmOfDay(r, x).some((y) => y.role === '수행' && y.status === '확정'); if (pw && (!w || /휴무|휴가/.test(w))) { work++; return; } if (!w) return; if (/휴무|휴가|병가|퇴사/.test(w)) off++; else if (schWork(w, myIds)) work++; });
+    $('#hmWork').textContent = work + '일'; $('#hmOff').textContent = off + '일';
+  }
+  /** (S642) 로그아웃 · 다른 기사 로그인 때 앞 기사의 다음 출근 카드를 비움 (받는 중이던 답도 버림) */
+  function hmReset() {
+    hmSeq++;
+    try { $('#hmDayL').textContent = '다음 출근'; $('#hmDayS').textContent = ''; $('#hmDayS').className = ''; $('#hmDayR').textContent = '불러오는 중…'; $('#hmDayX').textContent = ''; $('#hmWork').textContent = '-'; $('#hmOff').textContent = '-'; } catch (e) { /* 아직 화면 없음 */ }
   }
   function hmLoad(want) {
     const box = document.getElementById('hmDay'), tok = store.get(TOKEN); if (!box || !tok) return;
@@ -2009,6 +2021,7 @@
   }
   // (S240) 로그아웃하면 마이페이지 · 내 정보 · 품앗이 확인 숫자에 남은 앞 기사 내용을 비움 (다음 기사에게 답이 올 때까지 보이던 것)
   function myReset() {
+    try { hmReset(); } catch (e) { /* (S642) 다음 출근 카드 비움 */ }
     try { const c = $('#myCard'); if (c) c.innerHTML = '<div style="text-align:center;color:var(--sub)">불러오는 중…</div>'; ['#miBody', '#myPerf', '#myFb', '#myFk', '#myCa'].forEach((q) => { const el = $(q); if (el) el.innerHTML = ''; }); ['#myPerf', '#myFb', '#myFk', '#myCa'].forEach((q) => { const el = $(q); if (el) el.classList.add('hidden'); }); } catch (e) { /* 무시 */ }
     try { PMC = { posted: [], applied: [] }; pmSel = {}; PMT = { jobs: [] }; pmFormData = null; PMN = { w: 0, of: 0 }; } catch (e) { /* 아직 선언 전 */ }
   }
@@ -2075,6 +2088,7 @@
       try { SLC.tok = ''; SLC.months = null; SLC.slips = {}; SLC.at = 0; } catch (e) { /* 아직 선언 전 */ }
     }
     try { if (menuBlocked(MENU_VIEW[curView], true)) { let u = null; try { u = JSON.parse(store.get(USER) || 'null'); } catch (e) { /* 없음 */ } goHome(u); } } catch (e) { /* 무시 */ }
+    try { if (menuBlocked('sched', true)) { const hb = document.getElementById('hmDay'); if (hb) hb.classList.add('hidden'); } } catch (e) { /* (S642) 스케줄 메뉴가 꺼지면 홈의 다음 출근 카드도 숨김 */ }
   }
   /** 끈 메뉴면 「준비 중」 창을 띄우고 true (silent = 창 없이) */
   function menuBlocked(k, silent) {
@@ -4482,7 +4496,7 @@
     const token = pmTok(); if (!token) return;
     // (S630) 배번호 진행현황: 마이페이지를 열 때마다 새로 받아 그림 (예전: 홈을 연 뒤 한 번만 받아 — 그 전에 마이페이지로 오거나 받기 전이면 안 보였음)
     bibProgPaint();
-    api('api_bibMine', token).then((q) => { if (q && q.ok && store.get(TOKEN) === token) { BIBA.prog = q.prog || []; bibProgPaint(); } }).catch(() => {});
+    api('api_bibMine', token).then((q) => { if (q && q.ok && store.get(TOKEN) === token) { BIBA.items = q.items || []; BIBA.labels = q.labels || BIBA.labels || []; BIBA.prog = q.prog || []; bibProgPaint(); } }).catch(() => {}); /* (S642) 「서류 올리기」가 찾는 items · labels 도 같이 (예전: prog 만 → 앱 켠 직후엔 눌러도 반응 없음) */
     api('api_myInfo', token).then((r) => {
       if (!pmOk(r)) { myCardFail(); return; }
       const i = r.info;

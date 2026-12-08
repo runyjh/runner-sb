@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-73568de7","vat":1796715962605,"upd":"S641 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4368af6f","vat":1796724169689,"upd":"S642 수파베이스"};</script>
 <script src="boot.js?v=8382a2be"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5395,7 +5395,7 @@
   // ── 전자세금계산서 발행 ──
   const EV = { month: '', rows: [], tab: '전체', sel: new Set(), seq: 0, keep: new Set() }; /* (S481) keep = 방금 [미발행 ↔ 발행 완료]를 누른 줄 — 탭을 바꾸거나 새로 받을 때까지 그 탭에 남겨 둠 */
   const evState = (r) => r.ti ? 'ti' : r.done ? 'done' : 'no';
-  const evGap = (r) => r.ti && Math.abs((r.ti.total || 0) - r.total) >= 1;
+  const evGap = (r) => r.ti && Math.abs((r.ti.total || 0) - (r.ti.base || r.total)) >= 1; /* (S642) 명의자 합계와 비교 */
   function loadEinv(month) {
     const seq = ++EV.seq;
     if (!EV.rows.length) $('#evRows').innerHTML = '<tr><td colspan="11" class="sub">정산 결과를 불러오는 중…</td></tr>';
@@ -5425,7 +5425,7 @@
       (!q || [x.name, x.bizNo, x.bizName, x.vendor, x.memo, x.approvalNo].join(' ').toLowerCase().includes(q)));
     $('#evCount').textContent = dMon(EV.month) + ' · ' + ok.length + '/' + all.length + '명 발행';
     $('#evRows').innerHTML = list.map((x) => {
-      const st = evState(x), warn = evGap(x) ? '역발행 ' + dWon(x.ti.total) + '원 ≠ 정산 ' + dWon(x.total) + '원' : x.done && x.savedTotal && x.savedTotal !== x.total ? '체크할 때 ' + dWon(x.savedTotal) + '원 → 지금 ' + dWon(x.total) + '원' : '';
+      const st = evState(x), warn = evGap(x) ? '역발행 ' + dWon(x.ti.total) + '원 ≠ 정산 ' + dWon(x.ti.base || x.total) + '원' + (x.ti.base && x.ti.base !== x.total ? ' (명의자 합계)' : '') : x.done && x.savedTotal && x.savedTotal !== x.total ? '체크할 때 ' + dWon(x.savedTotal) + '원 → 지금 ' + dWon(x.total) + '원' : '';
       return '<tr data-acct="' + esc(x.acct) + '"' + (st !== 'no' ? ' class="done"' : '') + '>' +
         '<td class="ck"><input type="checkbox" data-evck="' + esc(x.acct) + '"' + (EV.sel.has(x.acct) ? ' checked' : '') + '></td>' +
         '<td style="white-space:nowrap"><b>' + esc(x.name) + '</b>' + (x.vendor ? ' <span class="dc-tag">용차업체</span>' : '') + (x.tiIgnored ? ' <span class="dc-tag n" title="역발행 대상이 아니라서 세금계산서 역발행 메뉴에 있는 이 기사 계산서 ' + x.tiIgnored + '장은 체크에 쓰지 않습니다">역발행 대상 아님</span>' : '') + (x.tiOn && !x.ti ? ' <span class="dc-tag w" title="기사 정보에서 역발행 대상으로 되어 있지만 이 달 역발행 계산서가 없습니다">역발행 대상</span>' : '') + '</td>' +
@@ -18590,7 +18590,9 @@
     if (!confirm(close ? ymTitle(STX.month) + ' 정산을 마감할까요?\n지금 계산 결과가 고정되고, 이 달의 쿠팡 정산서·공제·용차는 고칠 수 없게 됩니다 (입금체크는 계속 가능).' + (minus.length ? '\n\n⚠ 실입금 마이너스 ' + minus.length + '명: ' + minus.map((d) => d.name + ' ' + wn(d.net)).join(', ') + '\n마이너스만큼은 가불금 상환으로 적지 않고 남은 가불금으로 둡니다 (다음 달 가불 대장에서 상계 예정일을 정해 주세요).' : '') : ymTitle(STX.month) + ' 마감을 풀까요?\n다시 지금 데이터로 계산됩니다.')) return;
     api('adm_stlClose', STX.month, close).then((r) => { if (!r.ok) { toast(r.msg); if (/이미 마감|마감되지 않은/.test(String(r.msg || ''))) { STX.sum = null; loadSettle(STX.month, true); } /* (S454) 다른 사람이 먼저 마감한 달: 화면을 새로 받아 단추가 「마감 해제」로 바뀌게 */ return; } toast(close ? '마감했습니다.' : '마감을 풀었습니다.');
       if (close && r.changed && r.changed.length) alert('다시 마감하면서 금액이 바뀐 기사 ' + r.changed.length + '명 — 기사 앱으로 알림을 보냈습니다.\n\n' + r.changed.map((c) => '· ' + c.name + ' : 발행 금액 ' + wn(c.from) + ' → ' + wn(c.to) + (c.netFrom !== c.netTo ? ' · 실입금 ' + wn(c.netFrom) + ' → ' + wn(c.netTo) : '') + (c.inv ? '  ⚠ 이미 계산서 받음 → 수정 발행 필요' : '')).join('\n'));
-      const ta = close && r.tiAuto; if (ta && (ta.made.length || ta.fixed.length || ta.held.length || ta.noBiz.length)) alert('역발행 세금계산서 (자동)' + (ta.made.length ? '\n· 새로 만듦 ' + ta.made.length + '장: ' + ta.made.join(', ') : '') + (ta.fixed.length ? '\n· 새 금액으로 고침 ' + ta.fixed.length + '장 (기사에게 알림): ' + ta.fixed.map((x) => x.name + ' ' + wn(x.from) + ' → ' + wn(x.to)).join(', ') : '') + (ta.held.length ? '\n· ⚠ 국세청 등록된 계산서라 못 고침 (수정세금계산서 필요): ' + ta.held.join(', ') : '') + (ta.noBiz.length ? '\n· ⚠ 사업자번호가 없어 못 만듦: ' + ta.noBiz.join(', ') : '')); /* (S640) */
+      const ta = close && r.tiAuto, L = (k) => (ta && ta[k]) || []; /* (S640 · S642) 역발행 계산서 자동 만들기 결과 · 실패도 알림 */
+      if (ta && ta.error) alert('⚠ 역발행 세금계산서 자동 만들기가 실패했습니다 (정산 마감은 됐습니다).\n' + ta.error + '\n\n전자세금계산서 메뉴에서 계산서를 확인해 주세요.');
+      else if (ta && ['made', 'fixed', 'held', 'noBiz', 'multi', 'manual', 'stale', 'errs'].some((k) => L(k).length)) alert('역발행 세금계산서 (자동)' + (L('made').length ? '\n· 새로 만듦 ' + L('made').length + '장: ' + L('made').join(', ') : '') + (L('fixed').length ? '\n· 새 금액으로 고침 ' + L('fixed').length + '장: ' + L('fixed').map((x) => x.name + ' ' + wn(x.from) + ' → ' + wn(x.to) + (x.alert === false ? ' (앱 숨김 · 기사 알림 안 함)' : ' (기사에게 알림)')).join(', ') : '') + (L('held').length ? '\n· ⚠ 국세청 등록 · 발행 완료 체크된 계산서라 못 고침 (수정세금계산서 필요): ' + L('held').join(', ') : '') + (L('multi').length ? '\n· ⚠ 같은 달 계산서가 여러 장이라 못 고침 (손으로 정리): ' + L('multi').join(', ') : '') + (L('manual').length ? '\n· ⚠ 품목을 손으로 적은 계산서라 덮어쓰지 않음 (확인 필요): ' + L('manual').join(', ') : '') + (L('stale').length ? '\n· ⚠ 발행액이 없어졌는데 계산서가 남음 (지우거나 숨겨 주세요): ' + L('stale').join(', ') : '') + (L('noBiz').length ? '\n· ⚠ 사업자번호가 없어 못 만듦: ' + L('noBiz').join(', ') : '') + (L('errs').length ? '\n· ⚠ 오류로 못 만듦: ' + L('errs').join(' / ') : ''));
       if (!close) toast('마감을 풀었습니다. 지금 금액을 기억해 두었다가, 다시 마감할 때 바뀐 기사에게 알림을 보냅니다.'); STX.sum = null; STX.say = close ? '마감했습니다.' : '마감을 풀었습니다. 지금 금액을 기억해 두었다가, 다시 마감할 때 바뀐 기사에게 알림을 보냅니다.'; /* (S455) 바로 뒤 새로 받기가 「다시 계산했습니다.」로 이 안내를 덮어쓰지 않게 */ loadSettle(STX.month, true); }).catch(() => {});
   });
   $$('#stTabs .tab').forEach((b) => b.addEventListener('click', () => stShowTab(b.dataset.st)));

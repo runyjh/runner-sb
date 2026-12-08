@@ -4,7 +4,7 @@ const ix = fs.readFileSync(path.join(process.argv[2] || path.join(__dirname, '..
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const a = ix.indexOf('function openMyPage() {'), b = ix.indexOf("api('api_myInfo', token)", a);
 const head = a >= 0 && b > a ? ix.slice(a, b) : '';
-ok(/bibProgPaint\(\);\s*api\('api_bibMine', token\)\.then\(\(q\) => \{ if \(q && q\.ok && store\.get\(TOKEN\) === token\) \{ BIBA\.prog = q\.prog \|\| \[\]; bibProgPaint\(\); \} \}\)/.test(head), '1 마이페이지를 열면 진행현황을 새로 받아 그림');
+ok(/bibProgPaint\(\);\s*api\('api_bibMine', token\)\.then\(\(q\) => \{ if \(q && q\.ok && store\.get\(TOKEN\) === token\) \{ (BIBA\.items = q\.items \|\| \[\]; BIBA\.labels = q\.labels \|\| BIBA\.labels \|\| \[\]; )?BIBA\.prog = q\.prog \|\| \[\]; bibProgPaint\(\); \} \}\)/  /* (S642) items · labels 도 같이 */.test(head), '1 마이페이지를 열면 진행현황을 새로 받아 그림');
 // 실제로 돌려 봄: 홈에서 받은 적이 없어도 마이페이지를 열면 카드가 그려짐
 const fnSrc = (sig) => { const s = ix.indexOf(sig); let d = 0, e = ix.indexOf('{', s + sig.length - 1); for (; e < ix.length; e++) { if (ix[e] === '{') d++; else if (ix[e] === '}') { d--; if (!d) break; } } return ix.slice(s, e + 1); };
 const box = { innerHTML: '' }, BIBA = { items: [], prog: undefined };
