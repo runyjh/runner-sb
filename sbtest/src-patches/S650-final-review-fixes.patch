@@ -1,0 +1,141 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index a6a7aa3..e5c2f83 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -19744,7 +19744,7 @@
+     $('#prTbl').innerHTML = head + body + foot;
+     const B = (id, txt, cls, title) => '<button type="button" class="btn ' + (cls || 'ghost') + ' sm" id="' + id + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + txt + '</button>';
+     $('#prActs').innerHTML = lock
+-      ? (nDone ? B('prBulk', '⬇ 대량이체 파일', '', '우리은행 대량이체 올리기 파일 (계좌번호는 이 브라우저에서만 파일로)') + B('prPaid', '지급 완료로 체크', '') : '') + (nDone && !nPaid ? B('prUndo', '확정 풀기 (고치기)') : '') + (nPaid ? B('prUnpaid', '지급 완료 풀기') : '')
++      ? (nDone ? B('prBulk', '⬇ 대량이체 파일', '', '우리은행 대량이체 올리기 파일 (계좌번호는 이 브라우저에서만 파일로)') + B('prPaid', '지급 완료로 체크', '') : '') + (nDone ? B('prUndo', nPaid ? '확정 풀기 (지급 안 한 직원만)' : '확정 풀기 (고치기)') : '') /* (S650) 일부 지급한 달도 지급 안 한 확정 줄만 풀 수 있게 */ + (nPaid ? B('prUnpaid', '지급 완료 풀기') : '')
+       : B('prSave', '저장') + B('prDone', '확정', '');
+     if (lock && r.rows.some((x) => x.status === '작성')) $('#prActs').insertAdjacentHTML('afterbegin', B('prSave', '새 줄 저장') + B('prDone', '새 줄 확정', '')); /* (S649) 지급 완료 뒤 들어온 직원도 따로 확정 */
+     $('#prFiles').innerHTML = '<div class="sub" style="font-size:13px;margin-bottom:6px">📎 이 달 급여대장 ' + r.files.length + '개</div>' + r.files.map((f) => '<div style="display:flex;gap:8px;align-items:center;font-size:13px"><a href="#" data-prf="' + esc(f.id) + '">' + esc(f.name) + '</a><small class="sub">' + esc(f.at) + '</small><button type="button" class="btn ghost sm" data-prfdel="' + esc(f.id) + '">지움</button></div>').join('');
+@@ -19753,8 +19753,9 @@
+     return PR.d.rows.map((x, i) => { const tr = $('#prTbl [data-pri="' + i + '"]'), o = { name: x.name, memo: x.memo || '' }; PR_COLS.forEach((c) => { const el = tr && tr.querySelector('[data-prk="' + c[0] + '"]'); o[c[0]] = el ? prNum(el.value) : x[c[0]]; }); return o; });
+   }
+   function prSave(status, whole) {
+-    if (PR.busy) return; const all = prRead(), part = !whole && PR.d.rows.some((x) => x.status !== '작성'); /* (S649) 확정 · 지급완료 줄이 있는 달: 작성 줄(새 직원)만 보냄 */
+-    const base = PR.d.rows.filter((x) => !part || x.status === '작성'), rows = all.filter((o, i) => !part || PR.d.rows[i].status === '작성');
++    if (PR.busy) return; const all = prRead(), part = whole !== true && PR.d.rows.some((x) => x.status !== '작성'); /* (S649) 확정 · 지급완료 줄이 있는 달: 작성 줄(새 직원)만 보냄 · (S650) 'undo' = 확정 줄만 */
++    const want = (x) => whole === 'undo' ? x.status === '확정' : (!part || x.status === '작성');
++    const base = PR.d.rows.filter(want), rows = all.filter((o, i) => want(PR.d.rows[i]));
+     if (!rows.length) return toast('저장할 작성 줄이 없습니다.');
+     const bad = rows.filter((o) => PR_COLS.some((c) => isNaN(o[c[0]]))).map((o) => o.name); /* (S646) 「50000-1000」처럼 잘못 친 칸 → 저장 안 함 */
+     if (bad.length) return alert('숫자를 확인해 주세요 (빨간 칸): ' + bad.join(', ') + '\n마이너스(환급)는 맨 앞에 - 를 붙여 주세요. 예: -50000');
+@@ -19792,13 +19793,13 @@
+     const t = e.target;
+     if (t.closest('#prSave')) return prSave('작성');
+     if (t.closest('#prDone')) return prSave('확정');
+-    if (t.closest('#prUndo')) { if (confirm('확정을 풀고 금액을 고칠 수 있게 할까요?')) prSave('작성', true); return; }
++    if (t.closest('#prUndo')) { if (confirm('확정을 풀고 금액을 고칠 수 있게 할까요?' + (PR.d.rows.some((x) => x.status === '지급완료') ? '\n(지급 완료한 직원은 그대로 둡니다)' : ''))) prSave('작성', 'undo'); return; }
+     if (t.closest('#prPaid') || t.closest('#prUnpaid')) {
+       const on = !!t.closest('#prPaid'); let d = '';
+-      let pick = []; /* (S647) 지급 완료는 실제로 보낼 직원만 — 계좌 없어 이체 파일에서 빠진 직원은 따로 물음 */
+-      if (on) { const noAcct = PR.d.rows.filter((x) => x.net > 0 && x.status === '확정' && !String(x.account || '').replace(/\D/g, '')).map((x) => x.name);
+-        pick = PR.d.rows.filter((x) => x.status === '확정' && noAcct.indexOf(x.name) < 0).map((x) => x.name);
+-        if (noAcct.length && confirm('계좌가 없어 이체 파일에서 빠진 직원: ' + noAcct.join(', ') + '\n\n이 직원도 따로 이체했나요?\n[확인] 같이 지급 완료로 체크 · [취소] 빼고 체크')) pick = pick.concat(noAcct);
++      let pick = []; /* (S647 · S650) 지급 완료는 대량이체 파일에 넣은 직원(+ 0원)만 — 파일에 없던 직원은 따로 이체했는지 물음 */
++      if (on) { const out = PR.d.rows.filter((x) => x.status === '확정' && x.net > 0 && !x.filed).map((x) => x.name);
++        pick = PR.d.rows.filter((x) => x.status === '확정' && (x.filed || !(x.net > 0))).map((x) => x.name);
++        if (out.length && confirm('대량이체 파일에 넣지 않은 직원: ' + out.join(', ') + '\n\n이 직원도 따로 이체했나요?\n[확인] 같이 지급 완료로 체크 · [취소] 빼고 체크')) pick = pick.concat(out);
+         if (!pick.length) return toast('지급 완료로 체크할 직원이 없습니다.'); }
+       if (on) { const sel = PR.d.rows.filter((x) => pick.indexOf(x.name) >= 0), hits = [...new Set(sel.map((x) => x.bankHit && x.bankHit.date).filter(Boolean))].sort(), hit = hits[hits.length - 1], /* (S649) 출금일이 여러 날이면 마지막 날 · 안내 */ noHit = sel.filter((x) => x.net > 0 && !x.bankHit).map((x) => x.name); /* (S648) 고른 직원 기준 */ d = (prompt(pick.length + '명을 지급 완료로 체크합니다: ' + pick.join(', ') + '\n(이체를 마친 직원만인지 확인해 주세요)' + (hits.length > 1 ? '\n통장 출금일이 여러 날입니다: ' + hits.join(', ') : '') + (noHit.length ? '\n⚠ 통장 출금 기록에서 아직 못 찾은 직원: ' + noHit.join(', ') + ' (이체했는지 확인해 주세요)' : '') + '\n\n지급일 (YYYY-MM-DD)', hit || ymdLocal(new Date())) || '').trim(); if (!d) return; } /* (S644) 오늘 = 내 컴퓨터 날짜 (예전: UTC라 아침 9시 전엔 어제) */
+       else if (!confirm('지급 완료를 풀까요?')) return;
+@@ -19808,13 +19809,17 @@
+     if (t.closest('#prBulk')) { /* (S646) 내려받기 직전에 서버 금액을 다시 확인 — 다른 창에서 바뀌었으면 옛 금액으로 이체 파일을 만들지 않음 · 이미 지급 완료한 직원은 뺌 */
+       const q = PR.month, st0 = PR.d.stamp;
+       api('adm_payList', q).then((f) => { if (!f.ok) return toast(f.msg); if (q !== PR.month || f.stamp !== st0) { alert('다른 창에서 이 달 급여가 바뀌었습니다. 새로 불러온 금액을 확인한 뒤 다시 눌러 주세요.'); prLoad(); return; }
+-      const rows = [], skip = [], paid = []; let sum = 0;
+-      f.rows.forEach((x) => { const dg = String(x.account || '').replace(/\D/g, ''); if (!(x.net > 0)) return; if (x.status === '지급완료') { paid.push(x.name); return; } if (x.status !== '확정') return; /* (S648) 확정한 줄만 이체 파일에 */ if (!dg) { skip.push(x.name); return; } /* (S645) 0원 직원은 조용히 뺌 · 알림은 계좌 없는 직원만 */ sum += x.net; rows.push([payBankName(x.bank), { v: dg, txt: true }, x.net, x.holder || x.name, '', '', '러너 급여', String(x.name).slice(0, 10)]); });
+-      if (!rows.length) return toast(skip.length ? '계좌가 없는 직원만 남았습니다 (' + skip.join(', ') + '). 직원 탭에 계좌를 넣거나 따로 이체해 주세요.' : paid.length ? '모두 이미 지급 완료입니다.' : '이체할 금액이 있는 직원이 없습니다.'); /* (S647) */
+-      const a = document.createElement('a'); a.href = URL.createObjectURL(XLSW.xls(rows, [10, 20, 14, 16, 12, 10, 16, 24]));
+-      a.download = '우리은행_대량이체_직원급여_' + PR.month.replace('-', '') + '_' + rows.length + '명.xls'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
+-      if (skip.length) alert('⚠ 대량이체 파일에서 뺀 직원 ' + skip.length + '명: ' + skip.join(', ') + '\n(직원 탭에 계좌 없음 · 따로 이체해 주세요)'); /* (S644) 토스트는 놓치기 쉬움 */
+-      return toast(rows.length + '명 · 합계 ' + prW(sum) + '원 대량이체 파일을 내려받았습니다.' + (paid.length ? ' (이미 지급 완료: ' + paid.join(', ') + ' 뺌)' : ''));
++      const filed = f.rows.filter((x) => x.status === '확정' && x.net > 0 && x.filed).map((x) => x.name), again = filed.length && confirm('이미 이체 파일에 넣은 직원: ' + filed.join(', ') + '\n이미 이체했다면 다시 넣으면 두 번 보내게 됩니다.\n\n[확인] 다시 넣기 · [취소] 빼고 만들기'); /* (S650) 중복 이체 막기 */
++      const rows = [], skip = [], paid = [], names = []; let sum = 0;
++      f.rows.forEach((x) => { const dg = String(x.account || '').replace(/\D/g, ''); if (!(x.net > 0)) return; if (x.status === '지급완료') { paid.push(x.name); return; } if (x.status !== '확정') return; if (x.filed && !again) return; /* (S648) 확정한 줄만 이체 파일에 */ if (!dg) { skip.push(x.name); return; } /* (S645) 0원 직원은 조용히 뺌 · 알림은 계좌 없는 직원만 */ sum += x.net; names.push(x.name); rows.push([payBankName(x.bank), { v: dg, txt: true }, x.net, x.holder || x.name, '', '', '러너 급여', String(x.name).slice(0, 10)]); });
++      if (!rows.length) return toast(filed.length && !again ? '남은 직원이 모두 이미 이체 파일에 들어 있습니다.' : skip.length ? '계좌가 없는 직원만 남았습니다 (' + skip.join(', ') + '). 직원 탭에 계좌를 넣거나 따로 이체해 주세요.' : paid.length ? '모두 이미 지급 완료입니다.' : '이체할 금액이 있는 직원이 없습니다.'); /* (S647) */
++      api('adm_payFileMark', q, names, f.stamp).then((m) => { if (!m.ok) { if (/다른 창/.test(String(m.msg || ''))) { alert(m.msg); prLoad(); } return toast(m.msg); } /* (S650) 이체 파일 명단을 서버에 먼저 적고 내려받음 */
++        const a = document.createElement('a'); a.href = URL.createObjectURL(XLSW.xls(rows, [10, 20, 14, 16, 12, 10, 16, 24]));
++        a.download = '우리은행_대량이체_직원급여_' + PR.month.replace('-', '') + '_' + rows.length + '명.xls'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
++        if (skip.length) alert('⚠ 대량이체 파일에서 뺀 직원 ' + skip.length + '명: ' + skip.join(', ') + '\n(직원 탭에 계좌 없음 · 따로 이체해 주세요)'); /* (S644) 토스트는 놓치기 쉬움 */
++        toast(rows.length + '명 · 합계 ' + prW(sum) + '원 대량이체 파일을 내려받았습니다.' + (paid.length ? ' (이미 지급 완료: ' + paid.join(', ') + ' 뺌)' : ''));
++        prLoad();
++      }).catch(() => {});
+       }).catch(() => {});
+       return;
+     }
+diff --git a/src/Payroll.gs b/src/Payroll.gs
+index 703f3ea..c6fab80 100644
+--- a/src/Payroll.gs
++++ b/src/Payroll.gs
+@@ -18,7 +18,7 @@ function payCalc_(x) { const ded = PAY_DED.reduce(function (s, k) { return s + (
+ function payRowsOf_(month) {
+   let rows = []; try { rows = stlRead_('stl_payroll'); } catch (e) { return []; }
+   return rows.filter(function (r) { return r.month === month && r.name; }).map(function (r) {
+-    const x = { month: month, name: str_(r.name), status: str_(r.status) || PAY_ST.DRAFT, paidAt: str_(r.paidAt), memo: str_(r.memo), at: str_(r.at), by: str_(r.by) };
++    const x = { month: month, name: str_(r.name), status: str_(r.status) || PAY_ST.DRAFT, paidAt: str_(r.paidAt), memo: str_(r.memo), at: str_(r.at), by: str_(r.by), filed: str_(r.filed) };
+     PAY_NUM.forEach(function (k) { x[k] = payNum_(r[k], k); });
+     const c = payCalc_(x); x.ded = c.ded; x.gross = c.gross; x.net = c.net;
+     return x;
+@@ -87,7 +87,7 @@ function payStamp_(month) { // (S649) 저장 전(초안)이면 초안 원천인
+ }
+ function payStamp0_(month) { // (S647) 금액 · 직원 탭 계좌까지 — 시트를 직접 고쳐도 옛 화면으로 저장 · 이체 파일 · 지급 완료를 못 하게
+   const st = {}; try { payStaffOf_(month).forEach(function (s) { st[s.name] = [s.bank, s.account, s.holder, s.pay].join('/'); }); } /* (S648) 월 급여(초안 원천)도 */ catch (e) { /* 직원 탭 없음 */ }
+-  return payRowsOf_(month).map(function (x) { return [x.name, x.status, x.at, x.paidAt].concat(PAY_NUM.map(function (k) { return x[k]; }), [st[x.name] || '']).join('|'); }).sort().join(';') + '#' + Object.keys(st).sort().map(function (n) { return n + '=' + st[n]; }).join(';');
++  return payRowsOf_(month).map(function (x) { return [x.name, x.status, x.at, x.paidAt, x.filed].concat(PAY_NUM.map(function (k) { return x[k]; }), [st[x.name] || '']).join('|'); }).sort().join(';') + '#' + Object.keys(st).sort().map(function (n) { return n + '=' + st[n]; }).join(';');
+ }
+ /** 화면: 그 달 급여 (없으면 지난달 줄을 복사한 초안 · 지난달도 없으면 직원 탭 월 급여로) */
+ function adm_payList(token, month) {
+@@ -146,7 +146,7 @@ function adm_paySave(token, month, rows, status, stamp) {
+         const g = payCalc_(x).gross; if (st === PAY_ST.DONE && (x.net < 0 || (g > 0 && !(x.net > 0)))) fail_(name + ': 실지급이 0원 이하라 확정할 수 없습니다.');
+         return x;
+       });
+-      const keep = all.filter(function (r) { return r.month === month && !seen[r.name] && str_(r.status) !== PAY_ST.DRAFT; });
++      const keep = all.filter(function (r) { return r.month === month && !seen[r.name]; }); // (S650) 보내지 않은 줄은 상태와 상관없이 그대로 (예전: 작성 줄이 지워짐)
+       stlWriteAll_('stl_payroll', all.filter(function (r) { return r.month !== month; }).concat(keep, mine));
+       stlBump_();
+       const sum = mine.reduce(function (s, x) { return s + x.net; }, 0);
+@@ -182,6 +182,27 @@ function adm_payPaid(token, month, names, on, date, stamp) {
+     return { ok: true, n: n };
+   });
+ }
++/** (S650) 대량이체 파일에 넣은 직원 기록 — 지급 완료는 이 명단 기준 · 이미 넣은 직원은 다음 파일에서 묻고 뺌 (중복 이체 막기) */
++function adm_payFileMark(token, month, names, stamp) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    if (!stlMonthOk_(month)) fail_('귀속월을 확인해 주세요.');
++    if (!Array.isArray(names) || !names.length) fail_('이체 파일에 넣을 직원이 없습니다.');
++    const lock = scriptLock_(); lock.waitLock(20000);
++    const now = nowText_();
++    try {
++      stlFreshIn_('stl_payroll');
++      if (stamp == null || String(stamp) !== payStamp_(month)) fail_('다른 창에서 이 달 급여나 직원 계좌가 바뀌었습니다. 새로고침한 뒤 다시 눌러 주세요.');
++      const all = stlRead_('stl_payroll'), pick = names.map(String);
++      const todo = all.filter(function (r) { return r.month === month && pick.indexOf(r.name) >= 0; });
++      if (todo.length !== pick.length) fail_('이 달 급여에 없는 직원이 있습니다. 새로고침해 주세요.');
++      todo.forEach(function (r) { if (str_(r.status) !== PAY_ST.DONE) fail_(r.name + ': 확정한 줄만 이체 파일에 넣을 수 있습니다.'); });
++      todo.forEach(function (r) { stlSetRow_('stl_payroll', r._row, { filed: now }); });
++      logAdmin_(a, '직원 급여 이체 파일', month, pick.length + '명');
++    } finally { lock.releaseLock(); }
++    return { ok: true, at: now, stamp: payStamp_(month) };
++  });
++}
+ /** 대장 PDF 올리기: f = { name, mime, data(base64) } — 한 달 최대 5개 */
+ function adm_payFileUp(token, month, f) {
+   return run_(function () {
+diff --git a/src/Settle.gs b/src/Settle.gs
+index bb6c54e..6664fd7 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -65,7 +65,7 @@ const STL_TABS = {
+   stl_cost: { cat: '분류', name: '항목', amt: '월 금액', proof: '증빙', bank: '결제 통장', day: '결제일', from: '시작월', to: '종료월', memo: '메모' },
+   stl_staff: { name: '이름', pay: '월 급여', taxRate: '원천세율', day: '지급일', bank: '은행', account: '계좌번호', from: '시작월', to: '종료월', memo: '메모', kind: '소득 구분', related: '특수관계자', holder: '예금주' },
+   // (S643) 직원 급여 메뉴: 정산월(급여 귀속월)마다 직원 한 줄 — 세무사 급상여대장 금액을 그대로 적는다 (올인원이 세금을 계산하지 않음)
+-  stl_payroll: { month: '귀속월', name: '이름', base: '과세 지급', free: '비과세', pension: '국민연금', health: '건강보험', care: '장기요양', employ: '고용보험', incTax: '소득세', locTax: '지방소득세', other: '기타 공제', net: '실지급', status: '상태', paidAt: '지급일', at: '고친 때', by: '고친 사람', memo: '메모' },
++  stl_payroll: { month: '귀속월', name: '이름', base: '과세 지급', free: '비과세', pension: '국민연금', health: '건강보험', care: '장기요양', employ: '고용보험', incTax: '소득세', locTax: '지방소득세', other: '기타 공제', net: '실지급', status: '상태', paidAt: '지급일', at: '고친 때', by: '고친 사람', memo: '메모', filed: '이체 파일' }, /* (S650) filed = 대량이체 파일에 넣은 시각 */
+   stl_expense: { month: '귀속월', date: '날짜', cat: '분류', name: '내용', vendor: '거래처', amt: '금액', proof: '증빙', bank: '통장', memo: '메모' },
+   // 통장 · 자금배분: 통장 목록 / 배분 설정(항목마다 보낼 통장·금액 규칙) / 정산월별 배분 기록(이체 체크) / 직접 입·출금 기록
+   stl_bank: { name: '통장명', role: '용도', bankName: '은행', account: '계좌번호', opening: '기초잔액', openDate: '기초일', memo: '메모' },
