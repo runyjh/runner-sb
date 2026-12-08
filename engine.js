@@ -15139,7 +15139,7 @@ function adm_paySave(token, month, rows, status, stamp) {
         const name = safeText_(str_(r && r.name).slice(0, 30));
         if (!name) fail_('이름이 빈 줄이 있습니다.');
         if (seen[name]) fail_('같은 이름이 두 줄입니다: ' + name); seen[name] = 1;
-        const x = { month: month, name: name, status: st, paidAt: '', at: now, by: str_(a.name), memo: safeText_(str_(r.memo).slice(0, 100)) };
+        const x = { month: month, name: name, status: st, paidAt: '', at: now, by: str_(a.name), memo: safeText_(str_(r.memo).slice(0, 100)), filed: old[name] ? str_(old[name].filed) : '' }; // (S651) 다시 저장 · 확정 풀기에도 이체 파일 기록은 남김 (예전: 지워져 다음 파일에 경고 없이 다시 들어감)
         PAY_NUM.forEach(function (k) { const v = stlNum_(r[k]); if (!isFinite(v) || (v < 0 && !PAY_NEG[k])) fail_(name + ': ' + (PAY_NEG[k] ? '금액은 숫자로' : '금액은 0 이상 숫자로') + ' 넣어 주세요.'); x[k] = Math.round(v || 0); });
         x.net = payCalc_(x).net;
         // (S645) 금액이 하나도 없는 줄(이번 달 쉬는 직원)은 0원 그대로 확정 — 빼 버리면 손익 · 세무사 자료가 직원 탭 월 급여로 다시 셈

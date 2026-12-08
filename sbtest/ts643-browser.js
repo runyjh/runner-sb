@@ -30,10 +30,22 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   await p.click('#prSave'); await p.waitForTimeout(2500);
   await p.click('#prDone'); await p.waitForTimeout(2500);
   ok(await p.$('#prBulk') !== null && /확정/.test(await p.$eval('#prCount', (x) => x.textContent)), '4 저장 → 확정 (대량이체 · 지급 완료 단추)');
-  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }).catch(() => null), p.click('#prBulk')]);
+  await p.click('#prBulk'); await p.waitForSelector('#prPickOv [data-pkgo]', { timeout: 10000 }); /* (S651) 직원마다 체크 상자 */
+  const bulkOn = await p.$$eval('#prPickOv [data-pk]', (cs) => cs.filter((c) => c.checked).length);
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }).catch(() => null), p.click('#prPickOv [data-pkgo]')]);
+  await p.waitForTimeout(1500);
   const tst = await p.evaluate(() => (document.querySelector('#toast') || document.body).innerText);
   ok(dl && /1명 · 합계 2,369,590원 대량이체 파일/.test(tst), '5 대량이체 파일 내려받기 (1명 · 2,369,590원)');
-  await p.click('#prPaid'); await p.waitForTimeout(2500);
+  ok(/이체 파일 넣음/.test(await p.$eval('#prTbl', (t) => t.innerText)) && bulkOn >= 1, '5-2 표에 「이체 파일 넣음」 표시');
+  await p.click('#prBulk'); await p.waitForSelector('#prPickOv [data-pkgo]', { timeout: 10000 });
+  const again = await p.$$eval('#prPickOv [data-pk]', (cs) => cs.filter((c) => c.checked).length);
+  ok(again === 0, '5-3 이미 파일에 넣은 직원은 다음 파일에서 꺼져 있음 (중복 이체 막기)');
+  await p.click('#prPickOv [data-pkx]');
+  await p.click('#prPaid'); await p.waitForSelector('#prPickOv [data-pkgo]', { timeout: 10000 });
+  const paidOn = await p.$$eval('#prPickOv [data-pk]', (cs) => cs.filter((c) => c.checked).length);
+  ok(paidOn === 0, '5-4 통장 출금이 확인 안 된 직원은 지급 완료에서 꺼져 있음');
+  await p.$$eval('#prPickOv [data-pk]', (cs) => cs.forEach((c) => { if (!c.disabled) c.checked = true; }));
+  await p.fill('#prPickDate', '2026-12-10'); await p.click('#prPickOv [data-pkgo]'); await p.waitForTimeout(2500);
   ok(/지급완료/.test(await p.$eval('#prTbl', (t) => t.innerText)), '6 지급 완료 체크 (지급일 2026-12-10)');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: false });
   ok(!errs.length, '7 화면 오류 없음 ' + errs.join(' | '));
