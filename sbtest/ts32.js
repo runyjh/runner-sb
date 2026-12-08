@@ -13,7 +13,7 @@ ok(/\.pmi \{ display: inline-block; width: 1\.3em; height: 1\.3em;/.test(idx) &&
 // 2. 기사앱: 화면에 그려지는 곳에 이모지가 남지 않음
 const leftI = code(idx).filter((l) => l.indexOf('🤝') >= 0);
 ok(leftI.length === 0, '3 기사앱: 그려지는 🤝 없음' + (leftI.length ? ' → ' + leftI[0].trim().slice(0, 80) : ''));
-ok(/id="mPm" type="button"><i class="ti"><svg class="pmi"/.test(idx) && /pm: '' \+ PMI \+ ' 품앗이'/.test(idx) && /\$\('#moName'\)\.innerHTML = MENU_NM\[k\]/.test(idx), '4 기사앱: 메뉴 타일 · 준비 중 안내');
+ok(/id="mPm" type="button"><i class="ti[^"]*"><svg class="(pmi|hi)"/.test(idx) /* (S634) 새 첫 화면: 타일 아이콘 모양이 바뀜 */ && /pm: '' \+ PMI \+ ' 품앗이'/.test(idx) && /\$\('#moName'\)\.innerHTML = MENU_NM\[k\]/.test(idx), '4 기사앱: 메뉴 타일 · 준비 중 안내');
 ok((idx.match(/<i class="cp">' \+ PMI \+ ' /g) || []).length === 2 && /<span title="품앗이">' \+ PMI \+ '<\/span>/.test(idx) && (idx.match(/<b>' \+ PMI \+ ' 품앗이 /g) || []).length >= 5, '5 기사앱: 달력 칩 · 칸 아이콘 · 그날 카드');
 // 3. 관리자앱: 글자로 남긴 곳(휴대폰 칸 글자 top · 노선 rt)만 🤝 · 그릴 때 pmi 로 바꿈
 const leftA = code(adm).filter((l) => l.indexOf('🤝') >= 0 && !/const pmi = |top: '🤝 |c\.kind === 'pmk' && c\.pmRoute \? '🤝 ' \+ c\.pmRoute : base|pmi\(esc\(/.test(l));
