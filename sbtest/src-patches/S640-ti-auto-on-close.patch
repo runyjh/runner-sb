@@ -1,0 +1,112 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index bc7c9cc..fd2f11b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -18577,6 +18577,7 @@
+     if (!confirm(close ? ymTitle(STX.month) + ' 정산을 마감할까요?\n지금 계산 결과가 고정되고, 이 달의 쿠팡 정산서·공제·용차는 고칠 수 없게 됩니다 (입금체크는 계속 가능).' + (minus.length ? '\n\n⚠ 실입금 마이너스 ' + minus.length + '명: ' + minus.map((d) => d.name + ' ' + wn(d.net)).join(', ') + '\n마이너스만큼은 가불금 상환으로 적지 않고 남은 가불금으로 둡니다 (다음 달 가불 대장에서 상계 예정일을 정해 주세요).' : '') : ymTitle(STX.month) + ' 마감을 풀까요?\n다시 지금 데이터로 계산됩니다.')) return;
+     api('adm_stlClose', STX.month, close).then((r) => { if (!r.ok) { toast(r.msg); if (/이미 마감|마감되지 않은/.test(String(r.msg || ''))) { STX.sum = null; loadSettle(STX.month, true); } /* (S454) 다른 사람이 먼저 마감한 달: 화면을 새로 받아 단추가 「마감 해제」로 바뀌게 */ return; } toast(close ? '마감했습니다.' : '마감을 풀었습니다.');
+       if (close && r.changed && r.changed.length) alert('다시 마감하면서 금액이 바뀐 기사 ' + r.changed.length + '명 — 기사 앱으로 알림을 보냈습니다.\n\n' + r.changed.map((c) => '· ' + c.name + ' : 발행 금액 ' + wn(c.from) + ' → ' + wn(c.to) + (c.netFrom !== c.netTo ? ' · 실입금 ' + wn(c.netFrom) + ' → ' + wn(c.netTo) : '') + (c.inv ? '  ⚠ 이미 계산서 받음 → 수정 발행 필요' : '')).join('\n'));
++      const ta = close && r.tiAuto; if (ta && (ta.made.length || ta.fixed.length || ta.held.length || ta.noBiz.length)) alert('역발행 세금계산서 (자동)' + (ta.made.length ? '\n· 새로 만듦 ' + ta.made.length + '장: ' + ta.made.join(', ') : '') + (ta.fixed.length ? '\n· 새 금액으로 고침 ' + ta.fixed.length + '장 (기사에게 알림): ' + ta.fixed.map((x) => x.name + ' ' + wn(x.from) + ' → ' + wn(x.to)).join(', ') : '') + (ta.held.length ? '\n· ⚠ 국세청 등록된 계산서라 못 고침 (수정세금계산서 필요): ' + ta.held.join(', ') : '') + (ta.noBiz.length ? '\n· ⚠ 사업자번호가 없어 못 만듦: ' + ta.noBiz.join(', ') : '')); /* (S640) */
+       if (!close) toast('마감을 풀었습니다. 지금 금액을 기억해 두었다가, 다시 마감할 때 바뀐 기사에게 알림을 보냅니다.'); STX.sum = null; STX.say = close ? '마감했습니다.' : '마감을 풀었습니다. 지금 금액을 기억해 두었다가, 다시 마감할 때 바뀐 기사에게 알림을 보냅니다.'; /* (S455) 바로 뒤 새로 받기가 「다시 계산했습니다.」로 이 안내를 덮어쓰지 않게 */ loadSettle(STX.month, true); }).catch(() => {});
+   });
+   $$('#stTabs .tab').forEach((b) => b.addEventListener('click', () => stShowTab(b.dataset.st)));
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 998955e..04c458e 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -3609,7 +3609,10 @@ function adm_stlClose(token, month, close) {
+         logAdmin_(a, '정산 마감', month, res.summary.drivers.length + '명');
+         // 마감을 풀었다가 다시 마감: 발행 금액이 바뀐 기사에게 알림 (예전 금액으로 세금계산서를 발행했을 수 있음) · 관리자에게도 목록
+         const again = !!PropertiesService.getScriptProperties().getProperty('STL_PREV_' + month); // (S396) 마감을 풀었다가 다시 마감 → 전원 알림은 첫 마감 한 번만 (금액이 바뀐 기사는 아래에서 따로 받음)
+-        try { var changed = stlPrevNotify_(month, res); } catch (e) { softFail_('다시 마감 금액 변경 알림 실패', e); }
++        // (S640) 역발행 기사의 세금계산서를 자동으로 만들고 · 금액이 바뀐 계산서는 고쳐 그 기사에게 따로 알림 (아래 '금액 바뀜' 알림은 그 기사에게 보내지 않음)
++        try { var tiAuto = tiAutoClose_(a, month, res); } catch (e) { tiAuto = null; softFail_('마감 세금계산서 자동 만들기 실패', e); }
++        const tiSkip = {}; ((tiAuto && tiAuto.fixed) || []).forEach(function (x) { tiSkip[x.id] = 1; });
++        try { var changed = stlPrevNotify_(month, res, tiSkip); } catch (e) { softFail_('다시 마감 금액 변경 알림 실패', e); }
+         // 휴대폰 알림(앱 아이콘 숫자) — 기사 앱 사용 중인 기사 전원. 알림을 누르면 앱이 열리고 '정산서 마감' 안내 창이 뜸
+         if (!again) try {
+           const mm = Number(month.slice(5, 7));
+@@ -3629,7 +3632,7 @@ function adm_stlClose(token, month, close) {
+         logAdmin_(a, '정산 마감 해제', month, '');
+       }
+       stlBump_();
+-      return { ok: true, changed: (typeof changed !== 'undefined' && changed) || [] };
++      return { ok: true, changed: (typeof changed !== 'undefined' && changed) || [], tiAuto: (typeof tiAuto !== 'undefined' && tiAuto) || null };
+     } finally {
+       lock.releaseLock();
+     }
+@@ -3644,7 +3647,7 @@ function stlPrevSave_(month) {
+   PropertiesService.getScriptProperties().setProperty('STL_PREV_' + month, JSON.stringify(m)); _props = null;
+ }
+ /** 다시 마감할 때: 기억해 둔 금액과 달라진 기사 → 기사 앱 알림(목록 + 휴대폰) · 반환 = [{ name, from, to, inv }] */
+-function stlPrevNotify_(month, res) {
++function stlPrevNotify_(month, res, skip) {
+   const sp = PropertiesService.getScriptProperties(), raw = sp.getProperty('STL_PREV_' + month);
+   if (!raw) return [];
+   sp.deleteProperty('STL_PREV_' + month); _props = null;
+@@ -3654,6 +3657,7 @@ function stlPrevNotify_(month, res) {
+     const p = prev[d.id]; if (!p || d.ceo || d.vendor) return;
+     if (p[0] === (d.invoice || 0) && p[1] === (d.net || 0)) return;
+     out.push({ name: d.name, from: p[0], to: d.invoice || 0, netFrom: p[1], netTo: d.net || 0, inv: !!p[4] });
++    if (skip && skip[d.id]) return; // (S640) 세금계산서를 사무실이 새 금액으로 고친 역발행 기사 → 그쪽 알림만
+     if (p[0] !== (d.invoice || 0)) alerts.push({ driverId: String(d.ownerId || p[2]), name: d.name, jobId: 'SL-' + month, kind: 'slip',
+       title: '⚠️ ' + mm + '월 정산서 금액이 바뀌었습니다', text: '세금계산서 발행 금액 ' + won_(p[0]) + '원 → ' + won_(d.invoice || 0) + '원. 이미 예전 금액으로 발행했다면 사무실에 알려 주세요.' });
+     else alerts.push({ driverId: String(d.ownerId || p[2]), name: d.name, jobId: 'SL-' + month, kind: 'slip',
+diff --git a/src/Tax.gs b/src/Tax.gs
+index 4c93be9..bb89b4d 100644
+--- a/src/Tax.gs
++++ b/src/Tax.gs
+@@ -227,6 +227,53 @@ function adm_tiFromSettle(token, month, overwrite, only) {
+   });
+ }
+ 
++/** (S640) 정산 마감 때 자동: '역발행 기사'의 그 달 세금계산서를 정산서 발행 금액으로 만들고, 다시 마감으로 금액이 바뀐 계산서는 새 금액으로 고친 뒤 기사에게 알림
++ *  - 마감 잠금 안에서 부름 (scriptLock_ 은 같은 실행에서 다시 잡아도 됨) · res = 마감 계산 결과
++ *  - 이미 있는 계산서: 금액이 같으면 그대로 · 다르면 고침 (앱 숨김 · 작성일자 · 영수/청구 · 비고는 그대로) · 국세청 「등록」은 고치지 않음
++ *  반환 { made:[이름], fixed:[{ id, name, from, to }], held:[이름], noBiz:[이름] } */
++function tiAutoClose_(a, month, res) {
++  const out = { made: [], fixed: [], held: [], noBiz: [] };
++  const on = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (str_(o.tiOn) === 'Y') on[String(o.id)] = 1; });
++  if (!Object.keys(on).length) return out;
++  const dates = stlDates_(month, stlCfg_()), buyer = tiBuyer_(), sups = {};
++  tiSuppliers_().forEach(function (s) { sups[s.id] = s; });
++  const old = {};
++  readAll_(SH.TAXINV).forEach(function (r) { if (r.month === month && r.supDriverId && !old[r.supDriverId]) old[r.supDriverId] = r; });
++  readAll_(SH.TAXINV).forEach(function (r) { if (r.month === month && r.supId) old[r.supId] = r; });
++  const next = tiNewId_(), now = nowText_(), add = [], alerts = [], mm = Number(month.slice(5, 7));
++  const by = {}; // 한 명의자에 정산 아이디가 여럿이면 합쳐서 1장
++  res.summary.drivers.forEach(function (d) {
++    if (!(d.invoice > 0) || d.vendor || d.ceo) return;
++    const k = String(d.ownerId || ''); if (!k || !on[k]) return;
++    const g = by[k] || (by[k] = { id: String(d.id), ownerId: k, name: d.name, invoice: 0, supply: 0, tax: 0 });
++    g.invoice += d.invoice; g.supply += d.supply || 0; g.tax += d.tax || 0;
++  });
++  Object.keys(by).forEach(function (key) {
++    const d = by[key], s = sups[key];
++    if (!s) return;
++    if (str_(s.no).replace(/\D/g, '').length !== 10) { out.noBiz.push(d.name); return; }
++    const o = old[key];
++    const t = { month: month, date: dates.writeDate, kind: '영수', nts: '미등록', pub: true, supId: key, supDriverId: s.driverId, sup: s, buy: buyer,
++      items: [{ md: dates.writeDate.slice(5), name: mm + '월 용역비', qty: 1, price: d.invoice, supply: d.supply, tax: d.tax, fixed: true }] };
++    if (!o) { add.push(Object.assign({ id: next(), createdAt: now, updatedAt: now, admin: a.name }, tiRow_(t))); out.made.push(d.name); return; }
++    const from = tiNum_(o.total);
++    if (from === d.invoice) return;
++    if (str_(o.nts) === '등록') { out.held.push(d.name); return; }
++    const oo = tiOut_(o);
++    Object.assign(t, { date: oo.date || t.date, kind: oo.kind, pub: oo.pub, note: oo.note, book1: oo.book1, book2: oo.book2, serial: oo.serial });
++    t.items[0].md = t.date.slice(5);
++    const row = tiRow_(t); row.updatedAt = now; row.admin = a.name;
++    writeFields_(SH.TAXINV, o._row, row);
++    out.fixed.push({ id: String(d.id), name: d.name, from: from, to: d.invoice });
++    alerts.push({ driverId: String(s.driverId || key), name: d.name, jobId: 'SL-' + month, kind: 'slip',
++      title: '🧾 ' + mm + '월 세금계산서를 새 금액으로 고쳤습니다', text: '정산 금액이 바뀌어 사무실에서 발행한 세금계산서를 ' + won_(from) + '원 → ' + won_(d.invoice) + '원으로 고쳤습니다. 정산서 보기에서 새 그림을 저장해 주세요.' });
++  });
++  if (add.length) { appendObjs_(SH.TAXINV, add); next.save(); }
++  if (out.made.length || out.fixed.length) logAdmin_(a, '세금계산서 마감 자동 만들기', month, '새로 ' + out.made.length + '장 · 고침 ' + out.fixed.length + '장');
++  if (alerts.length) { try { pmAlertAdd_(alerts); } catch (e) { softFail_('세금계산서 고침 알림 저장 실패', e); } try { pmPushSend_(alerts); } catch (e) { /* 휴대폰 알림은 없어도 됨 */ } }
++  return out;
++}
++
+ // ───────────────────────── 기사 앱 ─────────────────────────
+ /** 내 정산서 화면용: 그 정산월 나(명의자)의 공개된 계산서 (공급자 보관용 그림으로 보여 줌) */
+ function tiForDriver_(driverId, month) {
