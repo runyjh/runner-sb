@@ -58,11 +58,14 @@
 
   // ── 서버 함수 (수파베이스 api) ──
   var FN = CFG.url + '/functions/v1/api';
+  // (S653) 서버 함수를 DB 가 있는 서울(ap-northeast-2)에서 돌게 고정 (기사앱 app.js 와 같음) · 서울 쪽이 안 닿으면(망 오류) 한 번은 고정 없이 다시
+  var FNR = /\.supabase\.co$/.test((CFG.url.match(/^https?:\/\/([^/]+)/) || [])[1] || '') ? FN + '?forceFunctionRegion=ap-northeast-2' : FN;
+  function fnFetch(opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted)) throw e; return realFetch(FN, opt); }); }
   var LOG = window.__sbLog = []; // 최근 호출 기록 (속도 창 · 확인용)
   var PQ = [], ST = { last: '', lastMs: 0, srv: null, ready: false, err: '' };
   var readyOk, readyP = new Promise(function (ok) { readyOk = ok; });
   function post(body, retried, signal) {
-    return realFetch(FN, { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + (auth && auth.access_token || ''), 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit', cache: 'no-store', signal: signal })
+    return fnFetch({ method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + (auth && auth.access_token || ''), 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit', cache: 'no-store', signal: signal })
       .then(function (r) {
         if (r.status === 401 && !retried) return refresh().then(function () { return post(body, true, signal); });
         return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) { j = null; } if (!r.ok) { var er = new Error((j && j.msg) || ('서버 ' + r.status)); er.status = r.status; throw er; } return j; });

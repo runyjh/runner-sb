@@ -7,6 +7,9 @@
 (function () {
   'use strict';
   var CFG = window.SB_CFG, API = 'https://sb.invalid/exec', FN = CFG.url + '/functions/v1/api';
+  // (S653) 서버 함수를 DB 가 있는 서울(ap-northeast-2)에서 돌게 고정 — 가끔 미국 지역에서 돌아 DB 를 태평양 건너 읽느라 5~8초 걸렸음 · 서울 쪽이 안 닿으면(망 오류) 한 번은 고정 없이 다시
+  var FNR = /\.supabase\.co$/.test((CFG.url.match(/^https?:\/\/([^/]+)/) || [])[1] || '') ? FN + '?forceFunctionRegion=ap-northeast-2' : FN;
+  var fnFetch = function (opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted)) throw e; return realFetch(FN, opt); }); };
   var realLS = null, realSS = null;
   try { realLS = window.localStorage; realSS = window.sessionStorage; } catch (e) { /* 막혀 있으면 메모리로 */ }
   function fence(real, pre) {
@@ -40,7 +43,7 @@
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     if (url !== API) return realFetch(input, init);
     var req = {}; try { req = JSON.parse((init && init.body) || '{}'); } catch (e) { req = {}; }
-    return realFetch(FN, { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ fn: String(req.fn || ''), args: Array.isArray(req.args) ? req.args : [] }), credentials: 'omit', cache: 'no-store', signal: init && init.signal })
+    return fnFetch({ method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ fn: String(req.fn || ''), args: Array.isArray(req.args) ? req.args : [] }), credentials: 'omit', cache: 'no-store', signal: init && init.signal })
       .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) { j = null; } var out = j && 'out' in j ? j.out : { ok: false, msg: (j && j.msg) || '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' }; return new Response(JSON.stringify(out === undefined ? null : out), { status: 200, headers: { 'Content-Type': 'application/json' } }); }); });
   };
 })();
