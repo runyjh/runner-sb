@@ -8,7 +8,7 @@ ok(/bibProgPaint\(\);\s*api\('api_bibMine', token\)\.then\(\(q\) => \{ if \(q &&
 // 실제로 돌려 봄: 홈에서 받은 적이 없어도 마이페이지를 열면 카드가 그려짐
 const fnSrc = (sig) => { const s = ix.indexOf(sig); let d = 0, e = ix.indexOf('{', s + sig.length - 1); for (; e < ix.length; e++) { if (ix[e] === '{') d++; else if (ix[e] === '}') { d--; if (!d) break; } } return ix.slice(s, e + 1); };
 const box = { innerHTML: '' }, BIBA = { items: [], prog: undefined };
-const paint = new Function('$', 'store', 'TOKEN', 'BIBA', 'esc', fnSrc('function bibProgPaint() {') + '; return bibProgPaint;')((q) => (q === '#myBib' ? box : null), { get: () => 'T' }, 'T', BIBA, (t) => String(t == null ? '' : t));
+const paint = new Function('$', 'store', 'TOKEN', 'BIBA', 'escH', fnSrc('function bibProgPaint() {') + '; return bibProgPaint;')((q) => (q === '#myBib' ? box : null), { get: () => 'T' }, 'T', BIBA, (t) => String(t == null ? '' : t));
 let done; const wait = new Promise((r) => { done = r; });
 const open = new Function('menuBlocked', 'show', 'paintAlertBadges', 'pmTok', 'api', 'store', 'TOKEN', 'BIBA', 'bibProgPaint', 'pmOk', 'myCardFail',
   fnSrc('function openMyPage() {') + '; return openMyPage;')(() => false, () => {}, () => {}, () => 'T',
