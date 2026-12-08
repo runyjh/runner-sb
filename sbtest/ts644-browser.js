@@ -33,6 +33,10 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   await p.click('#prSave'); await p.waitForTimeout(2500);
   const v2 = await p.$eval(sel('incTax'), (x) => x.value).catch(() => '');
   ok(v2 === '-50,000', '5 저장 뒤 다시 불러도 -50,000 ' + v2);
+  await set('other', '50000-1000'); await p.dispatchEvent(sel('other'), 'focusout');
+  const bc = await p.$eval(sel('other'), (x) => x.style.borderColor + '|' + x.value);
+  dlg.length = 0; await p.click('#prSave'); await p.waitForTimeout(800);
+  ok(/50000-1000/.test(bc) && /rgb\(192, 57, 43\)|#c0392b/.test(bc) && dlg.some((m) => /숫자를 확인/.test(m)), '5-2 숫자 사이 「-」(50000-1000)는 빨간 칸 · 저장 안 함 (예전: −5천만 원대로 읽음) ' + bc);
   ok(!errs.length, '6 화면 오류 없음 ' + errs.join(' | '));
   await b.close();
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

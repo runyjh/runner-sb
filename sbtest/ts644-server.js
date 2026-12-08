@@ -30,7 +30,7 @@ try {
   // 4 지급 완료: 한 줄이라도 확정 전이면 아무것도 안 바꿈
   var all = stlRead_('stl_payroll').map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; }); return o; });
   all.forEach(function (r) { if (r.name === '삼삼직원') r.status = '작성'; }); stlWriteAll_('stl_payroll', all);
-  out.p4 = adm_payPaid('x', '2026-11', [], true, '2026-12-10');
+  out.p4 = adm_payPaid('x', '2026-11', [], true, '2026-12-10', adm_payList('x', '2026-11').stamp); out.p4n = adm_payPaid('x', '2026-11', [], true, '2026-12-10');
   out.p4st = stlRead_('stl_payroll').filter(function (r) { return r.month === '2026-11'; }).map(function (r) { return r.status; });
   all.forEach(function (r) { if (r.name === '삼삼직원') r.status = '확정'; }); stlWriteAll_('stl_payroll', all);
   // 5 통장 출금: 이름이 다른 「직원 급여」 출금 · 24일 이전 출금은 아님 / 이름 맞고 기간 안이면 맞음
@@ -45,7 +45,7 @@ try {
   stlReplaceMonth_('stl_bankrows', '2026-12', [bk('k5', '2026-12-11', '가족직원님', ''), bk('k6', '2026-12-26', '가족직원', '')]);
   out.h3 = adm_payList('x', '2026-11').rows.filter(function (x) { return x.name === '가족직원'; })[0].bankHit;
   // 5-4 건강보험 정산 환급(마이너스) 저장 · 다음 달 초안에는 안 옮김
-  out.h5 = adm_paySave('x', '2027-01', [row('가족직원', 2300000, 0, 0, -30000, 0, 0, -10000, 0)], '작성');
+  out.h5 = adm_paySave('x', '2027-01', [row('가족직원', 2300000, 0, 0, -30000, 0, 0, -10000, 0)], '작성', adm_payList('x', '2027-01').stamp);
   out.dr = adm_payList('x', '2027-02').rows.filter(function (x) { return x.name === '가족직원'; })[0];
   // 6 경고: 3.3% 소득세 0원
   out.w6 = (out.d3.rows.filter(function (x) { return x.name === '삼삼직원'; })[0] || {}).warn;
@@ -53,7 +53,7 @@ try {
   try { var tp = adm_stlTaxPack('x', ['2026-11'], ''); out.tp = (tp.staff || []).filter(function (x) { return x.name === '가족직원'; }); out.tpErr = tp.ok === false ? tp.msg : ''; } catch (e) { out.tpErr = String(e.message || e); }
   // 8 계산서 자동 고치기: 규격 · 비고 · 외상 적은 계산서는 손댄 것으로 봄
   var it = function (o) { var r = { i1name: '11월 용역비', i1qty: 1, i1supply: 1000000 }; Object.keys(o).forEach(function (k) { r['i1' + k] = o[k]; }); return r; };
-  out.sh = [tiAutoShape_(it({}), 11), tiAutoShape_(it({ md: '11-30' }), 11, '11-30'), tiAutoShape_(it({ md: '11-15' }), 11, '11-30'), tiAutoShape_(it({ spec: '식' }), 11), tiAutoShape_(it({ note: '메모' }), 11), tiAutoShape_(it({ qty: 2 }), 11), tiAutoShape_(Object.assign(it({}), { credit: 5 }), 11)];
+  out.sh = [tiAutoShape_(it({}), 11), tiAutoShape_(Object.assign(it({ md: '11-15' }), { date: '2026-11-15' }), 11), tiAutoShape_(Object.assign(it({ md: '11-15' }), { date: '2026-11-30' }), 11), tiAutoShape_(it({ spec: '식' }), 11), tiAutoShape_(it({ note: '메모' }), 11), tiAutoShape_(it({ qty: 2 }), 11), tiAutoShape_(Object.assign(it({}), { credit: 5 }), 11)];
 } catch (e) { out.err = String(e.stack || e); }
 requireAdmin_ = oa; JSON.stringify(out);`);
   if (a.err) console.log(a.err);

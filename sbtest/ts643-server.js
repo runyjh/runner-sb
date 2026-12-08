@@ -8,15 +8,16 @@ try {
   var L = stlRead_('stl_staff'); stlWriteAll_('stl_staff', L.concat([
     { name: '가족직원', kind: '근로소득', related: 'Y', pay: '2300000', bank: '우리', account: '1002-123-456789', from: '2026-11' },
     { name: '일반직원', kind: '근로소득', pay: '2000000', bank: '국민', account: '123-45-6789', from: '2026-11' }]));
+  var S = function (m) { return adm_payList('x', m).stamp; };
   out.d0 = adm_payList('x', '2026-11');
   var row = function (n, base, free, pen, hea, care, emp, inc, loc) { return { name: n, base: base, free: free, pension: pen, health: hea, care: care, employ: emp, incTax: inc, locTax: loc }; };
-  out.s1 = adm_paySave('x', '2026-11', [row('가족직원', 2300000, 200000, 0, 82680, 10860, 0, 33520, 3350), row('일반직원', 2000000, 0, 0, 71900, 9440, 0, 20000, 2000)], '작성');
+  out.s1 = adm_paySave('x', '2026-11', [row('가족직원', 2300000, 200000, 0, 82680, 10860, 0, 33520, 3350), row('일반직원', 2000000, 0, 0, 71900, 9440, 0, 20000, 2000)], '작성', S('2026-11'));
   out.d1 = adm_payList('x', '2026-11');
-  out.s2 = adm_paySave('x', '2026-11', out.d1.rows.map(function (x) { return x; }), '확정');
-  out.p0 = adm_paySave('x', '2026-11', out.d1.rows, '작성').ok;
-  adm_paySave('x', '2026-11', out.d1.rows, '확정');
-  out.paid = adm_payPaid('x', '2026-11', [], true, '2026-12-10');
-  out.again = adm_paySave('x', '2026-11', out.d1.rows, '작성');
+  out.s2 = adm_paySave('x', '2026-11', out.d1.rows.map(function (x) { return x; }), '확정', S('2026-11'));
+  out.p0 = adm_paySave('x', '2026-11', out.d1.rows, '작성', S('2026-11')).ok;
+  adm_paySave('x', '2026-11', out.d1.rows, '확정', S('2026-11'));
+  out.paid = adm_payPaid('x', '2026-11', [], true, '2026-12-10', S('2026-11'));
+  out.again = adm_paySave('x', '2026-11', out.d1.rows, '작성', S('2026-11'));
   out.d2 = adm_payList('x', '2026-11');
   out.d3 = adm_payList('x', '2026-12');
   try { var P = stlPnl_('2026-11', { drivers: [], company: {} }); out.pnl = [P.staff, P.staffWht, P.staffNet, P.staffN]; } catch (e) { out.pnlErr = String(e.message || e); }
