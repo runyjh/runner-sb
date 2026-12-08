@@ -1,0 +1,66 @@
+diff --git a/src/Index.html b/src/Index.html
+index 688e3ff..3c78987 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2764,7 +2764,7 @@
+   function dayRow(r, d) {
+     const p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), v = r.cells[d] || '', pdd = pddOf(r.today);
+     const sub = d === pdd ? '<small class="pdd">PDD</small>' : d === r.today ? '<small>오늘</small>' : r.holidays[d] ? '<small>' + escH(r.holidays[d]) + '</small>' : '';
+-    const peak = +p[2] <= 7 ? '<small class="peak">🔥 피크데이</small>' : '';
++    const peak = peakIn(d) ? '<small class="peak">🔥 피크데이</small>' : ''; /* (S653) 예전: 매달 1~7일이면 늘 「피크데이」 */
+     const l = (r.backup || {})[d] || [];
+     const st = ((r.staff || {})[d] || []);
+     const stRow = st.length ? '<div class="bk stf"><b>직원</b>' + st.map((x) => escH(x.name) + ' ' + escH(x.title) + ' · <i class="' + (x.v ? schKind(x.v) : 'none') + '">' + escH(x.v || '미정') + '</i>').join('<br>') + '</div>' : '';
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index 0286225..5faea33 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -952,6 +952,12 @@ function api_myFb(token) {
+ const PK_TOTAL = 'TOTAL';
+ function pkSettings_() { return { drvOn: !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().peakDrvOn)) }; }
+ function pkAll_() { let rows = []; try { rows = readAll_(SH.RPK).filter(function (o) { return o.key && o.date && o.code; }); } catch (e) { rows = []; } return rows; }
++/** (S653) 날짜 목록 → 이어진 구간 [{ from, to }] — 한 파일에 피크 주가 둘(예: 11/29~12/5 · 12/20~12/26)이면 둘로 나눔 (예전: 처음~끝 사이 날짜가 전부 🔥) */
++function pkSegs_(dates) {
++  const ds = dates.filter(function (d, i, A) { return d && A.indexOf(d) === i; }).sort(), out = [];
++  ds.forEach(function (d) { const L = out[out.length - 1]; if (L && addDaysText_(L.to, 1) === d) L.to = d; else out.push({ from: d, to: d }); });
++  return out;
++}
+ /** 피크월 요약 [{ period, from, to, camps, routes, total:{날짜:합계}, maxDate, maxQty, file, uploadedAt }] (오래된 달부터) */
+ function pkPeriods_(all) {
+   const by = {};
+@@ -1028,7 +1034,7 @@ function adm_peakSave(token, p) {
+     } finally { lock.releaseLock(); }
+     const mm = Number(period.slice(5, 7)), ds = list.map(function (o) { return o.date; }).sort(), md = function (d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)); };
+     let memo = null;
+-    if (perfMemoOn_()) memo = uploadMemo_(a, mm + '월 피크 예상 물량 업로드', md(ds[0]) + '~' + md(ds[ds.length - 1]), false);
++    if (perfMemoOn_()) memo = uploadMemo_(a, mm + '월 피크 예상 물량 업로드', pkSegs_(ds).map(function (g) { return md(g.from) + '~' + md(g.to); }).join(' · '), false);
+     logAdmin_(a, '피크 예상 물량 업로드', period, '새로 ' + added + ' · 바뀜 ' + changed + ' · 같음 ' + unchanged + (file ? ' · ' + file : ''));
+     // 휴대폰 알림: 파일에 있는 캠프 소속 기사 (기사 앱 공유가 켜져 있을 때만)
+     let pushed = 0;
+@@ -1036,7 +1042,7 @@ function adm_peakSave(token, p) {
+       try {
+         const camps = {}, pkToday = todayText_(); list.forEach(function (o) { camps[o.camp] = 1; });
+         const L = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seenGone_(o, pkToday) && camps[rpfCamp_(o.schCamp || '')]; }).map(function (o) { /* (S627) 퇴사일이 지난 기사는 받는 사람에서 뺌 (앱이 아직 정지 안 된 퇴사자 · 규칙은 공지 알림 S425 와 같게 · 퇴사 예정은 그대로 받음) */
+-          return { driverId: String(o.id), name: o.name, title: '🔥 ' + mm + '월 피크데이 예상 물량이 올라왔습니다', text: md(ds[0]) + '~' + md(ds[ds.length - 1]) + ' · 내 스케줄에서 그날 내 노선의 예상 물량을 확인해 주세요.', jobId: 'SC-PEAK', kind: 'peak' }; // (S114) 누르면 내 스케줄 · 알림함에도
++          return { driverId: String(o.id), name: o.name, title: '🔥 ' + mm + '월 피크데이 예상 물량이 올라왔습니다', text: pkSegs_(ds).map(function (g) { return md(g.from) + '~' + md(g.to); }).join(' · ') + ' · 내 스케줄에서 그날 내 노선의 예상 물량을 확인해 주세요.', jobId: 'SC-PEAK', kind: 'peak' }; // (S114) 누르면 내 스케줄 · 알림함에도
+         });
+         try { pmAlertAdd_(L); } catch (e) { /* 알림함은 없어도 됨 */ }
+         pushed = pmPushSend_(L) || 0;
+@@ -1080,12 +1086,14 @@ function pkMap_(always) {
+   const set = pkSettings_();
+   if (!set.drvOn && !always) return { ok: true, on: false, periods: [], q: {}, avg: {} };
+   {
+-    const ck = cache_(), key = 'mypk:' + rpfVer_() + ':' + todayText_(), hit = stlCGet_(key); // (S147) 조각으로 나눠 여러 서버가 같이 씀
++    const ck = cache_(), key = 'mypk2:' + rpfVer_() + ':' + todayText_(), hit = stlCGet_(key); // (S147) 조각으로 나눠 여러 서버가 같이 씀
+     if (hit) return hit;
+     const today = todayText_(), all = pkAll_();
+     const periods = pkPeriods_(all).filter(function (p) { return p.to >= addDaysText_(today, -35); });
+-    const out = { ok: true, on: true, today: today, cur: null, periods: periods.map(function (p) { return { period: p.period, from: p.from, to: p.to }; }), q: {}, avg: {} };
+-    const c = periods.filter(function (p) { return p.to >= today; })[0];
++    // (S653) 피크월 하나에 떨어진 주가 여럿이면 구간마다 따로 (달력 🔥 · 홈 띠 「12/20 ~ 12/26」) — 앱은 그대로 from~to 로 봄
++    const segs = []; periods.forEach(function (p) { const ds = {}; all.forEach(function (o) { if (o.period === p.period) ds[o.date] = 1; }); pkSegs_(Object.keys(ds)).forEach(function (g) { segs.push({ period: p.period, from: g.from, to: g.to }); }); });
++    const out = { ok: true, on: true, today: today, cur: null, periods: segs, q: {}, avg: {} };
++    const c = segs.filter(function (p) { return p.to >= today; })[0];
+     if (c) out.cur = { period: c.period, from: c.from, to: c.to };
+     if (!periods.length) { shCPut_(key, out, 21600); return out; }
+     const pset = {}; periods.forEach(function (p) { pset[p.period] = 1; });

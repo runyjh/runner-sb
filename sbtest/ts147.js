@@ -41,7 +41,7 @@ S.takeDirty && S.takeDirty();
   const big = JSON.stringify(r1.out).length;
   const parts = [...db.__db ? [] : []];
   const cache = await db.sync(null, null, [], []);
-  const pk = cache.cache.filter((x) => /^mypk:/.test(x[0]));
+  const pk = cache.cache.filter((x) => /^mypk2?:/.test(x[0]));
   ok(big > 4096 && pk.length >= 2 && pk.every((x) => String(x[1]).length <= 4096), '2 4,096자 넘는 결과(' + big + '자)가 DB 임시 기억에 조각으로 (' + pk.length + '개 · 모두 4,096자 이하)');
   const A2 = mk(); // 새로 뜬 서버
   const r2 = await A2.call('api_myPeak', [TB]);
