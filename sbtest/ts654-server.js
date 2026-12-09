@@ -1,4 +1,4 @@
-// S653 피크데이: 한 파일에 떨어진 피크 주가 둘이면 구간을 나눔 (예전: 처음~끝 사이가 전부 🔥)
+// S654 피크데이: 한 파일에 떨어진 피크 주가 둘이면 구간을 나눔 (예전: 처음~끝 사이가 전부 🔥)
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const ev = async (src) => { const t = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text(); let d = JSON.parse(t); if (typeof d === 'string') d = JSON.parse(d); return d; };
 (async () => {
