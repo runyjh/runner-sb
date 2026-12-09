@@ -21554,7 +21554,7 @@ const STL_FUND_ITEMS = [
   ['driver', '기사정산금', '기사정산', '나머지 기사 실입금 합계 (입금확인에서 체크하면 이 통장에서 빠짐) · 지급일'],
   ['vat', '부가세', '부가세', '부가세 예상 = 매출세액 − 기사 매입세액 − 운영비 매입세액 · 1/25 · 7/25 납부'],
   ['ins', '산재·고용', '산재고용', '공단 실납부 전체 = 기사 공제분 + 러너 부담분 · 다음 달 10일'],
-  ['staff', '인건비', '인건비', '직원 세전 급여 합계 (실지급 + 원천세)'],
+  ['staff', '인건비', '인건비', '직원 급여 · 쿠팡정산 통장에서 바로 지급하면 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정) · 인건비 통장으로 옮기면 세전'],
   ['fixed', '운영 고정비', '운영비', '고정 운영비 (실제 나가는 돈, VAT포함)'],
   ['var', '변동 지출', '운영비', '지출 기록 (실제 나간 돈, VAT포함)'],
   ['tax', '종합소득세 적립', '유보금', '당기순이익 × 적립률 · 금액 규칙에 20% 처럼 (비우면 0) · 다음 해 5월'],
@@ -24135,7 +24135,7 @@ function stlPnl_(month, sum) {
     qty: t.qty || 0, salesGross: c.supplyCp || 0, salesSupply: c.invSupply != null ? c.invSupply : (c.supplyCp || 0) - (c.lossCp || 0), salesVat: c.invVat != null ? c.invVat : Math.floor(((c.supplyCp || 0) - (c.lossCp || 0)) * 0.1), salesTotal: c.invTotal || 0, loss: c.lossCp || 0, lossSup: c.lossSup || 0, progFee: -(c.vendorCut || 0),
     drvSupply: t.supply || 0, drvVat: t.tax || 0, profit: (t.profit || 0) + (c.vendorCut || 0) + (c.promoBase || 0) + (c.promoRunner || 0),
     insDrv: (t.san || 0) + (t.goy || 0),
-    staff: 0, staffWht: 0, staffNet: 0, staffN: 0, fixed: 0, fixedVat: 0, fixedN: 0, varCost: 0, varVat: 0, varN: 0, byCat: {}
+    staff: 0, staffWht: 0, staffNet: 0, staffN: 0, staffIns: 0, fixed: 0, fixedVat: 0, fixedN: 0, varCost: 0, varVat: 0, varN: 0, byCat: {}
   };
   // 산재·고용 신고 기준
   const cfg = stlCfg_(), rr = Math.min(0.95, Math.max(0, cfg.runner)), dr = 1 - rr;
@@ -24155,7 +24155,7 @@ function stlPnl_(month, sum) {
   o.lossGain = 0; o.surplus = o.otherInc.total;
   const cat = function (k, v) { if (v) o.byCat[k || '기타'] = (o.byCat[k || '기타'] || 0) + v; };
   const payM = payRowsOf_(month), payBy = {}; payM.forEach(function (x) { payBy[x.name] = x; }); // (S643) 직원 급여 메뉴에 그 달 급여가 있으면 그 금액 (근로소득: 4대보험 · 비과세 포함)
-  payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffN++; });
+  payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffIns += x.pension + x.health + x.care + x.employ; o.staffN++; }); // (S657) 직원 4대보험 근로자분 (급여대장)
   stlRead_('stl_staff').forEach(function (r) {
     const pay = stlR0_(stlNum_(r.pay));
     if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name]) return;
@@ -24334,10 +24334,12 @@ function stlFund_(month) {
     if (f[0] === 'rest') return;
     if (f[0] === 'early' && !earlyNet) return; // 선지급 기사가 없으면 줄 없음
     const a = alloc[f[1]] || {}, r = rows[f[1]] || {};
-    const plan = stlRuleAmt_(a.rule, auto[f[0]], pnl.net);
+    // (S657) 인건비를 쿠팡정산 통장에서 바로 지급하면 실제로 나가는 돈 = 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정에서) · 인건비 통장으로 옮기면 세전 그대로 (그 통장에서 실지급 + 10일 납부)
+    const bk = a.bank || roleBank(f[2]), staffDirect = f[0] === 'staff' && (!bk || bk === source);
+    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : auto[f[0]], pnl.net);
     const amt = str_(r.amt) !== '' ? stlNum_(r.amt) : plan;
     used += amt;
-    const it = { key: f[0], label: f[1], bank: a.bank || roleBank(f[2]), plan: plan, amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: f[3], rule: a.rule || '' };
+    const it = { key: f[0], label: f[1], bank: bk, plan: plan, staffDirect: staffDirect || undefined, amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: f[3], rule: a.rule || '' };
     if (f[0] === 'early') { // (S82) 운영자 선지급은 입금확인 체크(stl_pay)가 완료 기록 → 완료 수 · 단계 표시 · 날짜도 그것으로 (자금배분 표에는 안 적힘)
       const ek = Object.keys(early);
       it.done = ek.length > 0 && ek.every(function (k) { return !!early[k].checked; });
@@ -24456,7 +24458,7 @@ function stlBizDay_(ymd) {
   while (d.getDay() === 0 || d.getDay() === 6 || HOLIDAYS[ymd_(d)]) d = addDays_(d, 1);
   return ymd_(d);
 }
-const STL_TAX_BANK_ROLE = { '부가세': '부가세', '원천세': '인건비', '산재·고용': '산재고용', '종합소득세': '유보금', '지방소득세': '유보금' };
+const STL_TAX_BANK_ROLE = { '부가세': '부가세', '원천세': '인건비', '직원 4대보험': '인건비', '산재·고용': '산재고용', '종합소득세': '유보금', '지방소득세': '유보금' };
 /** 조회월이 속한 해의 세금 일정 · 종합소득세 예상 */
 function stlTax_(month) {
   const Y = month.slice(0, 4), Y1 = String(Number(Y) + 1);
@@ -24467,7 +24469,7 @@ function stlTax_(month) {
     try { sum = stlResult_(m, false).summary; } catch (e) { sum = null; }
     if (!sum) return;
     const t = sum.total || {}, p = stlPnl_(m, sum);
-    per[m] = { wht: p.staffWht, ins: p.ins.total, vat: p.vatDue, net: p.net, payMonth: String(sum.dates && sum.dates.pay || stlAddMonth_(m, 1)).slice(0, 7) };
+    per[m] = { wht: p.staffWht, sins: p.staffIns, ins: p.ins.total, vat: p.vatDue, net: p.net, payMonth: String(sum.dates && sum.dates.pay || stlAddMonth_(m, 1)).slice(0, 7) };
   });
   const paid = {};
   stlRead_('stl_taxpay').forEach(function (r) { if (r.key) paid[r.key] = r; });
@@ -24483,6 +24485,8 @@ function stlTax_(month) {
   Object.keys(per).sort().forEach(function (m) {
     const x = per[m], due = stlAddMonth_(x.payMonth, 1) + '-10', lab = Number(m.slice(5)) + '월 정산분';
     if (x.wht || paid['wht|' + m]) push('wht|' + m, '원천세', lab + ' (직원 급여)', due, x.wht, '소득세 3% + 지방소득세 0.3% · 홈택스·위택스');
+    // (S657) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 그 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (실제 고지서 금액을 적으면 그 금액)
+    if (x.sins || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', lab + ' (직원 급여)', stlAddMonth_(m, 1) + '-10', x.sins * 2, '근로자분 ' + won_(x.sins) + ' (급여에서 공제) + 사업주분 추정 ' + won_(x.sins) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
     if (x.ins || paid['ins|' + m]) push('ins|' + m, '산재·고용', lab + ' (기사 보수)', due, x.ins, '기사 공제분 + 러너 부담분 · 근로복지공단 고지서');
   });
   // 부가세 (개인 일반과세자): 예정고지 4/25 · 10/25 (고지서 금액), 확정 7/25 · 다음 해 1/25 = 그 기 부가세 예상 − 예정고지 낸 금액
@@ -24521,7 +24525,7 @@ function adm_stlTax(token, month) {
 function adm_stlTaxSave(token, month, key, f) {
   return run_(function () {
     const a = requireAdmin_(token);
-    if (!stlMonthOk_(month) || !/^(wht|ins|vat1p|vat1|vat2p|vat2|incm|inc|loc|prior)\|\d{4}(-\d{2})?$/.test(str_(key))) fail_('세금 항목을 확인해 주세요.');
+    if (!stlMonthOk_(month) || !/^(wht|sins|ins|vat1p|vat1|vat2p|vat2|incm|inc|loc|prior)\|\d{4}(-\d{2})?$/.test(str_(key))) fail_('세금 항목을 확인해 주세요.');
     f = f || {};
     if (/^prior\|/.test(key)) { // 올인원 쓰기 전 올해 실적
       const lock0 = scriptLock_();
