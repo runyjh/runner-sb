@@ -20,6 +20,11 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   ok(await p.evaluate(() => !document.querySelector('#view-payroll').classList.contains('hidden')), '1 직원 설정을 눌러도 직원 급여 화면 그대로 (창이 뜸)');
   const idx = await p.$$eval('#prStaffOv [data-psk="name"]', (xs) => xs.find((x) => x.value === '설정직원').dataset.psi);
   ok(idx != null, '2 직원 목록에 이름 · 계좌 · 소득 구분 칸');
+  ok(await p.$eval('#prStaffOv [data-psi="' + idx + '"][data-psk="name"]', (x) => x.readOnly), '2-2 있던 직원 이름은 못 바꿈 (지난 급여대장과 이어지게)');
+  await p.click('#prStaffOv [data-psadd]');
+  const nk = await p.$$eval('#prStaffOv [data-psk="kind"]', (xs) => { const x = xs[xs.length - 1]; return [x.value, x.closest('div').parentElement.querySelector('[data-psk="name"]').readOnly]; });
+  ok(nk[0] === '' && nk[1] === false, '2-3 새 직원 줄: 이름 칸 쓸 수 있음 · 선택 칸은 첫 값 ' + JSON.stringify(nk));
+  await p.$$eval('#prStaffOv [data-psdel]', (xs) => xs[xs.length - 1].click());
   await p.fill('#prStaffOv [data-psi="' + idx + '"][data-psk="pay"]', '1200000');
   await p.fill('#prStaffOv [data-psi="' + idx + '"][data-psk="account"]', '1002-10');
   await p.click('#prStaffOv [data-psgo]'); await p.waitForTimeout(2500);

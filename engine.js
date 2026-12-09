@@ -21554,7 +21554,7 @@ const STL_FUND_ITEMS = [
   ['driver', '기사정산금', '기사정산', '나머지 기사 실입금 합계 (입금확인에서 체크하면 이 통장에서 빠짐) · 지급일'],
   ['vat', '부가세', '부가세', '부가세 예상 = 매출세액 − 기사 매입세액 − 운영비 매입세액 · 1/25 · 7/25 납부'],
   ['ins', '산재·고용', '산재고용', '공단 실납부 전체 = 기사 공제분 + 러너 부담분 · 다음 달 10일'],
-  ['staff', '인건비', '인건비', '직원 급여 · 쿠팡정산 통장에서 바로 지급하면 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정) · 인건비 통장으로 옮기면 세전'],
+  ['staff', '인건비', '인건비', '직원 급여 · 쿠팡정산 통장에서 바로 지급하면 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정) · 인건비 통장으로 옮기면 세전 + 사업주 4대보험 추정'],
   ['fixed', '운영 고정비', '운영비', '고정 운영비 (실제 나가는 돈, VAT포함)'],
   ['var', '변동 지출', '운영비', '지출 기록 (실제 나간 돈, VAT포함)'],
   ['tax', '종합소득세 적립', '유보금', '당기순이익 × 적립률 · 금액 규칙에 20% 처럼 (비우면 0) · 다음 해 5월'],
@@ -24336,7 +24336,7 @@ function stlFund_(month) {
     const a = alloc[f[1]] || {}, r = rows[f[1]] || {};
     // (S657) 인건비를 쿠팡정산 통장에서 바로 지급하면 실제로 나가는 돈 = 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정에서) · 인건비 통장으로 옮기면 세전 그대로 (그 통장에서 실지급 + 10일 납부)
     const bk = a.bank || roleBank(f[2]), staffDirect = f[0] === 'staff' && (!bk || bk === source);
-    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : auto[f[0]], pnl.net);
+    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : f[0] === 'staff' ? pnl.staff + pnl.staffIns : auto[f[0]], pnl.net); // (S658) 인건비 통장으로 옮기면 세전 + 사업주 4대보험 추정 (10일에 그 통장에서 근로자분 + 사업주분이 같이 나감)
     const amt = str_(r.amt) !== '' ? stlNum_(r.amt) : plan;
     used += amt;
     const it = { key: f[0], label: f[1], bank: bk, plan: plan, staffDirect: staffDirect || undefined, amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: f[3], rule: a.rule || '' };
@@ -24469,7 +24469,7 @@ function stlTax_(month) {
     try { sum = stlResult_(m, false).summary; } catch (e) { sum = null; }
     if (!sum) return;
     const t = sum.total || {}, p = stlPnl_(m, sum);
-    per[m] = { wht: p.staffWht, sins: p.staffIns, ins: p.ins.total, vat: p.vatDue, net: p.net, payMonth: String(sum.dates && sum.dates.pay || stlAddMonth_(m, 1)).slice(0, 7) };
+    per[m] = { wht: p.staffWht, ins: p.ins.total, vat: p.vatDue, net: p.net, payMonth: String(sum.dates && sum.dates.pay || stlAddMonth_(m, 1)).slice(0, 7) };
   });
   const paid = {};
   stlRead_('stl_taxpay').forEach(function (r) { if (r.key) paid[r.key] = r; });
@@ -24485,9 +24485,16 @@ function stlTax_(month) {
   Object.keys(per).sort().forEach(function (m) {
     const x = per[m], due = stlAddMonth_(x.payMonth, 1) + '-10', lab = Number(m.slice(5)) + '월 정산분';
     if (x.wht || paid['wht|' + m]) push('wht|' + m, '원천세', lab + ' (직원 급여)', due, x.wht, '소득세 3% + 지방소득세 0.3% · 홈택스·위택스');
-    // (S657) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 그 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (실제 고지서 금액을 적으면 그 금액)
-    if (x.sins || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', lab + ' (직원 급여)', stlAddMonth_(m, 1) + '-10', x.sins * 2, '근로자분 ' + won_(x.sins) + ' (급여에서 공제) + 사업주분 추정 ' + won_(x.sins) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
     if (x.ins || paid['ins|' + m]) push('ins|' + m, '산재·고용', lab + ' (기사 보수)', due, x.ins, '기사 공제분 + 러너 부담분 · 근로복지공단 고지서');
+  });
+  // (S657 · S658) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (고지서 금액을 적으면 그 금액)
+  //  쿠팡 정산 자료와 따로 셈 (정산 요약이 없거나 오류인 달도 빠지지 않게 · 보험은 정산보다 먼저 냄)
+  const sinsM = {}; let payAll = []; try { payAll = stlRead_('stl_payroll'); } catch (e) { payAll = []; }
+  payAll.forEach(function (r) { const m = str_(r.month); if (r.name && m.slice(0, 4) === Y && stlMonthOk_(m)) sinsM[m] = 1; });
+  Object.keys(paid).forEach(function (k) { const mm = /^sins\|(\d{4}-\d{2})$/.exec(k); if (mm && mm[1].slice(0, 4) === Y) sinsM[mm[1]] = 1; });
+  Object.keys(sinsM).sort().forEach(function (m) {
+    const e = payRowsOf_(m).reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
+    if (e || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', e * 2, '근로자분 ' + won_(e) + ' (급여에서 공제) + 사업주분 추정 ' + won_(e) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
   });
   // 부가세 (개인 일반과세자): 예정고지 4/25 · 10/25 (고지서 금액), 확정 7/25 · 다음 해 1/25 = 그 기 부가세 예상 − 예정고지 낸 금액
   const vatOf = function (a, b) { return Object.keys(per).filter(function (m) { const n = Number(m.slice(5)); return n >= a && n <= b; }).reduce(function (s0, m) { return s0 + per[m].vat; }, 0); };

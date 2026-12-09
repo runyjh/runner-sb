@@ -1,0 +1,117 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 1cd4acc..c779e98 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16723,17 +16723,17 @@
+     const diffTag = (x) => x.done && x.adj && x.amt !== x.plan ? tag('계산 ' + wn(x.plan) + ' · 보냄 ' + wn(x.amt) + ' · 차이 ' + (x.amt - x.plan > 0 ? '+' : '') + wn(x.amt - x.plan), 'diff') : '';
+     const dl = ((s.drivers) || []).filter((v) => v.net), dDone = dl.filter((v) => v.checked);
+     const row = (x) => {
+-      const direct = x.bank === F.source && ['staff', 'owner'].includes(x.key);
++      const direct = x.key === 'staff' ? !!x.staffDirect : x.bank === F.source && x.key === 'owner'; /* (S658) 인건비는 서버 판정 그대로 (통장 비우면 쿠팡정산에서 바로 지급) */
+       const sub = x.key === 'early' ? esc((F.early || []).map((e) => e.name + ' ' + wn(e.net)).join(' · ')) + ' · 입금확인에도 같이 체크됨'
+         : x.key === 'driver' ? '선지급 제외 ' + dl.filter((v) => !(F.early || []).some((e) => e.id === v.id)).length + '명 · 20일 지급은 2단계에서 (' + dDone.length + '/' + dl.length + '명 완료)'
+-        : x.key === 'vat' ? '매출세액 − 기사 매입세액 − 운영비 매입세액 · 1/25 · 7/25 납부' : x.key === 'ins' ? '공단 신고액 (기사분 + 러너분) · 다음 달 10일' : x.key === 'staff' ? (x.staffDirect ? '실지급 합계 (직원 급여) · 원천세 · 직원 4대보험은 다음 달 10일 세금 일정에' : '세전 급여 · 인건비 통장에서 실지급 · 원천세 · 4대보험 납부') : x.key === 'owner' ? (x.rule ? '규칙 ' + esc(x.rule) : '배분 규칙에 금액 또는 %') : x.key === 'tax' ? (x.rule ? '규칙 ' + esc(x.rule) + ' · 다음 해 5월' : '배분 규칙에 20% 처럼 (비우면 0)') : x.key === 'fixed' ? '고정 운영비 · 결제일마다 운영비 통장에서 자동 출금' : x.key === 'var' ? '이 달 지출 기록' : esc(x.desc);
++        : x.key === 'vat' ? '매출세액 − 기사 매입세액 − 운영비 매입세액 · 1/25 · 7/25 납부' : x.key === 'ins' ? '공단 신고액 (기사분 + 러너분) · 다음 달 10일' : x.key === 'staff' ? (x.staffDirect ? '실지급 합계 (직원 급여) · 원천세 · 직원 4대보험은 다음 달 10일 세금 일정에' : '세전 급여 + 사업주 4대보험 추정 · 인건비 통장에서 실지급 · 원천세 · 4대보험 납부') : x.key === 'owner' ? (x.rule ? '규칙 ' + esc(x.rule) : '배분 규칙에 금액 또는 %') : x.key === 'tax' ? (x.rule ? '규칙 ' + esc(x.rule) + ' · 다음 해 5월' : '배분 규칙에 20% 처럼 (비우면 0)') : x.key === 'fixed' ? '고정 운영비 · 결제일마다 운영비 통장에서 자동 출금' : x.key === 'var' ? '이 달 지출 기록' : esc(x.desc);
+       const ck = x.key === 'early' ? '<input type="checkbox" data-fk="early" data-ff="done"' + ((F.early || []).length && (F.early || []).every((e) => e.checked) ? ' checked' : '') + '>' : '<input type="checkbox" data-fk="' + x.key + '" data-ff="done"' + (x.done ? ' checked' : '') + '>';
+       const done = x.key === 'early' ? (F.early || []).length && (F.early || []).every((e) => e.checked) : x.done;
+       return '<div class="row' + (done ? ' done' : '') + '">' + ck + '<span class="t"><b>' + esc(x.label.replace(/\s*\(15일\)$/, '')) + '</b>' + (draft ? tag('가안', 'draft') : '') + diffTag(x) + '<small>' + sub + '</small></span>' +
+         '<span class="b">' + (x.bank ? (direct ? '쿠팡정산에서 바로 ' + (x.key === 'owner' ? '인출' : '지급') : x.key === 'early' ? '쿠팡정산에서 바로 지급' : '→ ' + esc(x.bank.replace(/^러너\s*/, ''))) : '<span style="color:var(--danger)">통장 없음</span>') + '</span>' +
+         '<span class="m">' + (x.key === 'early' ? '<b>' + wn(x.plan) + '</b>' : amtIn(x.key, x.adj ? x.amt : '', x.plan, x.done)) + '</span>' + (x.key === 'early' ? dateIn('early', ((F.early || [])[0] || {}).payDate) : dateIn(x.key, x.date)) + '</div>';
+     };
+-    const direct = F.items.filter((x) => x.key === 'early' || (x.bank === F.source && ['staff', 'owner'].includes(x.key)));
++    const direct = F.items.filter((x) => x.key === 'early' || (x.key === 'staff' ? !!x.staffDirect : x.bank === F.source && x.key === 'owner'));
+     const move = F.items.filter((x) => x.key !== 'rest' && !direct.includes(x));
+     const rest = F.items.find((x) => x.key === 'rest') || {};
+     const used = F.items.filter((x) => x.key !== 'rest').reduce((a, x) => a + x.amt, 0), doneN = F.items.filter((x) => x.key !== 'rest' && x.done).length + (d.done ? 1 : 0);
+@@ -19775,12 +19775,12 @@
+     const q = PR.month;
+     api('adm_stlTable', 'staff', q).then((T) => {
+       if (!T.ok) return toast(T.msg);
+-      let rows = T.rows.map((r) => { const o = {}; T.cols.forEach((c) => { o[c.k] = r[c.k] || ''; }); return o; });
++      let rows = T.rows.map((r) => { const o = { _old: 1 }; T.cols.forEach((c) => { o[c.k] = r[c.k] || ''; }); return o; }); /* (S658) 있던 직원 이름은 못 바꿈 (지난 급여대장과 이름으로 이어져서 · 바꾸면 인건비 두 번) */
+       const ov = document.createElement('div');
+       ov.id = 'prStaffOv'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+       const field = (c, i, v) => '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#555">' + esc(c.label) + (c.type === 'select'
+-        ? '<select class="inp" data-psi="' + i + '" data-psk="' + c.k + '">' + c.opts.map((o) => '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(o || '(비움)') + '</option>').join('') + '</select>'
+-        : '<input class="inp" data-psi="' + i + '" data-psk="' + c.k + '" value="' + esc(v) + '"' + (c.type === 'month' ? ' placeholder="2026-11"' : c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + (c.type === 'money' ? ' inputmode="numeric"' : '') + '>') + '</label>';
++        ? '<select class="inp" data-psi="' + i + '" data-psk="' + c.k + '">' + (c.opts.includes(v) ? c.opts : c.opts.concat([v])).map((o) => '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(o || '(비움)') + '</option>').join('') + '</select>'
++        : '<input class="inp" data-psi="' + i + '" data-psk="' + c.k + '" value="' + esc(v) + '"' + (c.k === 'name' && rows[i]._old ? ' readonly title="이름을 바꾸면 지난 급여대장과 이어지지 않습니다. 종료월을 넣고 새 직원으로 추가해 주세요." style="background:#f3f4f6"' : '') + (c.type === 'month' ? ' placeholder="2026-11"' : c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + (c.type === 'money' ? ' inputmode="numeric"' : '') + '>') + '</label>';
+       const paint = () => {
+         ov.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:18px">' +
+           '<h3 style="margin:0 0 6px">👤 직원 설정</h3><div class="sub" style="font-size:12.5px;margin-bottom:10px">이름 · 계좌는 대량이체 파일에, 월 급여는 급여대장이 없는 달의 인건비에 씁니다. 그 달 급여대장 금액이 있으면 그 금액이 먼저입니다. 그만둔 직원은 지우지 말고 종료월을 넣어 주세요.</div>' +
+@@ -19794,17 +19794,19 @@
+       ov.addEventListener('click', (ev) => {
+         const t = ev.target;
+         if (t === ov || t.closest('[data-psx]')) return ov.remove();
+-        if (t.closest('[data-psadd]')) { const o = {}; T.cols.forEach((c) => { o[c.k] = ''; }); o.from = q; rows.push(o); paint(); return; }
++        if (ov.dataset.busy) return;
++        if (t.closest('[data-psadd]')) { const o = {}; T.cols.forEach((c) => { o[c.k] = c.opts ? c.opts[0] : ''; }); o.from = q; rows.push(o); paint(); return; }
+         const d = t.closest('[data-psdel]'); if (d) { const r = rows[+d.dataset.psdel]; if (!confirm((r.name || '새 직원') + ' 줄을 지울까요?\n그만둔 직원이면 지우지 말고 종료월을 넣어 주세요 (지난 달 인건비가 바뀌지 않게).')) return; rows.splice(+d.dataset.psdel, 1); paint(); return; }
+         if (!t.closest('[data-psgo]')) return;
+-        const keep = rows.filter((r) => Object.keys(r).some((k) => String(r[k] || '').trim()));
++        const keep = rows.filter((r) => T.cols.some((c) => String(r[c.k] || '').trim())).map((r) => { const o = {}; T.cols.forEach((c) => { o[c.k] = r[c.k]; }); return o; });
+         if (keep.some((r) => !String(r.name || '').trim())) return toast('이름이 빈 직원이 있습니다.');
+-        const btn = t.closest('[data-psgo]'); btn.disabled = true;
++        const lockAll = (on) => { if (on) ov.dataset.busy = '1'; else delete ov.dataset.busy; ov.querySelectorAll('input,select,button').forEach((el) => { el.disabled = on; }); }; /* (S658) 저장하는 동안 못 고치게 (고친 값이 사라지지 않게) */
++        lockAll(true);
+         api('adm_stlTableSave', 'staff', q, keep, T.seen).then((r) => {
+-          btn.disabled = false;
++          lockAll(false);
+           if (!r.ok) return alert(r.msg);
+           toast('직원 설정을 저장했습니다.'); ov.remove(); prLoad();
+-        }).catch(() => { btn.disabled = false; });
++        }).catch(() => { lockAll(false); });
+       });
+     }).catch(() => {});
+   }
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 46939ba..96d0993 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -192,7 +192,7 @@ const STL_FUND_ITEMS = [
+   ['driver', '기사정산금', '기사정산', '나머지 기사 실입금 합계 (입금확인에서 체크하면 이 통장에서 빠짐) · 지급일'],
+   ['vat', '부가세', '부가세', '부가세 예상 = 매출세액 − 기사 매입세액 − 운영비 매입세액 · 1/25 · 7/25 납부'],
+   ['ins', '산재·고용', '산재고용', '공단 실납부 전체 = 기사 공제분 + 러너 부담분 · 다음 달 10일'],
+-  ['staff', '인건비', '인건비', '직원 급여 · 쿠팡정산 통장에서 바로 지급하면 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정) · 인건비 통장으로 옮기면 세전'],
++  ['staff', '인건비', '인건비', '직원 급여 · 쿠팡정산 통장에서 바로 지급하면 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정) · 인건비 통장으로 옮기면 세전 + 사업주 4대보험 추정'],
+   ['fixed', '운영 고정비', '운영비', '고정 운영비 (실제 나가는 돈, VAT포함)'],
+   ['var', '변동 지출', '운영비', '지출 기록 (실제 나간 돈, VAT포함)'],
+   ['tax', '종합소득세 적립', '유보금', '당기순이익 × 적립률 · 금액 규칙에 20% 처럼 (비우면 0) · 다음 해 5월'],
+@@ -2974,7 +2974,7 @@ function stlFund_(month) {
+     const a = alloc[f[1]] || {}, r = rows[f[1]] || {};
+     // (S657) 인건비를 쿠팡정산 통장에서 바로 지급하면 실제로 나가는 돈 = 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정에서) · 인건비 통장으로 옮기면 세전 그대로 (그 통장에서 실지급 + 10일 납부)
+     const bk = a.bank || roleBank(f[2]), staffDirect = f[0] === 'staff' && (!bk || bk === source);
+-    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : auto[f[0]], pnl.net);
++    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : f[0] === 'staff' ? pnl.staff + pnl.staffIns : auto[f[0]], pnl.net); // (S658) 인건비 통장으로 옮기면 세전 + 사업주 4대보험 추정 (10일에 그 통장에서 근로자분 + 사업주분이 같이 나감)
+     const amt = str_(r.amt) !== '' ? stlNum_(r.amt) : plan;
+     used += amt;
+     const it = { key: f[0], label: f[1], bank: bk, plan: plan, staffDirect: staffDirect || undefined, amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: f[3], rule: a.rule || '' };
+@@ -3107,7 +3107,7 @@ function stlTax_(month) {
+     try { sum = stlResult_(m, false).summary; } catch (e) { sum = null; }
+     if (!sum) return;
+     const t = sum.total || {}, p = stlPnl_(m, sum);
+-    per[m] = { wht: p.staffWht, sins: p.staffIns, ins: p.ins.total, vat: p.vatDue, net: p.net, payMonth: String(sum.dates && sum.dates.pay || stlAddMonth_(m, 1)).slice(0, 7) };
++    per[m] = { wht: p.staffWht, ins: p.ins.total, vat: p.vatDue, net: p.net, payMonth: String(sum.dates && sum.dates.pay || stlAddMonth_(m, 1)).slice(0, 7) };
+   });
+   const paid = {};
+   stlRead_('stl_taxpay').forEach(function (r) { if (r.key) paid[r.key] = r; });
+@@ -3123,10 +3123,17 @@ function stlTax_(month) {
+   Object.keys(per).sort().forEach(function (m) {
+     const x = per[m], due = stlAddMonth_(x.payMonth, 1) + '-10', lab = Number(m.slice(5)) + '월 정산분';
+     if (x.wht || paid['wht|' + m]) push('wht|' + m, '원천세', lab + ' (직원 급여)', due, x.wht, '소득세 3% + 지방소득세 0.3% · 홈택스·위택스');
+-    // (S657) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 그 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (실제 고지서 금액을 적으면 그 금액)
+-    if (x.sins || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', lab + ' (직원 급여)', stlAddMonth_(m, 1) + '-10', x.sins * 2, '근로자분 ' + won_(x.sins) + ' (급여에서 공제) + 사업주분 추정 ' + won_(x.sins) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
+     if (x.ins || paid['ins|' + m]) push('ins|' + m, '산재·고용', lab + ' (기사 보수)', due, x.ins, '기사 공제분 + 러너 부담분 · 근로복지공단 고지서');
+   });
++  // (S657 · S658) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (고지서 금액을 적으면 그 금액)
++  //  쿠팡 정산 자료와 따로 셈 (정산 요약이 없거나 오류인 달도 빠지지 않게 · 보험은 정산보다 먼저 냄)
++  const sinsM = {}; let payAll = []; try { payAll = stlRead_('stl_payroll'); } catch (e) { payAll = []; }
++  payAll.forEach(function (r) { const m = str_(r.month); if (r.name && m.slice(0, 4) === Y && stlMonthOk_(m)) sinsM[m] = 1; });
++  Object.keys(paid).forEach(function (k) { const mm = /^sins\|(\d{4}-\d{2})$/.exec(k); if (mm && mm[1].slice(0, 4) === Y) sinsM[mm[1]] = 1; });
++  Object.keys(sinsM).sort().forEach(function (m) {
++    const e = payRowsOf_(m).reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
++    if (e || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', e * 2, '근로자분 ' + won_(e) + ' (급여에서 공제) + 사업주분 추정 ' + won_(e) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
++  });
+   // 부가세 (개인 일반과세자): 예정고지 4/25 · 10/25 (고지서 금액), 확정 7/25 · 다음 해 1/25 = 그 기 부가세 예상 − 예정고지 낸 금액
+   const vatOf = function (a, b) { return Object.keys(per).filter(function (m) { const n = Number(m.slice(5)); return n >= a && n <= b; }).reduce(function (s0, m) { return s0 + per[m].vat; }, 0); };
+   const v1 = vatOf(1, 6), v2 = vatOf(7, 12);
