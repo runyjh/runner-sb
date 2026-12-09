@@ -1,0 +1,33 @@
+// S656 직원 급여 화면 안에서 직원 설정 (예전: 정산관리 › 손익 › 설정 › 직원 탭으로 옮겨 감)
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
+  p.on('dialog', (d) => d.accept());
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
+  await ev(p, "if (!adminByLogin_('boss')) appendObj_(SH.ADMINS, { id: 'A9', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); if (!props_().ROOT_FOLDER_ID) { PropertiesService.getScriptProperties().setProperty('ROOT_FOLDER_ID', DriveApp.createFolder('루트').getId()); } var L = stlRead_('stl_staff'); stlWriteAll_('stl_staff', L.filter(function (r) { return r.name !== '설정직원'; }).concat([{ name: '설정직원', kind: '근로소득', related: 'Y', pay: '1000000', bank: '우리', account: '1002-9', from: '2026-01' }])); 'ok'");
+  await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(4000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  await p.evaluate(() => document.querySelector('.nav a[data-view="payroll"]').click());
+  await p.evaluate(() => { const m = document.querySelector('#prMonth'); m.value = '2026-05'; m.dispatchEvent(new Event('change')); });
+  await p.waitForTimeout(3000);
+  await p.click('#prStaff'); await p.waitForSelector('#prStaffOv [data-psgo]', { timeout: 10000 });
+  ok(await p.evaluate(() => !document.querySelector('#view-payroll').classList.contains('hidden')), '1 직원 설정을 눌러도 직원 급여 화면 그대로 (창이 뜸)');
+  const idx = await p.$$eval('#prStaffOv [data-psk="name"]', (xs) => xs.find((x) => x.value === '설정직원').dataset.psi);
+  ok(idx != null, '2 직원 목록에 이름 · 계좌 · 소득 구분 칸');
+  await p.fill('#prStaffOv [data-psi="' + idx + '"][data-psk="pay"]', '1200000');
+  await p.fill('#prStaffOv [data-psi="' + idx + '"][data-psk="account"]', '1002-10');
+  await p.click('#prStaffOv [data-psgo]'); await p.waitForTimeout(2500);
+  let r = JSON.parse(await ev(p, "JSON.stringify(stlRead_('stl_staff').filter(function (r) { return r.name === '설정직원'; }).map(function (r) { return [r.pay, r.account, r.kind, r.related]; }))")); if (typeof r === 'string') r = JSON.parse(r);
+  ok(JSON.stringify(r) === JSON.stringify([['1200000', '1002-10', '근로소득', 'Y']]), '3 저장하면 직원 탭에 그대로 (다른 칸 유지) ' + JSON.stringify(r));
+  ok(!(await p.$('#prStaffOv')), '4 저장 뒤 창 닫힘');
+  const t = await p.$eval('#prTbl', (x) => x.innerText + [...x.querySelectorAll('input')].map((i) => i.value).join(' '));
+  ok(/설정직원/.test(t) && /1,200,000/.test(t), '5 급여 표 새로 불러옴 (새 월 급여로 초안)');
+  ok(!errs.length, '6 화면 오류 없음 ' + errs.join(' | '));
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

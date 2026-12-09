@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d3c36046","vat":1796774578636,"upd":"S655 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-cd3eb7ec","vat":1796858175435,"upd":"S656 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2303,7 +2303,7 @@
       <div class="tools">
         <input class="inp" type="month" id="prMonth" title="급여 귀속월 (예: 11월분 급여)" style="width:auto">
         <button class="btn ghost" id="prReload" type="button">새로고침</button>
-        <button class="btn ghost" id="prStaff" type="button" title="직원 · 계좌 · 소득 구분 · 특수관계자는 정산관리 › 직원 탭에서">👤 직원 설정</button>
+        <button class="btn ghost" id="prStaff" type="button" title="직원 · 계좌 · 소득 구분 · 특수관계자 · 월 급여를 여기서 고칩니다">👤 직원 설정</button>
         <button class="btn ghost" id="prFileUp" type="button" title="세무사 급상여대장 PDF(사진 · 엑셀도 됨)를 이 달에 보관">📎 급여대장 올리기</button>
         <input type="file" id="prFile" accept="application/pdf,image/jpeg,image/png,.xls,.xlsx" class="hidden">
       </div>
@@ -19782,7 +19782,44 @@
   }
   $('#prMonth').addEventListener('change', prLoad);
   $('#prReload').addEventListener('click', prLoad);
-  $('#prStaff').addEventListener('click', () => { navGo('settle', 'pnl'); setTimeout(() => { try { stGo('pnl:staff'); } catch (e) { toast('정산관리 › 손익 › 설정 › 직원 탭을 열어 주세요.'); } }, 300); }); /* 직원 · 계좌 · 소득 구분 · 특수관계자 = 정산관리 › 직원 탭 */
+  $('#prStaff').addEventListener('click', () => prStaffEdit()); /* (S656) 직원 설정을 직원 급여 화면 안에서 (예전: 정산관리 › 손익 › 설정 › 직원 탭으로 옮겨 감) · 같은 표(stl_staff)를 같은 저장 함수로 */
+  function prStaffEdit() {
+    const q = PR.month;
+    api('adm_stlTable', 'staff', q).then((T) => {
+      if (!T.ok) return toast(T.msg);
+      let rows = T.rows.map((r) => { const o = {}; T.cols.forEach((c) => { o[c.k] = r[c.k] || ''; }); return o; });
+      const ov = document.createElement('div');
+      ov.id = 'prStaffOv'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+      const field = (c, i, v) => '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#555">' + esc(c.label) + (c.type === 'select'
+        ? '<select class="inp" data-psi="' + i + '" data-psk="' + c.k + '">' + c.opts.map((o) => '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(o || '(비움)') + '</option>').join('') + '</select>'
+        : '<input class="inp" data-psi="' + i + '" data-psk="' + c.k + '" value="' + esc(v) + '"' + (c.type === 'month' ? ' placeholder="2026-11"' : c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + (c.type === 'money' ? ' inputmode="numeric"' : '') + '>') + '</label>';
+      const paint = () => {
+        ov.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:18px">' +
+          '<h3 style="margin:0 0 6px">👤 직원 설정</h3><div class="sub" style="font-size:12.5px;margin-bottom:10px">이름 · 계좌는 대량이체 파일에, 월 급여는 급여대장이 없는 달의 인건비에 씁니다. 그 달 급여대장 금액이 있으면 그 금액이 먼저입니다. 그만둔 직원은 지우지 말고 종료월을 넣어 주세요.</div>' +
+          (rows.length ? rows.map((r, i) => '<div style="border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>' + esc(r.name || '새 직원') + '</b><button type="button" class="btn ghost sm" data-psdel="' + i + '">지우기</button></div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">' + T.cols.map((c) => field(c, i, r[c.k])).join('') + '</div></div>').join('') : '<div class="sub" style="padding:12px 0">직원이 없습니다.</div>') +
+          '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:6px"><button type="button" class="btn ghost sm" data-psadd>+ 직원 추가</button><span style="display:flex;gap:8px"><button type="button" class="btn ghost sm" data-psx>닫기</button><button type="button" class="btn sm" data-psgo>저장</button></span></div></div>';
+      };
+      paint(); document.body.appendChild(ov);
+      ov.addEventListener('input', (ev) => { const el = ev.target.closest('[data-psi]'); if (el) rows[+el.dataset.psi][el.dataset.psk] = el.value; });
+      ov.addEventListener('change', (ev) => { const el = ev.target.closest('[data-psi]'); if (el) rows[+el.dataset.psi][el.dataset.psk] = el.value; });
+      ov.addEventListener('click', (ev) => {
+        const t = ev.target;
+        if (t === ov || t.closest('[data-psx]')) return ov.remove();
+        if (t.closest('[data-psadd]')) { const o = {}; T.cols.forEach((c) => { o[c.k] = ''; }); o.from = q; rows.push(o); paint(); return; }
+        const d = t.closest('[data-psdel]'); if (d) { const r = rows[+d.dataset.psdel]; if (!confirm((r.name || '새 직원') + ' 줄을 지울까요?\n그만둔 직원이면 지우지 말고 종료월을 넣어 주세요 (지난 달 인건비가 바뀌지 않게).')) return; rows.splice(+d.dataset.psdel, 1); paint(); return; }
+        if (!t.closest('[data-psgo]')) return;
+        const keep = rows.filter((r) => Object.keys(r).some((k) => String(r[k] || '').trim()));
+        if (keep.some((r) => !String(r.name || '').trim())) return toast('이름이 빈 직원이 있습니다.');
+        const btn = t.closest('[data-psgo]'); btn.disabled = true;
+        api('adm_stlTableSave', 'staff', q, keep, T.seen).then((r) => {
+          btn.disabled = false;
+          if (!r.ok) return alert(r.msg);
+          toast('직원 설정을 저장했습니다.'); ov.remove(); prLoad();
+        }).catch(() => { btn.disabled = false; });
+      });
+    }).catch(() => {});
+  }
   $('#prFileUp').addEventListener('click', () => $('#prFile').click());
   $('#prFile').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !PR.month) return;
