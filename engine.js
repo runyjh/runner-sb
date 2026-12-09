@@ -20116,7 +20116,7 @@ function pkSettings_() { return { drvOn: !/^(off|n|no|false|0|끔|꺼짐)$/i.tes
 function pkAll_() { let rows = []; try { rows = readAll_(SH.RPK).filter(function (o) { return o.key && o.date && o.code; }); } catch (e) { rows = []; } return rows; }
 /** (S653) 날짜 목록 → 이어진 구간 [{ from, to }] — 한 파일에 피크 주가 둘(예: 11/29~12/5 · 12/20~12/26)이면 둘로 나눔 (예전: 처음~끝 사이 날짜가 전부 🔥) */
 function pkSegs_(dates) {
-  const ds = dates.filter(function (d, i, A) { return d && A.indexOf(d) === i; }).sort(), out = [];
+  const seen = {}, ds = dates.filter(function (d) { if (!d || seen[d]) return false; seen[d] = 1; return true; }).sort(), out = []; // (S655) 줄이 수천 개여도 빠르게
   ds.forEach(function (d) { const L = out[out.length - 1]; if (L && addDaysText_(L.to, 1) === d) L.to = d; else out.push({ from: d, to: d }); });
   return out;
 }
@@ -20202,9 +20202,9 @@ function adm_peakSave(token, p) {
     let pushed = 0;
     if (p.push && pkSettings_().drvOn) {
       try {
-        const camps = {}, pkToday = todayText_(); list.forEach(function (o) { camps[o.camp] = 1; });
+        const camps = {}, pkToday = todayText_(), segTx = pkSegs_(ds).map(function (g) { return md(g.from) + '~' + md(g.to); }).join(' · '); /* (S655) 기사마다 다시 세지 않게 한 번만 */ list.forEach(function (o) { camps[o.camp] = 1; });
         const L = readAll_(SH.DRIVERS).filter(function (o) { return o.id && o.status === ST.ACTIVE && !seenGone_(o, pkToday) && camps[rpfCamp_(o.schCamp || '')]; }).map(function (o) { /* (S627) 퇴사일이 지난 기사는 받는 사람에서 뺌 (앱이 아직 정지 안 된 퇴사자 · 규칙은 공지 알림 S425 와 같게 · 퇴사 예정은 그대로 받음) */
-          return { driverId: String(o.id), name: o.name, title: '🔥 ' + mm + '월 피크데이 예상 물량이 올라왔습니다', text: pkSegs_(ds).map(function (g) { return md(g.from) + '~' + md(g.to); }).join(' · ') + ' · 내 스케줄에서 그날 내 노선의 예상 물량을 확인해 주세요.', jobId: 'SC-PEAK', kind: 'peak' }; // (S114) 누르면 내 스케줄 · 알림함에도
+          return { driverId: String(o.id), name: o.name, title: '🔥 ' + mm + '월 피크데이 예상 물량이 올라왔습니다', text: segTx + ' · 내 스케줄에서 그날 내 노선의 예상 물량을 확인해 주세요.', jobId: 'SC-PEAK', kind: 'peak' }; // (S114) 누르면 내 스케줄 · 알림함에도
         });
         try { pmAlertAdd_(L); } catch (e) { /* 알림함은 없어도 됨 */ }
         pushed = pmPushSend_(L) || 0;
@@ -20254,6 +20254,7 @@ function pkMap_(always) {
     const periods = pkPeriods_(all).filter(function (p) { return p.to >= addDaysText_(today, -35); });
     // (S653) 피크월 하나에 떨어진 주가 여럿이면 구간마다 따로 (달력 🔥 · 홈 띠 「12/20 ~ 12/26」) — 앱은 그대로 from~to 로 봄
     const segs = []; periods.forEach(function (p) { const ds = {}; all.forEach(function (o) { if (o.period === p.period) ds[o.date] = 1; }); pkSegs_(Object.keys(ds)).forEach(function (g) { segs.push({ period: p.period, from: g.from, to: g.to }); }); });
+    segs.sort(function (x, y) { return x.from < y.from ? -1 : x.from > y.from ? 1 : x.period < y.period ? -1 : 1; }); // (S655) 날짜 순 — 다음 달 파일에 이번 달 끝 날짜가 있어도 「다가오는 피크」가 가장 가까운 구간
     const out = { ok: true, on: true, today: today, cur: null, periods: segs, q: {}, avg: {} };
     const c = segs.filter(function (p) { return p.to >= today; })[0];
     if (c) out.cur = { period: c.period, from: c.from, to: c.to };
