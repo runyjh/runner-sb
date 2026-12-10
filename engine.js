@@ -24158,7 +24158,7 @@ function stlPnl_(month, sum) {
   payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffIns += x.pension + x.health + x.care + x.employ; o.staffN++; }); // (S657) 직원 4대보험 근로자분 (급여대장)
   stlRead_('stl_staff').forEach(function (r) {
     const pay = stlR0_(stlNum_(r.pay));
-    if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name]) return;
+    if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name] || payM.length) return; // (S659) 그 달 급여대장이 있으면 대장만 (직원 이름을 바꿔 새로 넣은 달에 옛 이름 대장 + 새 이름 월 급여가 겹쳐 두 번 세지 않게 · 대장 초안은 직원 탭의 모든 직원을 넣음)
     const w = stlWht_(pay, r.taxRate);
     o.staff += pay; o.staffWht += w; o.staffNet += pay - w; o.staffN++;
   });
@@ -24489,11 +24489,13 @@ function stlTax_(month) {
   });
   // (S657 · S658) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (고지서 금액을 적으면 그 금액)
   //  쿠팡 정산 자료와 따로 셈 (정산 요약이 없거나 오류인 달도 빠지지 않게 · 보험은 정산보다 먼저 냄)
-  const sinsM = {}; let payAll = []; try { payAll = stlRead_('stl_payroll'); } catch (e) { payAll = []; }
+  const sinsM = {}; let payAll = [], payErr = ''; try { payAll = stlRead_('stl_payroll'); } catch (e) { payAll = []; payErr = String(e && e.message || e); }
+  if (payErr) push('sins|err', '직원 4대보험', '직원 급여대장을 읽지 못함', Y + '-12-10', null, '직원 4대보험 일정을 셀 수 없습니다 · 새로고침해 주세요 (' + payErr.slice(0, 60) + ')'); // (S659) 조용히 빠지지 않게
   payAll.forEach(function (r) { const m = str_(r.month); if (r.name && m.slice(0, 4) === Y && stlMonthOk_(m)) sinsM[m] = 1; });
   Object.keys(paid).forEach(function (k) { const mm = /^sins\|(\d{4}-\d{2})$/.exec(k); if (mm && mm[1].slice(0, 4) === Y) sinsM[mm[1]] = 1; });
   Object.keys(sinsM).sort().forEach(function (m) {
-    const e = payRowsOf_(m).reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
+    let pr = []; try { pr = payRowsOf_(m); } catch (e2) { pr = []; }
+    const e = pr.reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
     if (e || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', e * 2, '근로자분 ' + won_(e) + ' (급여에서 공제) + 사업주분 추정 ' + won_(e) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
   });
   // 부가세 (개인 일반과세자): 예정고지 4/25 · 10/25 (고지서 금액), 확정 7/25 · 다음 해 1/25 = 그 기 부가세 예상 − 예정고지 낸 금액
