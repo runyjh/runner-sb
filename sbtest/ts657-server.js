@@ -30,6 +30,8 @@ try {
   stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).concat([{ name: '맞바꿀직원', kind: '근로소득', pay: '1000000', from: '2031-01' }]));
   var T2 = adm_stlTable('x', 'staff', M); out.swap = adm_stlTableSave('x', 'staff', M, T2.rows.map(function (r) { var o = { _row: r._row }; T2.cols.forEach(function (c) { o[c.k] = r[c.k]; }); if (o.name === '보험직원') o.name = '맞바꿀직원'; else if (o.name === '맞바꿀직원') o.name = '보험직원'; return o; }), T2.seen);
   out.edit = adm_stlTableSave('x', 'staff', M, T2.rows.map(function (r) { var o = { _row: r._row }; T2.cols.forEach(function (c) { o[c.k] = r[c.k]; }); if (o.name === '보험직원') o.memo = '메모만'; return o; }), T2.seen);
+  out.norow = adm_stlTableSave('x', 'staff', M, T2.rows.map(function (r) { var o = {}; T2.cols.forEach(function (c) { o[c.k] = r[c.k]; }); return o; }), T2.seen);
+  out.dup = adm_stlTableSave('x', 'staff', M, T2.rows.map(function (r) { var o = { _row: T2.rows[0]._row }; T2.cols.forEach(function (c) { o[c.k] = r[c.k]; }); return o; }), T2.seen);
   stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).filter(function (r) { return r.name !== '맞바꿀직원'; }));
   T = adm_stlTable('x', 'staff', M);
   out.ren = adm_stlTableSave('x', 'staff', M, T.rows.map(function (r) { var o = {}; T.cols.forEach(function (c) { o[c.k] = r[c.k]; }); if (o.name === '보험직원') o.name = '보험직원X'; return o; }), T.seen);
@@ -50,6 +52,7 @@ JSON.stringify(out);`);
   ok(JSON.stringify(a.noSum) === JSON.stringify([187080]), '4-3 쿠팡 정산 자료가 없는 달도 직원 4대보험 일정은 나옴 ' + JSON.stringify(a.noSum));
   ok(JSON.stringify(a.rename) === JSON.stringify([4800000, 2]), '4-4 직원마다: 대장에 있으면 대장, 없으면 직원 탭 월 급여 (대장 뒤 입사자도 셈) ' + JSON.stringify(a.rename));
   ok(a.swap && !a.swap.ok && /이름을 바꿀 수 없/.test(a.swap.msg), '4-6 두 직원 이름 맞바꾸기도 막음 ' + (a.swap && a.swap.msg));
+  ok(a.norow && !a.norow.ok && a.dup && !a.dup.ok, '4-6b 줄 번호 없는 옛 화면 · 줄 번호 겹침도 막음 ' + (a.norow && a.norow.msg) + ' / ' + (a.dup && a.dup.msg));
   ok(a.edit && a.edit.ok, '4-7 이름 그대로 다른 칸만 고치면 저장됨 ' + JSON.stringify(a.edit));
   ok(a.del && !a.del.ok && /종료월/.test(a.del.msg) && a.ren && !a.ren.ok, '4-5 급여대장 기록이 있는 직원은 지우거나 이름을 바꿀 수 없음 ' + (a.del && a.del.msg));
   ok(a.wht && a.wht[0] && a.wht[0][0] === 36870, '5 원천세 일정은 그대로 ' + JSON.stringify(a.wht));

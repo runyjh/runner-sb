@@ -1,0 +1,16 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 0f78460..26eb46c 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -4165,7 +4165,10 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       const oldS = stlRead_('stl_staff'), oldBy = {};
+       oldS.forEach(function (r) { oldBy[r._row] = str_(r.name); const n = str_(r.name); if (n && payN[n] && !keepN[n]) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣어 주세요.'); });
+       // (S661) 줄 번호가 오면 그 줄의 이름이 바뀌었는지도 봄 (두 직원 이름을 서로 맞바꾸는 것까지 막음)
+-      rows.forEach(function (r0) { const rr = r0 && r0._row, was = rr != null && oldBy[rr] != null ? oldBy[rr] : null, nn = str_(r0 && r0.name).slice(0, 300); if (was && was !== nn && payN[was]) fail_(was + ': 급여대장에 기록이 있어 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요.'); });
++      // (S662) 급여대장 기록이 있는 직원 줄은 같은 줄 번호(_row) · 같은 이름으로 꼭 한 번 남아 있어야 함 (이름 맞바꾸기 · 지우고 다시 넣기 · 줄 번호 없는 옛 화면 모두 막음)
++      const seenRow = {}, byRow = {};
++      rows.forEach(function (r0) { const rr = r0 && r0._row; if (rr == null || rr === '') return; if (seenRow[rr]) fail_('같은 직원 줄이 두 번 왔습니다. 새로고침한 뒤 다시 저장해 주세요.'); seenRow[rr] = 1; byRow[rr] = str_(r0.name).slice(0, 300); });
++      oldS.forEach(function (r) { const n = str_(r.name); if (!n || !payN[n]) return; if (byRow[r._row] !== n) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요. (화면이 오래됐으면 새로고침)'); });
+     }
+     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
+     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다
