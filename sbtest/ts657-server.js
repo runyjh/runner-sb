@@ -26,6 +26,8 @@ try {
   stlResult_ = function (m) { return { summary: { drivers: [], company: {}, total: {}, dates: { pay: '2031-04-15' } }, slips: {} }; };
   stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).map(function (r) { if (r.name === '보험직원') r.to = '2031-02'; return r; }).concat([{ name: '보험직원2', kind: '근로소득', pay: '2300000', from: M }]));
   var P2 = stlPnl_(M, stlResult_(M).summary); out.rename = [P2.staff, P2.staffN];
+  var T = adm_stlTable('x', 'staff', M); out.del = adm_stlTableSave('x', 'staff', M, T.rows.filter(function (r) { return r.name !== '보험직원'; }).map(function (r) { var o = {}; T.cols.forEach(function (c) { o[c.k] = r[c.k]; }); return o; }), T.seen);
+  out.ren = adm_stlTableSave('x', 'staff', M, T.rows.map(function (r) { var o = {}; T.cols.forEach(function (c) { o[c.k] = r[c.k]; }); if (o.name === '보험직원') o.name = '보험직원X'; return o; }), T.seen);
   stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).filter(function (r) { return r.name !== '보험직원2'; }).map(function (r) { if (r.name === '보험직원') r.to = ''; return r; }));
   var tx = stlTax_(M).items; out.sins = tx.filter(function (x) { return x.key === 'sins|' + M; }).map(function (x) { return [x.kind, x.due, x.est, x.bank]; });
   out.wht = tx.filter(function (x) { return x.key === 'wht|' + M; }).map(function (x) { return [x.est, x.due]; });
@@ -41,7 +43,8 @@ JSON.stringify(out);`);
   ok(JSON.stringify(a.sins) === JSON.stringify([['직원 4대보험', '2031-04-10', 187080, '인건비 통장']]), '4 다음 달 10일 직원 4대보험 = 근로자분 × 2 (사업주분 추정) ' + JSON.stringify(a.sins));
   ok(JSON.stringify(a.empty) === JSON.stringify([2369590, true]), '4-2 인건비 통장을 비우면 쿠팡정산에서 바로 지급 (실지급 · 화면도 같은 판정) ' + JSON.stringify(a.empty));
   ok(JSON.stringify(a.noSum) === JSON.stringify([187080]), '4-3 쿠팡 정산 자료가 없는 달도 직원 4대보험 일정은 나옴 ' + JSON.stringify(a.noSum));
-  ok(JSON.stringify(a.rename) === JSON.stringify([2500000, 1]), '4-4 그 달 급여대장이 있으면 대장만 (이름 바꿔 새로 넣어도 두 번 안 셈) ' + JSON.stringify(a.rename));
+  ok(JSON.stringify(a.rename) === JSON.stringify([4800000, 2]), '4-4 직원마다: 대장에 있으면 대장, 없으면 직원 탭 월 급여 (대장 뒤 입사자도 셈) ' + JSON.stringify(a.rename));
+  ok(a.del && !a.del.ok && /종료월/.test(a.del.msg) && a.ren && !a.ren.ok, '4-5 급여대장 기록이 있는 직원은 지우거나 이름을 바꿀 수 없음 ' + (a.del && a.del.msg));
   ok(a.wht && a.wht[0] && a.wht[0][0] === 36870, '5 원천세 일정은 그대로 ' + JSON.stringify(a.wht));
   ok(a.save && a.save.ok && JSON.stringify(a.after) === JSON.stringify([[187000, '인건비 통장']]), '6 직원 4대보험 낸 금액 저장됨 (고지서 금액) ' + JSON.stringify(a.save) + JSON.stringify(a.after));
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

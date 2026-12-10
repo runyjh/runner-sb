@@ -1,0 +1,54 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 6e82766..1d72665 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16662,7 +16662,7 @@
+     const st = (x) => (x.amt != null && x.date ? 'paid' : dd(x.due) < 0 ? (x.est > 0 ? 'late' : 'past') : dd(x.due) <= 14 ? 'soon' : '');
+     const stTxt = (x) => { const k = st(x), n = dd(x.due); return k === 'paid' ? '✓ 납부' : k === 'late' ? '기한 지남 ' + (-n) + '일' : k === 'past' ? '지난 일정 · 냈으면 기록' : n === 0 ? '오늘' : 'D-' + n; };
+     const bankSel = (x) => '<select class="inp" data-tk="' + esc(x.key) + '" data-tf="bank" style="min-width:130px">' + [''].concat(T.banks).map((b) => '<option value="' + esc(b) + '"' + (b === x.bank ? ' selected' : '') + '>' + esc(b || '-') + '</option>').join('') + '</select>';
+-    const rows = T.items.map((x) => '<tr class="tx-' + (st(x) || 'none') + '"><td><b>' + esc(x.due) + '</b><div class="smemo">' + stTxt(x) + '</div></td><td><span class="badge">' + esc(x.kind) + '</span></td><td>' + esc(x.period) + '</td>' +
++    const rows = T.items.map((x) => /^sinserr\|/.test(x.key) ? '<tr class="tx-none"><td><b>' + esc(x.due) + '</b></td><td><span class="badge">' + esc(x.kind) + '</span></td><td>' + esc(x.period) + '</td><td colspan="5" style="color:var(--danger)">⚠ ' + esc(x.note) + '</td></tr>' /* (S660) 경고 줄은 입력 칸 없음 */ : '<tr class="tx-' + (st(x) || 'none') + '"><td><b>' + esc(x.due) + '</b><div class="smemo">' + stTxt(x) + '</div></td><td><span class="badge">' + esc(x.kind) + '</span></td><td>' + esc(x.period) + '</td>' +
+       '<td class="n">' + (x.est == null ? '<span class="sub">고지서</span>' : wn(x.est)) + (x.note ? '<div class="smemo">' + esc(x.note) + '</div>' : '') + '</td>' +
+       '<td class="n"><input class="inp fnum" data-tk="' + esc(x.key) + '" data-tf="amt" inputmode="numeric" value="' + (x.amt != null ? wn(x.amt) : '') + '" placeholder="' + (x.est != null ? esc(wn(x.est)) : '금액') + '"></td>' +
+       '<td><input class="inp" type="date" data-tk="' + esc(x.key) + '" data-tf="date" value="' + esc(x.date || '') + '" style="width:140px"></td><td>' + bankSel(x) + '</td>' +
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 7ffc3bf..b8592f2 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -2796,7 +2796,7 @@ function stlPnl_(month, sum) {
+   payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffIns += x.pension + x.health + x.care + x.employ; o.staffN++; }); // (S657) 직원 4대보험 근로자분 (급여대장)
+   stlRead_('stl_staff').forEach(function (r) {
+     const pay = stlR0_(stlNum_(r.pay));
+-    if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name] || payM.length) return; // (S659) 그 달 급여대장이 있으면 대장만 (직원 이름을 바꿔 새로 넣은 달에 옛 이름 대장 + 새 이름 월 급여가 겹쳐 두 번 세지 않게 · 대장 초안은 직원 탭의 모든 직원을 넣음)
++    if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name]) return; // (S660) 직원마다: 그 달 대장에 있으면 대장, 없으면 직원 탭 월 급여 (이름 바꾸기 · 대장 있는 직원 지우기는 저장에서 막음)
+     const w = stlWht_(pay, r.taxRate);
+     o.staff += pay; o.staffWht += w; o.staffNet += pay - w; o.staffN++;
+   });
+@@ -3128,11 +3128,12 @@ function stlTax_(month) {
+   // (S657 · S658) 직원 4대보험: 급여대장의 근로자분 + 사업주분(대장에 없어 같은 금액으로 추정) · 귀속월 다음 달 10일 · 공단이 둘을 합쳐 출금 (고지서 금액을 적으면 그 금액)
+   //  쿠팡 정산 자료와 따로 셈 (정산 요약이 없거나 오류인 달도 빠지지 않게 · 보험은 정산보다 먼저 냄)
+   const sinsM = {}; let payAll = [], payErr = ''; try { payAll = stlRead_('stl_payroll'); } catch (e) { payAll = []; payErr = String(e && e.message || e); }
+-  if (payErr) push('sins|err', '직원 4대보험', '직원 급여대장을 읽지 못함', Y + '-12-10', null, '직원 4대보험 일정을 셀 수 없습니다 · 새로고침해 주세요 (' + payErr.slice(0, 60) + ')'); // (S659) 조용히 빠지지 않게
++  if (payErr) push('sinserr|' + Y, '직원 4대보험', '직원 급여대장을 읽지 못함', Y + '-12-10', null, '직원 4대보험 일정을 셀 수 없습니다 · 새로고침해 주세요 (' + payErr.slice(0, 60) + ')'); // (S659) 조용히 빠지지 않게
+   payAll.forEach(function (r) { const m = str_(r.month); if (r.name && m.slice(0, 4) === Y && stlMonthOk_(m)) sinsM[m] = 1; });
+   Object.keys(paid).forEach(function (k) { const mm = /^sins\|(\d{4}-\d{2})$/.exec(k); if (mm && mm[1].slice(0, 4) === Y) sinsM[mm[1]] = 1; });
+   Object.keys(sinsM).sort().forEach(function (m) {
+-    let pr = []; try { pr = payRowsOf_(m); } catch (e2) { pr = []; }
++    let pr = null; try { pr = payRowsOf_(m); } catch (e2) { pr = null; }
++    if (!pr) { push('sinserr|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', null, '이 달 급여대장을 읽지 못해 금액을 셀 수 없습니다 · 새로고침해 주세요'); return; } // (S660) 조용히 0원이 되지 않게
+     const e = pr.reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
+     if (e || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', e * 2, '근로자분 ' + won_(e) + ' (급여에서 공제) + 사업주분 추정 ' + won_(e) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
+   });
+@@ -4157,6 +4158,12 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       if (!clean.length) fail_('통장을 하나 이상 넣어 주세요.');
+     }
+     // (S128) 품앗이·용차 지정: 수행자와 차액부담이 같으면 지급과 공제가 같이 부풀어 계산서·산재고용만 틀어짐 → 막는다
++    // (S660) 직원: 급여대장에 기록이 있는 직원은 지우거나 이름을 바꿀 수 없음 (손익 · 인건비가 이름으로 대장과 이어져서 · 그만두면 종료월)
++    if (name === 'staff') {
++      const keepN = {}; clean.forEach(function (o, i) { if (!o.name) fail_((i + 1) + '번째 줄: 이름을 넣어 주세요.'); if (keepN[o.name]) fail_('직원 ' + o.name + ' 줄이 두 번 있습니다.'); keepN[o.name] = 1; });
++      const payN = {}; try { stlRead_('stl_payroll').forEach(function (r) { if (r.name) payN[str_(r.name)] = 1; }); } catch (e) { fail_('직원 급여대장을 읽지 못했습니다. 새로고침한 뒤 다시 저장해 주세요.'); }
++      stlRead_('stl_staff').forEach(function (r) { const n = str_(r.name); if (n && payN[n] && !keepN[n]) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣어 주세요.'); });
++    }
+     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
+     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다
+     if (name === 'split') clean.forEach(function (o, i) { if (o.fromId && o.fromId === o.toId) fail_((i + 1) + '번째 줄: 원 명의자와 받는 명의자가 같습니다. 다른 명의자를 골라 주세요.'); });
