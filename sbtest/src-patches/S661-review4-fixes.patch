@@ -1,0 +1,56 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 1d72665..63beecb 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -17318,7 +17318,7 @@
+       const b = e.target, ps = STX.paneSeq, tn = STX.table.name, mon = STX.month; b.disabled = true; STX.edSaving = true; STX.edTouch = false;
+       const here = () => ps === STX.paneSeq && mon === STX.month && !!STX.table && STX.table.name === tn;
+       const unlock = () => { STX.edSaving = false; const s2 = $('#edSave'); if (s2) s2.disabled = !STX.edDirty; };
+-      const rows = STX.edRows.map((r) => { const o = {}; STX.table.cols.forEach((c) => { o[c.k] = r[c.k] == null ? '' : String(r[c.k]).replace(/^(\d{1,3}(,\d{3})+)$/, (m) => m.replace(/,/g, '')); }); STX.table.cols.forEach((c) => { if (c.idk && r[c.idk]) o[c.idk] = r[c.idk]; }); return o; });
++      const rows = STX.edRows.map((r) => { const o = {}; STX.table.cols.forEach((c) => { o[c.k] = r[c.k] == null ? '' : String(r[c.k]).replace(/^(\d{1,3}(,\d{3})+)$/, (m) => m.replace(/,/g, '')); }); STX.table.cols.forEach((c) => { if (c.idk && r[c.idk]) o[c.idk] = r[c.idk]; }); if (STX.table.name === 'staff' && r._row) o._row = r._row; /* (S661) 직원 줄 번호 → 서버가 이름 바꾸기(맞바꾸기 포함)를 알아봄 */ return o; });
+       api('adm_stlTableSave', STX.table.name, STX.month, rows, STX.table.seen).then((r) => {
+         STX.edSaving = false;
+         if (!r.ok) { b.disabled = false; unlock(); return toast(r.msg); }
+@@ -19775,7 +19775,7 @@
+     const q = PR.month;
+     api('adm_stlTable', 'staff', q).then((T) => {
+       if (!T.ok) return toast(T.msg);
+-      let rows = T.rows.map((r) => { const o = { _old: 1 }; T.cols.forEach((c) => { o[c.k] = r[c.k] || ''; }); return o; }); /* (S658) 있던 직원 이름은 못 바꿈 (지난 급여대장과 이름으로 이어져서 · 바꾸면 인건비 두 번) */
++      let rows = T.rows.map((r) => { const o = { _old: 1, _row: r._row }; T.cols.forEach((c) => { o[c.k] = r[c.k] || ''; }); return o; }); /* (S658) 있던 직원 이름은 못 바꿈 (지난 급여대장과 이름으로 이어져서 · 바꾸면 인건비 두 번) */
+       const ov = document.createElement('div');
+       ov.id = 'prStaffOv'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+       const field = (c, i, v) => '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:#555">' + esc(c.label) + (c.type === 'select'
+@@ -19798,7 +19798,7 @@
+         if (t.closest('[data-psadd]')) { const o = {}; T.cols.forEach((c) => { o[c.k] = c.opts ? c.opts[0] : ''; }); o.from = q; rows.push(o); paint(); return; }
+         const d = t.closest('[data-psdel]'); if (d) { const r = rows[+d.dataset.psdel]; if (!confirm((r.name || '새 직원') + ' 줄을 지울까요?\n그만둔 직원이면 지우지 말고 종료월을 넣어 주세요 (지난 달 인건비가 바뀌지 않게).')) return; rows.splice(+d.dataset.psdel, 1); paint(); return; }
+         if (!t.closest('[data-psgo]')) return;
+-        const keep = rows.filter((r) => T.cols.some((c) => String(r[c.k] || '').trim())).map((r) => { const o = {}; T.cols.forEach((c) => { o[c.k] = r[c.k]; }); return o; });
++        const keep = rows.filter((r) => T.cols.some((c) => String(r[c.k] || '').trim())).map((r) => { const o = {}; T.cols.forEach((c) => { o[c.k] = r[c.k]; }); if (r._row) o._row = r._row; return o; });
+         if (keep.some((r) => !String(r.name || '').trim())) return toast('이름이 빈 직원이 있습니다.');
+         const lockAll = (on) => { if (on) ov.dataset.busy = '1'; else delete ov.dataset.busy; ov.querySelectorAll('input,select,button').forEach((el) => { el.disabled = on; }); }; /* (S658) 저장하는 동안 못 고치게 (고친 값이 사라지지 않게) */
+         lockAll(true);
+diff --git a/src/Settle.gs b/src/Settle.gs
+index b8592f2..0f78460 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -3133,7 +3133,7 @@ function stlTax_(month) {
+   Object.keys(paid).forEach(function (k) { const mm = /^sins\|(\d{4}-\d{2})$/.exec(k); if (mm && mm[1].slice(0, 4) === Y) sinsM[mm[1]] = 1; });
+   Object.keys(sinsM).sort().forEach(function (m) {
+     let pr = null; try { pr = payRowsOf_(m); } catch (e2) { pr = null; }
+-    if (!pr) { push('sinserr|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', null, '이 달 급여대장을 읽지 못해 금액을 셀 수 없습니다 · 새로고침해 주세요'); return; } // (S660) 조용히 0원이 되지 않게
++    if (!pr) { push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', null, '⚠ 이 달 급여대장을 읽지 못해 예상 금액을 셀 수 없습니다 · 새로고침해 주세요'); return; } // (S660 · S661) 조용히 0원이 되지 않게 · 적어 둔 낸 금액 · 납부일은 그대로 보이게
+     const e = pr.reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
+     if (e || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', e * 2, '근로자분 ' + won_(e) + ' (급여에서 공제) + 사업주분 추정 ' + won_(e) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
+   });
+@@ -4162,7 +4162,10 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+     if (name === 'staff') {
+       const keepN = {}; clean.forEach(function (o, i) { if (!o.name) fail_((i + 1) + '번째 줄: 이름을 넣어 주세요.'); if (keepN[o.name]) fail_('직원 ' + o.name + ' 줄이 두 번 있습니다.'); keepN[o.name] = 1; });
+       const payN = {}; try { stlRead_('stl_payroll').forEach(function (r) { if (r.name) payN[str_(r.name)] = 1; }); } catch (e) { fail_('직원 급여대장을 읽지 못했습니다. 새로고침한 뒤 다시 저장해 주세요.'); }
+-      stlRead_('stl_staff').forEach(function (r) { const n = str_(r.name); if (n && payN[n] && !keepN[n]) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣어 주세요.'); });
++      const oldS = stlRead_('stl_staff'), oldBy = {};
++      oldS.forEach(function (r) { oldBy[r._row] = str_(r.name); const n = str_(r.name); if (n && payN[n] && !keepN[n]) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣어 주세요.'); });
++      // (S661) 줄 번호가 오면 그 줄의 이름이 바뀌었는지도 봄 (두 직원 이름을 서로 맞바꾸는 것까지 막음)
++      rows.forEach(function (r0) { const rr = r0 && r0._row, was = rr != null && oldBy[rr] != null ? oldBy[rr] : null, nn = str_(r0 && r0.name).slice(0, 300); if (was && was !== nn && payN[was]) fail_(was + ': 급여대장에 기록이 있어 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요.'); });
+     }
+     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
+     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다

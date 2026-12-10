@@ -24495,7 +24495,7 @@ function stlTax_(month) {
   Object.keys(paid).forEach(function (k) { const mm = /^sins\|(\d{4}-\d{2})$/.exec(k); if (mm && mm[1].slice(0, 4) === Y) sinsM[mm[1]] = 1; });
   Object.keys(sinsM).sort().forEach(function (m) {
     let pr = null; try { pr = payRowsOf_(m); } catch (e2) { pr = null; }
-    if (!pr) { push('sinserr|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', null, '이 달 급여대장을 읽지 못해 금액을 셀 수 없습니다 · 새로고침해 주세요'); return; } // (S660) 조용히 0원이 되지 않게
+    if (!pr) { push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', null, '⚠ 이 달 급여대장을 읽지 못해 예상 금액을 셀 수 없습니다 · 새로고침해 주세요'); return; } // (S660 · S661) 조용히 0원이 되지 않게 · 적어 둔 낸 금액 · 납부일은 그대로 보이게
     const e = pr.reduce(function (a0, x) { return payEmpty_(x) ? a0 : a0 + x.pension + x.health + x.care + x.employ; }, 0);
     if (e || paid['sins|' + m]) push('sins|' + m, '직원 4대보험', Number(m.slice(5)) + '월분 (직원 급여)', stlAddMonth_(m, 1) + '-10', e * 2, '근로자분 ' + won_(e) + ' (급여에서 공제) + 사업주분 추정 ' + won_(e) + ' · 국민건강보험공단 고지서 금액으로 고쳐 주세요');
   });
@@ -25524,7 +25524,10 @@ function adm_stlTableSave(token, name, month, rows, seen) {
     if (name === 'staff') {
       const keepN = {}; clean.forEach(function (o, i) { if (!o.name) fail_((i + 1) + '번째 줄: 이름을 넣어 주세요.'); if (keepN[o.name]) fail_('직원 ' + o.name + ' 줄이 두 번 있습니다.'); keepN[o.name] = 1; });
       const payN = {}; try { stlRead_('stl_payroll').forEach(function (r) { if (r.name) payN[str_(r.name)] = 1; }); } catch (e) { fail_('직원 급여대장을 읽지 못했습니다. 새로고침한 뒤 다시 저장해 주세요.'); }
-      stlRead_('stl_staff').forEach(function (r) { const n = str_(r.name); if (n && payN[n] && !keepN[n]) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣어 주세요.'); });
+      const oldS = stlRead_('stl_staff'), oldBy = {};
+      oldS.forEach(function (r) { oldBy[r._row] = str_(r.name); const n = str_(r.name); if (n && payN[n] && !keepN[n]) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣어 주세요.'); });
+      // (S661) 줄 번호가 오면 그 줄의 이름이 바뀌었는지도 봄 (두 직원 이름을 서로 맞바꾸는 것까지 막음)
+      rows.forEach(function (r0) { const rr = r0 && r0._row, was = rr != null && oldBy[rr] != null ? oldBy[rr] : null, nn = str_(r0 && r0.name).slice(0, 300); if (was && was !== nn && payN[was]) fail_(was + ': 급여대장에 기록이 있어 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요.'); });
     }
     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다
