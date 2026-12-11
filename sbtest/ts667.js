@@ -1,0 +1,58 @@
+// (S667) 피크 '평소' = 지난 정산기간(26~25일) 같은 요일 평균 · 공휴일 · 피크일 제외 · 그 요일 3일 미만이면 null(앱이 하루 평균으로)
+//  사용: node sbtest/ts667.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+KDate.__setClock(() => Date.parse('2026-11-20T10:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+['212A', '212B'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+call('adm_createDriver', [tok, { name: '기사A', loginId: 'adrv01', driverType: '고정', phone: '010-4000-2010', schCampId: C1, baseRoute: '212A' }]);
+const DA = call('adm_listDrivers', [tok]).rows[0].id, TA = ev("createSession_('" + DA + "', true).token");
+let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+const HOL = { '2026-09-26': 1, '2026-10-03': 1, '2026-10-05': 1, '2026-10-09': 1 };
+const dates = []; for (let t = Date.parse('2026-09-26T00:00:00Z'); t <= Date.parse('2026-10-25T00:00:00Z'); t += 864e5) dates.push(new Date(t).toISOString().slice(0, 10));
+const raw = [];
+dates.forEach((d) => {
+  const w = new Date(d + 'T00:00:00Z').getUTCDay();
+  const qa = HOL[d] ? 5 : d === '2026-10-01' ? 1000 : w === 1 ? 200 : 100; // 월요일 많음 · 10/1 지난 피크 · 공휴일 적음
+  raw.push(['배송', 'adrv01', '212A', d, '군포1캠프', '일반', '러너', qa, 7, 1000, 0, qa * 1000, 0, qa * 1000, 0]);
+  if (w !== 2) raw.push(['배송', 'adrv01', '212B', d, '군포1캠프', '일반', '러너', 170, 0, 1000, 0, 170000, 0, 170000, 0]); // 화요일 배송 없음
+});
+const im = call('adm_stlImport', [tok, { month: '2026-10', round: 1, file: 't.xlsx', raw, loss: [] }]);
+ok(im.ok, '0 정산 원본 올림 ' + (im.msg || ''));
+const ps1 = call('adm_peakSave', [tok, { period: '2026-10', file: 'p10.xlsx', rows: [{ camp: '군포1캠프', code: '212A', date: '2026-10-01', qty: 900 }, { camp: '군포1캠프', code: '212A', date: '2026-10-02', qty: 900 }] }]);
+const ps2 = call('adm_peakSave', [tok, { period: '2026-12', file: 'p12.xlsx', rows: [{ camp: '군포1캠프', code: '212A', date: '2026-11-30', qty: 300 }, { camp: '군포1캠프', code: '212A', date: '2026-12-02', qty: 150 }, { camp: '군포1캠프', code: '212B', date: '2026-12-01', qty: 200 }] }]);
+ok(ps1.ok && ps2.ok, '0b 피크 파일 두 달 올림');
+const pk = call('api_myPeak', [TA]);
+const k = Object.keys(pk.avg || {}).find((x) => /212A$/.test(x)), kb = Object.keys(pk.avg || {}).find((x) => /212B$/.test(x));
+const wa = (pk.wavg || {})[k] || [], wb = (pk.wavg || {})[kb] || [];
+// 212A: 남는 날 = 30일 - 공휴일 4 - 피크일 2(10/1 · 10/2) = 24일 · 월요일 3일(9/28 · 10/12 · 10/19) 200 · 나머지 21일 100 → (600+2100)/24 = 112.5 → 113
+ok(pk.avg[k] === 113, '1 하루 평균은 공휴일 · 피크일 빼고 (' + pk.avg[k] + ')');
+ok(wa[1] === 200, '2 월요일 평균 = 200 (10/5 대체공휴일 빼고 3일) (' + wa[1] + ')');
+ok(wa[3] === 100, '3 수요일 평균 = 100 (' + wa[3] + ')');
+ok(wa[4] === 100, '4 목요일 평균 = 100 (10/1 지난 피크 빼고, 1000 안 섞임) (' + wa[4] + ')');
+ok(wa[5] === null, '5 금요일은 10/2 피크 · 10/9 한글날 빼면 2일 → null (하루 평균으로) (' + wa[5] + ')');
+ok(wb[2] === null && wb[1] === 170, '6 화요일 배송 없는 노선은 그 요일 null (' + JSON.stringify(wb) + ')');
+const pl = call('adm_peakList', [tok, '2026-12']);
+ok(pl.wavg && pl.wavg[k] && pl.wavg[k][1] === 200, '7 관리자 피크 표에도 같은 요일 평균');
+// 정산 원본이 그대로면 다시 읽지 않음
+const n = JSON.parse(ev("JSON.stringify((function(){ var n = 0, f = stlReadMonth_; stlReadMonth_ = function (t) { if (t === 'stl_raw') n++; return f.apply(null, arguments); }; pkBase_(); return n; })())"));
+ok(n === 0, '8 두 번째 계산은 캐시 (원본 읽기 ' + n + ')');
+// 앱 화면 문구
+const IX = require('fs').readFileSync(path.join(SRC, 'Index.html'), 'utf8');
+ok(/'평소 ' \+ '일월화수목금토'\[wk\] \+ '요일'/.test(IX) && /peakPct\(x\.pct, x\.wk\)/.test(IX), '9 기사 앱 「평소 월요일보다 +N%」');
+console.log(bad ? '실패 ' + bad : '모두 통과');
+process.exit(bad ? 1 : 0);

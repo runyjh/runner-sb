@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1e4b7091","vat":1796957281909,"upd":"S666 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-911f3c2c","vat":1796957970510,"upd":"S667 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -10789,7 +10789,7 @@
     if (PK.loaded && !force) return Promise.resolve(PK);
     PK.loading = api('adm_peakList', period || '').then((r) => {
       if (!r.ok) { toast(r.msg); return PK; }
-      PK.periods = r.periods || []; PK.period = r.period || ''; PK.rows = r.rows || []; PK.avg = r.avg || {}; PK.set = r.set || PK.set; PK.today = r.today || ''; PK.loaded = true;
+      PK.periods = r.periods || []; PK.period = r.period || ''; PK.rows = r.rows || []; PK.avg = r.avg || {}; PK.wavg = r.wavg || {}; PK.set = r.set || PK.set; PK.today = r.today || ''; PK.loaded = true;
       if (rpViewOn() && RP.tab === 'pk') rpRender();
       return PK;
     }).catch(() => PK).finally(() => { PK.loading = null; });
@@ -10904,6 +10904,7 @@
     const num = (v) => (v == null ? '-' : Number(v).toLocaleString('ko-KR'));
     const pct = (p) => (p == null ? '<span class="sub">-</span>' : Math.abs(p) < 3 ? '<span class="sub">비슷</span>' : '<span class="' + (p > 0 ? 'up">+' : 'dn">') + p + '%</span>');
     const meanOf = (o) => { const v = dates.map((d) => o.q[d]).filter((x) => x != null); return v.length ? v.reduce((a, x) => a + x, 0) / v.length : 0; };
+    const baseOf = (o) => { const k = o.camp + '|' + o.code, a = PK.avg[k], w = (PK.wavg || {})[k] || [], ds = dates.filter((d) => o.q[d] != null); return ds.length && a ? ds.reduce((t, d) => t + (w[new Date(d + 'T00:00:00Z').getUTCDay()] || a), 0) / ds.length : a; }; // (S667) 피크 날짜마다 같은 요일 평균 (없으면 하루 평균)
     const line = (o, tot, p) => { const v = dates.map((d) => o.q[d]), mx = Math.max.apply(null, v.filter((x) => x != null).concat([0]));
       return '<tr' + (tot ? ' class="tot"' : '') + '><td>' + (tot ? esc(o.camp) : '') + '</td><td>' + (tot ? '합계' : esc(o.code)) + '</td>' + v.map((x) => '<td>' + (x != null && x === mx && mx > 0 ? '<span class="hot">' + num(x) + '</span>' : num(x)) + '</td>').join('') + '<td>' + pct(p) + '</td></tr>'; };
     let body = '', noAvg = 0, nRoutes = 0;
@@ -10912,16 +10913,16 @@
       const withAvg = rs.filter((o) => PK.avg[o.camp + '|' + o.code]);
       nRoutes += rs.length; noAvg += rs.length - withAvg.length;
       const tot = by[c + '|TOTAL'] || { camp: c, code: 'TOTAL', q: dates.reduce((m, d) => { m[d] = rs.reduce((a, o) => a + (o.q[d] || 0), 0); return m; }, {}) };
-      const tp = withAvg.length && withAvg.length * 2 >= rs.length ? Math.round((withAvg.reduce((a, o) => a + meanOf(o), 0) / withAvg.reduce((a, o) => a + PK.avg[o.camp + '|' + o.code], 0) - 1) * 100) : null;
-      body += line(tot, true, tp) + rs.map((o) => { const a = PK.avg[o.camp + '|' + o.code]; return line(o, false, a ? Math.round((meanOf(o) / a - 1) * 100) : null); }).join('');
+      const tp = withAvg.length && withAvg.length * 2 >= rs.length ? Math.round((withAvg.reduce((a, o) => a + meanOf(o), 0) / withAvg.reduce((a, o) => a + baseOf(o), 0) - 1) * 100) : null;
+      body += line(tot, true, tp) + rs.map((o) => { const a = PK.avg[o.camp + '|' + o.code] ? baseOf(o) : 0; return line(o, false, a ? Math.round((meanOf(o) / a - 1) * 100) : null); }).join('');
     });
     const st = PK.today && cur.to < PK.today ? '지난 피크' : PK.today && cur.from <= PK.today ? '진행 중' : '다가오는 피크';
     box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="xp-head"><h4 style="margin:0">피크 예상 물량</h4><span class="xp-sum">' + +cur.period.slice(0, 4) + '년 ' + +cur.period.slice(5, 7) + '월 · ' + rpMd(cur.from) + '~' + rpMd(cur.to) + ' · ' + st + '</span><span class="grow"></span>' + share + '</div>' +
       '<div class="rp-sum"><span>캠프<b>' + cur.camps + '</b></span><span>라우트<b>' + cur.routes + '</b></span><span class="bad">가장 많은 날<b>' + rpMd(cur.maxDate) + ' (' + pkDow(cur.maxDate) + ') ' + num(cur.maxQty) + '건</b></span><span>업로드<b>' + esc(String(cur.uploadedAt || '').slice(0, 16)) + '</b></span></div>' +
       '<div class="ptools">' + (PK.periods.length > 1 ? '<select class="inp" id="pkPeriod" aria-label="피크 월">' + PK.periods.slice().reverse().map((p) => opt(p.period, +p.period.slice(0, 4) + '년 ' + +p.period.slice(5, 7) + '월', PK.period)).join('') + '</select>' : '') +
         '<select class="inp" id="pkCamp" aria-label="캠프">' + opt('', '캠프 전체', PK.f.camp) + camps.map((c) => opt(c, c, PK.f.camp)).join('') + '</select></div>' +
-      '<div class="table-wrap rt-table pk-table"><table data-tk-off><thead><tr><th>캠프</th><th>라우트</th>' + dates.map((d) => '<th>' + rpMd(d) + ' ' + pkDow(d) + '</th>').join('') + '<th title="피크 기간 하루 평균 ÷ 평소 하루 평균 (전월 정산서의 배송 수량)">평소 대비</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-      '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">빨간 칸 = 그 라우트에서 가장 많은 날. <b>평소 대비</b> = 피크 기간 하루 평균 ÷ 전월 정산서의 하루 평균 배송 수량' + (noAvg ? ' — 비교할 정산 자료가 없는 라우트 ' + noAvg + '개는 「-」 (기사 앱에도 건수만 보입니다)' : '') +
+      '<div class="table-wrap rt-table pk-table"><table data-tk-off><thead><tr><th>캠프</th><th>라우트</th>' + dates.map((d) => '<th>' + rpMd(d) + ' ' + pkDow(d) + '</th>').join('') + '<th title="피크 기간 하루 평균 ÷ 같은 요일 평소 평균 (전월 정산서 배송 수량 · 공휴일 · 피크일 제외)">평소 대비</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">빨간 칸 = 그 라우트에서 가장 많은 날. <b>평소 대비</b> = 피크 기간 하루 평균 ÷ 같은 날짜 요일들의 평소 평균 (전월 정산서 26~25일 배송 수량 · 공휴일 · 피크일 빼고 · 그 요일 기록이 3일 미만이면 하루 평균)' + (noAvg ? ' — 비교할 정산 자료가 없는 라우트 ' + noAvg + '개는 「-」 (기사 앱에도 건수만 보입니다)' : '') +
       '. 캠프 합계는 쿠팡 파일의 Total 값 그대로입니다 (라우트 합과 조금 다를 수 있음). 기사 앱에는 「내 스케줄」에서 그날 본인이 타는 노선의 건수만 보이고, 피크 3일 전부터 홈에 안내가 뜹니다.</p></div>');
   }
   function pkClick(e) {
@@ -13953,15 +13954,15 @@
     String(t).toUpperCase().split(/[\s,/·()]+/).forEach((tok) => {
       if (/^(?:[A-Za-z]+_)?[가-힣]+\d+$/.test(tok)) { camp = tok; return; }
       const m = tok.match(/^(\d{2,4})([A-Z]+)$/); if (!m) return;
-      m[2].split('').forEach((ch) => { const k = camp + '|' + m[1] + ch; if (seen[k] || q[k] === undefined) return; seen[k] = 1; const avg = (PKM.avg || {})[k] || 0; out.push({ camp, code: m[1] + ch, qty: q[k], pct: avg ? Math.round((q[k] / avg - 1) * 100) : null }); });
+      m[2].split('').forEach((ch) => { const k = camp + '|' + m[1] + ch; if (seen[k] || q[k] === undefined) return; seen[k] = 1; const wd = new Date(dt + 'T00:00:00Z').getUTCDay(), wv = ((PKM.wavg || {})[k] || [])[wd] || 0, avg = wv || (PKM.avg || {})[k] || 0; out.push({ camp, code: m[1] + ch, qty: q[k], wk: wv ? wd : null, pct: avg ? Math.round((q[k] / avg - 1) * 100) : null }); }); /* (S667) 같은 요일 평균 우선 */
     });
     return out;
   }
   function pkmBox(r, dt) {
     const L = pkmOfDay(r, dt); if (!L.length) return '';
-    const pc = (p) => (p == null ? '' : Math.abs(p) < 3 ? ' <small style="color:var(--sub)">평소와 비슷</small>' : ' <small style="font-weight:700;color:' + (p > 0 ? '#c2410c">평소보다 +' : '#15803d">평소보다 ') + p + '%</small>');
+    const pc = (p, wk) => { const n = wk == null ? '평소' : '평소 ' + '일월화수목금토'[wk] + '요일'; return p == null ? '' : Math.abs(p) < 3 ? ' <small style="color:var(--sub)">' + n + '과 비슷</small>' : ' <small style="font-weight:700;color:' + (p > 0 ? '#c2410c">' + n + '보다 +' : '#15803d">' + n + '보다 ') + p + '%</small>'; };
     return '<div style="background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:10px 12px;margin:10px 0 0;text-align:left"><b style="color:#9a3412;font-size:14px">🔥 피크 예상 물량</b>' +
-      L.map((x) => '<div style="margin-top:6px;font-size:14px"><b style="display:inline-block;min-width:52px">' + esc(x.code) + '</b> <b style="font-size:16px">' + x.qty.toLocaleString('ko-KR') + '건</b>' + pc(x.pct) + '</div>').join('') +
+      L.map((x) => '<div style="margin-top:6px;font-size:14px"><b style="display:inline-block;min-width:52px">' + esc(x.code) + '</b> <b style="font-size:16px">' + x.qty.toLocaleString('ko-KR') + '건</b>' + pc(x.pct, x.wk) + '</div>').join('') +
       '<div style="margin-top:7px;font-size:12px;color:#7c2d12">' + (L.length > 1 ? '합계 ' + L.reduce((a, x) => a + x.qty, 0).toLocaleString('ko-KR') + '건 · ' : '') + '쿠팡 예상치라 실제와 다를 수 있습니다.</div></div>';
   }
   // ── (S39) 전월 평균 수량 (전월 정산서 기준 · 기사앱 내 스케줄과 같은 자료) — 휴대폰 그날 카드에
