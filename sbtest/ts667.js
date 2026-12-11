@@ -66,5 +66,11 @@ ok(/\(wk == null \? '와' : '과'\)/.test(IX), '12 하루 평균이면 「평소
 // 음수 조정 줄만 있는 날은 배송일로 세지 않음
 const nb = J("(function(){ var f = stlReadMonth_; stlReadMonth_ = function (t, m) { var L = f.apply(null, arguments); if (t === 'stl_raw' && m === '2026-10') L = L.concat([{ kind: L[0].kind, route: '212A', camp: L[0].camp, date: '2026-10-26', qty: '-50' }]); return L; }; cache_().put('rpf:v', 'neg' + Date.now()); return pkBase_(); })()");
 ok(nb[k] && nb[k].w[1] === 142.9, '13 음수 줄만 있는 날은 평균에 안 들어감 (월 ' + (nb[k] && nb[k].w[1]) + ')');
+// (S668) 평소 기준 계산이 실패하면 예전 하루 평균으로 + 기사 앱 결과를 캐시에 남기지 않음
+const fb = J("(function(){ pkBase_ = function () { throw new Error('x'); }; var p = pkAvg_(); var put = 0, f = shCPut_; shCPut_ = function (k) { if (/^mypk/.test(k)) put++; return f.apply(null, arguments); }; cache_().put('rpf:v', 'fb' + Date.now()); pkMap_(true); return { fb: p.fb, n: Object.keys(p.a).length, put: put }; })()");
+ok(fb.fb === true && fb.n > 0 && fb.put === 0, '14 계산 실패 → 예전 하루 평균 · 기사 앱 결과 캐시 안 함 (' + JSON.stringify(fb) + ')');
+const okb = J("(function(){ var p = pkAvg_(); return { fb: p.fb, k: Object.keys(p.a) }; })()");
+ok(okb.fb === false && okb.k.length === 2, '15 정상이면 새 계산 결과만 (' + JSON.stringify(okb) + ')');
+ok(!/평소 = 최근 정산서/.test(IX), '16 기사 앱 피크 상자에 「평소 = …」 설명 문구 없음 (러너 12-11)');
 console.log(bad ? '실패 ' + bad : '모두 통과');
 process.exit(bad ? 1 : 0);

@@ -20454,9 +20454,10 @@ function pkBase_() {
 }
 /** 평소 하루 평균 배송 수량 { a: { '캠프|코드': 건수 }, w: { '캠프|코드': [일..토 | null] } } — 정산 자료가 없으면 빈 것 (S667: 공휴일 · 피크일 뺀 값 우선, 없으면 예전 하루 평균) */
 function pkAvg_() {
-  const out = { a: {}, w: {} };
-  try { const v = routeVolumes_().vol || {}; Object.keys(v).forEach(function (k) { const n = Number(v[k].avgQ) || 0; if (n > 0 && (Number(v[k].days) || 0) >= 5) out.a[k] = n; }); } catch (e) { /* 정산 DB 없음 */ }
-  try { const b = pkBase_(); Object.keys(b).forEach(function (k) { if (b[k].a > 0) { out.a[k] = b[k].a; if (b[k].w.some(function (x) { return x > 0; })) out.w[k] = b[k].w; } }); } catch (e) { softFail_('피크 평소 기준 계산 실패', e); }
+  const out = { a: {}, w: {}, fb: false };
+  try { const b = pkBase_(); Object.keys(b).forEach(function (k) { if (b[k].a > 0) { out.a[k] = b[k].a; if (b[k].w.some(function (x) { return x > 0; })) out.w[k] = b[k].w; } }); return out; } // (S668) 계산되면 그 결과만 (공휴일 · 피크일 빼고 5일 미만인 라우트는 비교 없이 건수만)
+  catch (e) { softFail_('피크 평소 기준 계산 실패', e); out.fb = true; }
+  try { const v = routeVolumes_().vol || {}; Object.keys(v).forEach(function (k) { const n = Number(v[k].avgQ) || 0; if (n > 0 && (Number(v[k].days) || 0) >= 5) out.a[k] = n; }); } catch (e) { /* 정산 DB 없음 */ } // 실패했을 때만 예전 하루 평균
   return out;
 }
 /**
@@ -20565,18 +20566,19 @@ function pkMap_(always) {
     if (!periods.length) { shCPut_(key, out, 21600); return out; }
     const pset = {}; periods.forEach(function (p) { pset[p.period] = 1; });
     const rows = all.filter(function (o) { return pset[o.period] && o.code !== PK_TOTAL; });
-    const edges = rlnEdges_(), pa = pkAvg_(), avgAll = pa.a, al = {};
+    const edges = rlnEdges_(), pa = pkAvg_(), avgAll = pa.a, al = {}, own = {};
     const aliasOf = function (camp, code) { const k = camp + '|' + code; return al[k] || (al[k] = pkAliases_(edges, camp, code)); };
     rows.forEach(function (o) { (out.q[o.date] = out.q[o.date] || {})[o.camp + '|' + o.code] = Number(o.qty) || 0; });
     rows.forEach(function (o) {
       const k = o.camp + '|' + o.code, as = aliasOf(o.camp, o.code), q = out.q[o.date];
       as.forEach(function (x) { if (q[x] === undefined) q[x] = Number(o.qty) || 0; });
-      if (out.avg[k] === undefined) {
+      if (!own[k]) {
+        own[k] = 1; // (S668) 파일에 있는 라우트는 자기 평균이 먼저 (별칭이 먼저 채워 둔 값은 덮어씀 · 행 순서와 상관없이 같은 값)
         const hit2 = [k].concat(as).filter(function (x) { return avgAll[x]; })[0];
-        if (hit2) { out.avg[k] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[k] = pa.w[hit2]; as.forEach(function (x) { if (out.avg[x] === undefined) { out.avg[x] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[x] = pa.w[hit2]; } }); } // (S667) 하루 · 요일 평균은 늘 같은 라우트에서
+        if (hit2) { out.avg[k] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[k] = pa.w[hit2]; else delete out.wavg[k]; as.forEach(function (x) { if (!own[x] && out.avg[x] === undefined) { out.avg[x] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[x] = pa.w[hit2]; } }); } // (S667) 하루 · 요일 평균은 늘 같은 라우트에서
       }
     });
-    shCPut_(key, out, 21600);
+    if (!pa.fb) shCPut_(key, out, 21600); // (S668) 평소 기준 계산이 실패해 예전 값으로 낸 결과는 남기지 않음 (다음 요청에 다시)
     return out;
   }
 }
