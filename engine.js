@@ -20452,11 +20452,11 @@ function pkBase_() {
   shCPut_(key, out, 21600);
   return out;
 }
-/** 평소 하루 평균 배송 수량 { a: { '캠프|코드': 건수 }, w: { '캠프|코드': [일..토 | null] } } — 정산 자료가 없으면 빈 것 (S667: 공휴일 · 피크일 뺀 값 우선, 없으면 예전 하루 평균) */
+/** 평소 하루 평균 배송 수량 { a: { '캠프|코드': 건수 }, w: { '캠프|코드': [일..토 | null] }, fb } — 정산 자료가 없으면 빈 것 (S668: pkBase_ 결과만 · 계산이 실패했을 때만 예전 하루 평균, fb = true) */
 function pkAvg_() {
   const out = { a: {}, w: {}, fb: false };
   try { const b = pkBase_(); Object.keys(b).forEach(function (k) { if (b[k].a > 0) { out.a[k] = b[k].a; if (b[k].w.some(function (x) { return x > 0; })) out.w[k] = b[k].w; } }); return out; } // (S668) 계산되면 그 결과만 (공휴일 · 피크일 빼고 5일 미만인 라우트는 비교 없이 건수만)
-  catch (e) { softFail_('피크 평소 기준 계산 실패', e); out.fb = true; }
+  catch (e) { softFail_('피크 평소 기준 계산 실패', e); out.a = {}; out.w = {}; out.fb = true; } // 옮기다 멈춘 반쪽 값이 섞이지 않게
   try { const v = routeVolumes_().vol || {}; Object.keys(v).forEach(function (k) { const n = Number(v[k].avgQ) || 0; if (n > 0 && (Number(v[k].days) || 0) >= 5) out.a[k] = n; }); } catch (e) { /* 정산 DB 없음 */ } // 실패했을 때만 예전 하루 평균
   return out;
 }
@@ -20578,7 +20578,7 @@ function pkMap_(always) {
         if (hit2) { out.avg[k] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[k] = pa.w[hit2]; else delete out.wavg[k]; as.forEach(function (x) { if (!own[x] && out.avg[x] === undefined) { out.avg[x] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[x] = pa.w[hit2]; } }); } // (S667) 하루 · 요일 평균은 늘 같은 라우트에서
       }
     });
-    if (!pa.fb) shCPut_(key, out, 21600); // (S668) 평소 기준 계산이 실패해 예전 값으로 낸 결과는 남기지 않음 (다음 요청에 다시)
+    shCPut_(key, out, pa.fb ? 300 : 21600); // (S668) 평소 기준 계산이 실패해 예전 값으로 낸 결과는 5분만 (계속 실패해도 요청마다 다시 계산하지 않게)
     return out;
   }
 }

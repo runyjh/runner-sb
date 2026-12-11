@@ -1,5 +1,5 @@
 diff --git a/src/Index.html b/src/Index.html
-index 73bb8f2..9a9122e 100644
+index 73bb8f2..984bb6d 100644
 --- a/src/Index.html
 +++ b/src/Index.html
 @@ -2848,7 +2848,7 @@
@@ -7,7 +7,7 @@ index 73bb8f2..9a9122e 100644
    }
    window.peakReset = () => { PEAK = null; peakP = null; peakTok = ''; VOL = null; volP = null; volTok = ''; };
 -  const peakSig = () => (PEAK ? JSON.stringify(PEAK.periods || []) + '|' + JSON.stringify(PEAK.q || {}).length + '|' + JSON.stringify(PEAK.avg || {}).length + '|' + JSON.stringify(PEAK.wavg || {}).length : '');
-+  const peakSig = () => (PEAK ? JSON.stringify(PEAK.periods || []) + '|' + JSON.stringify(PEAK.q || {}).length + '|' + JSON.stringify(PEAK.avg || {}) + '|' + JSON.stringify(PEAK.wavg || {}) : ''); // (S668) 값이 바뀌어도 (길이만 보면 120 → 130 을 놓침)
++  const peakSig = () => (PEAK ? JSON.stringify(PEAK.periods || []) + '|' + JSON.stringify(PEAK.q || {}) + '|' + JSON.stringify(PEAK.avg || {}) + '|' + JSON.stringify(PEAK.wavg || {}) : ''); // (S668) 값이 바뀌어도 (길이만 보면 120 → 130 을 놓침)
    const peakIn = (d) => !!PEAK && (PEAK.periods || []).some((p) => d >= p.from && d <= p.to);
    /** 그날 내가 타는 노선의 예상 물량 [{ camp, code, qty, avg, pct }] — 스케줄 칸(출근 = 담당 노선) + 품앗이로 받은 노선 − 품앗이로 맡긴 노선 */
    /** 그날 내가 타는 노선 [{ camp, code }] — 스케줄 칸(출근 = 담당 노선) + 품앗이로 받은 노선 − 품앗이로 맡긴 노선 (피크 · 전월 평균 공용) */
@@ -16,24 +16,27 @@ index 73bb8f2..9a9122e 100644
      const sum = L.reduce((a, x) => a + x.qty, 0), many = new Set(L.map((x) => x.camp)).size > 1;
      return '<div class="pkbox"><b>🔥 피크 예상 물량</b>' + L.map((x) => '<div class="pkr"><span class="rt">' + escH((many ? x.camp + ' ' : '') + x.code) + '</span><span class="q">' + x.qty.toLocaleString('ko-KR') + '건</span>' + peakPct(x.pct, x.wk) + '</div>').join('') +
 -      '<div class="pkn">' + (L.plan ? '예정 노선 기준 · ' : '') + (L.length > 1 ? '합계 ' + sum.toLocaleString('ko-KR') + '건 · ' : '') + '쿠팡 예상치라 실제와 다를 수 있습니다.' + (L.some((x) => x.pct != null) ? ' 평소 = 최근 정산서 3개월(26~25일 기준)의 같은 요일 평균 (공휴일 · 피크일 빼고, 그 요일 기록이 3일 미만이면 하루 평균).' : '') + '</div></div>';
-+      '<div class="pkn">' + (L.plan ? '예정 노선 기준 · ' : '') + (L.length > 1 ? '합계 ' + sum.toLocaleString('ko-KR') + '건 · ' : '') + '쿠팡 예상치라 실제와 다를 수 있습니다.' + '' + '</div></div>';
++      '<div class="pkn">' + (L.plan ? '예정 노선 기준 · ' : '') + (L.length > 1 ? '합계 ' + sum.toLocaleString('ko-KR') + '건 · ' : '') + '쿠팡 예상치라 실제와 다를 수 있습니다.' + '</div></div>';
    }
    /** 홈 배너: 피크 3일 전부터 끝나는 날까지 · 누르면 내 스케줄의 그 달로 */
    // ───── 확인 기록: 공지 · 정산서를 처음 연 것, 앱을 연 것을 서버에 알린다 (기기에 '보냄' 표시 → 같은 것은 다시 안 보냄) · 스케줄 변경은 [확인했습니다] ─────
 diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
-index 63fe394..e4569ba 100644
+index 63fe394..e9d407f 100644
 --- a/src/RoutePerf.gs
 +++ b/src/RoutePerf.gs
-@@ -1022,9 +1022,10 @@ function pkBase_() {
+@@ -1020,11 +1020,12 @@ function pkBase_() {
+   shCPut_(key, out, 21600);
+   return out;
  }
- /** 평소 하루 평균 배송 수량 { a: { '캠프|코드': 건수 }, w: { '캠프|코드': [일..토 | null] } } — 정산 자료가 없으면 빈 것 (S667: 공휴일 · 피크일 뺀 값 우선, 없으면 예전 하루 평균) */
+-/** 평소 하루 평균 배송 수량 { a: { '캠프|코드': 건수 }, w: { '캠프|코드': [일..토 | null] } } — 정산 자료가 없으면 빈 것 (S667: 공휴일 · 피크일 뺀 값 우선, 없으면 예전 하루 평균) */
++/** 평소 하루 평균 배송 수량 { a: { '캠프|코드': 건수 }, w: { '캠프|코드': [일..토 | null] }, fb } — 정산 자료가 없으면 빈 것 (S668: pkBase_ 결과만 · 계산이 실패했을 때만 예전 하루 평균, fb = true) */
  function pkAvg_() {
 -  const out = { a: {}, w: {} };
 -  try { const v = routeVolumes_().vol || {}; Object.keys(v).forEach(function (k) { const n = Number(v[k].avgQ) || 0; if (n > 0 && (Number(v[k].days) || 0) >= 5) out.a[k] = n; }); } catch (e) { /* 정산 DB 없음 */ }
 -  try { const b = pkBase_(); Object.keys(b).forEach(function (k) { if (b[k].a > 0) { out.a[k] = b[k].a; if (b[k].w.some(function (x) { return x > 0; })) out.w[k] = b[k].w; } }); } catch (e) { softFail_('피크 평소 기준 계산 실패', e); }
 +  const out = { a: {}, w: {}, fb: false };
 +  try { const b = pkBase_(); Object.keys(b).forEach(function (k) { if (b[k].a > 0) { out.a[k] = b[k].a; if (b[k].w.some(function (x) { return x > 0; })) out.w[k] = b[k].w; } }); return out; } // (S668) 계산되면 그 결과만 (공휴일 · 피크일 빼고 5일 미만인 라우트는 비교 없이 건수만)
-+  catch (e) { softFail_('피크 평소 기준 계산 실패', e); out.fb = true; }
++  catch (e) { softFail_('피크 평소 기준 계산 실패', e); out.a = {}; out.w = {}; out.fb = true; } // 옮기다 멈춘 반쪽 값이 섞이지 않게
 +  try { const v = routeVolumes_().vol || {}; Object.keys(v).forEach(function (k) { const n = Number(v[k].avgQ) || 0; if (n > 0 && (Number(v[k].days) || 0) >= 5) out.a[k] = n; }); } catch (e) { /* 정산 DB 없음 */ } // 실패했을 때만 예전 하루 평균
    return out;
  }
@@ -58,7 +61,7 @@ index 63fe394..e4569ba 100644
        }
      });
 -    shCPut_(key, out, 21600);
-+    if (!pa.fb) shCPut_(key, out, 21600); // (S668) 평소 기준 계산이 실패해 예전 값으로 낸 결과는 남기지 않음 (다음 요청에 다시)
++    shCPut_(key, out, pa.fb ? 300 : 21600); // (S668) 평소 기준 계산이 실패해 예전 값으로 낸 결과는 5분만 (계속 실패해도 요청마다 다시 계산하지 않게)
      return out;
    }
  }
