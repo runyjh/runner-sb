@@ -1,0 +1,52 @@
+// S670 리뉴얼 왼쪽 메뉴 (묶음 5개 아코디언 · 경로) 브라우저 시험: SB_URL=http://127.0.0.1:8765/sbfake 로 만든 빌드를 _uisrv.js 로 띄우고 실행
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.dismiss());
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
+  await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForFunction(() => { const n = document.querySelector('.nav a[data-view="dash"]'); return n && n.offsetParent; }, null, { timeout: 20000 });
+  await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  await p.click('.nav a[data-view="dash"]'); await p.waitForTimeout(1500);
+  ok(await p.$$eval('.nav .ng.open', (L) => L.length) === 0, '1 오늘 현황이면 묶음은 모두 접힘');
+  await p.click('.g-fin .ngh'); await p.waitForTimeout(300);
+  ok(await p.$eval('.g-fin', (x) => x.classList.contains('open')) && await p.$$eval('.nav .ng.open', (L) => L.length) === 1, '2 묶음 머리를 누르면 그 묶음만 펼침');
+  await p.click('.g-fin a[data-view="settle"]:not([data-st-go])'); await p.waitForTimeout(2500);
+  const c1 = await p.$eval('#crumb', (x) => x.textContent);
+  ok(/정산관리›정산서/.test(c1.replace(/\s/g, '')) && await p.$eval('#stTitle', (x) => x.textContent) === '정산서', '3 정산서: 경로 + 제목 (' + c1 + ')');
+  await p.click('.g-fin a[data-st-go="pnl"]'); await p.waitForTimeout(2500);
+  const c2 = await p.$eval('#crumb', (x) => x.textContent);
+  ok(/매입·매출/.test(c2) && await p.$eval('#stTitle', (x) => x.textContent) === '매입·매출', '4 매입·매출 메뉴 줄 → 같은 정산 화면의 매입·매출 (' + c2 + ')');
+  await p.click('.g-drv .ngh'); await p.waitForTimeout(300);
+  ok(await p.$eval('.g-drv', (x) => x.classList.contains('open')) && !(await p.$eval('.g-fin', (x) => x.classList.contains('open'))), '5 다른 묶음을 펼치면 앞 묶음은 접힘');
+  await p.click('.g-drv a[data-view="sched"]'); await p.waitForTimeout(3000);
+  ok(/기사관리›스케줄/.test((await p.$eval('#crumb', (x) => x.textContent)).replace(/\s/g, '')), '6 스케줄 경로');
+  await p.screenshot({ path: '/tmp/pc.png' });
+  for (const v of ['drivers', 'route', 'memo', 'payroll', 'taxinv', 'insrep', 'notice', 'board', 'applog', 'cafead', 'acc', 'uiset', 'pumasi', 'issue', 'bib']) {
+    await p.evaluate((v) => { const a = document.querySelector('.nav a[data-view="' + v + '"]'); const g = a.closest('.ng'); if (g && !g.classList.contains('open')) g.querySelector('.ngh').click(); }, v);
+    await p.click('.nav a[data-view="' + v + '"]'); await p.waitForTimeout(1200);
+    const r = await p.evaluate((v) => ({ on: document.querySelector('.nav a[data-view="' + v + '"]').classList.contains('on'), vis: !document.getElementById('view-' + (v === 'perf' ? 'route' : v)).classList.contains('hidden'), cr: document.getElementById('crumb').textContent }), v);
+    ok(r.on && r.vis && r.cr.length > 3, '7 ' + v + ' 열림 · ' + r.cr);
+  }
+  await p.screenshot({ path: '/tmp/pc2.png' });
+  // 화면 문구 바꾸기 목록에 묶음 이름이 그대로 잡히는지
+  const k = await p.evaluate(() => { try { return uiKeyOf(document.querySelector('.g-fin .ngt'), '정산관리'); } catch (e) { return 'ERR ' + e.message; } });
+  console.log('uiKey', JSON.stringify(k));
+  // 휴대폰 화면
+  const m = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage();
+  m.on('pageerror', (e) => errs.push('m ' + e.message)); m.on('dialog', (d) => d.dismiss());
+  await m.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await m.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await m.fill('#sbEm', 'me@x'); await m.fill('#sbPw', 'pw'); await m.click('#sbBox button.pri');
+  await m.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await m.fill('#lgId', 'boss'); await m.fill('#lgPw', 'anything1'); await m.click('#lgBtn');
+  await m.waitForSelector('#mTab', { state: 'visible', timeout: 20000 }); await m.waitForTimeout(2500);
+  ok(await m.$eval('#crumb', (x) => getComputedStyle(x).display === 'none') && await m.$$eval('.ngh', (L) => L.every((x) => getComputedStyle(x).display === 'none')), '8 휴대폰: 경로·묶음 머리 안 보임 (아래 탭 그대로)');
+  await m.click('#mTab [data-mt="more"]'); await m.waitForTimeout(600); await m.click('#mMore [data-mmv="settle"]'); await m.waitForTimeout(2500);
+  ok(!(await m.$eval('#view-settle', (x) => x.classList.contains('hidden'))), '9 휴대폰 더보기 → 정산 열림');
+  await m.screenshot({ path: '/tmp/m.png' });
+  ok(!errs.length, '10 화면 오류 없음 ' + errs.slice(0, 3).join(' | '));
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message.slice(0, 600)); process.exitCode = 1; });
