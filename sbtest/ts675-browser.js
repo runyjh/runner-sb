@@ -1,0 +1,25 @@
+// S675 미리보기에서 찾은 것: 기사 팝업 탭 여백 · 정산서 검색칸도 같은 막대로 — SEED=./seed-big.js 로 _uisrv.js 를 띄우고 실행
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.dismiss());
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible' }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(5000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  const go = async (v) => { await p.evaluate((v) => { const a = document.querySelector('.nav a[data-view="' + v + '"]'); const g = a.closest('.ng'); if (g && !g.classList.contains('open')) g.querySelector('.ngh').click(); a.click(); }, v); await p.waitForTimeout(3000); };
+  await go('drivers');
+  await p.click('#view-drivers table.tk tbody tr:nth-child(3) td:nth-child(2)'); await p.waitForTimeout(2000);
+  const pad = await p.evaluate(() => { const t = document.querySelector('#dBody .dtabs'); const r = t.querySelector('.tab').getBoundingClientRect().left - document.querySelector('#drawer').getBoundingClientRect().left; return r; });
+  ok(pad >= 16, '1 기사 팝업 탭이 왼쪽 끝에 붙지 않음 (' + Math.round(pad) + 'px)');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+  await go('settle'); await p.selectOption('#stMonth', '2026-11'); await p.waitForTimeout(5000);
+  await p.evaluate(() => { const s = [...document.querySelectorAll('#view-settle *')].filter((e) => e.children.length === 0 && /마감 · 리포트/.test(e.textContent)).pop(); s && s.click(); }); await p.waitForTimeout(4000);
+  ok(await p.$eval('#stQ', (x) => !!x.closest('.tkbar') && !!x.offsetParent), '2 정산서 검색칸이 표 막대 맨 앞으로');
+  ok(await p.$eval('#stQ', (x) => [...x.closest('section').querySelectorAll('input')].filter((i) => i.offsetParent && /검색|찾기/.test(i.placeholder)).length) === 1, '3 보이는 검색칸은 하나');
+  const vis = () => p.$$eval('#view-settle table.tk tbody tr', (L) => L.filter((r) => r.offsetParent && r.style.display !== 'none').length);
+  const n0 = await vis(); await p.fill('#stQ', '기사12'); await p.waitForTimeout(1500); const n1 = await vis();
+  ok(n1 < n0 && n1 >= 1, '4 옮긴 칸으로 검색 그대로 (' + n0 + '→' + n1 + ')');
+  await p.click('#view-settle .tkbar:has(#stQ) .tk-rs'); await p.waitForTimeout(1500);
+  ok(await vis() === n0 && await p.$eval('#stQ', (x) => x.value === ''), '5 초기화 → 전체');
+  ok(!errs.length, '6 오류 없음 ' + errs.slice(0, 2).join('|')); await b.close(); })();

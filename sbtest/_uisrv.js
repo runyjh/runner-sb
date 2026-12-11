@@ -3,7 +3,7 @@ globalThis.__realDN = Date.now; globalThis.__OFF = 0; Date.now = () => globalThi
 const http = require('http'), fs = require('fs'), path = require('path');
 const { makeFakeDb } = require('./fake-db.js'), { sbMakeHandler } = require('./api-handler.js');
 const ROOT = process.env.SB_OUT, PORT = +process.env.PORT || 8765;
-const fdb = makeFakeDb({ lag: +process.env.LAG || 2 }), D = fdb.DB; { const { seed } = require('./ts1.js'); fdb.seed(seed.S); }
+const fdb = makeFakeDb({ lag: +process.env.LAG || 2 }), D = fdb.DB; { const { seed } = require(process.env.SEED || './ts1.js'); fdb.seed(seed.S); }
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const nv = () => ++D.seq;
 const db = {
