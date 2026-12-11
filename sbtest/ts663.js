@@ -55,6 +55,7 @@ t(/근무일/.test(err({ date: '2026-12-10' })), '10 다른 근무일로 저장 
 t(/오래/.test(err({ items: undefined })), '10-2 줄 목록이 없으면(옛 화면) 막힘 — 기존 줄이 지워지지 않게');
 t(/노선 코드/.test(err({ items: [{ kind: '협업', login: 'someone9', route: '999Z', qty: 3 }] })), '10-3 직접 입력 협업도 등록된 노선 코드만');
 t(/마감 수량/.test(err({ qty: true })) && /마감 수량/.test(err({ qty: '1e2' })) && /마감 수량/.test(err({ qty: [5] })), '10-4 수량에 true · 1e2 · [5] 막힘');
+t(JSON.stringify(ev("JSON.stringify([eodCodes_('405AB1'), eodCodes_('cp405test'), eodCodes_('405AB · 404D(D1)')])")) === JSON.stringify(JSON.stringify([[], [], ['405A', '405B', '404D']])), '10-6 노선 글자 읽기: 405AB1 · cp405test 는 노선 아님');
 t(/두 번/.test(err({ items: [{ id: 'EIx', kind: '협업', login: 'bdrv01', route: '405A', qty: 5 }, { id: 'EIx', kind: '협업', login: 'bdrv01', route: '405B', qty: 3 }] })), '10-5 같은 줄 번호 두 번 막힘');
 
 // 정상 저장

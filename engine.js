@@ -12037,12 +12037,12 @@ function eodClosed_(date) { return nowText_() >= date + ' ' + String(EOD_CLOSE_H
 /** '405AB' → ['405A','405B'] · '404D(D1)' → ['404D'] */
 function eodCodes_(text) {
   const out = [];
-  String(text || '').toUpperCase().replace(/(?<![A-Z0-9])(\d{3,4})([A-Z]+)(?![0-9])/g, function (m0, num, letters) { letters.split('').forEach(function (l) { if (out.indexOf(num + l) < 0) out.push(num + l); }); return m0; });
+  String(text || '').toUpperCase().replace(/(?<![A-Z0-9])(\d{3,4})([A-Z]+)(?![A-Z0-9])/g, function (m0, num, letters) { letters.split('').forEach(function (l) { if (out.indexOf(num + l) < 0) out.push(num + l); }); return m0; });
   return out;
 }
 /** 노선 글자 표시용: '405AB · 404D' */
 function eodRouteText_(text) {
-  const g = []; String(text || '').toUpperCase().replace(/(?<![A-Z0-9])\d{3,4}[A-Z]+(?![0-9])/g, function (m0) { if (g.indexOf(m0) < 0) g.push(m0); return m0; });
+  const g = []; String(text || '').toUpperCase().replace(/(?<![A-Z0-9])\d{3,4}[A-Z]+(?![A-Z0-9])/g, function (m0) { if (g.indexOf(m0) < 0) g.push(m0); return m0; });
   return g.join(' · ');
 }
 function eodLogin_(v) { return str_(v).replace(/\s+/g, '').toLowerCase(); }
@@ -12178,7 +12178,7 @@ function api_eodSave(token, p) {
     });
     const lock = scriptLock_();
     lock.waitLock(20000);
-    let repId = '';
+    let repId = '', newVer = '';
     try {
       if (eodClosed_(t.date) || eodNow_().date !== t.date) fail_('제출 · 수정 시간(근무일 20:00까지)이 지났습니다. 러너에게 말씀해 주세요.'); // 잠금을 기다리는 사이 20시가 넘었을 수 있음
       const now = nowText_();
@@ -12199,33 +12199,35 @@ function api_eodSave(token, p) {
       });
       const del = old.filter(function (o) { return !keep[o.id]; });
       del.forEach(function (o) { if (o.status !== EOD_ST.WAIT) fail_('러너가 이미 확인한 줄(' + o.kind + ' ' + o.route + ')은 지울 수 없습니다. 러너에게 말씀해 주세요.'); });
-      const fields = { qty: String(qty), memo: memo, routeDiff: routeDiff, campId: w.campId, camp: w.camp, routes: w.routes };
-      if (rep) {
-        repId = rep.id;
-        writeFields_(SH.EOD, rep._row, Object.assign({ upAt: now, edits: String((Number(rep.edits) || 0) + 1) }, fields));
-      } else {
-        repId = uniqId_('EOD');
-        appendObj_(SH.EOD, Object.assign({ id: repId, date: t.date, driverId: u.id, name: str_(me.name), login: str_(me.loginId), at: now, upAt: '', edits: '0' }, fields));
-      }
+      repId = rep ? rep.id : uniqId_('EOD');
       // 내용이 바뀌면 주인 확인도 처음부터
       upd.forEach(function (x) { const it = x[1]; writeFields_(SH.EODI, x[0]._row, { kind: it.kind, login: it.login, ownerId: it.ownerId, owner: it.owner, manual: it.manual, route: it.route, qty: it.qty, ack: '', ackAt: '', upAt: now }); });
       add.forEach(function (it) { appendObj_(SH.EODI, { id: uniqId_('EI'), reportId: repId, date: t.date, kind: it.kind, driverId: u.id, name: str_(me.name), login: it.login, ownerId: it.ownerId, owner: it.owner, manual: it.manual, route: it.route, qty: it.qty, ack: '', ackAt: '', status: EOD_ST.WAIT, at: now, upAt: '' }); });
       del.forEach(function (o) { writeFields_(SH.EODI, o._row, { status: EOD_ST.DEL, upAt: now }); });
+      // 보고(버전)는 줄을 다 쓴 뒤 마지막에 — 새 버전이 보이면 줄도 새것 (잠금 없이 읽는 화면이 섞인 상태를 받지 않게)
+      const fields = { qty: String(qty), memo: memo, routeDiff: routeDiff, campId: w.campId, camp: w.camp, routes: w.routes };
+      if (rep) {
+        writeFields_(SH.EOD, rep._row, Object.assign({ upAt: now, edits: String((Number(rep.edits) || 0) + 1) }, fields));
+      } else {
+        appendObj_(SH.EOD, Object.assign({ id: repId, date: t.date, driverId: u.id, name: str_(me.name), login: str_(me.loginId), at: now, upAt: '', edits: '0' }, fields));
+      }
+      newVer = eodVer_(eodReportOf_(t.date, u.id));
     } finally { lock.releaseLock(); }
-    return { ok: true, id: repId, date: t.date, ver: eodVer_(eodReportOf_(t.date, u.id)) };
+    return { ok: true, id: repId, date: t.date, ver: newVer };
   });
 }
 
 /** 기사앱: 아이디 주인이 확인 카드에 답함 (참고용 · 답하지 않아도 됨) — ans = '맞아요' | '달라요' */
 function api_eodAck(token, itemId, ans, seen) {
   return run_(function () {
-    const u = pmUser_(token), t = eodNow_(), prev = addDaysText_(t.date, -1);
+    const u = pmUser_(token);
     if (['맞아요', '달라요'].indexOf(str_(ans)) < 0) fail_('답을 골라 주세요.');
     const lock = scriptLock_();
     lock.waitLock(20000);
     try {
       const x = readAll_(SH.EODI).filter(function (o) { return o.id === str_(itemId); })[0];
       if (!x || x.ownerId !== u.id || x.kind !== EOD_KIND.CO || x.status === EOD_ST.DEL) fail_('이미 지워졌거나 내 아이디 줄이 아닙니다.');
+      const t = eodNow_(), prev = addDaysText_(t.date, -1); // 잠금을 기다린 뒤 시각으로
       if (x.status !== EOD_ST.WAIT || (x.date !== t.date && x.date !== prev)) fail_('러너가 이미 확인했거나 지난 보고라 답을 바꿀 수 없습니다.');
       // 카드를 본 뒤 상대가 노선 · 수량을 고쳤으면 예전 내용에 답한 것이 되지 않게
       seen = seen || {};
