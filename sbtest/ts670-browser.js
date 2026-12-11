@@ -33,9 +33,17 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
     ok(r.on && r.vis && r.cr.length > 3, '7 ' + v + ' 열림 · ' + r.cr);
   }
   await p.screenshot({ path: '/tmp/pc2.png' });
-  // 화면 문구 바꾸기 목록에 묶음 이름이 그대로 잡히는지
-  const k = await p.evaluate(() => { try { return uiKeyOf(document.querySelector('.g-fin .ngt'), '정산관리'); } catch (e) { return 'ERR ' + e.message; } });
-  console.log('uiKey', JSON.stringify(k));
+  await p.click('.nav a[data-view="dash"]'); await p.waitForTimeout(1200);
+  ok(await p.$$eval('.nav .ng.open', (L) => L.length) === 0 && await p.$eval('#crumb', (x) => getComputedStyle(x).display === 'none'), '11 오늘 현황으로 가면 묶음 접힘 · 빈 경로 칸은 안 보임');
+  await p.keyboard.press('Control+k'); await p.waitForTimeout(600);
+  const gsIn = await p.$('#gsModal input'); if (gsIn) { await gsIn.fill('기사 정보관리'); await p.waitForTimeout(500); }
+  const gsTxt = await p.evaluate(() => (document.querySelector('#gsModal .gs-list') || {}).textContent || '');
+  ok(/기사명단/.test(gsTxt), '12 찾기: 예전 이름(기사 정보관리)으로도 기사명단이 찾힘');
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({ width: 800, height: 900 }); await p.waitForTimeout(600);
+  const nw = await p.evaluate(() => ({ ngh: [...document.querySelectorAll('.ngh')].every((x) => getComputedStyle(x).display === 'none'), links: [...document.querySelectorAll('.nav a[data-view]')].filter((a) => a.offsetParent && !a.classList.contains('hidden')).length, pad: getComputedStyle(document.querySelector('.side')).paddingTop }));
+  ok(nw.ngh && nw.links >= 19 && nw.pad === '10px', '13 좁은 창(800px): 예전처럼 메뉴 가로 한 줄 · 묶음 머리 없음 ' + JSON.stringify(nw));
+  await p.screenshot({ path: '/tmp/narrow.png' });
   // 휴대폰 화면
   const m = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage();
   m.on('pageerror', (e) => errs.push('m ' + e.message)); m.on('dialog', (d) => d.dismiss());
