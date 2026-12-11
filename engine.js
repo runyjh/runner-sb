@@ -12085,7 +12085,7 @@ function eodRoster_(date, campId) {
     if (!o || seen[id] || !o.loginId || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return; // 퇴사 · 정지 기사는 뺌
     if ((pmCellCamp_(id, v) || str_(o.schCampId)) !== campId) return;
     seen[id] = 1;
-    out.push({ id: id, name: str_(o.name), login: str_(o.loginId) });
+    out.push({ id: id, name: str_(o.name), login: str_(o.loginId), codes: eodCodes_(eodRouteText_(v) || eodRouteText_(o.baseRoute)) }); // 그날 그 기사 노선 (협업 노선 고르기)
   });
   return out.sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
 }
@@ -12162,7 +12162,7 @@ function api_eodSave(token, p) {
         seenKey[key] = 1;
         const inList = roster.filter(function (r) { return eodLogin_(r.login) === login; })[0];
         // 노선: 같은 캠프 근무자 아이디면 우리 캠프 코드 · 직접 입력이면 러너에 등록된 노선 코드 (아무 글자나 못 넣게)
-        if (inList ? campCodes.indexOf(route) < 0 : !allCodes[route]) fail_(n + '노선 코드를 골라 주세요.');
+        if (!allCodes[route]) fail_(n + '노선 코드를 확인해 주세요. (러너에 등록된 노선 코드만 · 예: 405A)'); // 그 기사 노선 + 직접 입력한 추가 노선
         const ow = inList ? driverById_(inList.id) : eodOwnerOf_(login);
         return { id: str_(x.id), kind: kind, login: login, ownerId: ow ? String(ow.id) : '', owner: ow ? str_(ow.name) : '', manual: inList ? '' : 'Y', route: route, qty: String(q) };
       }
