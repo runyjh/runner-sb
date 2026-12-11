@@ -1,0 +1,288 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index b242bc0..783f11c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2479,7 +2479,7 @@
+       <h2>일일 마감보고 <small id="eoCount" style="font-size:13px;color:var(--sub);font-weight:600"></small></h2>
+       <div class="tools">
+         <button class="btn ghost" id="eoPrev" type="button" title="전날">‹</button><input class="inp" type="date" id="eoDate" title="근무일 (스케줄 날짜)"><button class="btn ghost" id="eoNext" type="button" title="다음 날">›</button>
+-        <button class="btn ghost" id="eoToday" type="button">지금 근무일</button>
++        <button class="btn ghost" id="eoToday" type="button">오늘</button>
+         <input class="inp search" id="eoQ" placeholder="기사 · 캠프 · 아이디 검색" style="width:200px">
+         <label><input type="checkbox" id="eoMissOnly"> 미제출만</label>
+         <button class="btn ghost" id="eoReload" type="button">새로고침</button>
+@@ -6373,20 +6373,20 @@
+     const line = (x) => (x.kind === '협업'
+       ? '<div class="eo-it2"><span class="p">＋ ' + esc(x.route) + ' ' + esc(x.qty) + '건</span> <small>' + esc(x.login) + (x.owner ? ' (' + esc(x.owner) + ')' : '') + '</small>' + (x.manual ? '<span class="eo-bd man">직접 입력</span>' : '') + ack(x) + st(x) + '</div>'
+       : '<div class="eo-it2"><span class="m">－ ' + esc(x.route) + ' 물량조율</span> <small>캠프에 요청</small>' + st(x) + '</div>');
+-    const rows = r.rows.filter((w) => (!miss || !w.report) && (!q || (w.name + ' ' + w.login + ' ' + w.camp).toLowerCase().includes(q)));
++    const rows = r.rows.filter((w) => (!miss || (!w.report && !w.noMenu && !w.offSched)) && (!q || (w.name + ' ' + w.login + ' ' + w.camp).toLowerCase().includes(q)));
+     const tm = (t) => (t ? String(t).slice(5, 16).replace('-', '/') : '');
+     $('#eoRows').innerHTML = rows.map((w) => {
+       const p = w.report;
+-      return '<tr class="' + (p ? '' : 'miss') + '"><td>' + esc(w.camp) + '</td><td><b>' + esc(w.name) + '</b><br><small class="sub">' + esc(w.login) + '</small>' + (w.offSched ? '<br><span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td><td>' + esc(w.routes) + '</td>'
+-        + '<td class="num">' + (p ? (p.qty === '' ? '-' : Number(p.qty).toLocaleString('ko-KR') + '건') : '<span class="miss-b">미제출</span>') + '</td>'
++      return '<tr class="' + (p || w.noMenu ? '' : 'miss') + '"><td>' + esc(w.camp) + '</td><td><b>' + esc(w.name) + '</b><br><small class="sub">' + esc(w.login) + '</small>' + (w.offSched ? '<br><span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td><td>' + esc(w.routes) + '</td>'
++        + '<td class="num">' + (p ? (p.qty === '' ? '-' : Number(p.qty).toLocaleString('ko-KR') + '건') : w.noMenu ? '<span class="sub" title="시범 운영 중: 이 기사는 앱에 메뉴가 꺼져 있음">메뉴 꺼짐</span>' : '<span class="miss-b">미제출</span>') + '</td>'
+         + '<td>' + (mine[w.driverId] || []).map(line).join('') + '</td>'
+         + '<td>' + (got[w.driverId] || []).map((x) => '<div class="eo-it2"><span class="m">－ ' + esc(x.route) + ' ' + esc(x.qty) + '건</span> <small>' + esc(x.name) + '이(가) 내 아이디로</small>' + ack(x) + '</div>').join('') + '</td>'
+         + '<td style="max-width:240px;white-space:normal">' + (p ? esc(p.memo || '') + (p.routeDiff ? '<div class="eo-it2"><span class="eo-bd man">노선 다름</span> ' + esc(p.routeDiff) + '</div>' : '') : '') + '</td>'
+         + '<td class="sub" style="white-space:nowrap">' + (p ? tm(p.at) + (p.edits ? '<br><small>수정 ' + p.edits + '번 · ' + tm(p.upAt) + '</small>' : '') : '') + '</td></tr>';
+     }).join('') || '<tr><td colspan="8" class="sub">' + (r.rows.length ? '조건에 맞는 기사가 없습니다.' : '이 날 기사스케줄에 근무자가 없습니다.') + '</td></tr>';
+-    const n = r.rows.length, done = r.rows.filter((w) => w.report).length, wait = r.items.filter((x) => x.status === '대기');
+-    $('#eoCount').textContent = r.date + (r.date === r.today ? ' · 지금 근무일' : '') + (r.closed ? ' · 마감됨' : ' · 20:00 마감 전');
+-    $('#eoSum').innerHTML = '<span>근무<b>' + n + '명</b></span><span>제출<b>' + done + '명</b></span><span class="' + (n - done ? 'w' : '') + '">미제출<b>' + (n - done) + '명</b></span>'
++    const el = r.rows.filter((w) => !w.offSched && !w.noMenu), n = el.length, done = el.filter((w) => w.report).length, wait = r.items.filter((x) => x.status === '대기');
++    $('#eoCount').textContent = r.date + (r.date === r.now ? ' · 지금 보고 받는 근무일' : r.date === r.today ? ' · 오늘' : '') + (r.closed ? ' · 마감됨' : ' · 20:00 마감 전');
++    $('#eoSum').innerHTML = (r.rows.length - n ? '<span title="시범 운영 중 메뉴가 꺼진 기사 · 스케줄에서 빠진 기사는 세지 않음">제외<b>' + (r.rows.length - n) + '명</b></span>' : '') + '<span>근무<b>' + n + '명</b></span><span>제출<b>' + done + '명</b></span><span class="' + (n - done ? 'w' : '') + '">미제출<b>' + (n - done) + '명</b></span>'
+       + '<span>협업 ＋<b>' + wait.filter((x) => x.kind === '협업').length + '건</b></span><span>물량조율 －<b>' + wait.filter((x) => x.kind === '물량조율').length + '건</b></span>';
+   }
+   const eoShift = (k) => { const v = $('#eoDate').value; if (!v) return; const p = v.split('-'), t = new Date(+p[0], +p[1] - 1, +p[2] + k); loadEodAdm(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0')); };
+diff --git a/src/Eod.gs b/src/Eod.gs
+index 2a51515..1e6f822 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -12,7 +12,7 @@ const EOD_MAX_ITEMS = 10, EOD_MAX_QTY = 2000;
+ 
+ /** 지금 보고할 근무일 { date, open, deadline } — 20:00~21:00 은 닫힘 (다음 근무 전) */
+ function eodNow_() {
+-  const now = new Date(), h = Number(Utilities.formatDate(now, CFG.TZ, 'H')), today = todayText_();
++  const now = new Date(), h = Number(Utilities.formatDate(now, CFG.TZ, 'H')), today = Utilities.formatDate(now, CFG.TZ, 'yyyy-MM-dd'); // 시각 · 날짜를 같은 순간에서 (자정 직전 어긋남 방지)
+   const date = h >= EOD_OPEN_H ? addDaysText_(today, 1) : today;
+   return { date: date, open: !(h >= EOD_CLOSE_H && h < EOD_OPEN_H), deadline: date + ' ' + String(EOD_CLOSE_H).padStart(2, '0') + ':00' };
+ }
+@@ -21,12 +21,12 @@ function eodClosed_(date) { return nowText_() >= date + ' ' + String(EOD_CLOSE_H
+ /** '405AB' → ['405A','405B'] · '404D(D1)' → ['404D'] */
+ function eodCodes_(text) {
+   const out = [];
+-  String(text || '').toUpperCase().replace(/(\d{3,4})([A-Z]+)/g, function (m0, num, letters) { letters.split('').forEach(function (l) { if (out.indexOf(num + l) < 0) out.push(num + l); }); return m0; });
++  String(text || '').toUpperCase().replace(/(?<![A-Z0-9])(\d{3,4})([A-Z]+)(?![0-9])/g, function (m0, num, letters) { letters.split('').forEach(function (l) { if (out.indexOf(num + l) < 0) out.push(num + l); }); return m0; });
+   return out;
+ }
+ /** 노선 글자 표시용: '405AB · 404D' */
+ function eodRouteText_(text) {
+-  const g = []; String(text || '').toUpperCase().replace(/\d{3,4}[A-Z]+/g, function (m0) { if (g.indexOf(m0) < 0) g.push(m0); return m0; });
++  const g = []; String(text || '').toUpperCase().replace(/(?<![A-Z0-9])\d{3,4}[A-Z]+(?![0-9])/g, function (m0) { if (g.indexOf(m0) < 0) g.push(m0); return m0; });
+   return g.join(' · ');
+ }
+ function eodLogin_(v) { return str_(v).replace(/\s+/g, '').toLowerCase(); }
+@@ -38,6 +38,12 @@ function eodCampCodes_(campId) {
+   master_().routes.filter(function (r) { return r.campId === campId && r.status !== RST.OFF; }).forEach(function (r) { eodCodes_(r.code).forEach(function (c) { if (out.indexOf(c) < 0) out.push(c); }); });
+   return out.sort(function (a, b) { return a.localeCompare(b, 'en', { numeric: true }); });
+ }
++/** 모든 캠프의 사용 중 노선 코드 (직접 입력한 다른 캠프 아이디의 협업 노선 확인용) */
++function eodAllCodes_() {
++  const out = {};
++  master_().routes.filter(function (r) { return r.status !== RST.OFF; }).forEach(function (r) { eodCodes_(r.code).forEach(function (c) { out[c] = 1; }); });
++  return out;
++}
+ function eodCampName_(campId) { const c = master_().camps.filter(function (x) { return x.id === campId; })[0]; return c ? String(c.name) : ''; }
+ /** 기사 한 명의 그날 근무: null (근무 아님) | { cell, campId, camp, routes, codes } */
+ function eodWorkOf_(o, date) {
+@@ -60,7 +66,7 @@ function eodRoster_(date, campId) {
+   const seen = {};
+   ids.forEach(function (r, i) {
+     const id = str_(r[0]), o = by[id], v = str_(vals[i][0]);
+-    if (!o || seen[id] || !o.loginId || !schIsWork_(v, schSubIdsOf_(o))) return;
++    if (!o || seen[id] || !o.loginId || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return; // 퇴사 · 정지 기사는 뺌
+     if ((pmCellCamp_(id, v) || str_(o.schCampId)) !== campId) return;
+     seen[id] = 1;
+     out.push({ id: id, name: str_(o.name), login: str_(o.loginId) });
+@@ -70,9 +76,14 @@ function eodRoster_(date, campId) {
+ /** 아이디 → 그 아이디 주인 기사 (쿠팡플렉스 아이디 · 서브아이디) */
+ function eodOwnerOf_(login) {
+   const k = eodLogin_(login); if (!k) return null;
+-  return readAll_(SH.DRIVERS).filter(function (o) { return o.id && eodIdsOf_(o).indexOf(k) >= 0; })[0] || null;
++  const all = readAll_(SH.DRIVERS).filter(function (o) { return o.id && eodIdsOf_(o).indexOf(k) >= 0; });
++  return all.filter(function (o) { return o.status === ST.ACTIVE; })[0] || null; // 퇴사 · 정지 기사는 주인으로 잡지 않음
+ }
++/** 보고 버전 (화면을 연 뒤 다른 기기에서 고쳤는지 확인) */
++function eodVer_(rep) { return rep ? rep.id + '|' + (Number(rep.edits) || 0) : ''; }
+ function eodReportOf_(date, driverId) { return readAll_(SH.EOD).filter(function (x) { return x.date === date && x.driverId === String(driverId); })[0] || null; }
++/** 기사앱용: 직접 입력한 아이디의 주인 이름은 내려주지 않음 (아이디로 실명 알아내기 방지) */
++function eodItemDrv_(x) { const v = eodItemView_(x); if (v.manual) { v.owner = ''; v.ownerId = ''; } return v; }
+ function eodItemView_(x) { return { id: x.id, kind: x.kind, login: x.login, owner: x.owner, ownerId: x.ownerId, manual: x.manual === 'Y', route: x.route, qty: x.qty === '' ? '' : Number(x.qty), ack: x.ack, status: x.status, name: x.name }; }
+ 
+ /** 기사앱: 지금 근무일 보고 화면 자료 */
+@@ -81,7 +92,9 @@ function api_eodGet(token) {
+     const u = pmUser_(token), me = driverById_(u.id), t = eodNow_();
+     const out = { ok: true, date: t.date, open: t.open, deadline: t.deadline, now: nowText_() };
+     // 내 아이디로 다른 기사가 협업했다고 적은 것 (그날 · 삭제 아닌 것) — 근무가 아닌 날에도 확인 카드는 보임
+-    out.asks = readAll_(SH.EODI).filter(function (x) { return x.date === t.date && x.ownerId === u.id && x.kind === EOD_KIND.CO && x.status !== EOD_ST.DEL; }).map(eodItemView_);
++    //  (전날 근무일 것도 보임 — 21시에 근무일이 넘어가도 저녁에 들어온 확인 요청을 놓치지 않게)
++    const prev = addDaysText_(t.date, -1);
++    out.asks = readAll_(SH.EODI).filter(function (x) { return (x.date === t.date || x.date === prev) && x.ownerId === u.id && x.kind === EOD_KIND.CO && x.status !== EOD_ST.DEL; }).map(function (x) { const v = eodItemView_(x); v.date = x.date; v.upAt = x.upAt || x.at; return v; });
+     const w = eodWorkOf_(me, t.date);
+     if (!w) { out.none = true; return out; }
+     out.work = { campId: w.campId, camp: w.camp, routes: w.routes, codes: w.codes };
+@@ -90,8 +103,8 @@ function api_eodGet(token) {
+     out.roster = eodRoster_(t.date, w.campId).filter(function (p) { return p.id !== u.id && mine.indexOf(eodLogin_(p.login)) < 0; });
+     const rep = eodReportOf_(t.date, u.id);
+     if (rep) {
+-      out.report = { id: rep.id, qty: rep.qty === '' ? '' : Number(rep.qty), memo: rep.memo, routeDiff: rep.routeDiff, at: rep.at, upAt: rep.upAt };
+-      out.items = readAll_(SH.EODI).filter(function (x) { return x.reportId === rep.id && x.status !== EOD_ST.DEL; }).map(eodItemView_);
++      out.report = { ver: eodVer_(rep), id: rep.id, qty: rep.qty === '' ? '' : Number(rep.qty), memo: rep.memo, routeDiff: rep.routeDiff, at: rep.at, upAt: rep.upAt };
++      out.items = readAll_(SH.EODI).filter(function (x) { return x.reportId === rep.id && x.status !== EOD_ST.DEL; }).map(eodItemDrv_);
+     } else out.items = [];
+     return out;
+   });
+@@ -109,31 +122,36 @@ function api_eodSave(token, p) {
+     if (!t.open || eodClosed_(t.date)) fail_('제출 · 수정 시간(근무일 20:00까지)이 지났습니다. 러너에게 말씀해 주세요.');
+     const w = eodWorkOf_(me, t.date);
+     if (!w) fail_('오늘은 기사스케줄에 근무가 없어 보고할 수 없습니다.');
+-    const qty = Number(p.qty);
+-    if (str_(p.qty) === '' || !isFinite(qty) || qty < 0 || Math.floor(qty) !== qty || qty > EOD_MAX_QTY) fail_('① 업무 마감 수량을 0 이상 숫자로 넣어 주세요.');
++    const intOf = function (v) { return (typeof v === 'number' || typeof v === 'string') && /^\d{1,5}$/.test(String(v).trim()) ? Number(String(v).trim()) : NaN; };
++    const qty = intOf(p.qty);
++    if (!(qty >= 0 && qty <= EOD_MAX_QTY)) fail_('① 업무 마감 수량을 0 이상 숫자로 넣어 주세요.');
+     const memo = str_(p.memo).replace(/\s+/g, ' ').slice(0, 200), routeDiff = str_(p.routeDiff).replace(/\s+/g, ' ').slice(0, 100);
+-    const raw = Array.isArray(p.items) ? p.items : [];
++    if (!Array.isArray(p.items)) fail_('화면이 오래되었습니다. 새로 열어 주세요.'); // 빈 값으로 기존 줄이 지워지지 않게
++    const raw = p.items, seenId = {};
+     if (raw.length > EOD_MAX_ITEMS) fail_('협업 · 물량조율은 ' + EOD_MAX_ITEMS + '줄까지 넣을 수 있습니다.');
+-    const mine = eodIdsOf_(me), campCodes = eodCampCodes_(w.campId), roster = eodRoster_(t.date, w.campId), seenKey = {};
++    const mine = eodIdsOf_(me), campCodes = eodCampCodes_(w.campId), allCodes = eodAllCodes_(), roster = eodRoster_(t.date, w.campId), seenKey = {};
+     const items = raw.map(function (x, i) {
+       x = x || {};
+-      const n = (i + 1) + '번째 줄: ', kind = str_(x.kind), route = normCode_(x.route);
++      const n = (i + 1) + '번째 줄: ', kind = str_(x.kind), route = normCode_(x.route), xid = str_(x.id);
++      if (xid) { if (seenId[xid]) fail_(n + '같은 줄이 두 번 들어왔습니다. 화면을 새로 열어 주세요.'); seenId[xid] = 1; }
+       if (kind === EOD_KIND.CO) {
+         const login = eodLogin_(x.login);
+         if (!login) fail_(n + '협업한 아이디를 골라 주세요.');
+         if (mine.indexOf(login) >= 0) fail_(n + '내 아이디로 한 협업은 적지 않아요. 다른 기사 아이디로 협업했을 때만 적어 주세요.');
+         if (!/^[a-z0-9_.@-]{3,60}$/.test(login)) fail_(n + '아이디를 확인해 주세요.');
+-        if (campCodes.indexOf(route) < 0 && !/^\d{3,4}[A-Z]$/.test(route)) fail_(n + '노선 코드를 골라 주세요.');
+-        const q = Number(x.qty);
+-        if (!isFinite(q) || q < 1 || Math.floor(q) !== q || q > EOD_MAX_QTY) fail_(n + '협업 수량을 1 이상 숫자로 넣어 주세요.');
++        const q = intOf(x.qty);
++        if (!(q >= 1 && q <= EOD_MAX_QTY)) fail_(n + '협업 수량을 1 이상 숫자로 넣어 주세요.');
+         const key = kind + '|' + login + '|' + route;
+         if (seenKey[key]) fail_(n + '같은 아이디 · 같은 노선이 두 번 있습니다. 한 줄로 합쳐 주세요.');
+         seenKey[key] = 1;
+         const inList = roster.filter(function (r) { return eodLogin_(r.login) === login; })[0];
++        // 노선: 같은 캠프 근무자 아이디면 우리 캠프 코드 · 직접 입력이면 러너에 등록된 노선 코드 (아무 글자나 못 넣게)
++        if (inList ? campCodes.indexOf(route) < 0 : !allCodes[route]) fail_(n + '노선 코드를 골라 주세요.');
+         const ow = inList ? driverById_(inList.id) : eodOwnerOf_(login);
+         return { id: str_(x.id), kind: kind, login: login, ownerId: ow ? String(ow.id) : '', owner: ow ? str_(ow.name) : '', manual: inList ? '' : 'Y', route: route, qty: String(q) };
+       }
+       if (kind === EOD_KIND.ADJ) {
++        if (!w.codes.length) fail_(n + '기사스케줄에 오늘 내 노선이 없어 물량조율을 적을 수 없어요. 러너에게 말씀해 주세요.');
+         if (w.codes.indexOf(route) < 0) fail_(n + '물량조율은 내 노선 코드(' + w.codes.join(', ') + ') 중에서 골라 주세요.');
+         const key = kind + '|' + route;
+         if (seenKey[key]) fail_(n + '같은 노선 물량조율이 두 번 있습니다.');
+@@ -146,8 +164,11 @@ function api_eodSave(token, p) {
+     lock.waitLock(20000);
+     let repId = '';
+     try {
++      if (eodClosed_(t.date) || eodNow_().date !== t.date) fail_('제출 · 수정 시간(근무일 20:00까지)이 지났습니다. 러너에게 말씀해 주세요.'); // 잠금을 기다리는 사이 20시가 넘었을 수 있음
+       const now = nowText_();
+       const rep = eodReportOf_(t.date, u.id);
++      // 화면을 연 뒤 다른 기기(또는 두 번 누름)로 이미 저장됐으면 덮지 않음
++      if (eodVer_(rep) !== str_(p.ver)) fail_(rep && !str_(p.ver) ? '이미 제출된 보고가 있습니다. 화면을 새로 열어 확인해 주세요.' : '다른 곳에서 먼저 고쳐졌습니다. 화면을 새로 열어 확인해 주세요.');
+       const old = rep ? readAll_(SH.EODI).filter(function (x) { return x.reportId === rep.id && x.status !== EOD_ST.DEL; }) : [], oldBy = {};
+       old.forEach(function (x) { oldBy[x.id] = x; });
+       // 먼저 모두 확인하고 (러너가 확인한 줄은 못 바꿈 · 못 지움) 그다음에 씀 — 중간에 막혀 반만 저장되는 일 없게
+@@ -175,20 +196,24 @@ function api_eodSave(token, p) {
+       add.forEach(function (it) { appendObj_(SH.EODI, { id: uniqId_('EI'), reportId: repId, date: t.date, kind: it.kind, driverId: u.id, name: str_(me.name), login: it.login, ownerId: it.ownerId, owner: it.owner, manual: it.manual, route: it.route, qty: it.qty, ack: '', ackAt: '', status: EOD_ST.WAIT, at: now, upAt: '' }); });
+       del.forEach(function (o) { writeFields_(SH.EODI, o._row, { status: EOD_ST.DEL, upAt: now }); });
+     } finally { lock.releaseLock(); }
+-    return { ok: true, id: repId, date: t.date };
++    return { ok: true, id: repId, date: t.date, ver: eodVer_(eodReportOf_(t.date, u.id)) };
+   });
+ }
+ 
+ /** 기사앱: 아이디 주인이 확인 카드에 답함 (참고용 · 답하지 않아도 됨) — ans = '맞아요' | '달라요' */
+-function api_eodAck(token, itemId, ans) {
++function api_eodAck(token, itemId, ans, seen) {
+   return run_(function () {
+-    const u = pmUser_(token);
++    const u = pmUser_(token), t = eodNow_(), prev = addDaysText_(t.date, -1);
+     if (['맞아요', '달라요'].indexOf(str_(ans)) < 0) fail_('답을 골라 주세요.');
+     const lock = scriptLock_();
+     lock.waitLock(20000);
+     try {
+       const x = readAll_(SH.EODI).filter(function (o) { return o.id === str_(itemId); })[0];
+       if (!x || x.ownerId !== u.id || x.kind !== EOD_KIND.CO || x.status === EOD_ST.DEL) fail_('이미 지워졌거나 내 아이디 줄이 아닙니다.');
++      if (x.status !== EOD_ST.WAIT || (x.date !== t.date && x.date !== prev)) fail_('러너가 이미 확인했거나 지난 보고라 답을 바꿀 수 없습니다.');
++      // 카드를 본 뒤 상대가 노선 · 수량을 고쳤으면 예전 내용에 답한 것이 되지 않게
++      seen = seen || {};
++      if (str_(seen.route) !== x.route || str_(seen.qty) !== str_(x.qty)) fail_('그 사이 내용이 바뀌었습니다. 화면을 새로 열어 다시 확인해 주세요.');
+       writeFields_(SH.EODI, x._row, { ack: str_(ans), ackAt: nowText_() });
+     } finally { lock.releaseLock(); }
+     return { ok: true };
+@@ -199,7 +224,10 @@ function api_eodAck(token, itemId, ans) {
+ function adm_eodDay(token, date) {
+   return run_(function () {
+     requireAdmin_(token);
+-    const d = parseYmd_(date) ? ymd_(parseYmd_(date)) : eodNow_().date;
++    if (!eodMenuOn_()) fail_('업무 마감 보고 메뉴가 꺼져 있습니다. (올인원 설정 › 기사앱)');
++    // 기본 날짜 = 오늘 (21~24시에도 방금 마감한 근무일 · 예전: 다음 근무일로 넘어가 전원 미제출)
++    const d = parseYmd_(date) ? ymd_(parseYmd_(date)) : todayText_();
++    const cfg = appMenuCfg_(), canSee = function (id) { return !!cfg.menu.eod || cfg.ex.indexOf(String(id)) >= 0; }; // 시범 운영(예외 기사만) 중에는 메뉴를 못 보는 기사를 미제출로 세지 않음
+     const reps = readAll_(SH.EOD).filter(function (x) { return x.date === d; }), repBy = {};
+     reps.forEach(function (x) { repBy[x.driverId] = x; });
+     const items = readAll_(SH.EODI).filter(function (x) { return x.date === d && x.status !== EOD_ST.DEL; }).map(function (x) { const v = eodItemView_(x); v.reportId = x.reportId; v.driverId = x.driverId; v.ackAt = x.ackAt; v.at = x.at; return v; });
+@@ -212,10 +240,10 @@ function adm_eodDay(token, date) {
+         const by = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) by[o.id] = o; });
+         ids.forEach(function (r, i) {
+           const id = str_(r[0]), o = by[id], v = str_(vals[i][0]);
+-          if (!o || seen[id] || !schIsWork_(v, schSubIdsOf_(o))) return;
++          if (!o || seen[id] || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return;
+           seen[id] = 1;
+           const campId = pmCellCamp_(id, v) || str_(o.schCampId), rep = repBy[id];
+-          rows.push({ driverId: id, name: str_(o.name), login: str_(o.loginId), campId: campId, camp: eodCampName_(campId) || str_(o.schCamp), routes: eodRouteText_(v) || eodRouteText_(o.baseRoute), cell: v,
++          rows.push({ noMenu: !canSee(id), driverId: id, name: str_(o.name), login: str_(o.loginId), campId: campId, camp: eodCampName_(campId) || str_(o.schCamp), routes: eodRouteText_(v) || eodRouteText_(o.baseRoute), cell: v,
+             report: rep ? { id: rep.id, qty: rep.qty === '' ? '' : Number(rep.qty), memo: rep.memo, routeDiff: rep.routeDiff, at: rep.at, upAt: rep.upAt, edits: Number(rep.edits) || 0 } : null });
+         });
+       }
+@@ -223,7 +251,7 @@ function adm_eodDay(token, date) {
+     // 스케줄에서 근무가 빠졌는데 보고는 있는 사람도 보이게
+     reps.forEach(function (x) { if (!seen[x.driverId]) rows.push({ driverId: x.driverId, name: x.name, login: x.login, campId: x.campId, camp: x.camp, routes: x.routes, cell: '', offSched: true, report: { id: x.id, qty: x.qty === '' ? '' : Number(x.qty), memo: x.memo, routeDiff: x.routeDiff, at: x.at, upAt: x.upAt, edits: Number(x.edits) || 0 } }); });
+     rows.sort(function (a, b) { return (a.camp + a.name).localeCompare(b.camp + b.name, 'ko'); });
+-    return { ok: true, date: d, today: eodNow_().date, closed: eodClosed_(d), rows: rows, items: items };
++    return { ok: true, date: d, today: todayText_(), now: eodNow_().date, closed: eodClosed_(d), rows: rows, items: items };
+   });
+ }
+ /** 관리자: 업무 마감 보고 메뉴가 켜져 있나 (관리자 메뉴도 같은 스위치로 숨김 · 예외 기사가 있으면 시범 중으로 보고 보임) */
+diff --git a/src/Index.html b/src/Index.html
+index bac6fd2..cade9cc 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3192,7 +3192,7 @@
+   function eodPaint() {
+     const r = EO.r; if (!r) return;
+     $('#eoTitle').textContent = eoMd(r.date) + ' 업무 마감 보고';
+-    const asks = (r.asks || []).map((x) => '<div class="eo-ask2"><span>🔔 ' + escH(x.name) + '님이 내 아이디로 <b>' + escH(x.route) + ' ' + escH(x.qty) + '건</b> 배송했다고 입력했어요</span>'
++    const asks = (r.asks || []).map((x) => '<div class="eo-ask2"><span>🔔 ' + (x.date && x.date !== r.date ? '<b>' + eoMd(x.date) + '</b> ' : '') + escH(x.name) + '님이 내 아이디로 <b>' + escH(x.route) + ' ' + escH(x.qty) + '건</b> 배송했다고 입력했어요</span>'
+       + (x.ack ? '<div class="eo-ans">「' + escH(x.ack) + '」로 답했어요 · 바꾸려면 다시 누르세요</div>' : '')
+       + '<div class="cb"><button class="btn sm' + (x.ack === '맞아요' ? '' : ' ghost') + '" type="button" data-eoack="' + escH(x.id) + '" data-a="맞아요">맞아요</button><button class="btn sm' + (x.ack === '달라요' ? '' : ' ghost') + '" type="button" data-eoack="' + escH(x.id) + '" data-a="달라요">달라요</button></div></div>').join('');
+     if (r.none) { $('#eoBody').innerHTML = asks + '<div class="eo-none">' + eoMd(r.date) + '은 기사스케줄에 근무가 없어<br>업무 마감 보고를 쓰지 않아요.</div>'; return; }
+@@ -3207,7 +3207,7 @@
+       + '<label class="lb" style="margin-top:4px">② 다른 아이디 협업 · 물량조율 <span style="color:var(--sub)">(있을 때만)</span></label>'
+       + '<div class="eo-key">💡 <b>내 아이디로 스캔한 협업은 적지 않아요.</b><br>다른 기사 <b>아이디로 로그인해 협업</b>했을 때만 적어요.</div>'
+       + '<div id="eoItems">' + EO.items.map(eodItemHtml).join('') + '</div>'
+-      + '<div class="eo-add"><button type="button" id="eoAddCo">＋ 다른 아이디로<br>협업했어요</button><button type="button" id="eoAddAdj">－ 캠프에<br>물량조율 요청했어요</button></div>'
++      + '<div class="eo-add"><button type="button" id="eoAddCo">＋ 다른 아이디로<br>협업했어요</button>' + ((w.codes || []).length ? '<button type="button" id="eoAddAdj">－ 캠프에<br>물량조율 요청했어요</button>' : '') + '</div>'
+       + '<div class="field" style="margin-top:14px"><label class="lb" for="eoMemo">③ 한마디 (선택)</label><input type="text" id="eoMemo" maxlength="200" value="' + escH(rp.memo || '') + '"></div>'
+       + '</div>'
+       + '<button class="btn" type="button" id="eoSave">' + (r.report && r.report.id ? '수정 저장' : '마감 제출') + '</button>'
+@@ -3246,7 +3246,8 @@
+     if (t.id === 'eoDiffT') { eodGrab(); EO.diff = !EO.diff; if (!EO.diff && EO.f) EO.f.routeDiff = ''; eodPaint(); if (EO.diff && $('#eoDiff')) $('#eoDiff').focus(); return; }
+     if (t.dataset.eoack) {
+       EO.busy = true; t.disabled = true;
+-      api('api_eodAck', store.get(TOKEN), t.dataset.eoack, t.dataset.a).then((r) => {
++      const a0 = (EO.r.asks || []).find((x) => x.id === t.dataset.eoack) || {};
++      api('api_eodAck', store.get(TOKEN), t.dataset.eoack, t.dataset.a, { route: a0.route, qty: a0.qty }).then((r) => {
+         EO.busy = false;
+         if (!r || !r.ok) { t.disabled = false; return toast((r && r.msg) || '저장하지 못했습니다.'); }
+         eodGrab(); const a = (EO.r.asks || []).find((x) => x.id === t.dataset.eoack); if (a) a.ack = t.dataset.a;
+@@ -3265,7 +3266,7 @@
+       if (x.kind === '협업' && (!x.login || !x.route || !/^\d+$/.test(String(x.qty)) || +x.qty < 1)) return toast((i + 1) + '번째 줄: 아이디 · 노선 · 수량을 모두 넣어 주세요.');
+       if (x.kind === '물량조율' && !x.route) return toast((i + 1) + '번째 줄: 물량조율한 내 노선 코드를 골라 주세요.');
+     }
+-    const p = { date: r.date, qty: +qs, memo: ($('#eoMemo') || {}).value || '', routeDiff: EO.diff ? ($('#eoDiff') || {}).value || '' : '', items: EO.items.map((x) => ({ id: x.id || '', kind: x.kind, login: x.login || '', route: x.route, qty: x.kind === '협업' ? +x.qty : '' })) };
++    const p = { ver: (r.report && r.report.ver) || '', date: r.date, qty: +qs, memo: ($('#eoMemo') || {}).value || '', routeDiff: EO.diff ? ($('#eoDiff') || {}).value || '' : '', items: EO.items.map((x) => ({ id: x.id || '', kind: x.kind, login: x.login || '', route: x.route, qty: x.kind === '협업' ? +x.qty : '' })) };
+     EO.busy = true; btn.disabled = true; const t0 = btn.textContent; btn.textContent = '저장 중…';
+     api('api_eodSave', store.get(TOKEN), p).then((s) => {
+       EO.busy = false; btn.disabled = false; btn.textContent = t0;
