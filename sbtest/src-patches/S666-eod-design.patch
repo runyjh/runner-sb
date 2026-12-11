@@ -1,0 +1,187 @@
+diff --git a/src/Eod.gs b/src/Eod.gs
+index 4b55016..ba423d9 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -69,7 +69,7 @@ function eodRoster_(date, campId) {
+     if (!o || seen[id] || !o.loginId || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return; // 퇴사 · 정지 기사는 뺌
+     if ((pmCellCamp_(id, v) || str_(o.schCampId)) !== campId) return;
+     seen[id] = 1;
+-    out.push({ id: id, name: str_(o.name), login: str_(o.loginId) });
++    out.push({ id: id, name: str_(o.name), login: str_(o.loginId), codes: eodCodes_(eodRouteText_(v) || eodRouteText_(o.baseRoute)) }); // 그날 그 기사 노선 (협업 노선 고르기)
+   });
+   return out.sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+ }
+@@ -146,7 +146,7 @@ function api_eodSave(token, p) {
+         seenKey[key] = 1;
+         const inList = roster.filter(function (r) { return eodLogin_(r.login) === login; })[0];
+         // 노선: 같은 캠프 근무자 아이디면 우리 캠프 코드 · 직접 입력이면 러너에 등록된 노선 코드 (아무 글자나 못 넣게)
+-        if (inList ? campCodes.indexOf(route) < 0 : !allCodes[route]) fail_(n + '노선 코드를 골라 주세요.');
++        if (!allCodes[route]) fail_(n + '노선 코드를 확인해 주세요. (러너에 등록된 노선 코드만 · 예: 405A)'); // 그 기사 노선 + 직접 입력한 추가 노선
+         const ow = inList ? driverById_(inList.id) : eodOwnerOf_(login);
+         return { id: str_(x.id), kind: kind, login: login, ownerId: ow ? String(ow.id) : '', owner: ow ? str_(ow.name) : '', manual: inList ? '' : 'Y', route: route, qty: String(q) };
+       }
+diff --git a/src/Index.html b/src/Index.html
+index bf0d8fc..288cbc1 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -857,12 +857,39 @@
+   .eo-it .h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; } .eo-it .h a { font-size: 12.5px; color: var(--sub); cursor: pointer; padding: 2px 4px; }
+   .eo-it .pg { color: #0b7a3b; } .eo-it .mg { color: #c2262c; }
+   .eo-g3 { display: grid; grid-template-columns: 1.5fr 1fr .8fr; gap: 6px; } .eo-g3 select, .eo-g3 input, .eo-it > select { height: 44px; padding: 0 10px; font-size: 14px; font-weight: 600; }
+-  .eo-g3 select { background-position: calc(100% - 14px) 19px, calc(100% - 9px) 19px; padding-right: 22px; } .eo-g3 input[type=number] { text-align: center; font-size: 17px; font-weight: 800; color: #0b7a3b; padding: 0 4px; }
++  .eo-g3 select { background-position: calc(100% - 14px) 19px, calc(100% - 9px) 19px; padding-right: 26px; } .eo-g3 input[type=number] { text-align: center; font-size: 17px; font-weight: 800; color: #0b7a3b; padding: 0 4px; }
+   .eo-it .eo-man { margin-top: 6px; height: 42px; font-size: 14px; border-style: dashed; }
+   .eo-it .eo-st { font-size: 12.5px; color: var(--sub); }
+   .eo-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .eo-add button { height: 56px; line-height: 1.35; font: inherit; font-size: 13.5px; font-weight: 700; border: 1.5px dashed #c9d2dc; background: #fafbfc; border-radius: 10px; color: #4e5968; cursor: pointer; }
+   .eo-hint { font-size: 12.5px; color: var(--sub); text-align: center; margin-top: 8px; }
+   .eo-none { text-align: center; color: var(--sub); padding: 24px 8px; line-height: 1.6; }
++  /* (S666) 업무 마감 보고 눈에 띄게 */
++  .eodban { background: linear-gradient(135deg, #1b64da, #3b82f6); border: 0; box-shadow: 0 8px 22px rgba(27, 100, 218, .35); padding: 16px 16px; position: relative; overflow: hidden; }
++  .eodban::after { content: ''; position: absolute; right: -30px; top: -40px; width: 140px; height: 140px; border-radius: 50%; background: rgba(255, 255, 255, .12); }
++  .eodban .eo-ic { font-size: 30px; background: rgba(255, 255, 255, .2); border-radius: 14px; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
++  .eodban .eo-t b { color: #fff; font-size: 17px; } .eodban .eo-t > span { color: #e6efff; font-size: 13.5px; font-weight: 600; margin-top: 4px; }
++  .eodban .eo-d { background: #fff; color: #1b64da; } .eodban .eo-go { background: #fff; color: #1b64da; font-size: 14px; padding: 9px 14px; z-index: 1; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
++  .eodban .eo-miss { display: inline-block; background: #ff4d4f; color: #fff; border-radius: 999px; padding: 1px 8px; margin-right: 4px; animation: eoPulse 1.6s ease-in-out infinite; }
++  @keyframes eoPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 79, .6); } 50% { box-shadow: 0 0 0 6px rgba(255, 77, 79, 0); } }
++  .eodban .eo-ask { color: #fff; background: #f59e0b; border-radius: 999px; padding: 1px 8px; }
++  .eodban.done { background: linear-gradient(135deg, #0b7a3e, #22a35a); box-shadow: 0 6px 16px rgba(11, 122, 62, .25); }
++  .eodban.done .eo-t b { color: #fff; } .eodban.done .eo-t > span { color: #dcf5e6; } .eodban.done .eo-d { background: #fff; color: #0b7a3e; } .eodban.done .eo-go { background: #fff; color: #0b7a3e; border: 0; }
++  .eo-hero { background: linear-gradient(135deg, #1b64da, #3b82f6); color: #fff; border-radius: 18px; padding: 16px 18px; margin: 0 0 14px; box-shadow: 0 8px 22px rgba(27, 100, 218, .3); }
++  .eo-hero.done { background: linear-gradient(135deg, #0b7a3e, #22a35a); box-shadow: 0 6px 16px rgba(11, 122, 62, .25); }
++  .eo-hr1 { display: flex; justify-content: space-between; align-items: center; } .eo-hd { background: #fff; color: #1b64da; font-weight: 800; border-radius: 8px; padding: 2px 9px; font-size: 14px; } .eo-hero.done .eo-hd { color: #0b7a3e; }
++  .eo-hst { font-size: 13px; font-weight: 800; background: rgba(255, 255, 255, .2); border-radius: 999px; padding: 3px 10px; }
++  .eo-hrt { display: block; font-size: 22px; font-weight: 800; margin: 10px 0 8px; letter-spacing: -.3px; }
++  .eo-hr2 { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; color: #e6efff; font-weight: 600; } .eo-hr2 a { color: #fff; font-weight: 700; text-decoration: underline; cursor: pointer; }
++  .eo-card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(15, 23, 42, .06); }
++  .eo-c1 { border: 2px solid #9cc0f7; }
++  .eo-sec { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .eo-sec i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; background: #1b64da; color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; } .eo-sec b { font-size: 16px; } .eo-sec em { font-style: normal; font-size: 11.5px; color: var(--sub); background: #f2f4f6; border-radius: 6px; padding: 1px 7px; } .eo-sec em.must { color: #fff; background: #ff4d4f; }
++  .eo-num input { border: 2px solid #1b64da; font-size: 28px; height: 64px; color: #1446a0; }
++  .eo-add button { border-style: solid; height: 62px; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: left; } .eo-add button i { font-style: normal; font-size: 22px; font-weight: 800; }
++  .eo-add button.p { background: #e7f6ee; border-color: #8fd3ab; color: #0b6b35; } .eo-add button.m { background: #fdecec; border-color: #f3a5a8; color: #a32025; }
++  .btn.eo-go2 { height: 58px; font-size: 18px; font-weight: 800; border-radius: 14px; box-shadow: 0 8px 20px rgba(27, 100, 218, .35); }
++  .eo-it .h a.eo-del { color: #c2262c; font-weight: 700; background: #fdecec; border-radius: 8px; padding: 4px 10px; }
++  .eo-fit { white-space: nowrap; overflow: hidden; text-overflow: clip; } .eodban .eo-t > b.eo-fit { display: block; } #v-eod select { text-overflow: clip; }
++  .eo-add button { padding: 0 10px; gap: 6px; } .eo-add .eo-bl { flex: 1; min-width: 0; display: block; } .eo-add .eo-bl .eo-fit { display: block; }
+ </style>
+ </head>
+ <body>
+@@ -3147,11 +3174,12 @@
+     let sub = '';
+     if (r.none || !r.open) sub = '';
+     else if (done) sub = '제출함 ✓ ' + (r.report.qty === '' ? '' : Number(r.report.qty).toLocaleString('ko-KR') + '건 · ') + eoDue(r) + ' 수정 가능';
+-    else sub = '미제출 · ' + eoDue(r);
++    else sub = '<span class="eo-miss">미제출</span> ' + eoDue(r);
+     if (ask) sub = (sub ? sub + ' · ' : '') + '<span class="eo-ask">확인 요청 ' + ask + '건</span>';
+     box.classList.toggle('done', done && !ask);
+-    box.innerHTML = '<span class="eo-ic">' + (done && !ask ? '✅' : '📝') + '</span><span class="eo-t"><b><em class="eo-d">' + eoMd(r.date) + '</em> 업무 마감 보고</b><span>' + sub + '</span></span><span class="eo-go">' + (r.none || !r.open ? '확인 →' : done ? '보기 →' : '작성 →') + '</span>';
++    box.innerHTML = '<span class="eo-ic">' + (done && !ask ? '✅' : '📝') + '</span><span class="eo-t"><b class="eo-fit"><em class="eo-d">' + eoMd(r.date) + '</em> 업무 마감 보고</b><span>' + sub + '</span></span><span class="eo-go">' + (r.none || !r.open ? '확인 →' : done ? '보기 →' : '작성 →') + '</span>';
+     box.classList.remove('hidden');
++    requestAnimationFrame(() => eoFit(box));
+   }
+   function openEod() {
+     if (menuBlocked('eod')) return;
+@@ -3170,7 +3198,7 @@
+   const eoOpt = (v, t, sel) => '<option value="' + escH(v) + '"' + (sel ? ' selected' : '') + '>' + escH(t) + '</option>';
+   function eodItemHtml(x, i) {
+     const r = EO.r, lock = x.status && x.status !== '대기';
+-    const del = lock ? '<span class="eo-st">' + escH(x.status) + ' · 러너 확인됨</span>' : '<a data-eodel="' + i + '">삭제</a>';
++    const del = lock ? '<span class="eo-st">' + escH(x.status) + ' · 러너 확인됨</span>' : '<a data-eodel="' + i + '" class="eo-del">🗑 삭제</a>';
+     if (x.kind === '물량조율') {
+       const codes = (r.work && r.work.codes) || [];
+       return '<div class="eo-it" data-i="' + i + '"><div class="h"><b class="mg">📦 캠프에 물량조율 요청 －</b>' + del + '</div>'
+@@ -3182,13 +3210,36 @@
+     const idSel = '<select data-f="login"' + (lock ? ' disabled' : '') + '>' + (x.login || man ? '' : eoOpt('', '누구 아이디?', true))
+       + ros.map((p) => eoOpt(p.login, p.name + ' · ' + p.login, !man && String(p.login).toLowerCase() === String(x.login || '').toLowerCase())).join('')
+       + eoOpt('__m', '✏️ 직접 입력', man) + '</select>';
+-    const codes = (r.campCodes || []).slice(); if (x.route && codes.indexOf(x.route) < 0) codes.push(x.route);
+-    const cSel = '<select data-f="route"' + (lock ? ' disabled' : '') + '>' + (x.route ? '' : eoOpt('', '노선', true)) + codes.map((c) => eoOpt(c, c, c === x.route)).join('') + '</select>';
++    // 노선: 고른 기사의 그날 스케줄 노선만 (직접 입력한 아이디는 우리 캠프 노선) + 맨 아래 「직접 입력」 (추가 노선)
++    const who = man ? null : ros.find((p) => String(p.login).toLowerCase() === String(x.login || '').toLowerCase());
++    const codes = ((who ? who.codes : r.campCodes) || []).slice();
++    const rMan = x.rManOn || (!!x.route && codes.indexOf(x.route) < 0);
++    const cSel = '<select data-f="route"' + (lock ? ' disabled' : '') + '>' + (x.route || rMan ? '' : eoOpt('', x.login ? '노선' : '먼저 아이디', true)) + codes.map((c) => eoOpt(c, c, !rMan && c === x.route)).join('') + eoOpt('__m', '✏️ 직접 입력', rMan) + '</select>';
+     return '<div class="eo-it" data-i="' + i + '"><div class="h"><b class="pg">🤝 다른 아이디로 협업 ＋</b>' + del + '</div>'
+       + '<div class="eo-g3">' + idSel + cSel + '<input type="number" inputmode="numeric" min="1" data-f="qty" placeholder="+건" value="' + escH(x.qty) + '"' + (lock ? ' disabled' : '') + '></div>'
+       + (man ? '<input type="text" class="eo-man" data-f="mlogin" placeholder="쿠팡 아이디 직접 입력" autocapitalize="off" autocomplete="off" value="' + escH(x.login || '') + '"' + (lock ? ' disabled' : '') + '>' : '')
++      + (rMan ? '<input type="text" class="eo-man" data-f="mroute" placeholder="추가 노선 코드 직접 입력 (예: 405C)" autocapitalize="characters" autocomplete="off" value="' + escH(x.route || '') + '"' + (lock ? ' disabled' : '') + '>' : '')
+       + '<p class="eo-tip">누구 아이디 · 노선 · 수량 → 러너 승인 후 내 정산으로</p></div>';
+   }
++  // 글씨가 칸을 넘으면 자동으로 줄임 (최소 11px) — 선택 칸은 고른 글자 폭을 재서, 나머지(.eo-fit)는 넘친 폭으로
++  const eoCv = document.createElement('canvas').getContext('2d');
++  function eoFit(root) {
++    (root || document).querySelectorAll('#v-eod select, #v-eod .eo-fit, #eodBan .eo-fit').forEach((el) => {
++      el.style.fontSize = '';
++      const cs = getComputedStyle(el); let fs = parseFloat(cs.fontSize);
++      if (el.tagName === 'SELECT') {
++        const o = el.options[el.selectedIndex], t = o ? o.text : '', room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
++        if (!t || room <= 0) return;
++        const w = (f) => { eoCv.font = cs.fontWeight + ' ' + f + 'px ' + cs.fontFamily; return eoCv.measureText(t).width; };
++        while (fs > 11 && w(fs) > room - 6) fs -= 0.5; // 이모지 · 글꼴 폭 차이 여유 6px
++      } else {
++        while (fs > 11 && el.scrollWidth > el.clientWidth + 1) { fs -= 0.5; el.style.fontSize = fs + 'px'; }
++      }
++      el.style.fontSize = fs + 'px';
++    });
++  }
++  try { document.fonts.ready.then(() => { try { if (curView === 'eod' || curView === 'home') eoFit(); } catch (e) { /* 무시 */ } }); } catch (e) { /* 글꼴 준비 알림 없음 */ }
++  window.addEventListener('resize', () => { try { if (curView === 'eod' || curView === 'home') eoFit(); } catch (e) { /* 무시 */ } });
+   function eodPaint() {
+     const r = EO.r; if (!r) return;
+     $('#eoTitle').textContent = eoMd(r.date) + ' 업무 마감 보고';
+@@ -3198,27 +3249,30 @@
+     if (r.none) { $('#eoBody').innerHTML = asks + '<div class="eo-none">' + eoMd(r.date) + '은 기사스케줄에 근무가 없어<br>업무 마감 보고를 쓰지 않아요.</div>'; return; }
+     if (!r.open) { $('#eoBody').innerHTML = asks + '<div class="eo-none">제출 · 수정 시간(근무일 20:00까지)이 지났어요.<br>고칠 것이 있으면 러너에게 말씀해 주세요.</div>'; return; }
+     const w = r.work || {}, rp = EO.f || r.report || {};
+-    $('#eoBody').innerHTML = '<div class="eo-meta"><span>' + escH(w.camp || '') + ' · ' + escH(w.routes || '노선 없음') + '</span><a id="eoDiffT">' + (EO.diff ? '노선 그대로예요' : '노선이 달라요') + '</a></div>'
++    const done = !!(r.report && r.report.id);
++    $('#eoBody').innerHTML = '<div class="eo-hero' + (done ? ' done' : '') + '"><div class="eo-hr1"><span class="eo-hd">' + eoMd(r.date) + '</span><span class="eo-hst">' + (done ? '✓ 제출함' : '● 미제출') + '</span></div>'
++      + '<b class="eo-hrt eo-fit">' + escH(w.camp || '') + ' · ' + escH(w.routes || '노선 없음') + '</b>'
++      + '<div class="eo-hr2"><span>⏰ ' + eoDue(r) + (done ? ' 수정 가능' : ' 제출') + '</span><a id="eoDiffT">' + (EO.diff ? '노선 그대로예요' : '노선이 달라요 ›') + '</a></div></div>'
+       + (EO.diff ? '<div class="field"><input type="text" id="eoDiff" maxlength="100" placeholder="실제로 뛴 노선 (예: 405AB · 404D)" value="' + escH(rp.routeDiff || '') + '"></div>' : '')
+       + asks
+-      + '<div class="card">'
+-      + '<div class="field"><label class="lb" for="eoQty">① 업무 마감 수량 <span class="req">*</span></label><div class="eo-num"><input type="number" inputmode="numeric" min="0" id="eoQty" placeholder="0" value="' + escH(rp.qty === undefined ? '' : rp.qty) + '"><span class="u">건</span></div>'
++      + '<div class="eo-card eo-c1"><div class="eo-sec"><i>1</i><b>업무 마감 수량</b><em class="must">필수</em></div>'
++      + '<div class="eo-num"><input type="number" inputmode="numeric" min="0" id="eoQty" placeholder="0" value="' + escH(rp.qty === undefined ? '' : rp.qty) + '"><span class="u">건</span></div>'
+       + '<p class="eo-tip">쿠팡 앱에서 <b>내 아이디로 마감된 수량 그대로</b> (다른 기사가 내 아이디로 협업한 수량 포함)</p></div>'
+-      + '<label class="lb" style="margin-top:4px">② 다른 아이디 협업 · 물량조율 <span style="color:var(--sub)">(있을 때만)</span></label>'
++      + '<div class="eo-card"><div class="eo-sec"><i>2</i><b>다른 아이디 협업 · 물량조율</b><em>있을 때만</em></div>'
+       + '<div class="eo-key">💡 <b>내 아이디로 스캔한 협업은 적지 않아요.</b><br>다른 기사 <b>아이디로 로그인해 협업</b>했을 때만 적어요.</div>'
+       + '<div id="eoItems">' + EO.items.map(eodItemHtml).join('') + '</div>'
+-      + '<div class="eo-add"><button type="button" id="eoAddCo">＋ 다른 아이디로<br>협업했어요</button>' + ((w.codes || []).length ? '<button type="button" id="eoAddAdj">－ 캠프에<br>물량조율 요청했어요</button>' : '') + '</div>'
+-      + '<div class="field" style="margin-top:14px"><label class="lb" for="eoMemo">③ 한마디 (선택)</label><input type="text" id="eoMemo" maxlength="200" value="' + escH(rp.memo || '') + '"></div>'
+-      + '</div>'
+-      + '<button class="btn" type="button" id="eoSave">' + (r.report && r.report.id ? '수정 저장' : '마감 제출') + '</button>'
++      + '<div class="eo-add"><button type="button" id="eoAddCo" class="p"><i>＋</i><span class="eo-bl"><span class="eo-fit">다른 아이디로</span><span class="eo-fit">협업했어요</span></span></button>' + ((w.codes || []).length ? '<button type="button" id="eoAddAdj" class="m"><i>－</i><span class="eo-bl"><span class="eo-fit">캠프에</span><span class="eo-fit">물량조율 요청했어요</span></span></button>' : '') + '</div></div>'
++      + '<div class="eo-card"><div class="eo-sec"><i>3</i><b>한마디</b><em>선택</em></div><input type="text" id="eoMemo" maxlength="200" placeholder="특이사항이 있으면 적어 주세요" value="' + escH(rp.memo || '') + '"></div>'
++      + '<button class="btn eo-go2" type="button" id="eoSave">' + (done ? '✓ 수정 저장' : '📝 마감 제출하기') + '</button>'
+       + '<p class="eo-hint">' + eoDue(r) + ' 수정할 수 있어요</p>';
++    requestAnimationFrame(() => eoFit($('#eoBody')));
+   }
+   // 입력 중인 값을 EO.items 에 담아 둠 (줄을 더하거나 지워 다시 그릴 때 그대로)
+   function eodGrab() {
+     $$('#eoItems .eo-it').forEach((el) => {
+       const x = EO.items[+el.dataset.i]; if (!x || (x.status && x.status !== '대기')) return;
+       const g = (f) => el.querySelector('[data-f="' + f + '"]');
+-      if (g('route')) x.route = g('route').value;
++      if (g('route')) { if (g('route').value === '__m') { x.rManOn = true; x.route = g('mroute') ? g('mroute').value.trim().toUpperCase() : ''; } else { x.rManOn = false; x.route = g('route').value; } }
+       if (x.kind === '협업') {
+         const s = g('login'), m = g('mlogin');
+         if (s && s.value === '__m') { x.manOn = true; x.login = m ? m.value.trim() : ''; } else if (s) { x.manOn = false; x.login = s.value; }
+@@ -3229,10 +3283,12 @@
+     if (q) EO.f = { qty: q.value, memo: ($('#eoMemo') || {}).value || '', routeDiff: d ? d.value : prev.routeDiff || '' };
+   }
+   $('#eoBody').addEventListener('change', (e) => {
+-    const s = e.target; if (s.dataset.f !== 'login') return;
+-    const i = s.closest('.eo-it').dataset.i;
+-    eodGrab(); eodPaint();
+-    if (s.value === '__m') { const el = document.querySelector('#eoItems .eo-it[data-i="' + i + '"] .eo-man'); if (el) el.focus(); }
++    const s = e.target; if (s.tagName === 'SELECT') requestAnimationFrame(() => eoFit($('#eoBody')));
++    if (s.dataset.f !== 'login' && s.dataset.f !== 'route') return;
++    const i = s.closest('.eo-it').dataset.i, it = EO.items[+i];
++    if (s.dataset.f === 'route' && (!it || it.kind !== '협업')) return;
++    eodGrab(); if (s.dataset.f === 'login' && it) { it.route = ''; it.rManOn = false; } eodPaint(); // 아이디를 바꾸면 노선은 그 기사 노선에서 다시 고름
++    if (s.value === '__m') { const el = document.querySelector('#eoItems .eo-it[data-i="' + i + '"] [data-f="' + (s.dataset.f === 'login' ? 'mlogin' : 'mroute') + '"]'); if (el) el.focus(); }
+   });
+   $('#eoBody').addEventListener('click', (e) => {
+     const t = e.target.closest('button, a'); if (!t || EO.busy) return;
