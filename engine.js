@@ -20420,28 +20420,28 @@ function pkAliases_(edges, camp, code) {
   return out;
 }
 /**
- * (S667) 피크 '평소' 기준 — 가장 최근 정산서 달(전월 26일 ~ 이달 25일)의 라우트별 배송 수량(반품 제외)
+ * (S667) 피크 '평소' 기준 — 최근 정산서 3개월(정산월마다 전월 26일 ~ 그달 25일 · 3개월이 안 되면 있는 달만)의 라우트별 배송 수량(반품 제외)
  *  공휴일(HOLIDAYS)과 피크 날짜(올린 피크 파일의 모든 날짜)는 빼고 센다 — 정산기간에 지난 월초 피크가 끼어 '평소'가 부풀지 않게
  *  { '캠프|코드': { a: 하루 평균 (남은 배송일 5일 이상일 때), w: [일..토 같은 요일 평균 | null (그 요일 배송일 3일 미만)] } }
  *  정산 원본 · 피크 파일이 바뀔 때만 새로 (rvVer_ · rpfVer_)
  */
 function pkBase_() {
   if (!props_().STL_DB_ID) return {};
-  const key = 'pkbase1:' + rvVer_() + ':' + rpfVer_(), hit = stlCacheGet_(key);
+  const key = 'pkbase2:' + rvVer_() + ':' + rpfVer_(), hit = stlCacheGet_(key);
   if (hit) return hit;
   stlLoad_(STL_SMALL);
-  const kinds = stlKinds_(), lm = stlMonths_().withData.slice(-1)[0] || '';
+  const kinds = stlKinds_(), ms = stlMonths_().withData.slice(-3); // (러너 12-11) 최근 정산서 3개월 (없으면 있는 달만)
   const out = {};
-  if (lm) {
+  if (ms.length) {
     const skip = {}; Object.keys(HOLIDAYS).forEach(function (d) { skip[d] = 1; }); pkAll_().forEach(function (o) { skip[o.date] = 1; });
     const acc = {};
-    stlReadMonth_('stl_raw', lm).forEach(function (r) {
+    ms.forEach(function (lm) { stlReadMonth_('stl_raw', lm).forEach(function (r) {
       if ((kinds[r.kind] || '') !== '배송' || !r.route) return;
       const q = stlNum_(r.qty), dk = stlYmd_(r.date);
       if (!q || !dk || skip[dk]) return;
       const k = stlShort_(r.camp) + '|' + normCode_(r.route), a = acc[k] || (acc[k] = {});
       a[dk] = (a[dk] || 0) + q;
-    });
+    }); });
     Object.keys(acc).forEach(function (k) {
       const a = acc[k], ds = Object.keys(a), ws = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];
       let t = 0; ds.forEach(function (d) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); ws[w] += a[d]; wn[w]++; t += a[d]; });

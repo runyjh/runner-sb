@@ -12,6 +12,7 @@ Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_O
 const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
 const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
 const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
 KDate.__setClock(() => Date.parse('2026-11-20T10:00:00+09:00'));
 fresh().ensureColumns_();
 ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
@@ -51,6 +52,13 @@ ok(pl.wavg && pl.wavg[k] && pl.wavg[k][1] === 200, '7 관리자 피크 표에도
 // 정산 원본이 그대로면 다시 읽지 않음
 const n = JSON.parse(ev("JSON.stringify((function(){ var n = 0, f = stlReadMonth_; stlReadMonth_ = function (t) { if (t === 'stl_raw') n++; return f.apply(null, arguments); }; pkBase_(); return n; })())"));
 ok(n === 0, '8 두 번째 계산은 캐시 (원본 읽기 ' + n + ')');
+// (러너 12-11) 최근 정산서 3개월을 같이 — 9월분(8/26~9/25, 212A 매일 100) 추가 → 월요일 = (200×3 + 100×4) ÷ 7 = 143
+const d9 = []; for (let t = Date.parse('2026-08-26T00:00:00Z'); t <= Date.parse('2026-09-25T00:00:00Z'); t += 864e5) d9.push(new Date(t).toISOString().slice(0, 10));
+const im9 = call('adm_stlImport', [tok, { month: '2026-09', round: 1, file: 't9.xlsx', raw: d9.map((d) => ['배송', 'adrv01', '212A', d, '군포1캠프', '일반', '러너', 100, 0, 1000, 0, 100000, 0, 100000, 0]), loss: [] }]);
+const w9 = J('pkBase_()')[k] || {};
+ok(im9.ok && w9.w && w9.w[1] === 143, '10 정산서 두 달이면 두 달의 같은 요일을 모아 평균 (월 ' + (w9.w && w9.w[1]) + ')');
+const ST = require('fs').readFileSync(path.join(SRC, 'RoutePerf.gs'), 'utf8');
+ok(/withData\.slice\(-3\)/.test(ST), '11 최대 3개월 (최근 정산서 3개월)');
 // 앱 화면 문구
 const IX = require('fs').readFileSync(path.join(SRC, 'Index.html'), 'utf8');
 ok(/'평소 ' \+ '일월화수목금토'\[wk\] \+ '요일'/.test(IX) && /peakPct\(x\.pct, x\.wk\)/.test(IX), '9 기사 앱 「평소 월요일보다 +N%」');
