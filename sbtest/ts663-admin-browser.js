@@ -1,0 +1,30 @@
+// (S663) 관리자 「일일 마감보고」: 메뉴는 켰을 때만 · 그날 근무자 · 미제출 · 협업/물량조율 줄 · 받은 협업 (ts663-browser.js 다음에 같은 서버로)
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200))); p.on('dialog', (d) => d.accept());
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
+  await ev(p, "if (!adminByLogin_('boss')) appendObj_(SH.ADMINS, { id: 'A9', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); 1");
+  await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(5000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  ok(await p.$eval('#navEod', (x) => x.classList.contains('hidden')), '1 메뉴가 꺼져 있으면 관리자 메뉴도 숨김');
+  await ev(p, "var oa = requireAdmin_; requireAdmin_ = function () { return { name: '시험', id: 'a1' }; }; try { adm_appCfgSet('x', { menu: { eod: true } }); } finally { requireAdmin_ = oa; } 1");
+  await p.reload(); await p.waitForTimeout(6000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  ok(await p.$eval('#navEod', (x) => !x.classList.contains('hidden')), '2 켜면 「일일 마감보고」 메뉴가 보임');
+  await p.evaluate(() => document.querySelector('.nav a[data-view="eod"]').click()); await p.waitForTimeout(3000);
+  const t = await p.$eval('#eoRows', (x) => x.innerText), s = await p.$eval('#eoSum', (x) => x.innerText);
+  ok(/기사0/.test(t) && /230건/.test(t) && /＋ 201A 15건/.test(t) && /－ 200B 물량조율/.test(t) && /직접 입력/.test(t), '3 기사0: 마감 230건 · 협업 · 물량조율 · 직접 입력 표시');
+  ok(/기사1/.test(t) && /미제출/.test(t) && /－ 201A 15건/.test(t) && /주인 맞아요/.test(t), '4 기사1: 미제출 · 내 아이디에 받은 협업 · 주인 확인');
+  ok(!/기사2/.test(t), '5 휴무자는 목록에 없음');
+  ok(/근무\s*2명/.test(s) && /미제출\s*1명/.test(s), '6 요약: 근무 2 · 미제출 1 ' + s.replace(/\s+/g, ' '));
+  await p.check('#eoMissOnly'); const t2 = await p.$$eval('#eoRows tr td:nth-child(2) b', (L) => L.map((x) => x.textContent).join(',')); await p.uncheck('#eoMissOnly');
+  ok(t2 === '기사1', '7 「미제출만」 ' + t2);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/5_admin.png' });
+  ok(!errs.length, '8 화면 오류 없음 ' + errs.join(' | '));
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
