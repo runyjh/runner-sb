@@ -22,4 +22,9 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(n1 < n0 && n1 >= 1, '4 옮긴 칸으로 검색 그대로 (' + n0 + '→' + n1 + ')');
   await p.click('#view-settle .tkbar:has(#stQ) .tk-rs'); await p.waitForTimeout(1500);
   ok(await vis() === n0 && await p.$eval('#stQ', (x) => x.value === ''), '5 초기화 → 전체');
+  await p.selectOption('#stMonth', '2026-12'); await p.waitForTimeout(4000); await p.selectOption('#stMonth', '2026-11'); await p.waitForTimeout(5000);
+  await p.evaluate(() => { const s = [...document.querySelectorAll('#view-settle *')].filter((e) => e.children.length === 0 && /마감 · 리포트/.test(e.textContent)).pop(); s && s.click(); }); await p.waitForTimeout(4000);
+  const m = await p.evaluate(() => ({ n: document.querySelectorAll('#stQ').length, inBar: !!document.querySelector('#stQ').closest('.tkbar'), bars: [...document.querySelectorAll('#view-settle .tkbar')].filter((b) => b.querySelector('input.tk-own')).length }));
+  ok(m.n === 1 && m.inBar && m.bars === 1, '7 달 바꿔 다시 그려도 검색칸 하나 · 막대 안 ' + JSON.stringify(m));
+  await p.fill('#stQ', '기사12'); await p.waitForTimeout(1500); const n3 = await vis(); ok(n3 < n0 && n3 >= 1, '8 다시 그린 뒤에도 검색 (' + n3 + ')'); await p.fill('#stQ', '');
   ok(!errs.length, '6 오류 없음 ' + errs.slice(0, 2).join('|')); await b.close(); })();
