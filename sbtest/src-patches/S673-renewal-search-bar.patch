@@ -1,0 +1,62 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index fd1f57c..2a35577 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2130,6 +2130,20 @@
+   table.tk > thead th.tk-drag, .tk-row.tk-drag { opacity: .45; }
+   table.tk > thead th.tk-dl { box-shadow: inset 3px 0 0 #3182f6; } table.tk > thead th.tk-dr { box-shadow: inset -3px 0 0 #3182f6; }
+   .tk-row.tk-dl { box-shadow: inset 0 2px 0 #3182f6; } .tk-row.tk-dr { box-shadow: inset 0 -2px 0 #3182f6; }
++
++  /* (S673) 2단 검색 막대 (PC): 1줄 = 검색칸 · 열 · 복사 · 엑셀 / 2줄 = 결과 N줄 · 초기화 */
++  .tk-br, .tk-rs { display: none; }
++  @media (min-width: 821px) {
++  html:not(.m) section > .tkbar, html:not(.m) section .tkbar:not(.modal .tkbar) { background: #fff; border: 1px solid var(--rn-line); border-radius: var(--rn-r2); padding: 10px 12px 8px; margin: 0 0 10px; row-gap: 6px; }
++  html:not(.m) .tkbar .tk-q, html:not(.m) .tkbar input.tk-own { height: 40px; width: 360px; max-width: 100%; border-radius: 10px; padding-left: 36px; font-size: 14px; background: #f9fafb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%238b95a1' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='m13 13 4 4'/%3E%3C/svg%3E") no-repeat 12px center / 16px; }
++  html:not(.m) .tkbar .tk-b { height: 34px; border-radius: 8px; }
++  html:not(.m) .tkbar .tk-br { display: block; flex-basis: 100%; height: 0; order: 9; }
++  html:not(.m) .tkbar .tk-n { order: 10; font-size: 13px; color: var(--rn-sub); }
++  html:not(.m) .tkbar .tk-rs { display: inline-block; order: 11; margin-left: auto; border: 0; background: none; color: var(--rn-faint); font-size: 13px; font-weight: 600; text-decoration: underline; padding: 0 2px; }
++  html:not(.m) .tkbar .tk-rs:hover { color: var(--rn-ink); }
++  html:not(.m) .tkbar .tk-card-b { display: none; }
++  html:not(.m) main > section > p.sub, html:not(.m) .st-helpg { display: none !important; } /* 화면 맨 위 설명 문장 (휴대폰에서 이미 숨김) */
++  }
+ </style>
+ </head>
+ <body>
+@@ -20643,11 +20657,12 @@
+       let b = box.previousElementSibling;
+       if (!(b && b.classList.contains('tkbar'))) {
+         b = document.createElement('div'); b.className = 'tkbar';
+-        b.innerHTML = '<input class="tk-q" type="search" placeholder="🔍 표 안에서 찾기" aria-label="표 안에서 찾기"><span class="tk-n"></span>' +
++        b.innerHTML = '<input class="tk-q" type="search" placeholder="표 안에서 찾기" aria-label="표 안에서 찾기"><span class="tk-n"></span>' +
+           '<span class="tk-sp"></span><div class="tk-cw"><button type="button" class="tk-b tk-cols" title="열 숨기기 · 좌우 순서">☰ 열</button><div class="tk-panel hidden"></div></div>' +
+           '<button type="button" class="tk-b tk-card-b" title="휴대폰: 카드로 보기 ↔ 표로 보기">▦ 표로</button>' +
+           '<button type="button" class="tk-b tk-copy" title="보이는 줄을 엑셀에 붙여넣을 수 있게 복사">⧉ 복사</button><button type="button" class="tk-b tk-csv" title="보이는 줄을 엑셀 파일(.xlsx)로">⬇ 엑셀</button>';
+         box.parentNode.insertBefore(b, box);
++        b.insertAdjacentHTML('beforeend', '<i class="tk-br"></i><button type="button" class="tk-rs">초기화</button>'); // (S673) 2단 검색 막대: 아래 줄 = 결과 N줄 · 초기화
+       }
+       b._tb = tb; b._k = k;
+       const qi = b.querySelector('.tk-q'); if (qi.value !== (Q[k] || '')) qi.value = Q[k] || '';
+@@ -20655,6 +20670,11 @@
+       const sec = tb.closest('section');
+       const own = sec && [...sec.querySelectorAll('input')].some((x) => !x.closest('.tkbar') && (/검색/.test(x.placeholder || '') || x.classList.contains('search'))); // (S256) 검색칸 표시(.search)가 있으면 글자에 「검색」이 없어도 같은 것으로 봄
+       qi.classList.toggle('hidden', !!own);
++      // (S673) PC: 화면 위 검색칸을 이 표 막대 맨 앞으로 옮겨 모든 목록이 같은 자리 · 같은 모양 (같은 칸을 옮기는 것이라 검색 동작은 그대로)
++      if (own && !document.documentElement.classList.contains('m') && sec.querySelector('table.tk') === tb) {
++        const o = sec.querySelector(':scope > .head .tools input.search, :scope > .head .tools input[type=search]');
++        if (o && !o.closest('.tkbar')) { o.classList.add('tk-own'); b.insertBefore(o, b.firstChild); }
++      }
+       return b;
+     }
+     function panel(b) {
+@@ -20858,6 +20878,10 @@
+         savePref(k, p); applyCols(tb, k); panel(b);
+         return;
+       }
++      if (e.target.closest('.tk-rs')) { // (S673) 초기화: 이 막대의 검색칸을 비우고 다시 보여 줌
++        b.querySelectorAll('input.tk-own, input.tk-q').forEach((x) => { if (x.value) { x.value = ''; ['input', 'keyup', 'change', 'search'].forEach((t) => x.dispatchEvent(new Event(t, { bubbles: true }))); } });
++        Q[k] = ''; applyQ(tb, k, b); return;
++      }
+       if (e.target.closest('.tk-copy')) {
+         const rows = rowsFor(tb), tsv = rows.map((r) => r.map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+         const done = () => toast((rows.length - 1) + '줄을 복사했습니다. 엑셀·구글시트에 붙여넣으세요.');
