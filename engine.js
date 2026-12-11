@@ -20380,7 +20380,7 @@ function api_myFb(token) {
 
 // ───────────────────────── 피크 예상 물량 (쿠팡 Peak_Demand 파일 · route_peak) ─────────────────────────
 // 매달 피크데이(보통 1~7일)의 캠프 · 라우트별 예상 물량. 수행률 · SLA 화면에서 올리고, 켜 두면 기사 앱 '내 스케줄'의 그날 내 노선에 보인다.
-// '평소 대비' = 전월 정산서(26~25일)의 그 라우트 같은 요일 평균 배송 수량과 비교 (S667: 공휴일 · 피크일 빼고, 그 요일 3일 미만이면 하루 평균) — 비교할 자료가 없으면 건수만.
+// '평소 대비' = 최근 정산서 3개월(26~25일 기준)의 그 라우트 같은 요일 평균 배송 수량과 비교 (S667: 공휴일 · 피크일 빼고, 그 요일 3일 미만이면 하루 평균) — 비교할 자료가 없으면 건수만.
 const PK_TOTAL = 'TOTAL';
 function pkSettings_() { return { drvOn: !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().peakDrvOn)) }; }
 function pkAll_() { let rows = []; try { rows = readAll_(SH.RPK).filter(function (o) { return o.key && o.date && o.code; }); } catch (e) { rows = []; } return rows; }
@@ -20430,10 +20430,10 @@ function pkBase_() {
   const key = 'pkbase2:' + rvVer_() + ':' + rpfVer_(), hit = stlCacheGet_(key);
   if (hit) return hit;
   stlLoad_(STL_SMALL);
-  const kinds = stlKinds_(), ms = stlMonths_().withData.slice(-3); // (러너 12-11) 최근 정산서 3개월 (없으면 있는 달만)
+  const kinds = stlKinds_(), ms = stlMonths_().withData.slice().sort().slice(-3); // (러너 12-11) 최근 정산서 3개월 (없으면 있는 달만)
   const out = {};
   if (ms.length) {
-    const skip = {}; Object.keys(HOLIDAYS).forEach(function (d) { skip[d] = 1; }); pkAll_().forEach(function (o) { skip[o.date] = 1; });
+    const skip = {}; Object.keys(HOLIDAYS).forEach(function (d) { skip[d] = 1; }); readAll_(SH.RPK).forEach(function (o) { if (o.date) skip[normDate_(o.date) || o.date] = 1; }); // 피크 탭을 못 읽으면 여기서 멈춤 → 캐시에 안 남고 예전 하루 평균으로 (pkAll_ 은 실패해도 빈 목록이라)
     const acc = {};
     ms.forEach(function (lm) { stlReadMonth_('stl_raw', lm).forEach(function (r) {
       if ((kinds[r.kind] || '') !== '배송' || !r.route) return;
@@ -20443,10 +20443,10 @@ function pkBase_() {
       a[dk] = (a[dk] || 0) + q;
     }); });
     Object.keys(acc).forEach(function (k) {
-      const a = acc[k], ds = Object.keys(a), ws = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];
+      const a = acc[k], ds = Object.keys(a).filter(function (d) { return a[d] > 0; }), ws = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];
       let t = 0; ds.forEach(function (d) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); ws[w] += a[d]; wn[w]++; t += a[d]; });
       if (ds.length < 5) return;
-      out[k] = { a: Math.round(t / ds.length), w: ws.map(function (x, i) { return wn[i] >= 3 ? Math.round(x / wn[i]) : null; }) };
+      out[k] = { a: Math.round(t / ds.length * 10) / 10, w: ws.map(function (x, i) { return wn[i] >= 3 ? Math.round(x / wn[i] * 10) / 10 : null; }) }; // 소수 한 자리 (적은 물량 라우트의 % 왜곡 방지 · 화면 % 만 반올림)
     });
   }
   shCPut_(key, out, 21600);
@@ -20550,7 +20550,7 @@ function adm_peakSet(token, f) {
  */
 function pkMap_(always) {
   const set = pkSettings_();
-  if (!set.drvOn && !always) return { ok: true, on: false, periods: [], q: {}, avg: {} };
+  if (!set.drvOn && !always) return { ok: true, on: false, periods: [], q: {}, avg: {}, wavg: {} };
   {
     const ck = cache_(), key = 'mypk3:' + rpfVer_() + ':' + rvVer_() + ':' + todayText_(), hit = stlCGet_(key); // (S667) 정산 원본이 바뀌어도 새로 (평소 기준) // (S147) 조각으로 나눠 여러 서버가 같이 씀
     if (hit) return hit;
@@ -20573,8 +20573,7 @@ function pkMap_(always) {
       as.forEach(function (x) { if (q[x] === undefined) q[x] = Number(o.qty) || 0; });
       if (out.avg[k] === undefined) {
         const hit2 = [k].concat(as).filter(function (x) { return avgAll[x]; })[0];
-        if (hit2) { out.avg[k] = avgAll[hit2]; as.forEach(function (x) { if (out.avg[x] === undefined) out.avg[x] = avgAll[hit2]; }); }
-        if (hit2 && pa.w[hit2]) { out.wavg[k] = pa.w[hit2]; as.forEach(function (x) { if (out.wavg[x] === undefined) out.wavg[x] = pa.w[hit2]; }); }
+        if (hit2) { out.avg[k] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[k] = pa.w[hit2]; as.forEach(function (x) { if (out.avg[x] === undefined) { out.avg[x] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[x] = pa.w[hit2]; } }); } // (S667) 하루 · 요일 평균은 늘 같은 라우트에서
       }
     });
     shCPut_(key, out, 21600);

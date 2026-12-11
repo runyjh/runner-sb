@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 583b581..f146534 100644
+index 583b581..b86e1dc 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -10777,7 +10777,7 @@
@@ -52,7 +52,7 @@ index 583b581..f146534 100644
    function pkmBox(r, dt) {
      const L = pkmOfDay(r, dt); if (!L.length) return '';
 -    const pc = (p) => (p == null ? '' : Math.abs(p) < 3 ? ' <small style="color:var(--sub)">평소와 비슷</small>' : ' <small style="font-weight:700;color:' + (p > 0 ? '#c2410c">평소보다 +' : '#15803d">평소보다 ') + p + '%</small>');
-+    const pc = (p, wk) => { const n = wk == null ? '평소' : '평소 ' + '일월화수목금토'[wk] + '요일'; return p == null ? '' : Math.abs(p) < 3 ? ' <small style="color:var(--sub)">' + n + '과 비슷</small>' : ' <small style="font-weight:700;color:' + (p > 0 ? '#c2410c">' + n + '보다 +' : '#15803d">' + n + '보다 ') + p + '%</small>'; };
++    const pc = (p, wk) => { const n = wk == null ? '평소' : '평소 ' + '일월화수목금토'[wk] + '요일'; return p == null ? '' : Math.abs(p) < 3 ? ' <small style="color:var(--sub)">' + n + (wk == null ? '와' : '과') + ' 비슷</small>' : ' <small style="font-weight:700;color:' + (p > 0 ? '#c2410c">' + n + '보다 +' : '#15803d">' + n + '보다 ') + p + '%</small>'; };
      return '<div style="background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:10px 12px;margin:10px 0 0;text-align:left"><b style="color:#9a3412;font-size:14px">🔥 피크 예상 물량</b>' +
 -      L.map((x) => '<div style="margin-top:6px;font-size:14px"><b style="display:inline-block;min-width:52px">' + esc(x.code) + '</b> <b style="font-size:16px">' + x.qty.toLocaleString('ko-KR') + '건</b>' + pc(x.pct) + '</div>').join('') +
 +      L.map((x) => '<div style="margin-top:6px;font-size:14px"><b style="display:inline-block;min-width:52px">' + esc(x.code) + '</b> <b style="font-size:16px">' + x.qty.toLocaleString('ko-KR') + '건</b>' + pc(x.pct, x.wk) + '</div>').join('') +
@@ -60,7 +60,7 @@ index 583b581..f146534 100644
    }
    // ── (S39) 전월 평균 수량 (전월 정산서 기준 · 기사앱 내 스케줄과 같은 자료) — 휴대폰 그날 카드에
 diff --git a/src/Index.html b/src/Index.html
-index 288cbc1..0881451 100644
+index 288cbc1..73bb8f2 100644
 --- a/src/Index.html
 +++ b/src/Index.html
 @@ -2848,7 +2848,7 @@
@@ -85,7 +85,7 @@ index 288cbc1..0881451 100644
      return out;
    }
 -  const peakPct = (p) => (p == null ? '' : Math.abs(p) < 3 ? '<span class="eq">평소와 비슷</span>' : p > 0 ? '<span class="up">평소보다 +' + p + '%</span>' : '<span class="dn">평소보다 ' + p + '%</span>');
-+  const peakPct = (p, wk) => { const n = wk == null ? '평소' : '평소 ' + '일월화수목금토'[wk] + '요일'; return p == null ? '' : Math.abs(p) < 3 ? '<span class="eq">' + n + '과 비슷</span>' : p > 0 ? '<span class="up">' + n + '보다 +' + p + '%</span>' : '<span class="dn">' + n + '보다 ' + p + '%</span>'; }; // (S667) 같은 요일과 비교했으면 「평소 수요일보다」
++  const peakPct = (p, wk) => { const n = wk == null ? '평소' : '평소 ' + '일월화수목금토'[wk] + '요일'; return p == null ? '' : Math.abs(p) < 3 ? '<span class="eq">' + n + (wk == null ? '와' : '과') + ' 비슷</span>' : p > 0 ? '<span class="up">' + n + '보다 +' + p + '%</span>' : '<span class="dn">' + n + '보다 ' + p + '%</span>'; }; // (S667) 같은 요일과 비교했으면 「평소 수요일보다」
    function peakBox(r, d) {
      const L = peakOfDay(r, d); if (!L.length) return '';
      const sum = L.reduce((a, x) => a + x.qty, 0), many = new Set(L.map((x) => x.camp)).size > 1;
@@ -97,7 +97,7 @@ index 288cbc1..0881451 100644
    /** 홈 배너: 피크 3일 전부터 끝나는 날까지 · 누르면 내 스케줄의 그 달로 */
    // ───── 확인 기록: 공지 · 정산서를 처음 연 것, 앱을 연 것을 서버에 알린다 (기기에 '보냄' 표시 → 같은 것은 다시 안 보냄) · 스케줄 변경은 [확인했습니다] ─────
 diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
-index c04d4e7..ebd54ea 100644
+index c04d4e7..63fe394 100644
 --- a/src/RoutePerf.gs
 +++ b/src/RoutePerf.gs
 @@ -948,7 +948,7 @@ function api_myFb(token) {
@@ -105,7 +105,7 @@ index c04d4e7..ebd54ea 100644
  // ───────────────────────── 피크 예상 물량 (쿠팡 Peak_Demand 파일 · route_peak) ─────────────────────────
  // 매달 피크데이(보통 1~7일)의 캠프 · 라우트별 예상 물량. 수행률 · SLA 화면에서 올리고, 켜 두면 기사 앱 '내 스케줄'의 그날 내 노선에 보인다.
 -// '평소 대비' = 전월 정산서의 그 라우트 하루 평균 배송 수량(routeVolumes_ avgQ)과 비교 — 비교할 자료가 없으면 건수만.
-+// '평소 대비' = 전월 정산서(26~25일)의 그 라우트 같은 요일 평균 배송 수량과 비교 (S667: 공휴일 · 피크일 빼고, 그 요일 3일 미만이면 하루 평균) — 비교할 자료가 없으면 건수만.
++// '평소 대비' = 최근 정산서 3개월(26~25일 기준)의 그 라우트 같은 요일 평균 배송 수량과 비교 (S667: 공휴일 · 피크일 빼고, 그 요일 3일 미만이면 하루 평균) — 비교할 자료가 없으면 건수만.
  const PK_TOTAL = 'TOTAL';
  function pkSettings_() { return { drvOn: !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().peakDrvOn)) }; }
  function pkAll_() { let rows = []; try { rows = readAll_(SH.RPK).filter(function (o) { return o.key && o.date && o.code; }); } catch (e) { rows = []; } return rows; }
@@ -126,11 +126,11 @@ index c04d4e7..ebd54ea 100644
 +  const key = 'pkbase2:' + rvVer_() + ':' + rpfVer_(), hit = stlCacheGet_(key);
 +  if (hit) return hit;
 +  stlLoad_(STL_SMALL);
-+  const kinds = stlKinds_(), ms = stlMonths_().withData.slice(-3); // (러너 12-11) 최근 정산서 3개월 (없으면 있는 달만)
++  const kinds = stlKinds_(), ms = stlMonths_().withData.slice().sort().slice(-3); // (러너 12-11) 최근 정산서 3개월 (없으면 있는 달만)
    const out = {};
 -  try { const v = routeVolumes_().vol || {}; Object.keys(v).forEach(function (k) { const n = Number(v[k].avgQ) || 0; if (n > 0 && (Number(v[k].days) || 0) >= 5) out[k] = n; }); } catch (e) { /* 정산 DB 없음 */ }
 +  if (ms.length) {
-+    const skip = {}; Object.keys(HOLIDAYS).forEach(function (d) { skip[d] = 1; }); pkAll_().forEach(function (o) { skip[o.date] = 1; });
++    const skip = {}; Object.keys(HOLIDAYS).forEach(function (d) { skip[d] = 1; }); readAll_(SH.RPK).forEach(function (o) { if (o.date) skip[normDate_(o.date) || o.date] = 1; }); // 피크 탭을 못 읽으면 여기서 멈춤 → 캐시에 안 남고 예전 하루 평균으로 (pkAll_ 은 실패해도 빈 목록이라)
 +    const acc = {};
 +    ms.forEach(function (lm) { stlReadMonth_('stl_raw', lm).forEach(function (r) {
 +      if ((kinds[r.kind] || '') !== '배송' || !r.route) return;
@@ -140,10 +140,10 @@ index c04d4e7..ebd54ea 100644
 +      a[dk] = (a[dk] || 0) + q;
 +    }); });
 +    Object.keys(acc).forEach(function (k) {
-+      const a = acc[k], ds = Object.keys(a), ws = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];
++      const a = acc[k], ds = Object.keys(a).filter(function (d) { return a[d] > 0; }), ws = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];
 +      let t = 0; ds.forEach(function (d) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); ws[w] += a[d]; wn[w]++; t += a[d]; });
 +      if (ds.length < 5) return;
-+      out[k] = { a: Math.round(t / ds.length), w: ws.map(function (x, i) { return wn[i] >= 3 ? Math.round(x / wn[i]) : null; }) };
++      out[k] = { a: Math.round(t / ds.length * 10) / 10, w: ws.map(function (x, i) { return wn[i] >= 3 ? Math.round(x / wn[i] * 10) / 10 : null; }) }; // 소수 한 자리 (적은 물량 라우트의 % 왜곡 방지 · 화면 % 만 반올림)
 +    });
 +  }
 +  shCPut_(key, out, 21600);
@@ -174,9 +174,12 @@ index c04d4e7..ebd54ea 100644
    });
  }
  /** 관리자: 기사 앱 공유 켜기 · 끄기 */
-@@ -1086,20 +1120,20 @@ function pkMap_(always) {
+@@ -1084,22 +1118,22 @@ function adm_peakSet(token, f) {
+  */
+ function pkMap_(always) {
    const set = pkSettings_();
-   if (!set.drvOn && !always) return { ok: true, on: false, periods: [], q: {}, avg: {} };
+-  if (!set.drvOn && !always) return { ok: true, on: false, periods: [], q: {}, avg: {} };
++  if (!set.drvOn && !always) return { ok: true, on: false, periods: [], q: {}, avg: {}, wavg: {} };
    {
 -    const ck = cache_(), key = 'mypk2:' + rpfVer_() + ':' + todayText_(), hit = stlCGet_(key); // (S147) 조각으로 나눠 여러 서버가 같이 씀
 +    const ck = cache_(), key = 'mypk3:' + rpfVer_() + ':' + rvVer_() + ':' + todayText_(), hit = stlCGet_(key); // (S667) 정산 원본이 바뀌어도 새로 (평소 기준) // (S147) 조각으로 나눠 여러 서버가 같이 씀
@@ -198,11 +201,12 @@ index c04d4e7..ebd54ea 100644
      const aliasOf = function (camp, code) { const k = camp + '|' + code; return al[k] || (al[k] = pkAliases_(edges, camp, code)); };
      rows.forEach(function (o) { (out.q[o.date] = out.q[o.date] || {})[o.camp + '|' + o.code] = Number(o.qty) || 0; });
      rows.forEach(function (o) {
-@@ -1108,6 +1142,7 @@ function pkMap_(always) {
+@@ -1107,7 +1141,7 @@ function pkMap_(always) {
+       as.forEach(function (x) { if (q[x] === undefined) q[x] = Number(o.qty) || 0; });
        if (out.avg[k] === undefined) {
          const hit2 = [k].concat(as).filter(function (x) { return avgAll[x]; })[0];
-         if (hit2) { out.avg[k] = avgAll[hit2]; as.forEach(function (x) { if (out.avg[x] === undefined) out.avg[x] = avgAll[hit2]; }); }
-+        if (hit2 && pa.w[hit2]) { out.wavg[k] = pa.w[hit2]; as.forEach(function (x) { if (out.wavg[x] === undefined) out.wavg[x] = pa.w[hit2]; }); }
+-        if (hit2) { out.avg[k] = avgAll[hit2]; as.forEach(function (x) { if (out.avg[x] === undefined) out.avg[x] = avgAll[hit2]; }); }
++        if (hit2) { out.avg[k] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[k] = pa.w[hit2]; as.forEach(function (x) { if (out.avg[x] === undefined) { out.avg[x] = avgAll[hit2]; if (pa.w[hit2]) out.wavg[x] = pa.w[hit2]; } }); } // (S667) 하루 · 요일 평균은 늘 같은 라우트에서
        }
      });
      shCPut_(key, out, 21600);

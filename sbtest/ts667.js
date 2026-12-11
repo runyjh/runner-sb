@@ -40,8 +40,8 @@ ok(ps1.ok && ps2.ok, '0b 피크 파일 두 달 올림');
 const pk = call('api_myPeak', [TA]);
 const k = Object.keys(pk.avg || {}).find((x) => /212A$/.test(x)), kb = Object.keys(pk.avg || {}).find((x) => /212B$/.test(x));
 const wa = (pk.wavg || {})[k] || [], wb = (pk.wavg || {})[kb] || [];
-// 212A: 남는 날 = 30일 - 공휴일 4 - 피크일 2(10/1 · 10/2) = 24일 · 월요일 3일(9/28 · 10/12 · 10/19) 200 · 나머지 21일 100 → (600+2100)/24 = 112.5 → 113
-ok(pk.avg[k] === 113, '1 하루 평균은 공휴일 · 피크일 빼고 (' + pk.avg[k] + ')');
+// 212A: 남는 날 = 30일 - 공휴일 4 - 피크일 2(10/1 · 10/2) = 24일 · 월요일 3일(9/28 · 10/12 · 10/19) 200 · 나머지 21일 100 → (600+2100)/24 = 112.5 (소수 한 자리)
+ok(pk.avg[k] === 112.5, '1 하루 평균은 공휴일 · 피크일 빼고 (' + pk.avg[k] + ')');
 ok(wa[1] === 200, '2 월요일 평균 = 200 (10/5 대체공휴일 빼고 3일) (' + wa[1] + ')');
 ok(wa[3] === 100, '3 수요일 평균 = 100 (' + wa[3] + ')');
 ok(wa[4] === 100, '4 목요일 평균 = 100 (10/1 지난 피크 빼고, 1000 안 섞임) (' + wa[4] + ')');
@@ -52,15 +52,19 @@ ok(pl.wavg && pl.wavg[k] && pl.wavg[k][1] === 200, '7 관리자 피크 표에도
 // 정산 원본이 그대로면 다시 읽지 않음
 const n = JSON.parse(ev("JSON.stringify((function(){ var n = 0, f = stlReadMonth_; stlReadMonth_ = function (t) { if (t === 'stl_raw') n++; return f.apply(null, arguments); }; pkBase_(); return n; })())"));
 ok(n === 0, '8 두 번째 계산은 캐시 (원본 읽기 ' + n + ')');
-// (러너 12-11) 최근 정산서 3개월을 같이 — 9월분(8/26~9/25, 212A 매일 100) 추가 → 월요일 = (200×3 + 100×4) ÷ 7 = 143
+// (러너 12-11) 최근 정산서 3개월을 같이 — 9월분(8/26~9/25, 212A 매일 100) 추가 → 월요일 = (200×3 + 100×4) ÷ 7 = 142.9
 const d9 = []; for (let t = Date.parse('2026-08-26T00:00:00Z'); t <= Date.parse('2026-09-25T00:00:00Z'); t += 864e5) d9.push(new Date(t).toISOString().slice(0, 10));
 const im9 = call('adm_stlImport', [tok, { month: '2026-09', round: 1, file: 't9.xlsx', raw: d9.map((d) => ['배송', 'adrv01', '212A', d, '군포1캠프', '일반', '러너', 100, 0, 1000, 0, 100000, 0, 100000, 0]), loss: [] }]);
 const w9 = J('pkBase_()')[k] || {};
-ok(im9.ok && w9.w && w9.w[1] === 143, '10 정산서 두 달이면 두 달의 같은 요일을 모아 평균 (월 ' + (w9.w && w9.w[1]) + ')');
+ok(im9.ok && w9.w && w9.w[1] === 142.9, '10 정산서 두 달이면 두 달의 같은 요일을 모아 평균 (월 ' + (w9.w && w9.w[1]) + ')');
 const ST = require('fs').readFileSync(path.join(SRC, 'RoutePerf.gs'), 'utf8');
-ok(/withData\.slice\(-3\)/.test(ST), '11 최대 3개월 (최근 정산서 3개월)');
+ok(/withData\.slice\(\)\.sort\(\)\.slice\(-3\)/.test(ST), '11 최대 3개월 (최근 정산서 3개월)');
 // 앱 화면 문구
 const IX = require('fs').readFileSync(path.join(SRC, 'Index.html'), 'utf8');
 ok(/'평소 ' \+ '일월화수목금토'\[wk\] \+ '요일'/.test(IX) && /peakPct\(x\.pct, x\.wk\)/.test(IX), '9 기사 앱 「평소 월요일보다 +N%」');
+ok(/\(wk == null \? '와' : '과'\)/.test(IX), '12 하루 평균이면 「평소와 비슷」 (조사)');
+// 음수 조정 줄만 있는 날은 배송일로 세지 않음
+const nb = J("(function(){ var f = stlReadMonth_; stlReadMonth_ = function (t, m) { var L = f.apply(null, arguments); if (t === 'stl_raw' && m === '2026-10') L = L.concat([{ kind: L[0].kind, route: '212A', camp: L[0].camp, date: '2026-10-26', qty: '-50' }]); return L; }; cache_().put('rpf:v', 'neg' + Date.now()); return pkBase_(); })()");
+ok(nb[k] && nb[k].w[1] === 142.9, '13 음수 줄만 있는 날은 평균에 안 들어감 (월 ' + (nb[k] && nb[k].w[1]) + ')');
 console.log(bad ? '실패 ' + bad : '모두 통과');
 process.exit(bad ? 1 : 0);
