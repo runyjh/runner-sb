@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-be05aace","vat":1796982957342,"upd":"S671 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-dbc920a8","vat":1796983042109,"upd":"S672 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2134,6 +2134,14 @@
   html:not(.m) .pg-help, html:not(.m) #sLegend, html:not(.m) .slg2, html:not(.m) #sLgBtn { display: none !important; }
   html:not(.m) #stFinSw { display: none; } /* 정산서 · 매입·매출은 왼쪽 메뉴 줄로 */
   }
+
+  /* (S672) 열 끌어 옮기기 */
+  .tk-row .tk-grip { cursor: grab; color: #b0b8c1; font-size: 14px; padding: 0 4px 0 0; user-select: none; }
+  .tk-row[draggable="true"] { cursor: grab; }
+  table.tk > thead th[draggable="true"] { cursor: grab; }
+  table.tk > thead th.tk-drag, .tk-row.tk-drag { opacity: .45; }
+  table.tk > thead th.tk-dl { box-shadow: inset 3px 0 0 #3182f6; } table.tk > thead th.tk-dr { box-shadow: inset -3px 0 0 #3182f6; }
+  .tk-row.tk-dl { box-shadow: inset 0 2px 0 #3182f6; } .tk-row.tk-dr { box-shadow: inset 0 -2px 0 #3182f6; }
 </style>
 </head>
 <body>
@@ -20671,7 +20679,7 @@
           const isCk = (c) => !!(c && c.querySelector('input[type=checkbox]'));
           if (isCk(hs[i])) return ''; // 선택 칸은 늘 맨 앞
           const first = i === 0 || isCk(hs[i - 1]);
-          return '<div class="tk-row"><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t.split('\u0001')[0] || '(제목 없음)') + '</label>' +
+          return '<div class="tk-row" draggable="true" data-tki="' + i + '"><span class="tk-grip" aria-hidden="true">⠿</span><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t.split('\u0001')[0] || '(제목 없음)') + '</label>' +
             '<button type="button" data-tkm="' + i + '" data-d="-1" title="왼쪽으로"' + (first ? ' disabled' : '') + '>◀</button><button type="button" data-tkm="' + i + '" data-d="1" title="오른쪽으로"' + (i < cur.length - 1 ? '' : ' disabled') + '>▶</button></div>';
         }).join('');
     }
@@ -20776,6 +20784,7 @@
       tb._tkKey = k;
       if (!tb.id) tb.id = 'tk' + hash(k);
       tb.classList.add('tk');
+      if (!document.documentElement.classList.contains('m')) hs.forEach((th) => { if (!th.querySelector('input[type=checkbox]')) th.draggable = true; }); // (S672) 머리글을 끌어 열 옮기기 (PC)
       if (tb.closest('.table-wrap') && !(hs[0] && hs[0].querySelector('input[type=checkbox]'))) tb.classList.add('tk-stick');
       tb._tkBar = bar(tb, k);
       // 정렬: 자체 정렬이 없는 표만 (제목 클릭 · 같은 열 다시 누르면 반대 · 세 번째는 원래대로)
@@ -20803,6 +20812,43 @@
       if (any && !timer) timer = setTimeout(scan, 60);
     }).observe(document.body, { childList: true, subtree: true });
     setTimeout(scan, 300);
+    /** (S672) 열을 마우스로 끌어 옮기기: 표 머리글을 끌거나 [☰ 열] 목록의 ⠿ 줄을 끌어 놓은 자리로 (순서는 지금처럼 이 기기에 표마다 기억) */
+    function moveCol(tb, k, from, to) {
+      const hs = headOf(tb); if (!hs || from === to || from < 0 || to < 0) return;
+      const isCk = (c) => !!(c && c.querySelector('input[type=checkbox]'));
+      if (isCk(hs[from]) || isCk(hs[to])) return; // 선택 칸은 늘 맨 앞
+      const names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt)), p = pref(k);
+      const cur = [...hs].map((c) => names[+c.dataset.tkc]);
+      const [x] = cur.splice(from, 1); cur.splice(to, 0, x); p.order = cur;
+      savePref(k, p); applyCols(tb, k);
+      const b = tb._tkBar; if (b && !b.querySelector('.tk-panel').classList.contains('hidden')) panel(b);
+    }
+    const DRG = { tb: null, from: -1, el: null };
+    const dragHost = (t) => { const th = t.closest && t.closest('table.tk > thead > tr > th'); if (th && !document.documentElement.classList.contains('m')) return th; return t.closest && t.closest('.tk-row[data-tki]'); };
+    const dragIdx = (el) => el.matches('th') ? [...el.parentNode.cells].indexOf(el) : +el.dataset.tki;
+    const dragTb = (el) => el.matches('th') ? el.closest('table') : el.closest('.tkbar')._tb;
+    const dragClr = () => document.querySelectorAll('.tk-dl, .tk-dr, .tk-drag').forEach((x) => x.classList.remove('tk-dl', 'tk-dr', 'tk-drag'));
+    document.addEventListener('dragstart', (e) => {
+      const el = dragHost(e.target); if (!el) return;
+      const tb = dragTb(el); if (!tb || !tb._tkKey || (el.matches('th') && el.querySelector('input[type=checkbox]'))) return;
+      DRG.tb = tb; DRG.from = dragIdx(el); DRG.el = el; el.classList.add('tk-drag');
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'tkcol'); } catch (x) { /* 무시 */ }
+    });
+    document.addEventListener('dragover', (e) => {
+      if (!DRG.tb) return; const el = dragHost(e.target); if (!el || dragTb(el) !== DRG.tb || el.matches('th') !== DRG.el.matches('th')) return;
+      e.preventDefault(); dragClr(); DRG.el.classList.add('tk-drag');
+      const r = el.getBoundingClientRect(), th = el.matches('th'), after = th ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      el.classList.add(after ? 'tk-dr' : 'tk-dl');
+    });
+    document.addEventListener('drop', (e) => {
+      if (!DRG.tb) return; const el = dragHost(e.target); const tb = DRG.tb, from = DRG.from;
+      dragClr(); DRG.tb = null;
+      if (!el || dragTb(el) !== tb) return; e.preventDefault();
+      const r = el.getBoundingClientRect(), after = el.matches('th') ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      let to = dragIdx(el) + (after ? 1 : 0); if (to > from) to--;
+      moveCol(tb, tb._tkKey, from, to);
+    });
+    document.addEventListener('dragend', () => { dragClr(); DRG.tb = null; });
     document.addEventListener('input', (e) => {
       const qi = e.target.closest && e.target.closest('.tk-q'); if (!qi) return;
       const b = qi.closest('.tkbar'); Q[b._k] = qi.value; applyQ(b._tb, b._k, b);
