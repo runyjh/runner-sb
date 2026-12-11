@@ -44,6 +44,11 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const nw = await p.evaluate(() => ({ ngh: [...document.querySelectorAll('.ngh')].every((x) => getComputedStyle(x).display === 'none'), links: [...document.querySelectorAll('.nav a[data-view]')].filter((a) => a.offsetParent && !a.classList.contains('hidden')).length, pad: getComputedStyle(document.querySelector('.side')).paddingTop }));
   ok(nw.ngh && nw.links >= 19 && nw.pad === '10px', '13 좁은 창(800px): 예전처럼 메뉴 가로 한 줄 · 묶음 머리 없음 ' + JSON.stringify(nw));
   await p.screenshot({ path: '/tmp/narrow.png' });
+  // (S671) 모든 화면 같은 모양: 밑줄 탭 · 설명 상자 숨김 · 정산 위 탭 줄은 왼쪽 메뉴로
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const a = document.querySelector('.nav a[data-view="drivers"]'); const g = a.closest('.ng'); if (!g.classList.contains('open')) g.querySelector('.ngh').click(); a.click(); }); await p.waitForTimeout(1500);
+  const lk = await p.evaluate(() => { const t = document.querySelector('#tabs .tab.on'); const cs = t && getComputedStyle(t); return { sh: cs && cs.boxShadow, br: cs && cs.borderTopWidth, help: [...document.querySelectorAll('.pg-help')].every((x) => getComputedStyle(x).display === 'none'), fin: getComputedStyle(document.getElementById('stFinSw')).display }; });
+  ok(/inset/.test(lk.sh || '') && lk.br === '0px' && lk.help && lk.fin === 'none', '14 밑줄 탭 · 사용법 상자 숨김 · 정산 위 탭 줄 숨김 ' + JSON.stringify(lk));
   // 휴대폰 화면
   const m = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage();
   m.on('pageerror', (e) => errs.push('m ' + e.message)); m.on('dialog', (d) => d.dismiss());
