@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 3887cdc..33d1b94 100644
+index 3887cdc..0a712a5 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -192,6 +192,10 @@
@@ -74,7 +74,7 @@ index 3887cdc..33d1b94 100644
        PMC.seq = (PMC.seq || 0) + 1; /* (S592) 창을 열 때마다 올림 — 늦게 온 앞 등록 답이 새로 연 창을 닫지 않게 */
        $('#pmcModal').classList.remove('hidden');
        (did ? $('#pmcTo') : $('#pmcPoster')).focus();
-@@ -15535,10 +15541,25 @@
+@@ -15535,10 +15541,26 @@
    $('#pmcTo').addEventListener('change', () => { pmcFill(); pmcNote(); });
    $('#pmcPoster').addEventListener('change', pmcFill);
    $('#pmcDate').addEventListener('change', pmcFill);
@@ -88,7 +88,8 @@ index 3887cdc..33d1b94 100644
 +    const p = dt.split('-'), y = new Date(+p[0], +p[1] - 1, +p[2] - 1), cut = ymdLocal(y) + ' ' + c.urgCut + ':00';
 +    const n0 = String(M.now || '').replace(' ', 'T'), nd = n0 ? new Date(new Date(n0).getTime() + (Date.now() - (PMC.metaAt || Date.now()))) : new Date();
 +    const now = ymdLocal(nd) + ' ' + String(nd.getHours()).padStart(2, '0') + ':' + String(nd.getMinutes()).padStart(2, '0') + ':' + String(nd.getSeconds()).padStart(2, '0');
-+    i.value = now >= cut ? String(c.urgAdd) : '0';
++    const e = new Date(+p[0], +p[1] - 1, +p[2] + 1), end = ymdLocal(e) + ' 07:00:00'; // 이미 끝난 날을 나중에 적으면 할증 없음 (서버와 같음)
++    i.value = now >= cut && now < end ? String(c.urgAdd) : '0';
 +  }
 +  $('#pmcDate').addEventListener('change', pmcUrgPaint); $('#pmcPoster').addEventListener('change', pmcUrgPaint);
 +  $('#pmcUrg').addEventListener('input', () => { $('#pmcUrg').dataset.touched = '1'; });
@@ -96,11 +97,11 @@ index 3887cdc..33d1b94 100644
      const kb = $('#pmcKind .on'), kind = kb ? kb.dataset.k : '';
      const job = { posterId: $('#pmcPoster').value, date: $('#pmcDate').value, kind, time: $('#pmcTime').value, campId: $('#pmcCamp').value, route: $('#pmcRoute').value, area: $('#pmcArea').value,
        qty: $('#pmcQty').value, price: $('#pmcPrice').value, pay: $('#pmcPay').value, useId: $('#pmcUse').value, top: $('#pmcTop').value, desc: $('#pmcDesc').value, mode: PMC.mode, toId: $('#pmcTo').value };
-+    if (!$('#pmcUrgWrap').classList.contains('hidden')) { job.urg = $('#pmcUrg').value.trim(); if (job.posterId !== 'RUNNER') job.urgBy = (PMC.meta.urg || {}).urgBy; } // (S681) 당일 할증 (0 = 빼기)
++    if (!$('#pmcUrgWrap').classList.contains('hidden') && $('#pmcUrg').dataset.touched) { job.urg = $('#pmcUrg').value.trim(); if (job.posterId !== 'RUNNER') job.urgBy = (PMC.meta.urg || {}).urgBy; } // (S681) 당일 할증: 직접 고쳤을 때만 보냄 (0 = 빼기) · 안 고치면 서버가 등록 시각으로 판단
      if (PMC.meta && !PMC.meta.extOn) Object.assign(job, { time: '', area: '', qty: '', top: '', pay: PMC.meta.payDef || '러너 정산서' }); // (S182) 러너 내부용: 숨긴 칸 값은 보내지 않음 (예전: 탑 칸 첫 값 '탑무관'이 저장됐음)
      if (!job.posterId) return toast('맡기는 쪽을 골라 주세요. (기사 또는 러너)');
      if (PMC.mode !== 'open' && !job.toId) return toast('받는 기사를 골라 주세요.');
-@@ -19945,12 +19966,59 @@
+@@ -19945,12 +19967,59 @@
    function cfgShow(t) {
      CFGT.tab = t; try { localStorage.setItem('runner.cfgTab', t); } catch (e) { /* 무시 */ }
      $$('#cfgTabs [data-cfgt]').forEach((b) => b.classList.toggle('on', b.dataset.cfgt === t));
@@ -151,7 +152,7 @@ index 3887cdc..33d1b94 100644
 +      const k = sw.dataset.cpmsw;
 +      if (k === 'urg') { CPM.f.urgOn = !CPM.f.urgOn; cfgPmPaint(); return; }
 +      const on = !(k === 'offer' ? r.offerOn : k === 'ext' ? r.extOn : r.postOn);
-+      api('adm_pmPostSet', on, k === 'post' ? undefined : k).then((x) => { if (!x || !x.ok) return toast((x && x.msg) || '바꾸지 못했습니다.'); r.postOn = x.postOn; r.offerOn = x.offerOn; r.extOn = x.extOn; cfgPmPaint(); try { paintPostSw(x.postOn, x.offerOn, x.extOn); } catch (e2) { /* 품앗이 화면 안 열림 */ } toast('저장했습니다.'); }).catch(() => {});
++      api('adm_pmPostSet', on, k === 'post' ? undefined : k).then((x) => { if (!x || !x.ok) return toast((x && x.msg) || '바꾸지 못했습니다.'); r.postOn = x.postOn; r.offerOn = x.offerOn; r.extOn = x.extOn; PMC.meta = null; cfgPmPaint(); try { paintPostSw(x.postOn, x.offerOn, x.extOn); } catch (e2) { /* 품앗이 화면 안 열림 */ } toast('저장했습니다.'); }).catch(() => {});
 +      return;
 +    }
 +    if (e.target.closest('#cpmSave')) {
@@ -162,7 +163,7 @@ index 3887cdc..33d1b94 100644
    // ── (S42) 사업자 정보: 러너 사업자 등록 정보 · 도장 · 쿠팡(배번호 서류) 정보를 한 곳에서 — 배번호 서류 · 세금계산서 · 정산 · 공단 신고 · 쿠팡 업로드 엑셀이 모두 여기 값을 씀
    const BIZ = { fields: null, stamp: '', logo: '' }; // logo (S57): 쿠팡 제3자 제공 동의서 머리에 찍는 그림 (올린 그림 그대로)
    function cfgBizLoad() {
-@@ -20370,9 +20438,6 @@
+@@ -20370,9 +20439,6 @@
        '<div class="cfg-box"><h4>메뉴 켜기 · 끄기</h4><p class="sub">끈 메뉴는 기사앱에서 「준비 중입니다」로 보이고, 그 메뉴의 미리 받기 · 휴대폰 알림도 멈춥니다. 기사가 앱을 다시 열면 바로 적용됩니다.</p>' +
        '<div class="cfg-g2">' + menu + '</div>' + warn +
        '<div class="cfg-ex"><b>꺼도 그대로 쓰는 사람</b> <span class="sub">준비 중인 메뉴를 미리 써 볼 기사 · 직원</span><div class="cfg-chips">' + exs + '</div></div></div>' +
@@ -187,7 +188,7 @@ index 941406f..84c66ef 100644
  const PJ_NOTES = {
    status: '모집 중 / 배차 협의중 / 배차 확정 / 모집 마감 / 취소',
 diff --git a/src/Index.html b/src/Index.html
-index 3c8724b..ab5450d 100644
+index 3c8724b..349b20f 100644
 --- a/src/Index.html
 +++ b/src/Index.html
 @@ -891,6 +891,7 @@
@@ -198,15 +199,16 @@ index 3c8724b..ab5450d 100644
  </style>
  </head>
  <body>
-@@ -3803,6 +3804,7 @@
+@@ -3803,6 +3804,8 @@
    let pfSeq = 0, pfBusy = 0; /* (S407) 품앗이 일감 양식 사진 줄이기 순번 */
    let pmFrom = 'home', pmDetFrom = 'pumasi', pmCurId = '', pmMineKind = 'posted', pmFormData = null, pmEditId = '', pmAttach = null, pmRemoveAttach = false;
    const won = (v) => (v === '' || v == null) ? '' : Number(v).toLocaleString('ko-KR') + '원';
 +  const pmUrgT = (j) => (j && Number(j.urg) > 0 ? '<i class="pm-urg">당일 +' + Number(j.urg).toLocaleString('ko-KR') + '</i>' : ''); // (S681) 당일 요청 할증 (건당)
++  const pmUrgG = (js) => { const v = js.map((j) => Number(j.urg) || 0), mx = Math.max.apply(null, v.concat(0)); return !mx ? '' : v.every((x) => x === mx) ? pmUrgT(js[0]) : '<i class="pm-urg">당일 +' + mx.toLocaleString('ko-KR') + ' (일부 코드)</i>'; }; // 묶음 카드: 코드마다 다르면 일부
    const pmDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return d || ''; return (+p[1]) + '/' + (+p[2]) + ' (' + DOWK[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
    const telOf = (v) => String(v || '').replace(/[^\d+]/g, '');
    function pmTok() { const t = store.get(TOKEN); if (!t) { clearSession(); goLogin(); } return t; }
-@@ -3850,7 +3852,7 @@
+@@ -3850,7 +3853,7 @@
        '<div class="ln">' + tags + '<b>' + escH(j.camp) + '</b>' + (j.route ? ' · ' + escH(j.route) : '') + '</div>' +
        (j.qty || j.top || j.car ? '<div class="ln">' + [j.qty ? '예상 <b>' + escH(j.qty) + '</b>' : '', escH(carTop(j.car, j.top))].filter(Boolean).join(' · ') + '</div>' : '') +
        (extra || '') +
@@ -215,25 +217,25 @@ index 3c8724b..ab5450d 100644
        (!pmExt && !j.mine && j.status === '모집 중' && !j.myApp && !j.offerTo && !j.offerToMe ? '<button type="button" class="btn pmtake" data-pmtake="' + escH(j.id) + '">품앗이 지원하기</button>' : '<button type="button" class="more" data-pj="' + escH(j.id) + '">내용 보기</button>') + '</div>' + over + '</div>'; // (S165) 내부용: 목록에서 바로 지원 (S176 부터 선착순 아님)
    }
    // 목록
-@@ -3976,7 +3978,7 @@
+@@ -3976,7 +3979,7 @@
        '<div class="top"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
        '<div class="ar">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
        '<div class="ln">' + (j0.office ? '🏢 사무실 일감' : '맡기는 기사 <b>' + escH(j0.poster) + '</b>') + '</div>' +
 -      '<div class="bot"><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pji="' + escH(j0.id) + '">정보</button></div>' +
-+      '<div class="bot"><span class="pr">' + won(j0.price) + pmUrgT(j0) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pji="' + escH(j0.id) + '">정보</button></div>' +
++      '<div class="bot"><span class="pr">' + won(j0.price) + pmUrgG(js) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pji="' + escH(j0.id) + '">정보</button></div>' +
        '<div class="pmst"><span>' + (gs === 'done' ? '배차 확정' : '모집 마감') + '</span></div></div>'; // (S204) 예전처럼 가운데 큼직하게 · 수행 기사는 [자세히 보기]에서만
      return '<div class="pmc pmg">' +
        '<div class="top" data-pji="' + escH(j0.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
-@@ -3988,7 +3990,7 @@
+@@ -3988,7 +3991,7 @@
        (canN > 1 ? '<div class="ln" style="font-size:12px;color:var(--sub)">못 하는 코드는 눌러서 빼세요</div>' : '') +
        (js.some((j) => j.work) ? '<div class="ln" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff1f1;color:#d22030;font-size:13.5px;font-weight:700">⚠ 이 날은 출근하는 날입니다 (기사스케줄: ' + escH(js.find((j) => j.work).work) + ') · 품앗이 지원 불가</div>' : '') + // (S183)
        (!js.some((j) => j.work) && js.some((j) => j.workAdd) ? '<div class="ln" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff4e6;color:#d9480f;font-size:13.5px;font-weight:700">⚠ 이 날은 출근입니다 (기사스케줄: ' + escH(js.find((j) => j.workAdd).workAdd) + ') · 같은 캠프라 추가 물량으로 지원할 수 있습니다</div>' : '') + // (S197)
 -      '<div class="bot"><div><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small></span></div>' +
-+      '<div class="bot"><div><span class="pr">' + won(j0.price) + pmUrgT(j0) + '<small>건당 · VAT포함</small></span></div>' +
++      '<div class="bot"><div><span class="pr">' + won(j0.price) + pmUrgG(js) + '<small>건당 · VAT포함</small></span></div>' +
        (!canN && !applied.length && okId ? '<button type="button" class="more" data-pmdet="' + escH(okId) + '">✅ 맡은 일감 보기</button>' : // (S177) 내가 다 맡은 카드: 고를 코드가 없으니 상세(배송지코드 · 연락처)로
        applied.length && !selN.length ? '<button type="button" class="more" data-ccx="' + escH(applied.join(',')) + '" style="background:#f2f4f6;color:#4e5968">지원 취소</button>'
          : '<button type="button" class="btn gbtn" data-ccgo="' + escH(j0.grp || j0.id) + '"' + (selN.length ? '' : ' disabled') + '>' + (selN.length ? '품앗이 지원하기' : js.some((j) => j.work) && !canN ? '지원 불가 · 출근일' : !canN && js.some((j) => j.canApply) ? '지원 불가' : '코드를 고르세요') + '</button>') + '</div></div>';
-@@ -4103,7 +4105,7 @@
+@@ -4103,7 +4106,7 @@
        '<dt>캠프</dt><dd>' + escH(j.camp) + (j.route ? ' · ' + escH(j.route) : '') + '</dd>' + (pmExt ? '<dt>평균 물량</dt><dd>' + escH(j.qty || '-') + '</dd>' : '') + (pmExt && j.top ? '<dt>탑 종류</dt><dd>' + escH(j.top) + '</dd>' : '') + // (S166) 내부용 차량 · 탑은 기본 정보 칸에
  
  
@@ -242,7 +244,7 @@ index 3c8724b..ab5450d 100644
        (j.taker ? '<dt>수행 기사</dt><dd><b>' + escH(j.taker) + '</b></dd>' : '') + // (S202) 누가 수행하는지 (확정된 일감)
        (j.useId ? '<dt>배송 아이디</dt><dd>' + escH(j.useId === '주는 기사 아이디' ? j.poster + ' 기사님 아이디로 배송' + (j.useLogin ? ' (' + j.useLogin + ')' : '') : j.useId === '받는 기사 아이디' ? '받는(수행) 기사님 본인 아이디로 배송' : '협의해서 정함') + '</dd>' : '') + '</dl>' +
        (j.open || !pmExt ? '' : '<div class="note">🔒 배송지코드, 첨부파일 및 담당자 연락처는 배차 확정된 기사에게만 보입니다.</div>') + '</div>';
-@@ -4527,7 +4529,7 @@
+@@ -4527,7 +4530,7 @@
        const grp = j.grp ? (PMT.jobs || []).filter((x) => x.grp === j.grp) : []; // (S202) 같은 묶음 코드
        pmSheetOpen('<h3>' + pmDay(j.date) + ' · ' + escH(String(j.camp).replace(/\s*캠프\s*$/, '')) + ' ' + escH(grp.length > 1 ? pmCodesJoin(grp.map((x) => x.route)) : j.route) + '</h3>' +
          '<div class="pmd"><dl><dt>상태</dt><dd>' + escH(j.status) + (j.acceptedName ? ' · ' + escH(j.acceptedName) : '') + '</dd>' + (j.time ? '<dt>입차시간</dt><dd>' + escH(j.time) + '</dd>' : '') +
@@ -251,16 +253,16 @@ index 3c8724b..ab5450d 100644
          '</dl></div>' +
          (j.desc ? '<div class="pmd"><h3 style="font-size:15px">💬 한마디</h3><div class="txt">' + escH(j.desc) + '</div></div>' : '') +
          pmInfoHtml(j) +
-@@ -5126,7 +5128,7 @@
+@@ -5126,7 +5129,7 @@
        (j0.office ? '<div class="ln"><span class="bdg of">🏢 사무실 등록 · 먼저 지원한 기사님으로 바로 확정</span></div>' : '') +
        '<div class="cchips">' + st + '</div>' +
        (ppl.size ? '<div class="ln" style="font-weight:800;color:var(--ink);margin-top:8px">지원한 기사 ' + ppl.size + '명</div>' + rows + (js.length > 1 ? '<p class="hint" style="margin:8px 0 0">코드마다 다른 기사님을 골라도 됩니다. 고르면 그 코드의 다른 기사님에게 알림이 갑니다.</p>' : '') : '') /* (S208) 노선 1건이면 안내 빼기 */ +
 -      '<div class="bot"><span class="pr">' + won(jd.price) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(jd.id) + '">내용 보기</button></div></div>';
-+      '<div class="bot"><span class="pr">' + won(jd.price) + pmUrgT(jd) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(jd.id) + '">내용 보기</button></div></div>';
++      '<div class="bot"><span class="pr">' + won(jd.price) + pmUrgG(js) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(jd.id) + '">내용 보기</button></div></div>';
    }
    function pmAppliedCard(js) {
      const j0 = js[0], cl = pmCodeLab(js.map((j) => j.route));
-@@ -5134,7 +5136,7 @@
+@@ -5134,7 +5137,7 @@
      if (off.length) return off.map((j) => '<div class="pmc" style="border:2px solid #c2185b;background:#fff7fb"><div class="okline" style="color:#c2185b">📩 사무실 제안 · 수락하면 바로 확정됩니다</div>' +
        '<div class="top" data-pjd="' + escH(j.id) + '"><span>' + pmDay(j.date) + pddTag(j.kind) + (j.time ? ' · 입차 ' + escH(j.time) : '') + '</span><span class="bdg k-' + escH(j.kind) + '">' + escH(PM_KIND[j.kind] || j.kind) + '</span></div>' +
        '<div class="ar" data-pjd="' + escH(j.id) + '">' + escH(j.camp) + ' · ' + escH(j.route) + '</div><div class="ln">맡기는 쪽 <b>' + escH(j.poster) + '</b></div>' +
@@ -269,20 +271,20 @@ index 3c8724b..ab5450d 100644
      const ok = [], ap = [];
      const chips = js.map((j, i) => {
        const l = j.route || cl.labs[i]; // (S208)
-@@ -5149,7 +5151,7 @@
+@@ -5149,7 +5152,7 @@
        '<div class="ar" data-pjd="' + escH(jd.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
        '<div class="ln">맡긴 기사 <b>' + escH(j0.poster) + '</b>' + (ap.length && !ok.length ? ' · 고르는 중' : '') + '</div>' +
        '<div class="cchips">' + chips + '</div>' +
 -      '<div class="bot"><span class="pr">' + won(j0.price) + '<small>건당 · VAT포함</small>' /* (S209) 예전 「1건 · 1,100원」은 받는 돈 합계처럼 보여 헷갈림 → 건당 단가 */ + '</span><span style="display:flex;gap:6px">' +
-+      '<div class="bot"><span class="pr">' + won(j0.price) + pmUrgT(j0) + '<small>건당 · VAT포함</small>' /* (S209) 예전 「1건 · 1,100원」은 받는 돈 합계처럼 보여 헷갈림 → 건당 단가 */ + '</span><span style="display:flex;gap:6px">' +
++      '<div class="bot"><span class="pr">' + won(j0.price) + pmUrgG(js) + '<small>건당 · VAT포함</small>' /* (S209) 예전 「1건 · 1,100원」은 받는 돈 합계처럼 보여 헷갈림 → 건당 단가 */ + '</span><span style="display:flex;gap:6px">' +
        (ok.length ? '<button type="button" class="more" data-pjd="' + escH(ok[0].id) + '">내용 보기</button><button type="button" class="more" data-pcx="' + escH(ok.map((j) => j.id).join(',')) + '" data-pcok="1" style="background:#fff0f0;color:#d63b3b">확정 취소</button>' : '') +
        (ap.length ? '<button type="button" class="more" data-pcx="' + escH(ap.map((j) => j.id).join(',')) + '" style="background:#f2f4f6;color:#4e5968">지원 취소</button>' : '') + '</span></div></div>';
    }
 diff --git a/src/Pumasi.gs b/src/Pumasi.gs
-index f562afa..98384f0 100644
+index f562afa..d6ba803 100644
 --- a/src/Pumasi.gs
 +++ b/src/Pumasi.gs
-@@ -58,6 +58,23 @@ function pmPostOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appS
+@@ -58,6 +58,25 @@ function pmPostOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appS
  /** (S163) 외부용 품앗이 켜짐? — 켜면 예전처럼 다 적는 일감 올리기(배송지 · 탑 · 지급방법 · 배송 아이디 · 상세 설명 · 사진) · 기본 끔
   *  끄면(기본) 러너 기사끼리 쓰는 내부용: 캠프 · 라우트 · 물량은 기사스케줄 · 노선관리 · 전월 정산서에서 자동, 기사는 날짜 · 단가 · 한마디만 */
  function pmExtOn_() { return /^(on|y|yes|true|1|켬|켜짐)$/i.test(str_(appSet_().pmExtOn)); }
@@ -301,12 +303,14 @@ index f562afa..98384f0 100644
 +  if (!c.urgOn || !(c.urgAdd > 0) || !d) return null;
 +  const p = d.split('-'), y = addDays_(new Date(+p[0], +p[1] - 1, +p[2]), -1);
 +  const cut = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0') + ' ' + c.urgCut + ':00';
-+  return String(now || nowText_()) >= cut ? { add: c.urgAdd, by: c.urgBy, cut: cut } : null;
++  const e = addDays_(new Date(+p[0], +p[1] - 1, +p[2]), 1), end = e.getFullYear() + '-' + String(e.getMonth() + 1).padStart(2, '0') + '-' + String(e.getDate()).padStart(2, '0') + ' 07:00:00'; // 이미 끝난 날(다음 날 07:00 지남)을 나중에 적는 것은 할증 없음
++  const n = String(now || nowText_());
++  return n >= cut && n < end ? { add: c.urgAdd, by: c.urgBy, cut: cut } : null;
 +}
  function pmOfferOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().pmOfferOn)); }
  /** 배송 아이디: 일감을 받은 기사 아이디로 / 일감을 준 기사 아이디로 / 협의 */
  const PM_USE_IDS = ['받는 기사 아이디', '주는 기사 아이디', '협의'];
-@@ -125,7 +142,7 @@ function pmCard_(j, me, apps, today) {
+@@ -125,7 +144,7 @@ function pmCard_(j, me, apps, today) {
    const cnt = apps.filter(function (a) { return a.jobId === j.id && pmActiveApp_(a); }).length;
    const card = {
      id: j.id, status: pmView_(j, today), kind: j.kind, date: j.date, time: j.time, area: j.area, camp: j.camp, route: j.route, qty: j.qty, top: j.top,
@@ -315,7 +319,7 @@ index f562afa..98384f0 100644
      vq: pmVolOf_(j), // (S177) 코드 칸 평균 수량: 전월 정산서 기준 (없으면 빈칸 · 올린 기사가 적은 수량은 qty 그대로)
      grp: pmGrpKey_(j), // (S176) 같은 기사 · 같은 날 · 같은 캠프 · 같은 구분 = 한 카드 (코드별 일감을 묶어 보임)
      accepted: j.acceptedId === me, hasAttach: !!j.attach, office: !!j.byOffice,
-@@ -425,7 +442,7 @@ function api_pmForm(token) {
+@@ -425,7 +444,7 @@ function api_pmForm(token) {
        ok: true, camps: camps, myCampId: myCamp ? myCamp.id : '',
        work: isStaff_(me) ? null : pmWorkDays_(me), // 내 캠프: 배차일자에 출근하는 캠프만 (직함자는 전체)
        myRoute: String(me.baseRoute || '').replace(/\(.*?\)|\[.*?\]/g, '').trim().split(/[\s,]+/)[0] || '', // (S243) 주석 줄에 붙어 있어 안 보내지던 것
@@ -324,7 +328,7 @@ index f562afa..98384f0 100644
      };
    });
  }
-@@ -585,7 +602,7 @@ function api_pmSave(token, job) {
+@@ -585,7 +604,7 @@ function api_pmSave(token, job) {
      f.desc = t(job.desc, 3000, '상세 설명');
      f.secret = t(job.secret, 1500, '비공개 정보');
      // 단가가 평소 단가보다 낮으면 먼저 확인받는다 (okLow 로 다시 보내면 그대로 등록)
@@ -333,7 +337,7 @@ index f562afa..98384f0 100644
      // 첨부 (이미지 1장) — 잠금 밖에서 올린다
      let attachUrl = null;
      if (job.attach && job.attach.data && ext) {
-@@ -639,7 +656,8 @@ function api_pmSave(token, job) {
+@@ -639,7 +658,8 @@ function api_pmSave(token, job) {
          if (busy) fail_(tgt.name + ' 기사님은 ' + f.date + ' 에 이미 확정된 품앗이가 있습니다.');
          f.offerToId = tgt.id; f.offerTo = tgt.name;
        }
@@ -343,7 +347,7 @@ index f562afa..98384f0 100644
        appendObj_(SH.PJOB, row);
        if (tgt) {
          appendObj_(SH.PAPP, { id: uniqId_('A'), jobId: id, driverId: tgt.id, name: tgt.name, date: f.date, status: PAST.OFFER, memo: str_(job.offerMemo).slice(0, 200), createdAt: now, updatedAt: now });
-@@ -751,7 +769,7 @@ function api_pmQuick(token) {
+@@ -751,7 +771,7 @@ function api_pmQuick(token) {
        });
        return codes.length ? { date: dt, campId: c.id, camp: c.name, codes: codes, time: lastTime[c.id] || '' } : null;
      }).filter(Boolean);
@@ -352,7 +356,7 @@ index f562afa..98384f0 100644
    });
  }
  /** 코드별로 맡기기: g = { date, codes: [527A, 527B], time, memo } → 코드마다 일감 하나 (받는 기사가 코드를 골라 선착순으로 맡음) */
-@@ -776,10 +794,10 @@ function api_pmGive(token, g) {
+@@ -776,20 +796,21 @@ function api_pmGive(token, g) {
      if (asked.length && want.some(function (x) { return asked.indexOf(x) < 0; })) fail_('품앗이는 그날 노선 통째로만 맡길 수 있습니다 (' + pmCodesJoin_(want) + '). 일부 코드만 맡겨야 하면 사무실에 문의해 주세요.');
      const time = str_(g.time).slice(0, 20), memo = str_(g.memo).slice(0, 300);
      // 단가: 맡기는 기사가 정함 (비우면 기본 1,100원) · 평소 단가보다 낮으면 먼저 확인 (okLow 로 다시 보내면 그대로)
@@ -365,26 +369,32 @@ index f562afa..98384f0 100644
      const lock = scriptLock_(), out = [], ids = [];
      lock.waitLock(20000);
      try {
-@@ -789,7 +807,8 @@ function api_pmGive(token, g) {
+       const jobs = readAll_(SH.PJOB);
+       want.forEach(function (x) { if (jobs.some(function (j) { return j.posterId === u.id && pmDate_(j.date) === dt && j.campId === c.id && j.status !== PST.CANCEL && j.status !== PST.CLOSED && pmUnits_(j.route).indexOf(x) >= 0; })) fail_(josa_(x, '은', '는') + ' 이미 맡긴 코드입니다.'); });
+-      const now = nowText_(), top = pmTopOf_(me), rows = [], route = pmCodesJoin_(want);
++      const now = nowText_(), top = pmTopOf_(me), rows = [], route = pmCodesJoin_(want), ug = pmUrgOf_(dt, now);
        let qty = ''; try { qty = pmQtyOf_(c.name, route, dt); } catch (e) { qty = ''; }
        const id = uniqId_('J'); ids.push(id);
        rows.push({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, kind: '야간', date: dt, time: time, area: c.name, campId: c.id, camp: c.name, route: route, qty: qty, top: top,
 -        price: price, pay: PM_PAY_DEF, desc: memo, secret: '', attach: '', useId: '받는 기사 아이디', createdAt: now, updatedAt: now });
 +        price: price, pay: PM_PAY_DEF, desc: memo, secret: '', attach: '', useId: '받는 기사 아이디', createdAt: now, updatedAt: now,
-+        urg: (pmUrgOf_(dt, now) || {}).add || '', urgBy: (pmUrgOf_(dt, now) || {}).by || '' }); // (S681) 당일 요청 할증
++        urg: ug ? ug.add : '', urgBy: ug ? ug.by : '' }); // (S681) 당일 요청 할증
        appendObjs_(SH.PJOB, rows);
        // 새 일감 알림은 한 번만 (코드를 모아서 한 줄로)
        try { pmNewJobAlerts_(rows[0], u.info.name, [u.id]).forEach(function (a) { out.push(a); }); pmAlertAdd_(out); } catch (e) { errLog_('서버 오류', 'pmNewJobAlerts_', '새 일감 알림 실패: ' + String(e && e.message || e)); }
-@@ -2470,7 +2489,7 @@ function pmLowPriceNote_(campId, route, price) {
+@@ -2470,9 +2491,9 @@ function pmLowPriceNote_(campId, route, price) {
      });
      const w = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
      // (S142) 너무 높은 단가도 먼저 확인 (예: 1,100 을 11,000 으로 잘못 넣으면 정산에서 맡긴 기사에게 그만큼 청구됨)
 -    if ((hi && pr > hi * 2) || (!hi && pr > PM_JOB_PRICE * 3)) return '건당 단가 ' + w(pr) + '원이 ' + (hi ? '이 노선 평소 단가(' + w(hi) + '원)의 두 배가 넘습니다.' : '너무 높습니다.') + '\n정산에서 이 단가 × 물량이 맡긴 기사에게 청구됩니다. 단가를 다시 확인해 주세요.';
 +    if ((hi && pr > hi * 2) || (!hi && pr > pmBase_() * 3)) return '건당 단가 ' + w(pr) + '원이 ' + (hi ? '이 노선 평소 단가(' + w(hi) + '원)의 두 배가 넘습니다.' : '너무 높습니다.') + '\n정산에서 이 단가 × 물량이 맡긴 기사에게 청구됩니다. 단가를 다시 확인해 주세요.';
      if (!hi || pr >= hi) return '';
-     return '건당 단가 ' + w(pr) + '원이 이 노선 평소 단가(' + w(hi) + '원)보다 낮습니다.\n정산에서는 평소 단가로만 지급됩니다 (추가지급·맡긴 기사 공제 0원).';
+-    return '건당 단가 ' + w(pr) + '원이 이 노선 평소 단가(' + w(hi) + '원)보다 낮습니다.\n정산에서는 평소 단가로만 지급됩니다 (추가지급·맡긴 기사 공제 0원).';
++    return '건당 단가 ' + w(pr) + '원이 이 노선 평소 단가(' + w(hi) + '원)보다 낮습니다.\n정산에서는 평소 단가로만 지급됩니다 (추가지급·맡긴 기사 공제 0원 · 당일 할증은 따로).';
    } catch (e) { return ''; }
-@@ -2539,7 +2558,7 @@ function pmOfficeAuto_() {
+ }
+ /** 배차 확정 품앗이가 적힌 품앗이 줄 칸 (잠금): { 'PM기사ID': { 날짜: [{ id, text, from, to }] } } */
+@@ -2539,7 +2560,7 @@ function pmOfficeAuto_() {
  function adm_pmMeta(token) {
    return run_(function () {
      requireAdmin_(token);
@@ -393,18 +403,18 @@ index f562afa..98384f0 100644
    });
  }
  /**
-@@ -2580,6 +2599,10 @@ function adm_pmCreate(token, job) {
+@@ -2580,6 +2601,10 @@ function adm_pmCreate(token, job) {
      f.desc = t(job.desc, 3000, '상세 설명');
      f.secret = t(job.secret, 1500, '비공개 정보');
      f.byOffice = a.name + ' · ' + nowText_().slice(0, 16);
 +    // (S681) 당일 요청 할증: 창에서 보낸 값(0 = 빼기)이 있으면 그 값, 없으면 설정대로 · 러너가 맡긴 일감은 할증도 러너 부담
 +    { const ug = pmUrgOf_(f.date), has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
-+      if (v === null || v < 0) fail_('당일 할증은 숫자로 입력해 주세요.');
++      if (v === null || v < 0 || v > 100000) fail_('당일 할증은 0 ~ 100,000원 사이 숫자로 입력해 주세요.');
 +      f.urg = v > 0 ? v : ''; f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
      if (!job.okLow) { const low = pmLowPriceNote_(f.campId, f.route, f.price); if (low) return { ok: false, code: 'LOW', msg: low }; }
      let tgt = null;
      if (mode !== 'open') {
-@@ -2656,7 +2679,7 @@ function adm_pmList(token, f) {
+@@ -2656,7 +2681,7 @@ function adm_pmList(token, f) {
        const st = pmView_(j, today), list = apps[j.id] || [];
        count[st] = (count[st] || 0) + 1;
        return {
@@ -413,7 +423,7 @@ index f562afa..98384f0 100644
          poster: j.poster, posterId: j.posterId, accepted: j.accepted || '', apps: list.filter(pmActiveApp_).length, newApps: list.filter(function (a) { return a.status === PAST.APPLY; }).length,
          createdAt: j.createdAt, updatedAt: j.updatedAt, hasAttach: !!j.attach,
          vq: pmVolOf_(j), office: str_(j.byOffice), // (S182) 최근 한 달 하루 평균 (정산서 기준) · 사무실 대신 등록
-@@ -2818,6 +2841,32 @@ function adm_pmDelete(token, ids) {
+@@ -2818,6 +2843,32 @@ function adm_pmDelete(token, ids) {
    });
  }
  
@@ -447,7 +457,7 @@ index f562afa..98384f0 100644
   * 관리자: 기사 앱 품앗이 스위치. which = 'offer' 면 일감 제안, 아니면 일감 올리기(자유 등록).
   * 끄면 그 버튼·메뉴가 기사 앱에서 숨겨진다. 이미 올린 일감·지원·확정은 그대로
 diff --git a/src/Settle.gs b/src/Settle.gs
-index 26eb46c..e7ce119 100644
+index 26eb46c..989a430 100644
 --- a/src/Settle.gs
 +++ b/src/Settle.gs
 @@ -1242,9 +1242,11 @@ function stlPmAuto_(month, D, X, manual) {
@@ -463,7 +473,7 @@ index 26eb46c..e7ce119 100644
        _row: 'pm:' + j.id, _auto: true, _job: j.id, _from: from, _camp: stlShort_(j.camp), _hitLogin: j.useId === '주는 기사 아이디' && poster && poster.loginId ? poster.loginId : ''
      });
    });
-@@ -1752,11 +1754,14 @@ function stlCompute_(month, opts) {
+@@ -1752,14 +1754,18 @@ function stlCompute_(month, opts) {
      //    차액부담 기사에게는 단가 칸(비우면 품앗이단가/외부용차단가)으로 청구 → 러너 몫 = 청구 금액 − 수행자 지급
      //    예: 외부용차단가 1,350 · 히어로 지급 1,320 → 러너 30원 / 단가 칸 1,400 → 러너 80원
      //  - 수행자 지급 (품앗이는 기본): 단가/금액만큼 수행자에게 지급 (원래 단가와의 차이 = 추가지급)
@@ -478,15 +488,34 @@ index 26eb46c..e7ce119 100644
      const gainMode = str_(y.gain);
      const toRunner = isVendor ? gainMode !== '수행자 지급' : gainMode === '러너 몫';
      const charge = payAmt;                                    // 차액부담 계산에 쓰는 금액 (단가 칸 / 기본값)
-@@ -1783,6 +1788,7 @@ function stlCompute_(month, opts) {
++    const cb = charge - urgAmt;                               // (S681) 부담 계산은 할증 빼고 (할증은 아래에서 따로)
+     const paid = vPay ? vPay : toRunner ? existing : payAmt;  // 수행자에게 실제로 주는 금액 (업체 실지급액이 있으면 그 금액)
+     const extra = paid - existing;
+     const payerOwner = stlAcct_(X, D, y.payer, y.payerId);
+@@ -1771,18 +1777,19 @@ function stlCompute_(month, opts) {
+       //  - 러너 몫으로 고르면 품앗이도 차액부담자 본인 단가 기준
+       let cutDone = false;
+       // (S414) 품앗이: 부담 차감 = 수행자가 더 받는 금액 그대로 (청구 금액 − 기존지급). 예전에는 평소 단가를 원 단위로 반올림한 뒤 건수를 곱해 추가지급과 몇십~몇백 원 달랐음
+-      if (!payerPrice && wg && !isVendor && !toRunner && wg.main.mode !== '용차내역' && existing) { payerPrice = Math.round(existing / qty); cut = stlR0_(charge - existing); cutDone = true; }
++      if (!payerPrice && wg && !isVendor && !toRunner && wg.main.mode !== '용차내역' && existing) { payerPrice = Math.round(existing / qty); cut = stlR0_(cb - existing); cutDone = true; }
+       if (!payerPrice) {
+         const pm = X.groups[payerOwner].main, pw = stlWorkerOf_(ctx, payerOwner, date);
+         if (!route && hits.length) {
+           // 라우트가 여러 개(119AB)·그날 전체: 노선마다 차액부담자 본인 단가 × 그 노선 건수
+           let base = 0, hq = 0;
+           hits.forEach(function (x) { base += x.qty * stlUnit_(ctx, pm, { date: date, route: x.route, camp: x.camp, price: 0 }, pw).u; hq += x.qty; });
+-          if (hq && base) { base = base * qty / hq; payerPrice = Math.round(base / qty); cut = stlR0_(charge - base); cutDone = true; }
++          if (hq && base) { base = base * qty / hq; payerPrice = Math.round(base / qty); cut = stlR0_(cb - base); cutDone = true; }
+         }
          if (!payerPrice) payerPrice = stlUnit_(ctx, pm, { date: date, route: route, camp: camp || stlYongCamp_(ctx, route), price: 0 }, pw).u;
        }
-       if (!cutDone) cut = stlR0_(charge / qty - payerPrice) * qty;
-+      if (urgAmt && y._urgRunner && cut > 0) cut = Math.max(0, cut - urgAmt); // (S681) 할증만 러너 부담: 맡긴 기사 공제에서 뺌
+-      if (!cutDone) cut = stlR0_(charge / qty - payerPrice) * qty;
++      if (!cutDone) cut = stlR0_(cb / qty - payerPrice) * qty;
++      if (urgAmt && !y._urgRunner) cut += urgAmt; // (S681) 할증: 맡긴 쪽 부담이면 공제에 그대로 더함 · 러너 부담이면 안 더함
      }
      const line = {
        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: isAmt ? '금액' : '건당', price: y.price, vendorPay: vPay, qty: qty, autoQty: found ? autoQty : '',
-@@ -1790,7 +1796,7 @@ function stlCompute_(month, opts) {
+@@ -1790,7 +1797,7 @@ function stlCompute_(month, opts) {
        payer: payerOwner ? stlAcctLabel_(X, D, payerOwner) : y.payer, payerId: payerOwner, payerPrice: payerPrice, cut: cut, memo: y.memo, _row: y._row,
        auto: !!y._auto, jobId: y._job || '', from: y._from || '', bear: y._auto ? (payerOwner ? stlAcctLabel_(X, D, payerOwner) : '러너') : ''
      };

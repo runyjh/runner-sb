@@ -16281,7 +16281,9 @@ function pmUrgOf_(date, now) {
   if (!c.urgOn || !(c.urgAdd > 0) || !d) return null;
   const p = d.split('-'), y = addDays_(new Date(+p[0], +p[1] - 1, +p[2]), -1);
   const cut = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0') + ' ' + c.urgCut + ':00';
-  return String(now || nowText_()) >= cut ? { add: c.urgAdd, by: c.urgBy, cut: cut } : null;
+  const e = addDays_(new Date(+p[0], +p[1] - 1, +p[2]), 1), end = e.getFullYear() + '-' + String(e.getMonth() + 1).padStart(2, '0') + '-' + String(e.getDate()).padStart(2, '0') + ' 07:00:00'; // 이미 끝난 날(다음 날 07:00 지남)을 나중에 적는 것은 할증 없음
+  const n = String(now || nowText_());
+  return n >= cut && n < end ? { add: c.urgAdd, by: c.urgBy, cut: cut } : null;
 }
 function pmOfferOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().pmOfferOn)); }
 /** 배송 아이디: 일감을 받은 기사 아이디로 / 일감을 준 기사 아이디로 / 협의 */
@@ -17011,12 +17013,12 @@ function api_pmGive(token, g) {
     try {
       const jobs = readAll_(SH.PJOB);
       want.forEach(function (x) { if (jobs.some(function (j) { return j.posterId === u.id && pmDate_(j.date) === dt && j.campId === c.id && j.status !== PST.CANCEL && j.status !== PST.CLOSED && pmUnits_(j.route).indexOf(x) >= 0; })) fail_(josa_(x, '은', '는') + ' 이미 맡긴 코드입니다.'); });
-      const now = nowText_(), top = pmTopOf_(me), rows = [], route = pmCodesJoin_(want);
+      const now = nowText_(), top = pmTopOf_(me), rows = [], route = pmCodesJoin_(want), ug = pmUrgOf_(dt, now);
       let qty = ''; try { qty = pmQtyOf_(c.name, route, dt); } catch (e) { qty = ''; }
       const id = uniqId_('J'); ids.push(id);
       rows.push({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, kind: '야간', date: dt, time: time, area: c.name, campId: c.id, camp: c.name, route: route, qty: qty, top: top,
         price: price, pay: PM_PAY_DEF, desc: memo, secret: '', attach: '', useId: '받는 기사 아이디', createdAt: now, updatedAt: now,
-        urg: (pmUrgOf_(dt, now) || {}).add || '', urgBy: (pmUrgOf_(dt, now) || {}).by || '' }); // (S681) 당일 요청 할증
+        urg: ug ? ug.add : '', urgBy: ug ? ug.by : '' }); // (S681) 당일 요청 할증
       appendObjs_(SH.PJOB, rows);
       // 새 일감 알림은 한 번만 (코드를 모아서 한 줄로)
       try { pmNewJobAlerts_(rows[0], u.info.name, [u.id]).forEach(function (a) { out.push(a); }); pmAlertAdd_(out); } catch (e) { errLog_('서버 오류', 'pmNewJobAlerts_', '새 일감 알림 실패: ' + String(e && e.message || e)); }
@@ -18699,7 +18701,7 @@ function pmLowPriceNote_(campId, route, price) {
     // (S142) 너무 높은 단가도 먼저 확인 (예: 1,100 을 11,000 으로 잘못 넣으면 정산에서 맡긴 기사에게 그만큼 청구됨)
     if ((hi && pr > hi * 2) || (!hi && pr > pmBase_() * 3)) return '건당 단가 ' + w(pr) + '원이 ' + (hi ? '이 노선 평소 단가(' + w(hi) + '원)의 두 배가 넘습니다.' : '너무 높습니다.') + '\n정산에서 이 단가 × 물량이 맡긴 기사에게 청구됩니다. 단가를 다시 확인해 주세요.';
     if (!hi || pr >= hi) return '';
-    return '건당 단가 ' + w(pr) + '원이 이 노선 평소 단가(' + w(hi) + '원)보다 낮습니다.\n정산에서는 평소 단가로만 지급됩니다 (추가지급·맡긴 기사 공제 0원).';
+    return '건당 단가 ' + w(pr) + '원이 이 노선 평소 단가(' + w(hi) + '원)보다 낮습니다.\n정산에서는 평소 단가로만 지급됩니다 (추가지급·맡긴 기사 공제 0원 · 당일 할증은 따로).';
   } catch (e) { return ''; }
 }
 /** 배차 확정 품앗이가 적힌 품앗이 줄 칸 (잠금): { 'PM기사ID': { 날짜: [{ id, text, from, to }] } } */
@@ -18809,7 +18811,7 @@ function adm_pmCreate(token, job) {
     f.byOffice = a.name + ' · ' + nowText_().slice(0, 16);
     // (S681) 당일 요청 할증: 창에서 보낸 값(0 = 빼기)이 있으면 그 값, 없으면 설정대로 · 러너가 맡긴 일감은 할증도 러너 부담
     { const ug = pmUrgOf_(f.date), has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
-      if (v === null || v < 0) fail_('당일 할증은 숫자로 입력해 주세요.');
+      if (v === null || v < 0 || v > 100000) fail_('당일 할증은 0 ~ 100,000원 사이 숫자로 입력해 주세요.');
       f.urg = v > 0 ? v : ''; f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
     if (!job.okLow) { const low = pmLowPriceNote_(f.campId, f.route, f.price); if (low) return { ok: false, code: 'LOW', msg: low }; }
     let tgt = null;
@@ -23483,6 +23485,7 @@ function stlCompute_(month, opts) {
     const gainMode = str_(y.gain);
     const toRunner = isVendor ? gainMode !== '수행자 지급' : gainMode === '러너 몫';
     const charge = payAmt;                                    // 차액부담 계산에 쓰는 금액 (단가 칸 / 기본값)
+    const cb = charge - urgAmt;                               // (S681) 부담 계산은 할증 빼고 (할증은 아래에서 따로)
     const paid = vPay ? vPay : toRunner ? existing : payAmt;  // 수행자에게 실제로 주는 금액 (업체 실지급액이 있으면 그 금액)
     const extra = paid - existing;
     const payerOwner = stlAcct_(X, D, y.payer, y.payerId);
@@ -23494,19 +23497,19 @@ function stlCompute_(month, opts) {
       //  - 러너 몫으로 고르면 품앗이도 차액부담자 본인 단가 기준
       let cutDone = false;
       // (S414) 품앗이: 부담 차감 = 수행자가 더 받는 금액 그대로 (청구 금액 − 기존지급). 예전에는 평소 단가를 원 단위로 반올림한 뒤 건수를 곱해 추가지급과 몇십~몇백 원 달랐음
-      if (!payerPrice && wg && !isVendor && !toRunner && wg.main.mode !== '용차내역' && existing) { payerPrice = Math.round(existing / qty); cut = stlR0_(charge - existing); cutDone = true; }
+      if (!payerPrice && wg && !isVendor && !toRunner && wg.main.mode !== '용차내역' && existing) { payerPrice = Math.round(existing / qty); cut = stlR0_(cb - existing); cutDone = true; }
       if (!payerPrice) {
         const pm = X.groups[payerOwner].main, pw = stlWorkerOf_(ctx, payerOwner, date);
         if (!route && hits.length) {
           // 라우트가 여러 개(119AB)·그날 전체: 노선마다 차액부담자 본인 단가 × 그 노선 건수
           let base = 0, hq = 0;
           hits.forEach(function (x) { base += x.qty * stlUnit_(ctx, pm, { date: date, route: x.route, camp: x.camp, price: 0 }, pw).u; hq += x.qty; });
-          if (hq && base) { base = base * qty / hq; payerPrice = Math.round(base / qty); cut = stlR0_(charge - base); cutDone = true; }
+          if (hq && base) { base = base * qty / hq; payerPrice = Math.round(base / qty); cut = stlR0_(cb - base); cutDone = true; }
         }
         if (!payerPrice) payerPrice = stlUnit_(ctx, pm, { date: date, route: route, camp: camp || stlYongCamp_(ctx, route), price: 0 }, pw).u;
       }
-      if (!cutDone) cut = stlR0_(charge / qty - payerPrice) * qty;
-      if (urgAmt && y._urgRunner && cut > 0) cut = Math.max(0, cut - urgAmt); // (S681) 할증만 러너 부담: 맡긴 기사 공제에서 뺌
+      if (!cutDone) cut = stlR0_(cb / qty - payerPrice) * qty;
+      if (urgAmt && !y._urgRunner) cut += urgAmt; // (S681) 할증: 맡긴 쪽 부담이면 공제에 그대로 더함 · 러너 부담이면 안 더함
     }
     const line = {
       date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: isAmt ? '금액' : '건당', price: y.price, vendorPay: vPay, qty: qty, autoQty: found ? autoQty : '',

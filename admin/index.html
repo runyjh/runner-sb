@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d3c82036","vat":1797065989518,"upd":"S681 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-f402202b","vat":1797066491565,"upd":"S681 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -15563,7 +15563,8 @@
     const p = dt.split('-'), y = new Date(+p[0], +p[1] - 1, +p[2] - 1), cut = ymdLocal(y) + ' ' + c.urgCut + ':00';
     const n0 = String(M.now || '').replace(' ', 'T'), nd = n0 ? new Date(new Date(n0).getTime() + (Date.now() - (PMC.metaAt || Date.now()))) : new Date();
     const now = ymdLocal(nd) + ' ' + String(nd.getHours()).padStart(2, '0') + ':' + String(nd.getMinutes()).padStart(2, '0') + ':' + String(nd.getSeconds()).padStart(2, '0');
-    i.value = now >= cut ? String(c.urgAdd) : '0';
+    const e = new Date(+p[0], +p[1] - 1, +p[2] + 1), end = ymdLocal(e) + ' 07:00:00'; // 이미 끝난 날을 나중에 적으면 할증 없음 (서버와 같음)
+    i.value = now >= cut && now < end ? String(c.urgAdd) : '0';
   }
   $('#pmcDate').addEventListener('change', pmcUrgPaint); $('#pmcPoster').addEventListener('change', pmcUrgPaint);
   $('#pmcUrg').addEventListener('input', () => { $('#pmcUrg').dataset.touched = '1'; });
@@ -15571,7 +15572,7 @@
     const kb = $('#pmcKind .on'), kind = kb ? kb.dataset.k : '';
     const job = { posterId: $('#pmcPoster').value, date: $('#pmcDate').value, kind, time: $('#pmcTime').value, campId: $('#pmcCamp').value, route: $('#pmcRoute').value, area: $('#pmcArea').value,
       qty: $('#pmcQty').value, price: $('#pmcPrice').value, pay: $('#pmcPay').value, useId: $('#pmcUse').value, top: $('#pmcTop').value, desc: $('#pmcDesc').value, mode: PMC.mode, toId: $('#pmcTo').value };
-    if (!$('#pmcUrgWrap').classList.contains('hidden')) { job.urg = $('#pmcUrg').value.trim(); if (job.posterId !== 'RUNNER') job.urgBy = (PMC.meta.urg || {}).urgBy; } // (S681) 당일 할증 (0 = 빼기)
+    if (!$('#pmcUrgWrap').classList.contains('hidden') && $('#pmcUrg').dataset.touched) { job.urg = $('#pmcUrg').value.trim(); if (job.posterId !== 'RUNNER') job.urgBy = (PMC.meta.urg || {}).urgBy; } // (S681) 당일 할증: 직접 고쳤을 때만 보냄 (0 = 빼기) · 안 고치면 서버가 등록 시각으로 판단
     if (PMC.meta && !PMC.meta.extOn) Object.assign(job, { time: '', area: '', qty: '', top: '', pay: PMC.meta.payDef || '러너 정산서' }); // (S182) 러너 내부용: 숨긴 칸 값은 보내지 않음 (예전: 탑 칸 첫 값 '탑무관'이 저장됐음)
     if (!job.posterId) return toast('맡기는 쪽을 골라 주세요. (기사 또는 러너)');
     if (PMC.mode !== 'open' && !job.toId) return toast('받는 기사를 골라 주세요.');
@@ -20023,7 +20024,7 @@
       const k = sw.dataset.cpmsw;
       if (k === 'urg') { CPM.f.urgOn = !CPM.f.urgOn; cfgPmPaint(); return; }
       const on = !(k === 'offer' ? r.offerOn : k === 'ext' ? r.extOn : r.postOn);
-      api('adm_pmPostSet', on, k === 'post' ? undefined : k).then((x) => { if (!x || !x.ok) return toast((x && x.msg) || '바꾸지 못했습니다.'); r.postOn = x.postOn; r.offerOn = x.offerOn; r.extOn = x.extOn; cfgPmPaint(); try { paintPostSw(x.postOn, x.offerOn, x.extOn); } catch (e2) { /* 품앗이 화면 안 열림 */ } toast('저장했습니다.'); }).catch(() => {});
+      api('adm_pmPostSet', on, k === 'post' ? undefined : k).then((x) => { if (!x || !x.ok) return toast((x && x.msg) || '바꾸지 못했습니다.'); r.postOn = x.postOn; r.offerOn = x.offerOn; r.extOn = x.extOn; PMC.meta = null; cfgPmPaint(); try { paintPostSw(x.postOn, x.offerOn, x.extOn); } catch (e2) { /* 품앗이 화면 안 열림 */ } toast('저장했습니다.'); }).catch(() => {});
       return;
     }
     if (e.target.closest('#cpmSave')) {

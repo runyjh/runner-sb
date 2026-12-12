@@ -38,7 +38,7 @@ rep(c.ok && c.cfg.urgOn && c.cfg.urgAdd === 300 && c.cfg.urgCut === '07:00', '2'
 const bad = call('adm_pmCfg', [tok, { price: 1100, urgOn: true, urgCut: '25:00', urgAdd: 300 }]);
 rep(bad.ok === false, '3', '잘못된 시각 막힘: ' + (bad.msg || '').slice(0, 30));
 // 2 기준 시각
-rep(J("pmUrgOf_('2026-11-23', '2026-11-22 06:59:59')") === null && J("pmUrgOf_('2026-11-23', '2026-11-22 07:00:00')").add === 300 && J("pmUrgOf_('2026-11-23', '2026-11-23 01:00:00')").add === 300 && J("pmUrgOf_('2026-11-23', '2026-11-21 23:00:00')") === null, '4', 'PDD 11/23 일감: 11/22 06:59 = 보통 · 11/22 07:00 부터 = 당일 요청');
+rep(J("pmUrgOf_('2026-11-23', '2026-11-22 06:59:59')") === null && J("pmUrgOf_('2026-11-23', '2026-11-22 07:00:00')").add === 300 && J("pmUrgOf_('2026-11-23', '2026-11-23 01:00:00')").add === 300 && J("pmUrgOf_('2026-11-23', '2026-11-21 23:00:00')") === null && J("pmUrgOf_('2026-11-23', '2026-11-24 06:59:59')").add === 300 && J("pmUrgOf_('2026-11-23', '2026-11-24 07:00:00')") === null, '4', 'PDD 11/23 일감: 11/22 06:59 = 보통 · 11/22 07:00 ~ 11/24 06:59 = 당일 요청 · 끝난 뒤 적으면 할증 없음');
 rep(J("pmUrgOf_('2026-12-01', '2026-11-30 08:00:00')").add === 300, '4b', '달 넘어가는 날짜도 계산 (12/01 일감 · 11/30 08:00)');
 // 3 사무실 등록: 자동 / 0 = 빼기 / 직접 금액 / 러너 부담
 call('adm_schSave', [tok, [{ row: D.C, date: '2026-11-23', value: '213A', old: '' }, { row: D.C, date: '2026-11-24', value: '213A', old: '' }, { row: D.C, date: '2026-11-25', value: '213A', old: '' }, { row: D.A, date: '2026-11-26', value: '212A', old: '' }]]);
@@ -50,6 +50,8 @@ const o2 = call('adm_pmCreate', [tok, Object.assign({}, base, { posterId: D.C, d
 rep(o2.ok && job(o2.id).urg === '' && job(o2.id).urgBy === '', '6', '11/24 일감(전날 아님)은 보통 · urg 0 이면 할증 없음');
 clock('2026-11-24T08:00:00');
 const o3 = call('adm_pmCreate', [tok, Object.assign({}, base, { posterId: D.C, date: '2026-11-25', route: '213A', urg: 0, mode: 'open' })]);
+const o5 = call('adm_pmCreate', [tok, Object.assign({}, base, { posterId: D.C, date: '2026-11-25', route: '213A', urg: 200000, mode: 'open' })]);
+rep(o5.ok === false, '7b', '할증 100,000원 넘으면 막힘');
 rep(o3.ok && job(o3.id).urg === '', '7', '당일 요청이어도 창에서 0 으로 바꾸면 할증 빼기');
 const o4 = call('adm_pmCreate', [tok, Object.assign({}, base, { posterId: 'RUNNER', date: '2026-11-25', route: '212A', urg: 500, useId: '받는 기사 아이디' })]);
 rep(o4.ok && +job(o4.id).urg === 500 && job(o4.id).urgBy === '러너', '8', '러너가 맡긴 일감: 창에서 +500 · 부담은 늘 러너 ' + JSON.stringify(job(o4.id)) + (o4.msg || ''));
@@ -87,10 +89,15 @@ const dv2 = (nm) => (SM2.summary.drivers || []).find((x) => x.name === nm) || {}
 rep(dv2('기사C').depDed === 170 * (1100 - 980) && dv2('기사B').yongPay === dv('기사B').yongPay, '14', '러너 부담이면 기사C 공제는 차액만 (' + dv2('기사C').depDed + ') · 기사B 받는 돈은 그대로');
 const memo = JSON.stringify(SM2).match(/[^"]{0,40}당일 \+[^"]{0,30}/g) || [];
 rep(memo.length >= 1, '15', '정산 용차 줄 메모에 「당일 +」 표시 ' + JSON.stringify(memo).slice(0, 160));
+// 6b 낮은 단가 일감(900 < 평소 980) + 할증 맡긴 쪽: 받는 기사는 평소 단가 + 할증 · 맡긴 기사는 할증만 부담
+ev("writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', '" + o1.id + "'), { urgBy: '맡긴 쪽', price: '900' }); pmTouch_(); 1");
+const SM3 = call('adm_stlMonth', [tok, '2026-11', true]);
+const dv3 = (nm) => (SM3.summary.drivers || []).find((x) => x.name === nm) || {};
+rep(dv3('기사C').depDed === 170 * 300 && dv3('기사B').yongPay === 170 * 300 + 150 * (1100 - 850) + 150 * 500, '14b', '낮은 단가 + 할증: 기사C 공제 = 할증만 ' + dv3('기사C').depDed + ' · 기사B 추가지급 ' + dv3('기사B').yongPay);
 // 7 화면
 const fs = require('fs'), ad = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), ix = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8');
 rep(/data-cfgt="pm"/.test(ad) && /id="cfgPm"/.test(ad) && /adm_pmCfg/.test(ad) && /id="pmcUrg"/.test(ad), '16', '관리자: 설정 › 품앗이 탭 · 등록 창 할증 칸');
-rep((ix.match(/pmUrgT\(/g) || []).length >= 8, '17', '기사앱: 일감 카드 · 상세에 「당일 +N」 (' + (ix.match(/pmUrgT\(/g) || []).length + '곳)');
+rep((ix.match(/pmUrg[TG]\(/g) || []).length >= 9, '17', '기사앱: 일감 카드 · 상세에 「당일 +N」 (' + (ix.match(/pmUrg[TG]\(/g) || []).length + '곳)');
 const bad2 = R.filter((x) => !x).length;
 console.log(bad2 ? '실패 ' + bad2 : '모두 정상 ' + R.length);
 process.exit(bad2 ? 1 : 0);
