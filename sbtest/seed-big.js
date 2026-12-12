@@ -31,10 +31,11 @@ for (let i = 1; i <= 150; i++) {
 }
 call('adm_createDriver', [tok, { name: '대표', loginId: 'boss', driverType: '고정', phone: '010-9999-0001', schCampId: routes[0][0], baseRoute: '' }]);
 ev("var o = driverByLogin_('boss'); writeFields_(SH.DRIVERS, o._row, { title: '대표' }); forgetDriver_(o); 1");
-const drv = call('adm_listDrivers', [tok]).rows.filter((d) => d.name !== '대표'); const ids = drv.map((d) => d.id);
+const drv = call('adm_listDrivers', [tok]).rows.filter((d) => d.name !== '대표');
+drv.forEach((d, i) => { if (i % 6 === 2) ev("var o = driverById_('" + d.id + "'); writeFields_(SH.DRIVERS, o._row, { fixedOff: '일' }); forgetDriver_(o); 1"); }); const ids = drv.map((d) => d.id);
 // 스케줄 11/01 ~ 12/31
 const days = []; for (let t = Date.parse('2026-11-01T00:00:00Z'); t <= Date.parse('2026-12-31T00:00:00Z'); t += 864e5) days.push(new Date(t).toISOString().slice(0, 10));
-const VAL = (i, d) => { const k = (i * 7 + d * 3) % 23; if (k === 0) return '휴무'; if (k === 5) return '결근'; if (k === 9 && i % 5 === 4) return routes[(i + d) % routes.length][1]; if (k === 13 && i % 4 === 1) return routes[(i + d) % routes.length][1] + '(1회전)+지원 · 오후 반차 요청 · 캠프 확인 필요'; if (i % 7 === 4) return d % 3 ? '백업' : '휴무'; return (i + d) % 7 ? '출근' : '휴무'; };
+const VAL = (i, d) => { if (i % 6 === 2 && d >= 45) return ''; const k = (i * 7 + d * 3) % 23; if (k === 0) return '휴무'; if (k === 5) return '결근'; if (k === 9 && i % 5 === 4) return routes[(i + d) % routes.length][1]; if (k === 13 && i % 4 === 1) return routes[(i + d) % routes.length][1] + '(1회전)+지원 · 오후 반차 요청 · 캠프 확인 필요'; if (i % 7 === 4) return d % 3 ? '백업' : '휴무'; return (i + d) % 7 ? '출근' : '휴무'; };
 for (let s = 0; s < ids.length; s += 20) {
   const ch = []; ids.slice(s, s + 20).forEach((id, j) => days.forEach((d, n) => ch.push({ row: id, date: d, value: VAL(s + j, n), old: '' })));
   call('adm_schSave', [tok, ch]);
