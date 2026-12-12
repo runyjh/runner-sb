@@ -29,7 +29,9 @@ for (let i = 1; i <= 150; i++) {
   const r = routes[(i - 1) % routes.length];
   call('adm_createDriver', [tok, { name: LONG[i] || '기사' + i, loginId: 'drv' + String(i).padStart(3, '0'), driverType: TY[i % TY.length], phone: '010-' + String(3000 + i) + '-' + String(1000 + i * 7).slice(-4), schCampId: r[0], baseRoute: TY[i % TY.length] === '백업' ? '' : (i % 9 === 0 ? r[1] + ',' + routes[i % routes.length + 1 >= routes.length ? 0 : i % routes.length + 1][1] : r[1]) }]);
 }
-const drv = call('adm_listDrivers', [tok]).rows; const ids = drv.map((d) => d.id);
+call('adm_createDriver', [tok, { name: '대표', loginId: 'boss', driverType: '고정', phone: '010-9999-0001', schCampId: routes[0][0], baseRoute: '' }]);
+ev("var o = driverByLogin_('boss'); writeFields_(SH.DRIVERS, o._row, { title: '대표' }); forgetDriver_(o); 1");
+const drv = call('adm_listDrivers', [tok]).rows.filter((d) => d.name !== '대표'); const ids = drv.map((d) => d.id);
 // 스케줄 11/01 ~ 12/31
 const days = []; for (let t = Date.parse('2026-11-01T00:00:00Z'); t <= Date.parse('2026-12-31T00:00:00Z'); t += 864e5) days.push(new Date(t).toISOString().slice(0, 10));
 const VAL = (i, d) => { const k = (i * 7 + d * 3) % 23; if (k === 0) return '휴무'; if (k === 5) return '결근'; if (k === 9 && i % 5 === 4) return routes[(i + d) % routes.length][1]; if (k === 13 && i % 4 === 1) return routes[(i + d) % routes.length][1] + '(1회전)+지원 · 오후 반차 요청 · 캠프 확인 필요'; if (i % 7 === 4) return d % 3 ? '백업' : '휴무'; return (i + d) % 7 ? '출근' : '휴무'; };
@@ -52,6 +54,13 @@ console.error('[seed] stl import', im && im.ok, raw.length, 'rows');
 const isu = ['미입차', '병가', '물량조율', '노쇼'];
 for (let i = 0; i < 40; i++) call('adm_schIssueSave', [tok, { driverId: ids[(i * 3) % ids.length], date: days[30 + (i % 25)], end: days[30 + (i % 25)], result: isu[i % 4], cut: isu[i % 4] === '물량조율' ? routes[i % routes.length][1] : '', kind: '기타', reason: i % 5 ? '시험 사유 ' + i : '아침 6시 연락 두절 후 9시에 연락 옴 · 차량 고장으로 견인 중이라고 함 · 대체 기사 투입 요청했으나 캠프에서 물량 일부 회수함 · 다음 주 재발 시 경고 예정', force: true }]);
 for (let i = 0; i < 25; i++) { const a = (i * 5) % 150, b = (i * 5 + 3) % 150, r = routes[a % routes.length]; call('adm_pmCreate', [tok, { posterId: ids[a], toId: '', mode: 'open', kind: i % 3 ? '야간' : '주간', date: days[42 + (i % 15)], campId: r[0], route: r[1], price: '', okLow: true }]); }
+// 노선 정보 글 (기사앱 내 캠프에서 쓴 것처럼)
+ev("var c = rnCampOf_('" + camps[0] + "'); var t = nowText_(); ['200A','200A','201B',''].forEach(function (rt, i) { appendObj_(SH.RNOTE, { id: uniqId_('N'), campId: c.id, campName: c.name, route: rt, text: rt ? rt + ' 3번 게이트 뒤쪽 아파트는 경비실에 먼저 말하고 들어가야 함 · 주차는 지하 2층' : '캠프 전체: 새벽 5시 이후 입차 줄이 길어요', photos: '', authorId: '', author: '기사' + (i + 1), status: RN_ST.OPEN, createdAt: t, updatedAt: t }); }); 1");
+// 배차 확정 품앗이 (받는 기사가 그날 휴무인 경우만)
+{ let n = 0; for (let k = 0; k < 150 && n < 12; k++) { const giver = k, dIdx = 42 + (k % 15); if (VAL(giver, dIdx) !== '출근') continue;
+  const cand = [...Array(150).keys()].find((j) => j !== giver && routes[j % routes.length][0] === routes[giver % routes.length][0] && VAL(j, dIdx) === '휴무');
+  if (cand == null) continue; const r = routes[giver % routes.length];
+  const x = call('adm_pmCreate', [tok, { posterId: ids[giver], toId: ids[cand], mode: 'confirm', kind: '야간', date: days[dIdx], campId: r[0], route: r[1], price: '', okLow: true }]); if (x && x.ok) n++; } console.error('[seed] pm confirm', n); }
 for (let i = 0; i < 12; i++) call('adm_noticeSave', [tok, { title: '공지 ' + (i + 1) + (i === 2 ? ' 12월 피크 출근 안내와 노선 변경' : ''), body: ('내용 ' + i + ' · 피크 기간 출근 시간과 노선 변경, 프레시백 회수 기준 안내입니다. ').repeat(i === 2 ? 8 : 1), important: i < 2, target: '' }]);
 for (let i = 0; i < 10; i++) call('adm_memoSave', [tok, { date: days[35 + i], content: i % 3 ? '업무 메모 ' + i : '업무 메모 ' + i + ' · 캠프 담당자와 통화: 다음 주 물량 증가 예정, 백업 기사 2명 추가 배정 필요, 정산 대조표 다시 확인하고 세금계산서 발행 일정도 맞춰야 함. '.repeat(3) }]);
 const st = S.books.main.tabs.find((t) => t.name === 'sessions'); st.rows.splice(1);
