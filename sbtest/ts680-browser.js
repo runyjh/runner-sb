@@ -16,6 +16,8 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(x.prev === '◀' && x.today === '오늘' && /^\d+\.\d+ – \d+\.\d+$/.test(x.title), '2 ◀ 기간 ▶ 오늘 ' + JSON.stringify([x.prev, x.today, x.title]));
   ok(/^출근 \d+/.test(x.h), '3 날짜 머리 출근 N ' + x.h);
   ok(x.bg === 'rgb(255, 255, 255)', '4 출근 칸 흰 바탕 ' + x.bg);
+  const sel = await p.evaluate(() => { const c = document.querySelector('#sGrid td.c.k-work.dup') || document.querySelector('#sGrid td.c.k-work'); c.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); c.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 })); return new Promise((res) => setTimeout(() => { const t = document.querySelector('#sGrid td.c.sel, #sGrid td.c.act'); res(t ? getComputedStyle(t).boxShadow + ' | ' + getComputedStyle(t).outlineStyle : 'none'); }, 300)); });
+  ok(/9999px|solid/.test(sel), '4b 고른 칸 표시 그대로 (' + sel.slice(0, 60) + ')');
   const t0 = x.title; await p.click('#sNext'); await p.waitForTimeout(3000); x = await s();
   ok(x.title !== t0 && /–/.test(x.title), '5 ▶ 누르면 기간이 바뀜 ' + t0 + ' → ' + x.title);
   await p.click('#sMode button[data-mode="month"]'); await p.waitForTimeout(3500); x = await s();
