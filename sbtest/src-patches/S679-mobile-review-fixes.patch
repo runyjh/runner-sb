@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 1bb70b7..eec43db 100644
+index 1bb70b7..f5bfd86 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -14312,6 +14312,7 @@
@@ -63,7 +63,7 @@ index 1bb70b7..eec43db 100644
      const paint = () => {
        const ns = (SMB_RI.cache[id] || {}).notes || [], rts = [...new Set(ns.map((n) => n.route || ''))].sort();
        const f = SMB_RI.f !== null && rts.includes(SMB_RI.f) ? SMB_RI.f : null, shown = f === null ? ns : ns.filter((n) => (n.route || '') === f);
-@@ -14424,11 +14427,12 @@
+@@ -14424,11 +14427,14 @@
          '<div class="smb-rif"><button type="button" data-smbrif=""' + (f === null ? ' class="on"' : '') + '>전체 ' + ns.length + '</button>' + rts.map((k) => '<button type="button" data-smbrif="' + esc(k || '*') + '"' + (f === k ? ' class="on"' : '') + '>' + esc(k || '캠프 전체') + '</button>').join('') + '</div>' +
          shown.slice(0, 60).map((n) => '<div class="smb-note"><b>' + esc(n.route || '캠프 전체') + '</b><p>' + esc(n.text) + '</p><small>' + esc(n.author || '') + (n.at ? ' · ' + esc(String(n.at).slice(5, 16)) : '') + ((n.photos || []).length ? ' · 📷 ' + n.photos.length : '') + '</small></div>').join('');
      };
@@ -75,8 +75,10 @@ index 1bb70b7..eec43db 100644
 +    if (SMB_RI.cache[id]) paint(); else body.innerHTML = '<p class="smb-hint">불러오는 중…</p>';
 +    if ((SMB_RI.cache[id] && Date.now() - SMB_RI.cache[id].at < 60000) || SMB_RI.busy[id]) return; // (S679) 불러오는 중이면 한 번만
 +    SMB_RI.busy[id] = 1;
-+    api('adm_routeNotes', id).finally(() => { delete SMB_RI.busy[id]; }).then((r) => { if (!r || !r.ok) { if (!SMB_RI.cache[id]) body.innerHTML = '<p class="smb-hint">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</p>'; return; }
-+      SMB_RI.cache[id] = { at: Date.now(), notes: (r.notes || []).filter((n) => !n.hidden) }; if (body.isConnected) paint(); else { const cur = $('#smbRi'); if (cur && cur.dataset.camp === id && cur.open) smbRiLoad(cur); } }).catch(() => { if (!SMB_RI.cache[id] && body.isConnected) body.innerHTML = '<p class="smb-hint">불러오지 못했습니다.</p>'; });
++    const now = () => { if (body.isConnected) return body; const cur = $('#smbRi'); return cur && cur.dataset.camp === id ? cur.querySelector('.smb-ri') : null; }; // (S679) 그사이 다시 그려졌으면 새 칸에
++    const fail = (m) => { const t = now(); if (!SMB_RI.cache[id] && t) t.innerHTML = '<p class="smb-hint">' + esc(m || '불러오지 못했습니다.') + '</p>'; };
++    api('adm_routeNotes', id).finally(() => { delete SMB_RI.busy[id]; }).then((r) => { if (!r || !r.ok) return fail(r && r.msg);
++      SMB_RI.cache[id] = { at: Date.now(), notes: (r.notes || []).filter((n) => !n.hidden) }; if (body.isConnected) paint(); else { const cur = $('#smbRi'); if (cur && cur.dataset.camp === id && cur.open) smbRiLoad(cur); } }).catch(() => fail());
    }
    window.__schMob = () => { if (SD.dates.length && !$('#view-sched').classList.contains('hidden')) paintMob(); };
    const isWorkDayCell = (v) => { const s = String(v || '').trim(); return !!s && s !== '휴가' && !['휴무', '용차', '병가', '퇴사', '미입차', '노쇼', '업무'].some((w) => s.includes(w)); };
