@@ -1,0 +1,82 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 1bb70b7..eec43db 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -14312,6 +14312,7 @@
+     let html = top;
+     const myPick = (cur) => '<select class="inp" id="smbMyPick" aria-label="내 줄 고르기" style="width:100%"><option value="">— 내 이름을 골라 주세요 —</option>' + SD.drivers.filter((x) => !x.ex && x.status === '승인').sort((x, y) => (isStaffRow(y) ? 1 : 0) - (isStaffRow(x) ? 1 : 0) || koSort(x.name, y.name)).map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.name + (x.title || (TITLES.includes(x.type) ? x.type : '') ? ' ' + (x.title || x.type) : ' · ' + (shortCamp(x.camp || '') || '-'))) + '</option>').join('') + '</select>';
+     if (myNone) { box.innerHTML = '<div class="smb-card"><div class="smb-dh">내 스케줄</div><p class="smb-hint" style="margin:6px 0 10px">이 관리자 계정과 아이디 · 이름이 같은 기사 줄을 찾지 못했습니다. 아래에서 본인 이름을 한 번 골라 두면 이 휴대폰에서는 계속 그 줄이 내 스케줄로 보입니다.</p>' + myPick('') + '<button type="button" class="btn ghost" data-smbmng style="width:100%;margin-top:10px">기사 스케줄 관리로 가기</button></div>'; return; }
++    if (sMob === 'camp' && !camps.length) { box.innerHTML = top + '<div class="smb-card"><p class="smb-hint">캠프가 없습니다.</p></div>'; return; } // (S679) 캠프 0개면 다시 그리기 반복 없이
+     if (sMob === 'camp') {
+       if (!sf.camp || !camps.some((c) => c.id === sf.camp)) { const M0 = myDrv(), mc = M0 && !isStaffRow(M0) ? camps.find((c) => shortCamp(c.name) === shortCamp(M0.camp || '')) : null; /* (S676) 직함자(대표 등)는 관리자 묶음 대신 첫 캠프부터 */ sf.camp = sCampKeep && camps.some((c) => c.id === sCampKeep) ? sCampKeep : mc ? mc.id : camps.length ? camps[0].id : ''; $('#sCamp').value = sf.camp; return renderSched(); }
+       const C = camps.find((c) => c.id === sf.camp), cs = shortCamp(C.name);
+@@ -14337,7 +14338,7 @@
+       const wkOf = (dt) => rows.filter((r) => (!r.seg || segIn(r.seg, dt)) && (isWorkDayCell(sget(r.row, dt)) || !!cellNorm(sget(r.row, dt), r.row, dt) || (pmMark(r.row, dt) && /받음|◀/.test(pmLabel(r, dt, pmMark(r.row, dt)))))).length;
+       html += '<div class="smb-pick"><select class="inp" id="smbCamp" aria-label="캠프">' + camps.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sf.camp ? ' selected' : '') + '>' + esc(shortCamp(c.name)) + '</option>').join('') + '</select></div>' +
+         '<div class="smb-cal">' + nav(cs) + '<div class="smb-sum">기사 ' + new Set(rows.filter((r) => !r.d.ex).map((r) => r.d.id)).size + '명</div>' +
+-        grid((dt, i) => { const mi = miOf(i).length, w = wkOf(dt), b = bkOf(i).length; const du = duOf(i).length; return (mi ? '<span class="mi">미입차 ' + mi + '</span>' : '') + (du ? '<span class="mi">중복 ' + du + '</span>' : '') + '<span>근무 ' + w + '</span>' + (b ? '<span class="bk">백업 ' + b + '</span>' : '') + qOf(dt) + (rows.some((r) => instOf(r.row, dt)) ? '<span>📌</span>' : '') + (rows.some((r) => pmTipList(r, dt).length) ? '<span title="품앗이 배차 확정">✅</span>' : ''); }) + '</div>';
++        grid((dt, i) => { const mi = miOf(i).length, w = wkOf(dt), b = bkOf(i).length; const du = duOf(i).length; return (mi ? '<span class="mi">미입차 ' + mi + '</span>' : '') + (du ? '<span class="mi">중복 ' + du + '</span>' : '') + '<span>근무 ' + w + '</span>' + (b ? '<span class="bk">백업 ' + b + '</span>' : '') + qOf(dt) + (rows.some((r) => instOf(r.row, dt)) ? '<span>📌</span>' : '') + (rows.some((r) => (!r.seg || segIn(r.seg, dt)) && pmTipList(r, dt).length) ? '<span title="품앗이 배차 확정">✅</span>' : ''); }) + '</div>';
+       const MY = myDrv(), myId = MY ? MY.id : '';
+       const list = rows.filter((r) => !r.seg || segIn(r.seg, d)).map((r, i) => [r, i]).sort((a, b) => (b[0].d.id === myId ? 1 : 0) - (a[0].d.id === myId ? 1 : 0) || a[1] - b[1]).map((x) => x[0]);
+       const UN = unassignedRoutes()[sf.camp] || [];
+@@ -14364,7 +14365,7 @@
+         dates.forEach((dt) => { const r = mobRowFor(D.id, dt); if (!r) return; const v = sget(r.row, dt); if (!v) return; if (/^용차/.test(v)) cnt.y++; else if (/병가/.test(v)) cnt.s++; else if (/미입차|노쇼/.test(v)) cnt.m++; else if (/휴무|휴가/.test(v)) cnt.o++; else if (isWorkDayCell(v) || cellNorm(v, r.row)) cnt.w++; });
+         const nPl = dates.filter((dt) => { const r = mobRowFor(D.id, dt); return r && mobCell(r, dt).kind === 'none' && (mobPlan(r, dt) || {}).v; }).length;
+         html += '<div class="smb-cal' + (nPl ? ' haspl' : '') + '">' + nav(D.name + (D.title || (TITLES.includes(D.type) ? D.type : '') ? ' ' + (D.title || D.type) : '')) + '<div class="smb-sum">근무 ' + cnt.w + '일 · 쉬는 날 ' + cnt.o + '일' + (cnt.s ? ' · 병가 ' + cnt.s + '일' : '') + (cnt.m ? ' · 미입차 ' + cnt.m + '일' : '') + (cnt.y ? ' · 용차 ' + cnt.y + '일' : '') + (nPl ? ' · <b style="color:#475569">예정 ' + nPl + '일</b>' : '') + '</div>' +
+-          grid((dt) => { const r = mobRowFor(D.id, dt); if (!r) return ''; const c = mobCell(r, dt), pl = c.kind === 'none' ? mobPlan(r, dt) : null; return (pl ? '<span class="v pl ' + (pl.v === '출근' ? 'k-work' : pl.v ? 'k-off' : 'none') + '">' + esc(pl.v === '출근' ? mobBase(r, dt) || '출근' : pl.v === '고정휴무' ? '휴무' : pl.v || '미정') + '</span>' : '<span class="v ' + c.kind + '">' + pmi(esc(c.kind === 'none' ? '·' : c.top)) + '</span>') + (pmTipList(r, dt).length ? '<span title="품앗이 배차 확정">✅</span>' : '') + mobQty(r, dt, c) + (c.sub && c.kind !== 'k-yong' ? '<span class="sb">서브</span>' : '') + (instOf(r.row, dt) ? '<span>' + (r.staff ? '📅' : '📌') + '</span>' : '') + (isStaffRow(D) ? mmoMark(dt) : ''); }) + '</div>';
++          grid((dt) => { const r = mobRowFor(D.id, dt); if (!r) return ''; const c = mobCell(r, dt), pl = c.kind === 'none' ? mobPlan(r, dt) : null; return (pl ? '<span class="v pl ' + (pl.v === '출근' ? 'k-work' : pl.v ? 'k-off' : 'none') + '">' + esc(pl.v === '출근' ? mobBase(r, dt) || '출근' : pl.v === '고정휴무' ? '휴무' : pl.v || '미정') + '</span>' : '<span class="v ' + c.kind + '">' + pmi(esc(c.kind === 'none' ? '·' : c.top)) + '</span>') + (pmTipList(r, dt).length ? '<span title="품앗이 배차 확정">✅</span>' : '') + mobQty(r, dt, c, pl) + (c.sub && c.kind !== 'k-yong' ? '<span class="sb">서브</span>' : '') + (instOf(r.row, dt) ? '<span>' + (r.staff ? '📅' : '📌') + '</span>' : '') + (isStaffRow(D) ? mmoMark(dt) : ''); }) + '</div>';
+         const r = mobRowFor(D.id, d);
+         if (r) {
+           const Dd = drvAt(rowDrv(r.row), d) || r.d || D; // 그날의 캠프 · 담당 노선 (노선 변경 · 이관 전후가 다름)
+@@ -14396,10 +14397,11 @@
+   }
+   /** (S677) 한 달 달력 '예정' 칸 — 기사앱 내 스케줄 예정(SchPlan.gs)과 같은 규칙 · [빈칸 자동 채우기]와 같음: 오늘 이후 빈칸 · 고정·품앗이 = 출근/고정휴무 · 백업 = 고정휴무 요일만 (나머지 미정) */
+   function mobPlan(r, dt) {
+-    const d = r.d; if (!d || r.staff || d.ex || d.status !== '승인' || dt < (SD.today || ymdLocal(new Date())) || /용차/.test(d.baseRoute || '') || drvGone(d, dt)) return null;
++    const d0 = r.d; if (!d0 || r.staff || d0.ex || d0.status !== '승인' || dt < (SD.today || ymdLocal(new Date())) || drvGone(d0, dt)) return null;
++    const d = drvAt(rowDrv(r.row), dt) || d0; // (S679) 그날 기준 유형 · 노선 · 고정휴무 (노선 변경 · 이관 전후)
++    if (/용차/.test(d.baseRoute || '') || !(d.type === '고정' || d.type === '품앗이' || d.type === '백업' || /백업/.test(d.baseRoute || ''))) return null; // [빈칸 자동 채우기]와 같은 대상만
+     if (pmMark(r.row, dt) || pmTipList(r, dt).length) return null;
+     const backup = d.type === '백업' || /백업/.test(d.baseRoute || '') || !d.baseRoute;
+-    if (!backup && d.type !== '고정' && d.type !== '품앗이') return null;
+     const off = d.fixedOff ? parseOffDays(d.fixedOff) : [], p = dt.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+     if (off && off.includes(dow)) return { v: '고정휴무' };
+     if (!backup && off !== null) return { v: '출근' };
+@@ -14407,16 +14409,17 @@
+   }
+   const mobBase = (r, dt) => { const Dd = drvAt(rowDrv(r.row), dt) || r.d || {}; return Dd.baseRoute && /^\d/.test(Dd.baseRoute) ? groupRoutes(baseCodes(Dd)) : ''; };
+   /** (S677) 한 달 달력 칸의 그날 물량 (기사앱 한 달 달력과 같게: 출근 · 품앗이 받은 날 노선의 전월 요일 평균 합계) */
+-  function mobQty(r, dt, c) {
+-    const pl = c.kind === 'none' ? mobPlan(r, dt) : null;
++  function mobQty(r, dt, c, pl0) {
++    const pl = pl0 !== undefined ? pl0 : c.kind === 'none' ? mobPlan(r, dt) : null;
+     const rt = c.kind === 'pmk' ? c.pmRoute : c.kind === 'k-work' || c.kind === 'k-other' ? (c.top === '출근' ? mobBase(r, dt) : c.top) : pl && pl.v === '출근' ? mobBase(r, dt) : '';
+     const L = rt ? vqmOfDay(r, dt, rt).filter((x) => x.q != null) : [];
+     return L.length ? '<em class="vq">' + L.reduce((a, x) => a + x.q, 0).toLocaleString('ko-KR') + '개</em>' : '';
+   }
+-  const SMB_CT = { open: false }, SMB_RI = { open: false, cache: {}, f: null }; // f: null = 전체 · '' = 캠프 전체 글 · 노선 코드
++  const SMB_CT = { open: false }, SMB_RI = { open: false, cache: {}, f: null, fc: '', busy: {} }; // f: null = 전체 · '' = 캠프 전체 글 · 노선 코드
+   /** (S676) 캠프 노선 정보: 기사들이 기사앱 내 캠프에 남긴 노선 글 (숨긴 글 제외) · 노선 칩으로 거르기 */
+   function smbRiLoad(det) {
+     const id = det.dataset.camp, body = det.querySelector('.smb-ri'); if (!id || !body) return;
++    if (SMB_RI.fc !== id) { SMB_RI.fc = id; SMB_RI.f = null; } // (S679) 캠프 바꾸면 노선 거르기는 '전체'로
+     const paint = () => {
+       const ns = (SMB_RI.cache[id] || {}).notes || [], rts = [...new Set(ns.map((n) => n.route || ''))].sort();
+       const f = SMB_RI.f !== null && rts.includes(SMB_RI.f) ? SMB_RI.f : null, shown = f === null ? ns : ns.filter((n) => (n.route || '') === f);
+@@ -14424,11 +14427,12 @@
+         '<div class="smb-rif"><button type="button" data-smbrif=""' + (f === null ? ' class="on"' : '') + '>전체 ' + ns.length + '</button>' + rts.map((k) => '<button type="button" data-smbrif="' + esc(k || '*') + '"' + (f === k ? ' class="on"' : '') + '>' + esc(k || '캠프 전체') + '</button>').join('') + '</div>' +
+         shown.slice(0, 60).map((n) => '<div class="smb-note"><b>' + esc(n.route || '캠프 전체') + '</b><p>' + esc(n.text) + '</p><small>' + esc(n.author || '') + (n.at ? ' · ' + esc(String(n.at).slice(5, 16)) : '') + ((n.photos || []).length ? ' · 📷 ' + n.photos.length : '') + '</small></div>').join('');
+     };
+-    if (SMB_RI.cache[id]) paint(); else body.innerHTML = '<p class="smb-hint">불러오는 중…</p>';
+-    if (SMB_RI.cache[id] && Date.now() - SMB_RI.cache[id].at < 60000) return;
+-    api('adm_routeNotes', id).then((r) => { if (!r || !r.ok) { if (!SMB_RI.cache[id]) body.innerHTML = '<p class="smb-hint">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</p>'; return; }
+-      SMB_RI.cache[id] = { at: Date.now(), notes: (r.notes || []).filter((n) => !n.hidden) }; if (body.isConnected) paint(); }).catch(() => { if (!SMB_RI.cache[id] && body.isConnected) body.innerHTML = '<p class="smb-hint">불러오지 못했습니다.</p>'; });
+     body.onclick = (e) => { const b = e.target.closest('[data-smbrif]'); if (!b) return; const k = b.dataset.smbrif; SMB_RI.f = k === '' ? null : k === '*' ? '' : k; paint(); };
++    if (SMB_RI.cache[id]) paint(); else body.innerHTML = '<p class="smb-hint">불러오는 중…</p>';
++    if ((SMB_RI.cache[id] && Date.now() - SMB_RI.cache[id].at < 60000) || SMB_RI.busy[id]) return; // (S679) 불러오는 중이면 한 번만
++    SMB_RI.busy[id] = 1;
++    api('adm_routeNotes', id).finally(() => { delete SMB_RI.busy[id]; }).then((r) => { if (!r || !r.ok) { if (!SMB_RI.cache[id]) body.innerHTML = '<p class="smb-hint">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</p>'; return; }
++      SMB_RI.cache[id] = { at: Date.now(), notes: (r.notes || []).filter((n) => !n.hidden) }; if (body.isConnected) paint(); else { const cur = $('#smbRi'); if (cur && cur.dataset.camp === id && cur.open) smbRiLoad(cur); } }).catch(() => { if (!SMB_RI.cache[id] && body.isConnected) body.innerHTML = '<p class="smb-hint">불러오지 못했습니다.</p>'; });
+   }
+   window.__schMob = () => { if (SD.dates.length && !$('#view-sched').classList.contains('hidden')) paintMob(); };
+   const isWorkDayCell = (v) => { const s = String(v || '').trim(); return !!s && s !== '휴가' && !['휴무', '용차', '병가', '퇴사', '미입차', '노쇼', '업무'].some((w) => s.includes(w)); };
