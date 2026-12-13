@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 7d93fea..517ef70 100644
+index 7d93fea..e766cf6 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -768,6 +768,12 @@
@@ -29,7 +29,7 @@ index 7d93fea..517ef70 100644
    html:not(.m) .pg-help, html:not(.m) #sLegend, html:not(.m) .slg2, html:not(.m) #sLgBtn { display: none !important; }
    html:not(.m) #stFinSw { display: none !important; } /* 정산서 · 매입·매출은 왼쪽 메뉴 줄로 */
 +  /* (S686) 설정 카드 (PC): 3칸 · 큰 카드 · Y/N = 스위치 · 단위 · 설명 줄 없음 · 산재·고용 미리 계산 */
-+  html:not(.m) .cf-grid { grid-template-columns: repeat(auto-fill, minmax(max(330px, calc((100% - 32px) / 3)), 1fr)); gap: 16px; }
++  html:not(.m) .cf-grid { grid-template-columns: repeat(auto-fill, minmax(max(330px, calc((100% - 34px) / 3)), 1fr)); gap: 16px; }
 +  html:not(.m) .cf-card { border: 1px solid var(--rn-line); border-radius: var(--rn-r3); padding: 18px 20px 8px; }
 +  html:not(.m) .cf-card h4 { font-size: 16px; font-weight: 800; color: var(--rn-ink); margin: 0 0 8px; }
 +  html:not(.m) .cf-card h4 small, html:not(.m) .cf-l small { display: none; }
@@ -124,23 +124,23 @@ index 7d93fea..517ef70 100644
 +  function cfPreview() {
 +    const el = $('#cfPv'); if (!el || !STX.table || STX.table.name !== 'config') return;
 +    const v = (re) => { const r = STX.edRows.find((x) => re.test(String(x.label || ''))); return r ? String(r.value == null ? '' : r.value) : ''; };
-+    const num = (x) => { const t = String(x).replace(/[,\s원₩]/g, ''); const n = Number(t.replace(/%$/, '')); return isFinite(n) ? (/%$/.test(t) ? n / 100 : n) : NaN; }; // 못 읽는 값 = NaN → '—'
++    const num = (x) => { const t = String(x).replace(/[,\s원₩]/g, ''); const u = t.replace(/%$/, ''); if (!u) return NaN; const n = Number(u); return isFinite(n) ? (/%$/.test(t) ? n / 100 : n) : NaN; }; // 못 읽는 값 = NaN → '—'
 +    const rate = (x, d) => { const t = String(x).trim(); if (!t) return d; const n = num(t); return /%$/.test(t.replace(/\s/g, '')) ? n : n > 1 ? n / 100 : n; };
 +    const f10 = (x) => isNaN(x) ? NaN : x > 0 ? Math.floor(x / 10 + 1e-9) * 10 : 0;
 +    const base = 2000000, exp = rate(v(/^필요경비 공제율/), 0.346), san = rate(v(/^산재보험료율/), 0.0176) + rate(v(/^출퇴근재해 요율/), 0), goy = rate(v(/^고용보험료율/), 0.016);
-+    const gmin = num(v(/^고용보험 적용 최저/) || '800000'), rr = Math.min(0.95, Math.max(0, rate(v(/^러너 부담률/), 0.5))), dr = 1 - rr;
++    const gmin = num(v(/^고용보험 적용 최저/).trim() || '800000'), rr = Math.min(0.95, Math.max(0, rate(v(/^러너 부담률/), 0.5))), dr = 1 - rr;
 +    const bosu = base * (1 - exp), sD = f10(bosu * san * dr), gD = isNaN(gmin) || isNaN(goy) ? NaN : bosu < gmin ? 0 : f10(bosu * goy * dr), sR = f10(bosu * san * rr), gR = isNaN(gmin) || isNaN(goy) ? NaN : bosu < gmin ? 0 : f10(bosu * goy * rr);
 +    const w = (n) => isFinite(n) && !(bosu < 0) ? Math.round(n).toLocaleString('ko-KR') : '—';
-+    el.innerHTML = '<div class="cf-pvh"><span>정산 ' + w(base) + '원</span><span>보수 ' + w(bosu) + '원</span></div>' +
++    el.innerHTML = '<div class="cf-pvh"><span>정산 ' + base.toLocaleString('ko-KR') + '원</span><span>보수 ' + w(bosu) + '원</span></div>' +
 +      '<div><span>기사 공제</span><span>산재 <b>' + w(sD) + '</b> · 고용 <b>' + w(gD) + '</b></span></div>' +
 +      '<div><span>러너 부담</span><span>산재 <b>' + w(sR) + '</b> · 고용 <b>' + w(gR) + '</b></span></div>';
 +  }
 +  $('#stEditor').addEventListener('click', (e) => { // (S686) Y/N 스위치 → 옆의 같은 Y/N 고르기 값을 바꾸고 change (저장 방식 그대로)
 +    const tg = e.target.closest('.cf-tg'); if (!tg || tg.disabled) return;
 +    const sel = tg.parentElement.querySelector('select.cf-yn'); if (!sel) return;
-+    sel.value = sel.value === 'Y' ? 'N' : 'Y'; // 고르기에 보이는 값 기준 (빈 값이면 고르기는 Y 로 보임)
-+    tg.setAttribute('aria-checked', sel.value === 'Y' ? 'true' : 'false'); tg.classList.add('dirty');
-+    sel.dispatchEvent(new Event('change', { bubbles: true }));
++    sel.value = /^y/i.test(sel.value.trim()) ? 'N' : 'Y'; // 고르기에 보이는 값 기준 (빈 값이면 고르기는 Y 로 보임)
++    tg.setAttribute('aria-checked', sel.value === 'Y' ? 'true' : 'false'); 
++    sel.dispatchEvent(new Event('change', { bubbles: true })); tg.classList.toggle('dirty', sel.classList.contains('dirty'));
 +  });
 +  ['input', 'change'].forEach((ev) => $('#stEditor').addEventListener(ev, () => { if (STX.table && STX.table.name === 'config') cfPreview(); }));
    $('#stEditor').addEventListener('click', (e) => {
