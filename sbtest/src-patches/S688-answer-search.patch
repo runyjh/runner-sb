@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 780c410..a8c2fc7 100644
+index 780c410..0761e7e 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -157,6 +157,12 @@
@@ -7,7 +7,7 @@ index 780c410..a8c2fc7 100644
    .gsbtn { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; margin: 0 0 12px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--gray-weak); color: var(--sub); font-size: 13px; cursor: pointer; text-align: left; }
    .gsbtn:hover { border-color: var(--brand); color: var(--ink); } .gsbtn .gst { flex: 1; } .gsbtn kbd { font: 600 10.5px/1 inherit; border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 3px 5px; color: var(--faint); }
 +  /* (S688) 답 검색: 노선 코드 · 기사 이름을 치면 맨 위에 바로 답 (평균 물량 · 맡은 기사 · 연락처) */
-+  .gs-ans { padding: 12px 16px; border-bottom: 1px solid var(--line); background: #f9fafb; display: grid; gap: 8px; max-height: 42vh; overflow: auto; }
++  .gs-ans:not(.hidden) { display: grid; } .gs-ans { padding: 12px 16px; border-bottom: 1px solid var(--line); background: #f9fafb; gap: 8px; max-height: 42vh; overflow: auto; }
 +  .gs-ac { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-variant-numeric: tabular-nums; }
 +  .gs-ac h5 { margin: 0 0 6px; font-size: 15px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .gs-ac h5 small { color: var(--sub); font-weight: 500; font-size: 12.5px; }
 +  .gs-ac .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; padding: 3px 0; } .gs-ac .kv span { color: var(--sub); flex: 0 0 auto; } .gs-ac .kv b { text-align: right; word-break: keep-all; }
@@ -37,7 +37,7 @@ index 780c410..a8c2fc7 100644
    </div>
  </div>
  <!-- (S517) 이달 예상: 정산서 창(stSlipModal)보다 앞에 둠 → 기사를 누르면 정산서 창이 그 위에 열림 -->
-@@ -20800,8 +20807,62 @@
+@@ -20800,8 +20807,66 @@
        return norm(e.label).startsWith(n) ? 4 : norm(e.label).includes(n) ? 3 : hay.includes(n) ? 2 : 0;
      }
      const hl = (t, q) => { const n = String(q || '').trim(); if (!n || /^[ㄱ-ㅎ\s]+$/.test(n)) return esc(t); const i = String(t).toLowerCase().indexOf(n.toLowerCase()); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + n.length)) + '</mark>' + esc(t.slice(i + n.length)); };
@@ -57,33 +57,37 @@ index 780c410..a8c2fc7 100644
 +      const box = $('#gsAns'); if (!box) return;
 +      const list = (typeof all !== 'undefined' && all) || [];
 +      const tok = String(q || '').toUpperCase().split(/\s+/).filter(Boolean);
-+      const n = norm(q), live = (L) => L.length > 1 ? L.filter((d) => (d.workStatus || '재직') !== '퇴사') : L;
-+      const hit = q && !/^[ㄱ-ㅎ\s]+$/.test(q) ? live(list.filter((d) => norm(d.name) === n || norm(d.loginId) === n)) : [];
++      const n = norm(q), live = (L) => { const a = L.filter((d) => (d.workStatus || '재직') !== '퇴사'); return a.length ? a : L; };
++      const hit = n && !/^[ㄱ-ㅎ\s]+$/.test(q) ? live(list.filter((d) => (d.name && norm(d.name) === n) || (d.loginId && norm(d.loginId) === n))) : [];
 +      const code = hit.length ? '' : tok.find((t) => /^\d{2,4}[A-Z]{1,4}$/.test(t)) || ''; // 숫자만 = 노선 아님 · 기사 이름·아이디가 맞으면 기사 먼저
 +      const cards = [];
 +      if (code) {
 +        if (gsStale()) gsRe(q);
-+        if (!GVOL) { box.innerHTML = '<div class="gs-ac"><h5>' + esc(code) + '</h5><div class="kv"><span>물량</span><b>' + (Date.now() - GVOLerr < 60000 ? '못 불러왔습니다' : '불러오는 중…') + '</b></div></div>'; box.classList.remove('hidden'); return; }
-+        const vol = GVOL.vol || {}, today = new Date(Date.now() + 9 * 36e5).getUTCDay(), rcOf = (k) => String(k).split('|')[1] || '';
++        const whoL = (who) => who.length ? '<div class="kv"><span>기본 노선 기사</span><b>' + esc(who.slice(0, 6).join(', ')) + (who.length > 6 ? ' 외 ' + (who.length - 6) + '명' : '') + '</b></div>' : '';
++        // 같은 캠프 기사만 (캠프가 비어 있는 기사는 어느 캠프에나)
++        const drvOn = (rc, camp) => list.filter((d) => (d.workStatus || '재직') !== '퇴사' && routesOf(d).includes(rc) && (camp == null || !campN(d.schCamp) || campN(d.schCamp) === campN(camp))).map((d) => d.name);
++        if (!GVOL) { box.innerHTML = '<div class="gs-ac"><h5>' + esc(code) + '</h5><div class="kv"><span>물량</span><b>' + (Date.now() - GVOLerr < 60000 ? '못 불러왔습니다' : '불러오는 중…') + '</b></div>' + whoL(drvOn(code, null)) + '</div>'; box.classList.remove('hidden'); return; }
++        const old = gsStale() && Date.now() - GVOLerr < 60000; // 10분 지난 자료를 새로 못 받음
++        const vol = GVOL.vol || {}, today = new Date(Date.now() + 9 * 36e5).getUTCDay(), rcOf = (k) => String(String(k).split('|')[1] || '').toUpperCase();
 +        const keys = Object.keys(vol).filter((k) => rcOf(k) === code);
-+        const keys2 = keys.length ? keys : Object.keys(vol).filter((k) => rcOf(k).startsWith(code)).sort().slice(0, 4);
-+        const drvOn = (rc, camp) => list.filter((d) => (d.workStatus || '재직') !== '퇴사' && routesOf(d).includes(rc) && (camp == null || campN(d.schCamp) === campN(camp))).map((d) => d.name);
++        const keys2 = keys.length ? keys : Object.keys(vol).filter((k) => rcOf(k).startsWith(code)).sort((a, b) => rcOf(a).localeCompare(rcOf(b)) || a.localeCompare(b)).slice(0, 4);
 +        keys2.forEach((k) => {
 +          const v = vol[k], camp = String(k).split('|')[0], rc = rcOf(k);
-+          const who = drvOn(rc, keys2.filter((x) => rcOf(x) === rc).length > 1 ? camp : null); // 같은 코드가 여러 캠프에 있으면 그 캠프 기사만
++          const who = drvOn(rc, camp);
 +          const wd = v.wd && v.wd[today] != null ? v.wd[today] : null;
-+          cards.push('<div class="gs-ac"><h5>' + esc(camp) + ' ' + esc(rc) + '<small>' + esc(ymLab(v.month || GVOL.pm)) + ' 정산 · ' + n0(v.days) + '일</small></h5>' +
++          cards.push('<div class="gs-ac"><h5>' + esc(camp) + ' ' + esc(rc) + '<small>' + esc(ymLab(v.month || GVOL.pm)) + ' 정산 · ' + n0(v.days) + '일' + (old ? ' · 새로 못 받음' : '') + '</small></h5>' +
 +            '<div class="kv"><span>하루 평균</span><b class="big">' + n0(v.avg) + '</b></div>' +
 +            (wd != null ? '<div class="kv"><span>' + WD[today] + '요일 평균</span><b>' + n0(wd) + '</b></div>' : '') +
 +            '<div class="kv"><span>한 달 합계</span><b>' + n0(v.qty) + '</b></div>' +
-+            (who.length ? '<div class="kv"><span>기본 노선 기사</span><b>' + esc(who.slice(0, 6).join(', ')) + (who.length > 6 ? ' 외 ' + (who.length - 6) + '명' : '') + '</b></div>' : '') + '</div>');
++            whoL(who) + '</div>');
 +        });
-+        if (!keys2.length) { const who = drvOn(code, null); cards.push('<div class="gs-ac"><h5>' + esc(code) + '</h5><div class="kv"><span>물량</span><b>정산서에 없는 노선</b></div>' + (who.length ? '<div class="kv"><span>기본 노선 기사</span><b>' + esc(who.slice(0, 6).join(', ')) + (who.length > 6 ? ' 외 ' + (who.length - 6) + '명' : '') + '</b></div>' : '') + '</div>'); }
++        // 정산서에 이 코드가 없으면 (앞이 같은 다른 코드만 있어도) 이 코드의 기본 노선 기사
++        if (!keys.length) { const who = drvOn(code, null); if (who.length || !keys2.length) cards.unshift('<div class="gs-ac"><h5>' + esc(code) + '</h5><div class="kv"><span>물량</span><b>정산서에 없는 노선</b></div>' + whoL(who) + '</div>'); }
 +      } else if (hit.length === 1) {
 +        {
 +          const d = hit[0], rc = routesOf(d)[0] || '';
-+          const ks = GVOL && rc ? Object.keys(GVOL.vol || {}).filter((k) => (String(k).split('|')[1] || '') === rc) : [];
-+          const k1 = ks.find((k) => campN(k.split('|')[0]) === campN(d.schCamp)) || (ks.length === 1 ? ks[0] : null), v = k1 ? GVOL.vol[k1] : null;
++          const ks = GVOL && rc ? Object.keys(GVOL.vol || {}).filter((k) => String(String(k).split('|')[1] || '').toUpperCase() === rc) : [];
++          const k1 = ks.find((k) => campN(k.split('|')[0]) === campN(d.schCamp)) || (!campN(d.schCamp) && ks.length === 1 ? ks[0] : null), v = k1 ? GVOL.vol[k1] : null; // 다른 캠프 평균은 쓰지 않음
 +          if (rc && gsStale()) gsRe(q);
 +          cards.push('<div class="gs-ac"><h5>' + esc(d.name) + '<small>' + esc([d.loginId, d.driverType].filter(Boolean).join(' · ')) + '</small></h5>' +
 +            '<div class="kv"><span>캠프 · 노선</span><b>' + esc([String(d.schCamp || '').replace(/\s*캠프$/, ''), d.baseRoute].filter(Boolean).join(' · ') || '—') + '</b></div>' +
@@ -100,7 +104,7 @@ index 780c410..a8c2fc7 100644
        if (!TOC) TOC = build();
        let list;
        if (!q) list = TOC.slice();
-@@ -20816,7 +20877,7 @@
+@@ -20816,7 +20881,7 @@
          const lab = q ? (e.kind === 'drv' ? hl(e.label, q) : '<span class="gp">' + esc(e.path.split(' › ').slice(0, -1).join(' › ')) + (e.d ? ' › ' : '') + '</span>' + hl(e.label, q)) : esc(e.label);
          html += '<div class="gs-i' + (q ? '' : ' d' + e.d) + (i === cur ? ' on' : '') + '" data-gi="' + i + '" style="--c:' + esc(e.col) + '"><i class="dot"></i><span class="gl">' + (e.kind === 'drv' ? '👤 ' : '') + lab + '</span>' + (e.tag ? '<span class="gt">' + esc(e.tag) + '</span>' : '') + '</div>';
        });
