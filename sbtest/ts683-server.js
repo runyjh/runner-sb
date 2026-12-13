@@ -14,19 +14,23 @@ try {
   var S = function () { return adm_payList('x', M).stamp; };
   adm_paySave('x', M, [{ name: '시험직원A', base: 1000000, free: 0, pension: 10000, health: 20000, care: 3000, employ: 7000, incTax: 5000, locTax: 500, other: 0 }], '확정', S());
   var P = stlPnl_(M, stlResult_(M).summary);
-  out.est = [P.staffIns, P.staffEr, P.staffErPaid, P.net, P.profit - P.runnerIns + P.insGap - P.staff - P.cost];
+  out.est = [P.staffIns, P.staffEr, P.staffErBilled, P.net, P.profit - P.runnerIns + P.insGap - P.staff - P.cost];
   out.fund = stlFund_(M).items.filter(function (x) { return x.key === 'staff'; }).map(function (x) { return x.plan; });
   out.year = adm_stlPnl('x', M).rows.filter(function (r) { return r.month === M; }).map(function (r) { return [r.staffEr, r.net]; });
   out.dash = adm_stlReportYear('x', M).rows.filter(function (r) { return r.month === M; }).map(function (r) { return [r.staffEr, r.opex, r.net]; });
   adm_stlTaxSave('x', M, 'sins|' + M, { amt: '85000', date: '2032-06-10' });
-  var P2 = stlPnl_(M, stlResult_(M).summary); out.paid = [P2.staffEr, P2.staffErPaid, P2.net];
+  var P2 = stlPnl_(M, stlResult_(M).summary); out.paid = [P2.staffEr, P2.staffErBilled, P2.net];
   out.fund2 = stlFund_(M).items.filter(function (x) { return x.key === 'staff'; }).map(function (x) { return x.plan; });
   adm_stlTaxSave('x', M, 'sins|' + M, { amt: '30000', date: '2032-06-10' });
   out.low = stlPnl_(M, stlResult_(M).summary).staffEr;
   adm_stlTaxSave('x', M, 'sins|' + M, { amt: '', date: '' });
-  out.cleared = [stlPnl_(M, stlResult_(M).summary).staffEr, stlPnl_(M, stlResult_(M).summary).staffErPaid];
+  out.cleared = [stlPnl_(M, stlResult_(M).summary).staffEr, stlPnl_(M, stlResult_(M).summary).staffErBilled];
   out.tax = stlTax_(M).items.filter(function (x) { return x.key === 'sins|' + M; }).map(function (x) { return x.est; });
   var P0 = stlPnl_('2032-04', stlResult_('2032-04').summary); out.none = [P0.staffIns, P0.staffEr];
+  stlAppend_('stl_taxpay', [{ key: 'sins|2032-04', kind: '직원 4대보험', amt: '60000', date: '2032-05-10' }]); /* 대장을 나중에 지운 달 */
+  var P4 = stlPnl_('2032-04', stlResult_('2032-04').summary); out.noLedger = [P4.staffEr, P4.staffErBilled, P4.staffErBill];
+  adm_paySave('x', M, [{ name: '시험직원A', base: 1000000, free: 0, pension: -10000, health: -20000, care: 0, employ: 0, incTax: 5000, locTax: 500, other: 0 }], '확정', S());
+  out.neg = stlPnl_(M, stlResult_(M).summary).staffEr;
 } catch (e) { out.err = String(e && e.message || e) + ' ' + String(e && e.stack || '').slice(0, 400); }
 finally { requireAdmin_ = oa; stlResult_ = oR; stlMonths_ = oM; }
 JSON.stringify(out);`);
@@ -43,4 +47,6 @@ JSON.stringify(out);`);
   ok(JSON.stringify(a.cleared) === JSON.stringify([40000, false]), '9 고지 금액 지우면 다시 추정 ' + JSON.stringify(a.cleared));
   ok(JSON.stringify(a.tax) === JSON.stringify([80000]), '10 세금 일정 (근로자분 × 2) 은 그대로 ' + JSON.stringify(a.tax));
   ok(JSON.stringify(a.none) === JSON.stringify([0, 0]), '11 급여대장 없는 달은 0 ' + JSON.stringify(a.none));
+  ok(JSON.stringify(a.noLedger) === JSON.stringify([30000, true, 60000]), '12 급여대장 없는 달에 고지 금액만 있으면 절반 (근로자분을 두 번 빼지 않게) ' + JSON.stringify(a.noLedger));
+  ok(a.neg === 0, '13 근로자분이 음수(상쇄 줄)여도 회사 부담은 0 (순이익이 늘지 않게) ' + a.neg);
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

@@ -24500,7 +24500,7 @@ function stlPnl_(month, sum) {
     qty: t.qty || 0, salesGross: c.supplyCp || 0, salesSupply: c.invSupply != null ? c.invSupply : (c.supplyCp || 0) - (c.lossCp || 0), salesVat: c.invVat != null ? c.invVat : Math.floor(((c.supplyCp || 0) - (c.lossCp || 0)) * 0.1), salesTotal: c.invTotal || 0, loss: c.lossCp || 0, lossSup: c.lossSup || 0, progFee: -(c.vendorCut || 0),
     drvSupply: t.supply || 0, drvVat: t.tax || 0, profit: (t.profit || 0) + (c.vendorCut || 0) + (c.promoBase || 0) + (c.promoRunner || 0),
     insDrv: (t.san || 0) + (t.goy || 0),
-    staff: 0, staffWht: 0, staffNet: 0, staffN: 0, staffIns: 0, staffEr: 0, staffErPaid: false, fixed: 0, fixedVat: 0, fixedN: 0, varCost: 0, varVat: 0, varN: 0, byCat: {}
+    staff: 0, staffWht: 0, staffNet: 0, staffN: 0, staffIns: 0, staffEr: 0, staffErBilled: false, staffErBill: 0, fixed: 0, fixedVat: 0, fixedN: 0, varCost: 0, varVat: 0, varN: 0, byCat: {}
   };
   // 산재·고용 신고 기준
   const cfg = stlCfg_(), rr = Math.min(0.95, Math.max(0, cfg.runner)), dr = 1 - rr;
@@ -24520,10 +24520,15 @@ function stlPnl_(month, sum) {
   o.lossGain = 0; o.surplus = o.otherInc.total;
   const cat = function (k, v) { if (v) o.byCat[k || '기타'] = (o.byCat[k || '기타'] || 0) + v; };
   const payM = payRowsOf_(month), payBy = {}; payM.forEach(function (x) { payBy[x.name] = x; }); // (S643) 직원 급여 메뉴에 그 달 급여가 있으면 그 금액 (근로소득: 4대보험 · 비과세 포함)
-  payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffIns += x.pension + x.health + x.care + x.employ; o.staffN++; }); // (S657) 직원 4대보험 근로자분 (급여대장)
-  // (S683) 직원 4대보험 사업주분 (회사 부담): 세금 일정에 공단 고지 금액을 적었으면 그 금액 − 근로자분, 아니면 근로자분과 같은 금액으로 추정
-  o.staffEr = o.staffIns;
-  stlRead_('stl_taxpay').forEach(function (r) { if (r.key === 'sins|' + month && str_(r.amt) !== '') { o.staffEr = Math.max(0, stlNum_(r.amt) - o.staffIns); o.staffErPaid = true; } });
+  payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffIns += x.pension + x.health + x.care + x.employ; o.staffN++; o.payN = (o.payN || 0) + 1; }); // (S657) 직원 4대보험 근로자분 (급여대장)
+  // (S683) 직원 4대보험 사업주분 (회사 부담) · 귀속월 기준 (세금 일정 「직원 4대보험」 줄과 같은 달)
+  //  고지 금액을 적었으면 그 금액 − 근로자분 (급여대장이 없는 달은 근로자분을 모르므로 고지 금액의 절반 · 세금 일정 추정과 같은 가정), 아니면 근로자분과 같은 금액 (추정)
+  o.staffEr = Math.max(0, o.staffIns);
+  stlRead_('stl_taxpay').forEach(function (r) {
+    if (r.key !== 'sins|' + month || str_(r.amt) === '') return;
+    const bill = stlNum_(r.amt); o.staffErBilled = true; o.staffErBill = bill;
+    o.staffEr = Math.max(0, o.payN ? bill - o.staffIns : Math.round(bill / 2));
+  });
   stlRead_('stl_staff').forEach(function (r) {
     const pay = stlR0_(stlNum_(r.pay));
     if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name]) return; // (S660) 직원마다: 그 달 대장에 있으면 대장, 없으면 직원 탭 월 급여 (이름 바꾸기 · 대장 있는 직원 지우기는 저장에서 막음)
