@@ -24500,7 +24500,7 @@ function stlPnl_(month, sum) {
     qty: t.qty || 0, salesGross: c.supplyCp || 0, salesSupply: c.invSupply != null ? c.invSupply : (c.supplyCp || 0) - (c.lossCp || 0), salesVat: c.invVat != null ? c.invVat : Math.floor(((c.supplyCp || 0) - (c.lossCp || 0)) * 0.1), salesTotal: c.invTotal || 0, loss: c.lossCp || 0, lossSup: c.lossSup || 0, progFee: -(c.vendorCut || 0),
     drvSupply: t.supply || 0, drvVat: t.tax || 0, profit: (t.profit || 0) + (c.vendorCut || 0) + (c.promoBase || 0) + (c.promoRunner || 0),
     insDrv: (t.san || 0) + (t.goy || 0),
-    staff: 0, staffWht: 0, staffNet: 0, staffN: 0, staffIns: 0, fixed: 0, fixedVat: 0, fixedN: 0, varCost: 0, varVat: 0, varN: 0, byCat: {}
+    staff: 0, staffWht: 0, staffNet: 0, staffN: 0, staffIns: 0, staffEr: 0, staffErPaid: false, fixed: 0, fixedVat: 0, fixedN: 0, varCost: 0, varVat: 0, varN: 0, byCat: {}
   };
   // 산재·고용 신고 기준
   const cfg = stlCfg_(), rr = Math.min(0.95, Math.max(0, cfg.runner)), dr = 1 - rr;
@@ -24521,6 +24521,9 @@ function stlPnl_(month, sum) {
   const cat = function (k, v) { if (v) o.byCat[k || '기타'] = (o.byCat[k || '기타'] || 0) + v; };
   const payM = payRowsOf_(month), payBy = {}; payM.forEach(function (x) { payBy[x.name] = x; }); // (S643) 직원 급여 메뉴에 그 달 급여가 있으면 그 금액 (근로소득: 4대보험 · 비과세 포함)
   payM.forEach(function (x) { if (payEmpty_(x)) return; /* (S645 · S646 상쇄 줄은 셈) 이번 달 0원 직원: 직원 탭 월 급여로도 세지 않음 (payBy 에는 있음) */ o.staff += x.base + x.free; o.staffWht += x.incTax + x.locTax; o.staffNet += x.net; o.staffIns += x.pension + x.health + x.care + x.employ; o.staffN++; }); // (S657) 직원 4대보험 근로자분 (급여대장)
+  // (S683) 직원 4대보험 사업주분 (회사 부담): 세금 일정에 공단 고지 금액을 적었으면 그 금액 − 근로자분, 아니면 근로자분과 같은 금액으로 추정
+  o.staffEr = o.staffIns;
+  stlRead_('stl_taxpay').forEach(function (r) { if (r.key === 'sins|' + month && str_(r.amt) !== '') { o.staffEr = Math.max(0, stlNum_(r.amt) - o.staffIns); o.staffErPaid = true; } });
   stlRead_('stl_staff').forEach(function (r) {
     const pay = stlR0_(stlNum_(r.pay));
     if (!r.name || !pay || !stlActiveIn_(r, month) || payBy[r.name]) return; // (S660) 직원마다: 그 달 대장에 있으면 대장, 없으면 직원 탭 월 급여 (이름 바꾸기 · 대장 있는 직원 지우기는 저장에서 막음)
@@ -24541,7 +24544,7 @@ function stlPnl_(month, sum) {
     o.varCost += x.supply; o.varVat += x.vat; o.varN++; cat(r.cat, x.supply);
   });
   o.cost = o.fixed + o.varCost;
-  o.net = o.profit - o.runnerIns + o.insGap - o.staff - o.cost;
+  o.net = o.profit - o.runnerIns + o.insGap - o.staff - o.staffEr - o.cost;
   o.rate = o.salesSupply ? o.net / o.salesSupply : 0;
   o.vatDue = o.salesVat - o.drvVat - o.fixedVat - o.varVat; // 부가세 예상 (매출세액 − 기사 매입세액 − 운영비 매입세액)
   return o;
@@ -24605,7 +24608,7 @@ function adm_stlReportYear(token, month) {
       try { sum = stlResult_(m, false).summary; } catch (e) { sum = null; }
       const p = stlPnl_(m, sum), t = (sum && sum.total) || {}, c = (sum && sum.company) || {};
       return { month: m, closed: p.closed, hasData: p.hasData, qty: p.qty, sales: c.sales || 0, salesSupply: p.salesSupply, loss: p.loss, drvInvoice: t.invoice || 0, drvSupply: p.drvSupply, drvNet: t.net || 0, drivers: (sum && sum.drivers || []).filter(function (d) { return d.invoice || d.net; }).length,
-        profit: p.profit, otherInc: (p.otherInc || {}).total || 0, runnerIns: p.runnerIns, staff: p.staff, cost: p.cost, opex: (p.runnerIns || 0) + (p.staff || 0) + (p.cost || 0), net: p.net, rate: p.rate, vatDue: p.vatDue };
+        profit: p.profit, otherInc: (p.otherInc || {}).total || 0, runnerIns: p.runnerIns, staff: p.staff, staffEr: p.staffEr, cost: p.cost, opex: (p.runnerIns || 0) + (p.staff || 0) + (p.staffEr || 0) + (p.cost || 0), net: p.net, rate: p.rate, vatDue: p.vatDue };
     });
     // 조회월: 캠프별 · 일별 (쿠팡 원천) · 기사 TOP (정산 결과)
     const camps = {}, daily = {}, short = function (v) { return str_(v).replace(/\s*캠프$/, ''); };
@@ -24701,7 +24704,7 @@ function stlFund_(month) {
     const a = alloc[f[1]] || {}, r = rows[f[1]] || {};
     // (S657) 인건비를 쿠팡정산 통장에서 바로 지급하면 실제로 나가는 돈 = 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정에서) · 인건비 통장으로 옮기면 세전 그대로 (그 통장에서 실지급 + 10일 납부)
     const bk = a.bank || roleBank(f[2]), staffDirect = f[0] === 'staff' && (!bk || bk === source);
-    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : f[0] === 'staff' ? pnl.staff + pnl.staffIns : auto[f[0]], pnl.net); // (S658) 인건비 통장으로 옮기면 세전 + 사업주 4대보험 추정 (10일에 그 통장에서 근로자분 + 사업주분이 같이 나감)
+    const plan = stlRuleAmt_(a.rule, staffDirect ? pnl.staffNet : f[0] === 'staff' ? pnl.staff + pnl.staffEr : auto[f[0]], pnl.net); // (S658) 인건비 통장으로 옮기면 세전 + 사업주 4대보험 추정 (10일에 그 통장에서 근로자분 + 사업주분이 같이 나감)
     const amt = str_(r.amt) !== '' ? stlNum_(r.amt) : plan;
     used += amt;
     const it = { key: f[0], label: f[1], bank: bk, plan: plan, staffDirect: staffDirect || undefined, amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: f[3], rule: a.rule || '' };
@@ -26914,7 +26917,7 @@ function adm_stlTaxPack(token, months, extraTo) {
       out.summary.push({
         month: m, closed: !!sum.closed, qty: t.qty || 0, sales: c.sales || 0, supplyCp: c.supplyCp || 0, invSupply: pnl.salesSupply, salesVat: pnl.salesVat, invTotal: pnl.salesTotal || (pnl.salesSupply + pnl.salesVat), lossCp: c.lossCp || 0, lossSup: c.lossSup || 0, progFee: c.vendorCut || 0,
         drvInvoice: t.invoice || 0, drvSupply: t.supply || 0, drvVat: t.tax || 0, drvNet: t.net || 0, drvN: (sum.drivers || []).length,
-        otherInc: pnl.otherInc, margin: pnl.margin, profit: pnl.profit, runnerIns: pnl.runnerIns, insGap: pnl.insGap, staff: pnl.staff, staffWht: pnl.staffWht, fixed: pnl.fixed, fixedVat: pnl.fixedVat, varCost: pnl.varCost, varVat: pnl.varVat, net: pnl.net, vatDue: pnl.vatDue,
+        otherInc: pnl.otherInc, margin: pnl.margin, profit: pnl.profit, runnerIns: pnl.runnerIns, insGap: pnl.insGap, staff: pnl.staff, staffWht: pnl.staffWht, staffEr: pnl.staffEr, fixed: pnl.fixed, fixedVat: pnl.fixedVat, varCost: pnl.varCost, varVat: pnl.varVat, net: pnl.net, vatDue: pnl.vatDue,
         insTotal: pnl.ins ? pnl.ins.total : 0, insDrv: pnl.ins ? pnl.ins.sanD + pnl.ins.goyD : 0, insRunner: pnl.ins ? pnl.ins.runnerAmt : 0,
         payDate: dates.pay || '', coupangDate: dates.coupang || '', invoiceDue: dates.invoice || '', writeDate: dates.write || ''
       });

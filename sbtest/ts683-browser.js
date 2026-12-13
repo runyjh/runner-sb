@@ -1,0 +1,31 @@
+// S683 손익표 화면: 직원 4대보험 (회사 부담) 줄 · 순이익에서 빠짐 (시험용 가짜 금액)
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
+  p.on('dialog', (d) => d.accept());
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
+  await ev(p, "if (!adminByLogin_('boss')) appendObj_(SH.ADMINS, { id: 'A9', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); var oa = requireAdmin_; requireAdmin_ = function () { return { name: '시험', id: 'a1' }; }; try { var L = stlRead_('stl_staff'); stlWriteAll_('stl_staff', L.filter(function (r) { return r.name !== '시험직원B'; }).concat([{ name: '시험직원B', kind: '근로소득', pay: '1000000', from: '2026-01' }])); adm_paySave('x', '2026-11', [{ name: '시험직원B', base: 1000000, free: 0, pension: 10000, health: 20000, care: 3000, employ: 7000, incTax: 5000, locTax: 500, other: 0 }], '확정', adm_payList('x', '2026-11').stamp); } finally { requireAdmin_ = oa; } 'ok'");
+  await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(4000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  await p.evaluate(() => document.querySelector('.nav a[data-st-go="pnl"]').click());
+  await p.waitForTimeout(1500);
+  await p.evaluate(() => { const m = document.querySelector('#stMonth'); if (m) { m.value = '2026-11'; m.dispatchEvent(new Event('change')); } });
+  await p.waitForTimeout(2500);
+  await p.evaluate(() => { const t = document.querySelector('#stPnlTabs .tab[data-pnl="pnl"]'); if (t) t.click(); });
+  await p.waitForSelector('.pnl-box', { timeout: 20000 }).catch(() => {});
+  const box = await p.evaluate(() => (document.querySelector('.pnl-box') || {}).innerText || '');
+  ok(/직원 4대보험 \(회사 부담\)/.test(box) && /40,000/.test(box) && /추정/.test(box), '1 손익 단계에 「직원 4대보험 (회사 부담)」 − 40,000 (추정) ' + JSON.stringify(box.match(/직원 4대보험[^\n]*\n?[^\n]*/)));
+  const tbl = await p.evaluate(() => [...document.querySelectorAll('.pnl-tbl tr')].map((r) => r.innerText).find((t) => /회사 부담 4대보험/.test(t)) || '');
+  ok(/40,000/.test(tbl), '2 월별 표에 「− 회사 부담 4대보험」 줄 ' + JSON.stringify(tbl.slice(0, 80)));
+  const srv = JSON.parse(JSON.parse(await ev(p, "var P = stlPnl_('2026-11', stlResult_('2026-11', false).summary); JSON.stringify([P.staffEr, P.net])")));
+  const netTxt = await p.evaluate(() => [...document.querySelectorAll('.pnl-box .pnl-step.net b')].map((x) => x.innerText).join(''));
+  ok(srv[0] === 40000 && netTxt.replace(/[^0-9-]/g, '') === String(srv[1]), '3 러너 순이익 = 서버 값 (회사 부담 뺀 뒤) ' + netTxt + ' / ' + srv[1]);
+  ok(!errs.length, '4 화면 오류 없음 ' + errs.join(' | '));
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
