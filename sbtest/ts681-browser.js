@@ -37,7 +37,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   let u = await p.evaluate(() => ({ vis: !document.querySelector('#pmcUrgWrap').classList.contains('hidden'), v: document.querySelector('#pmcUrg').value, by: document.querySelector('#pmcUrgBy').textContent }));
   ok(u.vis && u.v === '0' && u.by === '맡긴 쪽', '7 9일 뒤 일감 = 할증 0 ' + JSON.stringify(u));
   const tm = await p.evaluate(() => { const d = new Date(Date.now() + 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
-  const hr = await p.evaluate(() => new Date().getHours());
+  const hr = await p.evaluate(() => new Date(Date.now() + 9 * 36e5).getUTCHours()); // 한국 시각 (S683: 브라우저가 UTC 일 때 틀리던 시험 고침)
   await p.fill('#pmcDate', tm); await p.dispatchEvent('#pmcDate', 'change');
   u = await p.evaluate(() => document.querySelector('#pmcUrg').value);
   ok(u === (hr >= 7 ? '300' : '0'), '8 내일 일감 (지금 ' + hr + '시) = ' + u);

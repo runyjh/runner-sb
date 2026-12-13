@@ -31,6 +31,12 @@ try {
   var P4 = stlPnl_('2032-04', stlResult_('2032-04').summary); out.noLedger = [P4.staffEr, P4.staffErBilled, P4.staffErBill];
   adm_paySave('x', M, [{ name: '시험직원A', base: 1000000, free: 0, pension: -10000, health: -20000, care: 0, employ: 0, incTax: 5000, locTax: 500, other: 0 }], '확정', S());
   out.neg = stlPnl_(M, stlResult_(M).summary).staffEr;
+  adm_paySave('x', M, [{ name: '시험직원A', base: 1000000, free: 0, pension: 10000, health: 20000, care: 3000, employ: 7000, incTax: 5000, locTax: 500, other: 0 }], '확정', S());
+  adm_stlTaxSave('x', M, 'sins|' + M, { amt: '120000', date: '2032-06-10' });
+  stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).concat([{ name: '시험직원C', kind: '3.3%', pay: '500000', from: '2032-01' }]));
+  var P5 = stlPnl_(M, stlResult_(M).summary); out.biz = [P5.staffEr, !!P5.staffErHalf];
+  stlWriteAll_('stl_staff', stlRead_('stl_staff').map(cp).concat([{ name: '시험직원D', kind: '근로소득', pay: '900000', from: '2032-01' }]));
+  var P6 = stlPnl_(M, stlResult_(M).summary); out.part = [P6.staffEr, !!P6.staffErHalf];
 } catch (e) { out.err = String(e && e.message || e) + ' ' + String(e && e.stack || '').slice(0, 400); }
 finally { requireAdmin_ = oa; stlResult_ = oR; stlMonths_ = oM; }
 JSON.stringify(out);`);
@@ -49,4 +55,6 @@ JSON.stringify(out);`);
   ok(JSON.stringify(a.none) === JSON.stringify([0, 0]), '11 급여대장 없는 달은 0 ' + JSON.stringify(a.none));
   ok(JSON.stringify(a.noLedger) === JSON.stringify([30000, true, 60000]), '12 급여대장 없는 달에 고지 금액만 있으면 절반 (근로자분을 두 번 빼지 않게) ' + JSON.stringify(a.noLedger));
   ok(a.neg === 0, '13 근로자분이 음수(상쇄 줄)여도 회사 부담은 0 (순이익이 늘지 않게) ' + a.neg);
+  ok(JSON.stringify(a.biz) === JSON.stringify([80000, false]), '14 대장 없는 3.3% 직원은 4대보험 없음 → 고지 120,000 − 근로자분 40,000 ' + JSON.stringify(a.biz));
+  ok(JSON.stringify(a.part) === JSON.stringify([60000, true]), '15 대장 없는 근로소득 직원이 있으면 그 사람 근로자분을 몰라 고지 금액의 절반 ' + JSON.stringify(a.part));
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
