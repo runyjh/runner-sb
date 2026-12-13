@@ -35,5 +35,12 @@ async function open(b, opt) {
   const mm = await mo.p.evaluate(() => { const e = document.getElementById('gsAns'); return [!e.classList.contains('hidden'), e.scrollWidth <= e.clientWidth + 1]; });
   ok(mm[0] && mm[1], '8 휴대폰: 답 보임 · 옆으로 안 넘침 ' + JSON.stringify(mm));
   ok(!mo.errs.length, '9 휴대폰 오류 없음 ' + mo.errs.join(' | '));
+  // 물량 자료를 못 받으면 같은 검색어로 계속 부르지 않음
+  const f = await open(b, { viewport: { width: 1440, height: 900 } }); let calls = 0;
+  await f.p.route('**/*', (r) => { const d = r.request().postData() || ''; if (/adm_routeVolumes/.test(d)) { calls++; return r.fulfill({ status: 500, body: 'x' }); } return r.continue(); });
+  await f.p.evaluate(() => document.getElementById('gsBtn').click()); await f.p.waitForTimeout(300);
+  await f.p.fill('#gsQ', '200A'); await f.p.waitForTimeout(4000);
+  const ft = await f.p.$eval('#gsAns', (e) => e.textContent);
+  ok(calls <= 2 && /못 불러왔습니다/.test(ft), '10 못 받으면 다시 안 부르고 "못 불러왔습니다" (부른 수 ' + calls + ') ' + ft);
   await b.close();
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
