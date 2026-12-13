@@ -43,6 +43,18 @@ async function open(b, ctxOpt) {
   await p.click('#dSave'); await p.waitForTimeout(2500);
   let sv = await ev(p, "JSON.stringify([driverById_(" + JSON.stringify(id) + ").carNo])"); try { sv = JSON.parse(sv); if (typeof sv === 'string') sv = JSON.parse(sv); } catch (e) {}
   ok(JSON.stringify(sv) === JSON.stringify([car]), '10 저장하면 서버에 그대로 ' + JSON.stringify(sv));
+  await p.evaluate(() => document.querySelector('#rows tr[data-id] td:nth-child(2)').click()); await p.waitForSelector('#dBody .dtabs .tab'); await p.waitForTimeout(800);
+  await p.setViewportSize({ width: 800, height: 900 }); await p.waitForTimeout(400);
+  const t1 = await p.$$eval('#dBody .dtabs .tab', (L) => L.map((x) => x.textContent));
+  const h1 = await p.$$eval('#dBody > .sec h4', (L) => L.map((h) => h.childNodes[0].nodeValue.trim()));
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(400);
+  const t2 = await p.$$eval('#dBody .dtabs .tab', (L) => L.map((x) => x.textContent));
+  ok(t1[0] === '근무 · 배정' && t1.length === 9 && h1.indexOf('기본 정보') < h1.indexOf('자격 · 면허') && h1.indexOf('계정') === h1.length - 1 && t2.length === 6 && t2[0] === '기본', '10-2 창 크기를 바꾸면 탭을 다시 만듦 (좁음 = 예전 9개 · 원래 순서 / 넓음 = 6개) ' + JSON.stringify([t1.length, t2.length]));
+  ok(await p.$eval('#dBody .dtabs', (x) => x.getAttribute('role') === 'tablist') && await p.$eval('#dBody .dtabs .tab.on', (x) => x.getAttribute('aria-selected') === 'true') && await p.$eval('#drawer', (x) => x.getAttribute('role') === 'dialog'), '10-3 팝업 · 탭 역할 표시 (화면 읽기)');
+  await p.click('#dClose'); await p.waitForTimeout(300);
+  await p.click('#drvNew'); await p.waitForTimeout(800);
+  ok(await p.$eval('#dSub', (x) => x.textContent === '') && await p.$eval('#dTitle', (x) => x.textContent === '새 기사 등록'), '10-4 새 기사 등록 창에 앞 기사 정보 줄이 남지 않음');
+  await p.click('#dClose'); await p.waitForTimeout(300);
   ok(!errs.length, '11 화면 오류 없음 ' + errs.join(' | '));
   // 좁은 창 · 휴대폰: 예전 그대로
   const n = await open(b, { viewport: { width: 800, height: 900 } });
