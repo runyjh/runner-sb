@@ -53,4 +53,17 @@ ok(J("pmQuietNow_('2026-12-14 03:30:00')") === false, '10 시작 = 끝이면 매
 put({ pmQtFrom: '1시', pmQtTo: 'x', pmQtNew: '?' });
 c = J('pmCfg_()');
 ok(c.qtFrom === '01:00' && c.qtTo === '07:00' && c.qtNew === '나중', '11 틀린 값은 기본값으로');
+// (S690 검토) 9KB 한도 · 실패하면 다시 넣기 · 너무 긴 매너 시간 막기 · 밤사이 묶음은 메뉴 거름에 안 걸림
+put({ pmQtFrom: '01:00', pmQtTo: '07:00', pmQtNew: '나중', pmQtPm: '나중', pmQtEtc: '나중' });
+at('03:00'); ev("PropertiesService.getScriptProperties().deleteProperty(PUSH_QUIET.PROP); _props = null; 1");
+for (let i = 0; i < 40; i++) SEND('[' + A('D1', 'slip', '', '정산서 금액이 바뀌었습니다 ' + i + ' ' + '가'.repeat(80)) + ']');
+const qb = J("unescape(encodeURIComponent(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP))).length"), qn = Q().length;
+ok(qb <= 8000 && qn > 5 && /39/.test(Q()[qn - 1].t), '12 모아 둔 알림은 8000바이트 안 · 오래된 것부터 버림 (' + qb + 'B · ' + qn + '건)');
+at('07:10');
+const back = J("(function(){ var n = Q0 = JSON.parse(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP)).length; var o = readAll_; readAll_ = function () { throw new Error('시험 실패'); }; try { pmQuietSend_(); } catch (e) {} readAll_ = o; return [n, JSON.parse(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP) || '[]').length]; })()");
+ok(back[0] === back[1] && back[0] > 0, '13 보내기 전에 실패하면 다시 넣어 둠 ' + JSON.stringify(back));
+f = FLUSH('pmQuietTick_'); ok(Q().length === 0 && f.got.length === 1 && f.got[0].kind === 'night', '14 다음 5분 작업에 보냄 (밤사이 알림 묶음 1건)');
+ok(J("alertMenuOf_({ kind: 'night', driverId: 'D1' })") === '', '15 밤사이 묶음은 메뉴 거름에 안 걸림');
+const v = J("(function(){ requireAdmin_ = function () { return { name: '시험', id: 'a1' }; }; var r = adm_pmCfg('x', { price: 1100, urgOn: false, urgCut: '07:00', urgAdd: 0, urgBy: '맡긴 쪽', qtFrom: '07:00', qtTo: '06:55', qtNew: '나중', qtPm: '바로', qtEtc: '바로' }); return r.ok ? 'ok' : r.msg; })()");
+ok(/너무 깁니다/.test(v), '16 하루 10분도 안 남는 매너 시간은 막음 (' + v + ')');
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);

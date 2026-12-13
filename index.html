@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-285a6a2c","vat":1797205655397,"upd":"S690 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-60f15378","vat":1797206013993,"upd":"S690 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2065,15 +2065,17 @@
     const s = document.getElementById('hmPmS'), b = document.getElementById('hmPmN'), l = document.getElementById('hmPmL'); if (!s || !b || !l) return;
     const on = hmAbleN > 0 && !!store.get(TOKEN) && !menuBlocked('pm', true);
     s.classList.toggle('able', on); s.setAttribute('role', on ? 'button' : 'presentation');
-    if (on) { b.textContent = '⚡ ' + hmAbleN + '건'; l.textContent = '지원 가능'; } else l.textContent = '새 품앗이';
     const pm = document.getElementById('mPmBdg'), nj = pm && !pm.classList.contains('hidden') ? (parseInt(pm.textContent, 10) || 0) : 0;
+    if (on) { b.textContent = '⚡ ' + hmAbleN + '건'; l.textContent = '지원 가능'; } else { b.textContent = (store.get(TOKEN) ? nj : '-') + (store.get(TOKEN) ? '건' : ''); l.textContent = '새 품앗이'; } // (S690 검토) 0건이 되면 숫자도 되돌림
     if (nj !== hmAbleNj) { hmAbleNj = nj; if (curView === 'home') hmAble(true); } // 새 일감 알림이 오면 다시 셈
   }
+  var hmAbleAgain = false;
   function hmAble(force) {
-    const tok = store.get(TOKEN); if (!tok || menuBlocked('pm', true)) { hmAbleN = 0; return; }
-    if (hmAbleBusy || (!force && Date.now() - hmAbleAt < 30000)) return;
+    const tok = store.get(TOKEN); if (!tok || menuBlocked('pm', true)) { if (hmAbleN) { hmAbleN = 0; hmAblePaint(); } return; }
+    if (hmAbleBusy) { if (force) hmAbleAgain = true; return; } // (S690 검토) 받는 중에 새 일감이 오면 끝난 뒤 한 번 더
+    if (!force && Date.now() - hmAbleAt < 30000) return;
     hmAbleBusy = true; hmAbleAt = Date.now();
-    api('api_pmList', tok, { onlyAvail: true, q: '' }).then((r) => { if (store.get(TOKEN) !== tok || !r || !r.ok) return; hmAbleN = (r.jobs || []).filter((j) => !j.mine && j.canApply === '').length; hmAblePaint(); }).catch(() => {}).finally(() => { hmAbleBusy = false; });
+    api('api_pmList', tok, { onlyAvail: true, q: '' }).then((r) => { if (store.get(TOKEN) !== tok || !r || !r.ok) return; hmAbleN = (r.jobs || []).filter((j) => !j.mine).length; hmAblePaint(); }).catch(() => {}).finally(() => { hmAbleBusy = false; if (hmAbleAgain) { hmAbleAgain = false; hmAble(true); } }); // 서버 「지원 가능만」 결과 수 그대로
   }
   if (document.getElementById('hmPmS')) document.getElementById('hmPmS').addEventListener('click', (e) => { if (!e.currentTarget.classList.contains('able')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); });
   function hmStat(r, tm) {
@@ -2084,7 +2086,7 @@
   }
   /** (S642) 로그아웃 · 다른 기사 로그인 때 앞 기사의 다음 출근 카드를 비움 (받는 중이던 답도 버림) */
   function hmReset() {
-    hmSeq++; hmAbleN = 0; hmAbleAt = 0; hmAbleNj = -1; // (S691)
+    hmSeq++; hmAbleN = 0; hmAbleAt = 0; hmAbleNj = -1; try { const s0 = document.getElementById('hmPmS'); if (s0) s0.classList.remove('able'); $('#hmPmN').textContent = '-'; $('#hmPmL').textContent = '새 품앗이'; } catch (e) { /* 무시 */ } // (S691)
     try { $('#hmDayL').textContent = '다음 출근'; $('#hmDayS').textContent = ''; $('#hmDayS').className = ''; $('#hmDayR').textContent = '불러오는 중…'; $('#hmDayX').textContent = ''; $('#hmWork').textContent = '-'; $('#hmOff').textContent = '-'; } catch (e) { /* 아직 화면 없음 */ }
   }
   function hmLoad(want) {
@@ -3841,8 +3843,9 @@
   let pmFrom = 'home', pmDetFrom = 'pumasi', pmCurId = '', pmMineKind = 'posted', pmFormData = null, pmEditId = '', pmAttach = null, pmRemoveAttach = false;
   const won = (v) => (v === '' || v == null) ? '' : Number(v).toLocaleString('ko-KR') + '원';
   // (S690) 당일 할증이면 합친 금액 하나로: 「당일 1,500원」 (1,100원 + 당일 +400 이 헷갈려서)
-  const pmPr = (j) => (j && Number(j.urg) > 0 ? '<i class="pm-urg pm-day">당일</i>' + won(Number(j.price) + Number(j.urg)) : won(j && j.price));
-  const pmPrG = (js, j0) => { const v = js.map((j) => Number(j.urg) || 0), mx = Math.max.apply(null, v.concat(0)); return !mx ? won(j0.price) : v.every((x) => x === mx) ? pmPr(Object.assign({}, j0, { urg: mx })) : won(j0.price) + '<i class="pm-urg">일부 당일 ' + won(Number(j0.price) + mx) + '</i>'; }; // 묶음 카드: 코드마다 다르면 일부
+  const pmPr = (j) => (j && Number(j.urg) > 0 && Number(j.price) > 0 ? '<i class="pm-urg pm-day">당일</i>' + won(Number(j.price) + Number(j.urg)) : won(j && j.price));
+  // 묶음 카드: 코드마다 합계를 먼저 셈 · 모두 같으면 하나로 · 다르면 대표 단가 + 「일부 당일 최대」 (S690 검토: 다른 코드 할증을 대표 단가에 더하던 것)
+  const pmPrG = (js, j0) => { const u = js.filter((j) => Number(j.urg) > 0 && Number(j.price) > 0); if (!u.length) return won(j0.price); const tot = u.map((j) => Number(j.price) + Number(j.urg)); return u.length === js.length && tot.every((x) => x === tot[0]) ? '<i class="pm-urg pm-day">당일</i>' + won(tot[0]) : won(j0.price) + '<i class="pm-urg">일부 당일 ' + won(Math.max.apply(null, tot)) + '</i>'; };
   const pmDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return d || ''; return (+p[1]) + '/' + (+p[2]) + ' (' + DOWK[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
   const telOf = (v) => String(v || '').replace(/[^\d+]/g, '');
   function pmTok() { const t = store.get(TOKEN); if (!t) { clearSession(); goLogin(); } return t; }

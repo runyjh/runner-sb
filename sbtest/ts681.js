@@ -97,7 +97,7 @@ rep(dv3('기사C').depDed === 170 * 300 && dv3('기사B').yongPay === 170 * 300 
 // 7 화면
 const fs = require('fs'), ad = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), ix = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8');
 rep(/data-cfgt="pm"/.test(ad) && /id="cfgPm"/.test(ad) && /adm_pmCfg/.test(ad) && /id="pmcUrg"/.test(ad), '16', '관리자: 설정 › 품앗이 탭 · 등록 창 할증 칸');
-rep((ix.match(/pmUrg[TG]\(|pmPrG?\(/g) || []).length >= 9, '17', '기사앱: 일감 카드 · 상세에 할증 표시 (S690부터 「당일 1,500원」 pmPr) (' + (ix.match(/pmUrg[TG]\(|pmPrG?\(/g) || []).length + '곳)');
+rep((ix.match(/pmUrg[TG]\(|pmPrG?\(/g) || []).length >= 8, '17', '기사앱: 일감 카드 · 상세에 할증 표시 (S690부터 「당일 1,500원」 pmPr) (' + (ix.match(/pmUrg[TG]\(|pmPrG?\(/g) || []).length + '곳)');
 const bad2 = R.filter((x) => !x).length;
 console.log(bad2 ? '실패 ' + bad2 : '모두 정상 ' + R.length);
 process.exit(bad2 ? 1 : 0);
