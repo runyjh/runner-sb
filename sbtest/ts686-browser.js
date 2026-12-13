@@ -44,10 +44,10 @@ const toCfg = async (p) => {
   const rc = await p.evaluate(async () => {
     const m = document.getElementById('rcModal'); if (!m) return 'no rcModal';
     window.__rc = 0; const bx = m.querySelector('.m-box'), row = document.createElement('button'); row.className = 'btn sm'; row.dataset.rccancel = 'x'; row.textContent = '취소'; row.addEventListener('click', (e) => { window.__rc++; e.stopImmediatePropagation(); }, true);
-    bx.insertBefore(row, bx.children[2] || null); m.classList.remove('hidden'); await new Promise((r) => setTimeout(r, 100)); m.querySelector('.m-x').click(); await new Promise((r) => setTimeout(r, 150)); row.remove();
+    bx.insertBefore(row, bx.children[2] || null); const fx = document.createElement('button'); fx.className = 'btn sm'; fx.dataset.mifix = 'x'; fx.textContent = '✕'; fx.addEventListener('click', (e) => { window.__rc++; e.stopImmediatePropagation(); }, true); bx.appendChild(fx); m.classList.remove('hidden'); await new Promise((r) => setTimeout(r, 100)); m.querySelector('.m-x').click(); await new Promise((r) => setTimeout(r, 150)); row.remove(); fx.remove();
     return [window.__rc, m.classList.contains('hidden')];
   });
-  ok(Array.isArray(rc) && rc[0] === 0 && rc[1], '9 줄 안 [취소] 안 누르고 [닫기] ' + JSON.stringify(rc));
+  ok(Array.isArray(rc) && rc[0] === 0 && rc[1], '9 줄 안 [취소] · data-…x 단추 안 누르고 [닫기] ' + JSON.stringify(rc));
   const lab = await p.evaluate(() => { const m = document.getElementById('campModal'), id = m.getAttribute('aria-labelledby'); return !!(id && document.getElementById(id) && document.getElementById(id).tagName === 'H3'); });
   ok(lab, '10 창 제목 연결 (aria-labelledby)');
   ok(!errs.length, '11 화면 오류 없음 ' + errs.join(' | '));
