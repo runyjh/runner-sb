@@ -26,14 +26,17 @@ const toCfg = async (p) => {
   const t = await p.evaluate(() => {
     const tg = document.querySelector('#stEditor .cf-tg'), sel = tg.parentElement.querySelector('select.cf-yn'), before = sel.value;
     tg.click(); const r = { value: sel.classList.contains('dirty') ? sel.value : '?' };
-    return { before, after: sel.value, row: r.value, pressed: tg.getAttribute('aria-pressed'), save: !document.getElementById('edSave').disabled, selHidden: getComputedStyle(sel).display === 'none' };
+    return { before, after: sel.value, row: r.value, pressed: tg.getAttribute('aria-checked'), save: !document.getElementById('edSave').disabled, selHidden: getComputedStyle(sel).display === 'none' };
   });
   ok(t.before !== t.after && t.row === t.after && t.pressed === (t.after === 'Y' ? 'true' : 'false') && t.save && t.selHidden, '4 스위치 = Y/N 값 바뀜 · 저장 단추 켜짐 ' + JSON.stringify(t));
   const pv0 = await p.$eval('#cfPv', (e) => e.textContent);
-  ok(/보수 654,000/.test(pv0) && /산재 5,750 · 고용 0/.test(pv0), '5 미리 계산 (기본값: 보수 654,000 < 고용 최저 800,000 → 고용 0) ' + pv0);
-  await p.evaluate(() => { const i = [...document.querySelectorAll('#stEditor input.cf-num')].find((x) => /800,000/.test(x.value)); i.value = '600000'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  ok(/정산 2,000,000/.test(pv0) && /보수 1,308,000/.test(pv0) && /산재 11,510 · 고용 10,460/.test(pv0), '5 미리 계산 (2,000,000 → 보수 1,308,000 · 산재 11,510 · 고용 10,460) ' + pv0);
+  await p.evaluate(() => { const i = [...document.querySelectorAll('#stEditor input.cf-num')].find((x) => /800,000/.test(x.value)); i.value = '1500000'; i.dispatchEvent(new Event('input', { bubbles: true })); });
   const pv1 = await p.$eval('#cfPv', (e) => e.textContent);
-  ok(/고용 5,230/.test(pv1), '6 고용 최저 보수를 바꾸면 바로 다시 계산 (654,000 × 1.6% × 50% = 5,232 → 5,230) ' + pv1);
+  ok(/고용 0/.test(pv1) && /산재 11,510/.test(pv1), '6 고용 최저 보수 1,500,000 으로 바꾸면 바로 고용 0 (보수 1,308,000 < 최저) ' + pv1);
+  await p.evaluate(() => { const i = [...document.querySelectorAll('#stEditor input.cf-num')].find((x) => x.value === '1.6%'); i.value = '1..6%'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  const pv2 = await p.$eval('#cfPv', (e) => e.textContent);
+  ok(/고용 —/.test(pv2), '6b 못 읽는 요율은 0 대신 — ' + pv2);
   // 원 단위 칸: 콤마로 보여도 저장 값은 숫자
   const amt = await p.evaluate(() => { const i = [...document.querySelectorAll('#stEditor input.cf-num')].find((x) => /^\d{1,3}(,\d{3})+$/.test(x.value)); return i ? [i.value, i.nextElementSibling && i.nextElementSibling.textContent] : null; });
   ok(amt && amt[1] === '원', '7 금액 칸 콤마 + 원 ' + JSON.stringify(amt));
