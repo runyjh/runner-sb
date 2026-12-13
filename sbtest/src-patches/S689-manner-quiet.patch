@@ -1,0 +1,189 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 0761e7e..6153ce6 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -20072,6 +20072,10 @@
+     const t = new Date(); t.setDate(t.getDate() + 2); const md = (d) => (d.getMonth() + 1) + '/' + d.getDate(), y = new Date(t); y.setDate(y.getDate() - 1);
+     return !f.urgOn || !add ? 'PDD ' + md(t) + ' 일감 → 건당 ' + w(base) + '원' : 'PDD ' + md(t) + ' 일감을 ' + md(y) + ' ' + (f.urgCut || '07:00') + ' 이후에 올리면 → ' + w(base) + ' + ' + w(add) + ' = 건당 ' + w(base + add) + '원 · 할증 ' + (f.urgBy === '러너' ? '러너' : '맡긴 쪽') + ' 부담';
+   }
++  function cfgPmQPrev() { // (S689) 매너 설정 미리보기
++    const f = CPM.f, a = f.qtFrom || '01:00', b = f.qtTo || '07:00', w = (k) => f[k] === '바로' ? '바로' : b + '에';
++    return a === b ? '매너 시간 없음 · 모든 알림 바로' : a + '~' + b + ' 알림 → 새 품앗이 ' + w('qtNew') + ' · 지원·확정·취소 ' + w('qtPm') + ' · 그 밖 ' + w('qtEtc');
++  }
+   function cfgPmPaint() {
+     const r = CPM.r, f = CPM.f; if (!r) return;
+     $('#cfgPm').innerHTML =
+@@ -20087,12 +20091,18 @@
+       '<label class="cfg-it"><b>할증</b><span class="cpm-u"><i>건당 +</i><input class="inp" data-cpm="urgAdd" inputmode="numeric" value="' + esc(String(f.urgAdd || '')) + '"><i>원</i></span></label>' +
+       '<div class="cfg-it"><b>부담</b><div class="seg" id="cpmBy"><button type="button" data-cpmby="맡긴 쪽"' + (f.urgBy !== '러너' ? ' class="on"' : '') + '>맡긴 쪽</button><button type="button" data-cpmby="러너"' + (f.urgBy === '러너' ? ' class="on"' : '') + '>러너</button></div></div>' +
+       '</div><div class="cpm-pv" id="cpmPv">' + esc(cfgPmPrev()) + '</div></div>' +
++      '<div class="cfg-box"><h4>매너 설정</h4><div class="cfg-g2">' + // (S689) 매너 시간 · 알림 종류별 받는 방식
++      '<label class="cfg-it"><b>매너 시간</b><span class="cpm-u"><input class="inp" data-cpm="qtFrom" value="' + esc(f.qtFrom || '01:00') + '" style="width:76px"><i>~</i><input class="inp" data-cpm="qtTo" value="' + esc(f.qtTo || '07:00') + '" style="width:76px"></span></label>' +
++      [['qtNew', '새 품앗이'], ['qtPm', '지원·확정·취소'], ['qtEtc', '그 밖 알림']].map(([k, l]) => '<div class="cfg-it"><b>' + l + '</b><div class="seg">' +
++        [['나중', '끝난 뒤'], ['바로', '바로']].map(([v, t]) => '<button type="button" data-cpmqt="' + k + '" data-v="' + v + '"' + (f[k] === v ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div></div>').join('') +
++      '</div><div class="cpm-pv" id="cpmQv">' + esc(cfgPmQPrev()) + '</div></div>' +
+       '<div style="max-width:900px;text-align:right"><button type="button" class="btn" id="cpmSave">저장</button></div>';
+   }
+-  $('#cfgPm').addEventListener('input', (e) => { const i = e.target.closest('[data-cpm]'); if (!i || !CPM.f) return; CPM.f[i.dataset.cpm] = i.value.trim(); const pv = $('#cpmPv'); if (pv) pv.textContent = cfgPmPrev(); });
++  $('#cfgPm').addEventListener('input', (e) => { const i = e.target.closest('[data-cpm]'); if (!i || !CPM.f) return; CPM.f[i.dataset.cpm] = i.value.trim(); const pv = $('#cpmPv'); if (pv) pv.textContent = cfgPmPrev(); const qv = $('#cpmQv'); if (qv) qv.textContent = cfgPmQPrev(); });
+   $('#cfgPm').addEventListener('click', (e) => {
+     const r = CPM.r; if (!r) return;
+     const by = e.target.closest('[data-cpmby]'); if (by) { CPM.f.urgBy = by.dataset.cpmby; cfgPmPaint(); return; }
++    const qb = e.target.closest('[data-cpmqt]'); if (qb) { CPM.f[qb.dataset.cpmqt] = qb.dataset.v; cfgPmPaint(); return; }
+     const sw = e.target.closest('[data-cpmsw]');
+     if (sw) {
+       const k = sw.dataset.cpmsw;
+@@ -20103,7 +20113,7 @@
+     }
+     if (e.target.closest('#cpmSave')) {
+       const b = $('#cpmSave'); b.disabled = true;
+-      api('adm_pmCfg', { price: CPM.f.price, urgOn: !!CPM.f.urgOn, urgCut: CPM.f.urgCut, urgAdd: CPM.f.urgAdd, urgBy: CPM.f.urgBy }).then((x) => { b.disabled = false; if (!x || !x.ok) return toast((x && x.msg) || '저장하지 못했습니다.'); CPM.r = x; CPM.f = Object.assign({}, x.cfg); PMC.meta = null; cfgPmPaint(); toast('저장했습니다.'); }).catch(() => { b.disabled = false; });
++      api('adm_pmCfg', { price: CPM.f.price, urgOn: !!CPM.f.urgOn, urgCut: CPM.f.urgCut, urgAdd: CPM.f.urgAdd, urgBy: CPM.f.urgBy, qtFrom: CPM.f.qtFrom, qtTo: CPM.f.qtTo, qtNew: CPM.f.qtNew, qtPm: CPM.f.qtPm, qtEtc: CPM.f.qtEtc }).then((x) => { b.disabled = false; if (!x || !x.ok) return toast((x && x.msg) || '저장하지 못했습니다.'); CPM.r = x; CPM.f = Object.assign({}, x.cfg); PMC.meta = null; cfgPmPaint(); toast('저장했습니다.'); }).catch(() => { b.disabled = false; });
+     }
+   });
+   // ── (S42) 사업자 정보: 러너 사업자 등록 정보 · 도장 · 쿠팡(배번호 서류) 정보를 한 곳에서 — 배번호 서류 · 세금계산서 · 정산 · 공단 신고 · 쿠팡 업로드 엑셀이 모두 여기 값을 씀
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index 619c9fe..ed41ca2 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -262,6 +262,7 @@ function adm_ncAdNow(token, id) {
+ }
+ /** 서버 예약 작업 (5분마다) — 정한 시간이 된 광고를 올림 */
+ function cafeAdTick() {
++  try { if (typeof pmQuietTick_ === 'function') pmQuietTick_(); } catch (e) { softFail_('매너 시간 알림 보내기 실패', e); } // (S689) 5분마다: 매너 시간이 끝났으면 모아 둔 알림 보냄
+   const L = ncAds_().filter(function (x) { return x.on && x.times && x.times.length; });
+   if (!L.length || !props_()[NC.RT]) return { due: 0 };
+   const now = new Date(), today = todayText_(), hm = Utilities.formatDate(now, CFG.TZ, 'HH:mm'), dow = '월화수목금토일'.indexOf(Utilities.formatDate(now, CFG.TZ, 'E').charAt(0)) + 1; // 1 = 월 … 7 = 일
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index d6ba803..4650f4f 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -63,8 +63,13 @@ function pmCfg_() {
+   const s = appSet_(), n = function (v, d) { const m = normMoney_(v); return str_(v) === '' || m === null || m === '' ? d : Number(m); };
+   const cut = str_(s.pmUrgCut);
+   return { price: n(s.pmPrice, PM_JOB_PRICE) || PM_JOB_PRICE, urgOn: /^(on|y|yes|true|1|켬|켜짐)$/i.test(str_(s.pmUrgOn)), urgCut: /^([01]?\d|2[0-3]):[0-5]\d$/.test(cut) ? (cut.length === 4 ? '0' + cut : cut) : '07:00',
+-    urgAdd: n(s.pmUrgAdd, 0), urgBy: str_(s.pmUrgBy) === '러너' ? '러너' : '맡긴 쪽' };
++    urgAdd: n(s.pmUrgAdd, 0), urgBy: str_(s.pmUrgBy) === '러너' ? '러너' : '맡긴 쪽',
++    qtFrom: pmHm_(s.pmQtFrom, '01:00'), qtTo: pmHm_(s.pmQtTo, '07:00'), qtNew: pmQtWay_(s.pmQtNew, '나중'), qtPm: pmQtWay_(s.pmQtPm, '바로'), qtEtc: pmQtWay_(s.pmQtEtc, '바로') };
+ }
++/** (S689) 매너 설정: 'HH:mm' 다듬기 · 틀리면 기본값 */
++function pmHm_(v, d) { const t = str_(v); return /^([01]?\d|2[0-3]):[0-5]\d$/.test(t) ? (t.length === 4 ? '0' + t : t) : d; }
++/** (S689) 매너 시간 동안 받는 방식: 나중(끝난 뒤 모아서) / 바로 */
++function pmQtWay_(v, d) { const t = str_(v); return t === '나중' || t === '바로' ? t : d; }
+ function pmBase_() { return pmCfg_().price; }
+ const pmWon_ = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+ /** (S681) 당일 요청 할증: 일감 날짜(PDD) 전날 기준 시각(기본 07:00) 이후에 처음 올리면 { add, by } · 아니면 null */
+@@ -1796,8 +1801,8 @@ function pmPushSend_(list) {
+     if (typeof menuAlertFilter_ === 'function') { const keep = menuAlertFilter_(list); why(list.filter(function (a) { return keep.indexOf(a) < 0; }), '메뉴 꺼짐'); list = keep; } // 그 메뉴를 끈(준비 중) 기사에게는 휴대폰 알림을 보내지 않음 (알림 목록에는 남음)
+     // (S110) 앱 사용이 「승인」인 기사에게만 (정지 · 반려된 기사 폰에 게시판 댓글 등이 가던 것) — 퇴사 기사도 마지막 정산서 때문에 승인 동안은 받음
+     if (list.length) { const act = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE) act[String(o.id)] = 1; }); why(list.filter(function (a) { return a.kind !== 'test' && !act[String(a.driverId)]; }), '앱 사용 정지'); list = list.filter(function (a) { return a.kind === 'test' || act[String(a.driverId)]; }); }
+-    // (S110) 조용한 시간(01~07시): 새 품앗이 일감 알림은 알림함에만 바로 · 휴대폰 알림은 07시에 모아서 (pushQuietFlush)
+-    if (list.length && pmQuietNow_()) { const q = list.filter(function (a) { return a.kind === 'newjob'; }); if (q.length) { pmQuietAdd_(q); why(q, '조용한 시간 · 07시에 보냄'); list = list.filter(function (a) { return a.kind !== 'newjob'; }); } }
++    // (S110 → S689 매너 설정) 매너 시간: 「나중」으로 고른 종류는 알림함에만 바로 · 휴대폰 알림은 끝나는 시각에 모아서 (pmQuietSend_)
++    if (list.length && pmQuietNow_()) { const qc = pmCfg_(), q = list.filter(function (a) { return pmQtOf_(a, qc) === '나중'; }); if (q.length) { pmQuietAdd_(q); why(q, '매너 시간 · ' + qc.qtTo + '에 보냄'); list = list.filter(function (a) { return q.indexOf(a) < 0; }); } }
+     if (!list.length) { pmLogPut_(LOG); return 0; }
+     const cfg = pmPushCfg_();
+     if (!cfg.sa || !cfg.web) { why(list, '알림 설정 없음'); pmLogPut_(LOG); return 0; }
+@@ -1943,37 +1948,61 @@ function pmPushBook_(meta, res) {
+     return { sent: sent, people: Object.keys(okDrv).length };
+   }
+ }
+-// ── (S110) 조용한 시간: 01시 ~ 07시 전 새 품앗이 일감 휴대폰 알림은 모아 두었다가 07시에 ──
+-const PUSH_QUIET = { PROP: 'PUSH_QUIET', FROM: 1, TO: 7, MAX: 60000 };
+-function pmQuietNow_() { const h = Number(Utilities.formatDate(new Date(), CFG.TZ, 'H')); return h >= PUSH_QUIET.FROM && h < PUSH_QUIET.TO; }
++// ── (S110 → S689) 매너 설정: 매너 시간(기본 01:00~07:00) 동안 「나중」 종류 휴대폰 알림은 모아 두었다가 끝나는 시각에 ──
++const PUSH_QUIET = { PROP: 'PUSH_QUIET', MAX: 60000 };
++/** 품앗이 진행 알림 종류 (새 일감 빼고) — 나머지(쿠팡 스케줄 · 정산서 · 게시판 …)는 「그 밖」 */
++function pmQtGroup_(a) { const k = String(a && a.kind || ''); return k === 'newjob' ? 'new' : (PM_ALERT_TEXT[k] || ['cancelOk', 'offerCancel', 'autoOk'].indexOf(k) >= 0) ? 'pm' : 'etc'; }
++function pmQtOf_(a, c) { if (!a || a.kind === 'test') return '바로'; const g = pmQtGroup_(a); return g === 'new' ? c.qtNew : g === 'pm' ? c.qtPm : c.qtEtc; }
++function pmQuietNow_(at) {
++  const c = pmCfg_(), m = function (t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }, f = m(c.qtFrom), e = m(c.qtTo);
++  const hm = at ? String(at).slice(11, 16) : Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm'), n = m(hm);
++  if (f === e) return false;
++  return f < e ? n >= f && n < e : n >= f || n < e; // 22:00~07:00 처럼 자정을 넘는 시간도
++}
+ function pmQuietAdd_(list) {
+   const sp = PropertiesService.getScriptProperties();
+   let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
+   const by = {};
+-  list.forEach(function (a) { const k = str_(a.jobId) + '|' + a.title; (by[k] = by[k] || { j: str_(a.jobId), t: a.title, b: a.text, k: a.kind, to: [] }).to.push(String(a.driverId)); });
++  list.forEach(function (a) { const k = str_(a.jobId) + '|' + a.kind + '|' + a.title + '|' + a.text; (by[k] = by[k] || { j: str_(a.jobId), t: a.title, b: a.text, k: a.kind, to: [] }).to.push(String(a.driverId)); });
+   Object.keys(by).forEach(function (k) { q.push(by[k]); });
+   let j = JSON.stringify(q);
+   while (j.length > PUSH_QUIET.MAX && q.length > 1) { q.shift(); j = JSON.stringify(q); } // 너무 많으면 오래된 것부터 버림 (알림함에는 남음)
+   sp.setProperty(PUSH_QUIET.PROP, j); _props = null;
+ }
+-/** 예약 작업 07시: 밤사이 모아 둔 새 일감 알림 보내기 — 아직 모집 중인 일감만 · 한 기사에게 여러 건이면 한 번에 묶어서 */
++/** 예약 작업 07시: 아침 다시 알림 + 매너 시간이 끝났으면 모아 둔 알림 보내기 */
+ function pushQuietFlush() {
+   try { pmRemind_('today'); } catch (e) { softFail_('품앗이 고르기 다시 알림(아침) 실패', e); } // (S176) 아침 7시: 오늘 밤 입차인데 지원자를 아직 안 고른 일감
++  let r = { jobs: 0, sent: 0 };
++  try { r = pmQuietSend_(); } catch (e) { softFail_('밤사이 알림 보내기 실패', e); }
++  try { hbMark_('morning'); } catch (x) { /* 무시 */ } /* (S443) 아침 작업이 돌았다는 표시 */
++  return r;
++}
++/** (S689) 5분마다(cafeAdTick 과 함께): 매너 시간이 끝났고 모아 둔 알림이 있으면 보냄 — 끝나는 시각을 바꿔도 맞춰 나감 */
++function pmQuietTick_() { return props_()[PUSH_QUIET.PROP] ? pmQuietSend_() : { jobs: 0, sent: 0 }; }
++/** 모아 둔 알림 보내기 — 매너 시간 중이면 그대로 둠 · 새 일감은 아직 모집 중인 것만 · 한 기사에게 여러 건이면 묶어서 */
++function pmQuietSend_() {
+   const sp = PropertiesService.getScriptProperties();
++  if (!sp.getProperty(PUSH_QUIET.PROP) || pmQuietNow_()) return { jobs: 0, sent: 0 };
+   let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
+-  if (!sp.getProperty(PUSH_QUIET.PROP)) { try { hbMark_('morning'); } catch (x) { /* 무시 */ } return { jobs: 0, sent: 0 }; } /* (S443) 아침 작업이 돌았다는 표시 — 예전: 한 번 실패하면 다음 날 잘 돌아도 대시보드 경고가 48시간 남음 */
+   sp.deleteProperty(PUSH_QUIET.PROP); _props = null;
+   const open = {}; readAll_(SH.PJOB).forEach(function (j) { if (j.id && (j.status === PST.OPEN || j.status === PST.TALK) && !pmPast_(j)) open[j.id] = 1; });
+   const per = {};
+-  q.forEach(function (x) { if (!x || (x.j && !open[x.j])) return; (x.to || []).forEach(function (d) { const L = per[d] = per[d] || []; if (!x.j || !L.some(function (y) { return y.j === x.j; })) L.push(x); }); }); // (S354) 밤사이 닫았다 다시 연 일감이 두 번 들어가 「2건」으로 세던 것 → 같은 일감은 한 번
+-  const list = Object.keys(per).map(function (d) {
+-    const xs = per[d];
+-    if (xs.length === 1) return { driverId: d, title: xs[0].t, text: xs[0].b, jobId: xs[0].j, kind: xs[0].k || 'newjob' };
+-    return { driverId: d, title: '📢 밤사이 새 품앗이 일감 ' + xs.length + '건', text: xs.map(function (x) { return String(x.b || '').replace(/^.*?기사님이 /, '').replace(/ 일감을 올렸습니다\..*$/, ''); }).slice(0, 4).join(' · ') + (xs.length > 4 ? ' 외' : '') + ' — 품앗이에서 확인해 주세요.', jobId: 'PM-LIST', kind: 'newjob' };
++  q.forEach(function (x) {
++    if (!x) return;
++    const nj = (x.k || 'newjob') === 'newjob';
++    if (nj && x.j && !open[x.j]) return; // 밤사이 마감 · 취소된 새 일감은 안 보냄
++    (x.to || []).forEach(function (d) { const P = per[d] = per[d] || { n: [], o: [] }, L = nj ? P.n : P.o; if (!nj || !x.j || !L.some(function (y) { return y.j === x.j; })) L.push(x); }); // (S354) 밤사이 닫았다 다시 연 일감이 두 번 들어가 「2건」으로 보이던 것
++  });
++  const list = [];
++  Object.keys(per).forEach(function (d) {
++    const xs = per[d].n, os = per[d].o;
++    if (xs.length === 1) list.push({ driverId: d, title: xs[0].t, text: xs[0].b, jobId: xs[0].j, kind: 'newjob' });
++    else if (xs.length > 1) list.push({ driverId: d, title: '📢 밤사이 새 품앗이 일감 ' + xs.length + '건', text: xs.map(function (x) { return String(x.b || '').replace(/^.*?기사님이 /, '').replace(/ 일감을 올렸습니다\..*$/, ''); }).slice(0, 4).join(' · ') + (xs.length > 4 ? ' 외' : '') + ' — 품앗이에서 확인해 주세요.', jobId: 'PM-LIST', kind: 'newjob' });
++    if (os.length && os.length <= 2) os.forEach(function (x) { list.push({ driverId: d, title: x.t, text: x.b, jobId: x.j, kind: x.k }); });
++    else if (os.length > 2) list.push({ driverId: d, title: '🔔 밤사이 알림 ' + os.length + '건', text: os.map(function (x) { return String(x.t || ''); }).slice(0, 3).join(' · ') + (os.length > 3 ? ' 외' : '') + ' — 앱 알림함에서 확인해 주세요.', jobId: '', kind: 'night' });
+   });
+   const sent = list.length ? pmPushSend_(list) : 0;
+-  try { hbMark_('morning'); } catch (x) { /* 무시 */ }
+-  return { jobs: q.length, people: list.length, sent: sent };
++  return { jobs: q.length, people: Object.keys(per).length, sent: sent };
+ }
+ /**
+  * 처음 한 번: Apps Script 편집기에서 이 함수를 골라 ▶ 실행 → 권한 허용 (외부 서비스 연결 권한)
+@@ -2855,6 +2884,10 @@ function adm_pmCfg(token, set) {
+       if (pr === null || !(pr > 0) || pr > 100000) fail_('기본 단가를 숫자로 입력해 주세요.');
+       if (add === null || add < 0 || add > 100000) fail_('당일 할증을 숫자로 입력해 주세요.');
+       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(cut)) fail_('기준 시각을 07:00 처럼 입력해 주세요.');
++      const hm = function (v) { return /^([01]?\d|2[0-3]):[0-5]\d$/.test(str_(v)); }, way = function (v) { return v === '나중' || v === '바로'; };
++      const qt = set.qtFrom !== undefined; // (S689) 매너 설정 — 예전 화면이 보낸 저장은 건드리지 않음
++      if (qt && (!hm(set.qtFrom) || !hm(set.qtTo))) fail_('매너 시간을 01:00 처럼 입력해 주세요.');
++      if (qt && (!way(set.qtNew) || !way(set.qtPm) || !way(set.qtEtc))) fail_('받는 방식을 골라 주세요.');
+       const lock = scriptLock_();
+       lock.waitLock(20000);
+       try {
+@@ -2863,8 +2896,15 @@ function adm_pmCfg(token, set) {
+         appSetPut_('pmUrgCut', cut.length === 4 ? '0' + cut : cut, '당일 요청 기준: 일감 날짜(PDD) 전날 이 시각 이후에 처음 올리면 할증');
+         appSetPut_('pmUrgAdd', String(add), '당일 요청 할증 (건당 · 원 · VAT 포함)');
+         appSetPut_('pmUrgBy', set.urgBy === '러너' ? '러너' : '맡긴 쪽', '당일 할증 부담 (맡긴 쪽 / 러너) — 러너가 맡긴 일감은 늘 러너');
++        if (qt) {
++          appSetPut_('pmQtFrom', pmHm_(set.qtFrom, '01:00'), '매너 시간 시작 (HH:mm)');
++          appSetPut_('pmQtTo', pmHm_(set.qtTo, '07:00'), '매너 시간 끝 (HH:mm) — 이때 모아 둔 휴대폰 알림을 보냄');
++          appSetPut_('pmQtNew', set.qtNew, '매너 시간 · 새 품앗이 알림 (나중 / 바로)');
++          appSetPut_('pmQtPm', set.qtPm, '매너 시간 · 지원·확정·취소 알림 (나중 / 바로)');
++          appSetPut_('pmQtEtc', set.qtEtc, '매너 시간 · 그 밖 알림 (나중 / 바로)');
++        }
+       } finally { lock.releaseLock(); }
+-      logAdmin_(a, '품앗이 설정 저장', '', '기본 ' + pr + ' · 당일 할증 ' + (set.urgOn ? '켬 ' : '끔 ') + add + '원 · 전날 ' + cut + ' · ' + (set.urgBy === '러너' ? '러너' : '맡긴 쪽') + ' 부담');
++      logAdmin_(a, '품앗이 설정 저장', '', '기본 ' + pr + ' · 당일 할증 ' + (set.urgOn ? '켬 ' : '끔 ') + add + '원 · 전날 ' + cut + ' · ' + (set.urgBy === '러너' ? '러너' : '맡긴 쪽') + ' 부담' + (qt ? ' · 매너 ' + set.qtFrom + '~' + set.qtTo + ' 새 ' + set.qtNew + ' · 진행 ' + set.qtPm + ' · 그 밖 ' + set.qtEtc : ''));
+     }
+     return { ok: true, cfg: pmCfg_(), postOn: pmPostOn_(), offerOn: pmOfferOn_(), extOn: pmExtOn_(), now: nowText_() };
+   });

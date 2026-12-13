@@ -12,7 +12,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(!(await p.evaluate(() => /일감 올리기/.test((document.querySelector('#cfgApp') || document.body).textContent) && !!document.querySelector('#cfgApp'))), '1 기사앱 탭에서 품앗이 상자 빠짐');
   await p.click('#cfgTabs [data-cfgt="pm"]'); await p.waitForTimeout(2500);
   let t = await p.evaluate(() => document.querySelector('#cfgPm').innerText);
-  ok(/일감 올리기/.test(t) && /기본 단가/.test(t) && /PDD 전날/.test(t) && /부담/.test(t), '2 설정 › 품앗이 한곳: 스위치 · 기본 단가 · 당일 할증');
+  ok(/일감 올리기/.test(t) && /기본 단가/.test(t) && /PDD/.test(t) && /일 전/.test(t) && /부담/.test(t), '2 설정 › 품앗이 한곳: 스위치 · 기본 단가 · 당일 할증');
   await p.evaluate(() => { const s = document.querySelector('#cfgPm [data-cpmsw="urg"]'); s.click(); });
   await p.waitForTimeout(300);
   await p.fill('#cfgPm [data-cpm="urgAdd"]', '300'); await p.waitForTimeout(200);

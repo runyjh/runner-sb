@@ -1,0 +1,56 @@
+// (S689) 매너 설정: 매너 시간(시작~끝) · 종류별(새 품앗이 / 지원·확정·취소 / 그 밖) 나중·바로 · 끝나는 시각에 모아 보내기(5분 작업)
+//  사용: node sbtest/ts689.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+const at = (t) => KDate.__setClock(() => Date.parse('2026-12-14T' + t + ':00+09:00'));
+at('10:00'); fresh().ensureColumns_();
+let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+ev("appendObj_(SH.PJOB, { id: 'J1', status: PST.OPEN, date: '2026-12-16', createdAt: nowText_() }); appendObj_(SH.PJOB, { id: 'J2', status: PST.DONE, date: '2026-12-16', createdAt: nowText_() }); 1");
+ev("appendObj_(SH.DRIVERS, { id: 'D1', name: '기사1', status: ST.ACTIVE }); appendObj_(SH.DRIVERS, { id: 'D2', name: '기사2', status: ST.ACTIVE }); 1");
+const Q = () => J("JSON.parse(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP) || '[]')");
+const put = (o) => ev("(function(){" + Object.keys(o).map((k) => "appSetPut_('" + k + "', '" + o[k] + "', '');").join('') + "_props = null; return 1; })()");
+// 보내는 것 잡기: pmPushSend_ 안의 「매너 시간」 판단은 그대로 두고, 그 뒤 실제 전송 단계(pmPushCfg_)에서 목록을 받음
+const SEND = (list) => J("(function(){ var got = null; pmPushCfg_ = function () { return {}; }; pmLogPut_ = function (L) { got = (got || []).concat(L); }; pmPushSend_(" + list + "); return got || []; })()");
+const A = (d, k, j, t) => "{ driverId: '" + d + "', kind: '" + k + "', jobId: '" + (j || '') + "', title: '" + (t || k) + "', text: '" + (t || k) + " 내용' }";
+const FLUSH = (fn) => J("(function(){ var got = []; pmPushSend_ = function (l) { got = l; return l.length; }; pmRemind_ = function () {}; var r = " + fn + "(); return { r: r, got: got }; })()");
+
+let c = J('pmCfg_()');
+ok(c.qtFrom === '01:00' && c.qtTo === '07:00' && c.qtNew === '나중' && c.qtPm === '바로' && c.qtEtc === '바로', '1 기본값 = 지금과 같음 (01~07 · 새 품앗이만 나중)');
+at('03:00');
+let L = SEND('[' + [A('D1', 'newjob', 'J1'), A('D1', 'accept', 'J2'), A('D1', 'cpfix'), A('D1', 'test')].join(',') + ']');
+let q = Q();
+ok(q.length === 1 && q[0].k === 'newjob', '2 기본값 03:00: 새 품앗이만 모아 둠 (' + q.map((x) => x.k).join(',') + ')');
+ok(L.some((x) => x.a.kind === 'newjob' && /매너 시간 · 07:00/.test(x.why)) && !L.some((x) => x.a.kind !== 'newjob' && /매너/.test(x.why || '')), '3 기록에 「매너 시간 · 07:00에 보냄」 · 나머지는 바로');
+put({ pmQtFrom: '22:00', pmQtTo: '08:00', pmQtNew: '나중', pmQtPm: '나중', pmQtEtc: '나중' });
+ok(J("[pmQuietNow_('2026-12-14 21:59:00'), pmQuietNow_('2026-12-14 22:00:00'), pmQuietNow_('2026-12-14 23:30:00'), pmQuietNow_('2026-12-15 07:59:00'), pmQuietNow_('2026-12-15 08:00:00')].join()") === 'false,true,true,true,false', '4 자정을 넘는 매너 시간 22:00~08:00');
+L = SEND('[' + [A('D1', 'accept', 'J2', '확정'), A('D1', 'cpfix', '', '쿠팡 스케줄'), A('D1', 'slip', '', '정산서'), A('D2', 'apply', 'J1', '지원'), A('D1', 'test')].join(',') + ']');
+q = Q();
+ok(q.length === 5 && !q.some((x) => x.k === 'test'), '5 모두 나중: 시험 알림만 바로 (' + q.map((x) => x.k).join(',') + ')');
+at('07:01');
+let f = FLUSH('pushQuietFlush');
+ok(f.got.length === 0 && Q().length === 5, '6 07:01 아침 작업: 매너 시간(08:00까지) 중이라 그대로 둠');
+at('08:05');
+f = FLUSH('cafeAdTick');
+const d1 = f.got.filter((x) => x.driverId === 'D1'), d2 = f.got.filter((x) => x.driverId === 'D2');
+ok(Q().length === 0 && d1.some((x) => x.kind === 'newjob' && x.jobId === 'J1') && d1.some((x) => x.kind === 'night' && /밤사이 알림 3건/.test(x.title)) && d1.length === 2, '7 08:05 5분 작업: D1 = 새 일감 1 + 「밤사이 알림 3건」 묶음 (' + d1.map((x) => x.title).join(' / ') + ')');
+ok(d2.length === 1 && d2[0].kind === 'apply' && d2[0].jobId === 'J1', '8 D2 = 지원 알림 1건 그대로');
+put({ pmQtFrom: '01:00', pmQtTo: '07:00', pmQtNew: '나중', pmQtPm: '바로', pmQtEtc: '바로' });
+at('02:00'); SEND('[' + A('D1', 'newjob', 'J2') + ',' + A('D2', 'newjob', 'J1') + ']');
+at('07:01'); f = FLUSH('pushQuietFlush');
+ok(f.got.length === 1 && f.got[0].driverId === 'D2', '9 07:01: 밤사이 확정(마감)된 새 일감은 빠짐 · 모집 중만 보냄');
+put({ pmQtFrom: '03:00', pmQtTo: '03:00' });
+ok(J("pmQuietNow_('2026-12-14 03:30:00')") === false, '10 시작 = 끝이면 매너 시간 없음');
+put({ pmQtFrom: '1시', pmQtTo: 'x', pmQtNew: '?' });
+c = J('pmCfg_()');
+ok(c.qtFrom === '01:00' && c.qtTo === '07:00' && c.qtNew === '나중', '11 틀린 값은 기본값으로');
+console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
