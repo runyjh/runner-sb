@@ -12101,7 +12101,7 @@ function docReqFolder_() {
 }
 function docById_(id) { return docRows_().filter(function (o) { return o.id === str_(id); })[0] || null; }
 function docAlertObj_(o, title, text) { return { driverId: String(o.driverId), name: o.name || '', jobId: 'DOC-' + o.id, kind: 'doc', title: title, text: text }; }
-/** 알림 (앱 알림 + 휴대폰) — 하나라도 실패하면 false (부른 쪽이 기록 · 다시 시도) */
+/** 알림 (앱 알림 + 휴대폰) — 앱 알림이 들어가면 true (휴대폰 알림 실패는 기록만), 앱 알림이 실패하면 false (부른 쪽이 다시 시도) */
 function docAlerts_(list) {
   if (!list.length) return true;
   // 앱 알림(기사앱 알림함)이 들어가면 보낸 것으로 — 휴대폰 알림만 실패하면 기록만 (다시 보내면 앱 알림이 두 번 됨)
@@ -12131,11 +12131,13 @@ function adm_docCfgSave(token, c) {
     if (types.length > 30) fail_('서류 종류는 30개까지 만들 수 있습니다.');
     const seen = {};
     types.forEach(function (t) { if (seen[t.id]) fail_('같은 서류가 두 번 있습니다: ' + t.name); seen[t.id] = 1; });
-    const adminIds = readAll_(SH.ADMINS).filter(function (x) { return x.id && x.status === AST.ACTIVE; }).map(function (x) { return String(x.id); });
     const viewers = (Array.isArray(c.viewers) ? c.viewers : []).map(String).filter(function (v, i, L) { return v && L.indexOf(v) === i; }).slice(0, 30);
-    if (viewers.some(function (v) { return adminIds.indexOf(v) < 0; })) fail_('열어 볼 수 있는 사람 명단에 없는 관리자가 있습니다. 새로고침해 주세요.');
     const lock = scriptLock_(); lock.waitLock(20000);
     try {
+      // 명단은 지금 활성 관리자만 (이미 명단에 있던 퇴사 · 정지 관리자 ID 는 그대로 두어도 저장은 됨)
+      const adminIds = readAll_(SH.ADMINS).filter(function (x) { return x.id && x.status === AST.ACTIVE; }).map(function (x) { return String(x.id); });
+      const was = docCfg_().viewers;
+      if (viewers.some(function (v) { return adminIds.indexOf(v) < 0 && was.indexOf(v) < 0; })) fail_('열어 볼 수 있는 사람 명단에 없는 관리자가 있습니다. 새로고침해 주세요.');
       // 열람할 사람이 정해져 있으면 그 사람들만 이 설정을 저장할 수 있음 (다른 관리자가 자기를 넣거나 민감 · 보관을 바꾸는 것을 막음)
       const cur = docCfg_();
       if (cur.bad) fail_('자료 제출 설정이 깨져 있어 저장하지 않았습니다. 개발자에게 알려 주세요.');
@@ -12260,7 +12262,7 @@ function adm_docCancel(token, id) {
       if (o.status === DOC_ST.OK) fail_('확인 완료된 서류는 취소할 수 없습니다.');
       if (docFiles_(o).length && !docCanView_(a, docCfg_())) fail_('올라온 서류가 있어 열람할 수 있는 관리자만 취소할 수 있습니다.');
       // 파일은 여기서 바로 지우지 않고 「지울 파일」에 옮겨 둠 → 이 저장이 끝난 뒤 5분 작업이 지움 (저장이 실패해도 원본이 남게)
-      writeFields_(SH.DREQ, o._row, { status: DOC_ST.CANCEL, files: '[]', trash: docTrashAdd_(o, docFiles_(o)), purgedAt: docFiles_(o).length ? nowText_() : '', upAt: nowText_() });
+      writeFields_(SH.DREQ, o._row, { status: DOC_ST.CANCEL, files: '[]', trash: docTrashAdd_(o, docFiles_(o)), upAt: nowText_() }); // 지운 시각은 실제로 지운 뒤 5분 작업이 적음
     } finally { lock.releaseLock(); }
     logAdmin_(a, '자료 요청 취소', o.name + ' (' + o.driverId + ')', o.type);
     return { ok: true };
@@ -12278,7 +12280,10 @@ function adm_docRemind(token, id) {
     return { ok: true };
   });
 }
-function docTrashOf_(o) { try { const L = JSON.parse(str_(o.trash) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
+function docTrashOf_(o) { // 깨진 값이면 글자 그대로 한 줄로 (주소에서 파일 번호를 찾아 지움 · 잃지 않게)
+  const raw = str_(o.trash); if (!raw) return [];
+  try { const L = JSON.parse(raw); return Array.isArray(L) ? L.map(String) : [raw]; } catch (e) { return [raw]; }
+}
 function docTrashAdd_(o, L) { const T = docTrashOf_(o); (L || []).forEach(function (u) { if (T.indexOf(u) < 0) T.push(u); }); return JSON.stringify(T); }
 /** 파일 지우기 — 내용을 빈 것으로 덮어쓴 뒤 휴지통 (저장소에 원본이 남지 않게). 못 지운 주소 목록을 돌려줌 */
 function docTrash_(L) {
@@ -12373,25 +12378,33 @@ function docSchMarks_(dates) {
 /** 5분 작업 (cafeAdTick): 보관 기간이 지난 파일 지우기 · 기한 전날/당일 다시 알림 — 한 시간에 한 번만 */
 function docTick_() {
   const c = cache_();
-  // ① 지울 파일 (취소 · 다시 올림 · 보관 기간 끝): 그 저장이 끝난 뒤의 실행에서 지움 — 5분마다, 있을 때만
+  // ① 지울 파일 (취소 · 다시 올림 · 보관 기간 끝): 그 저장이 끝난 뒤의 실행에서 지움 — 5분마다, 있을 때만 (한 번에 20줄)
   // ② 보관 기간 끝 → 지울 파일로 옮김 · 기한 다시 알림 — 한 시간에 한 번
-  const hourly = !c.get('docTick');
+  let rows; try { rows = docRows_(); } catch (e) { softFail_('자료 요청 5분 작업', e); return; } // 못 읽으면 다음에 다시
+  const hourly = !c.get('docTick'), work = rows.filter(function (o) { return docTrashOf_(o).length; }).slice(0, 20);
+  if (!hourly && !work.length) return; // 할 일이 없으면 잠그지도 않음
   const lock = scriptLock_(); if (!lock.tryLock(5000)) return;
   try {
-    let rows; try { rows = docRows_(); } catch (e) { softFail_('자료 요청 5분 작업', e); return; } // 못 읽으면 다음에 다시
+    rows = docRows_(); // 잠근 뒤 다시 읽음
+    const now = nowText_(); let n = 0;
     rows.forEach(function (o) {
-      const T = docTrashOf_(o); if (!T.length) return;
-      try { const left = docTrash_(T); writeFields_(SH.DREQ, o._row, { trash: left.length ? JSON.stringify(left) : '' }); } catch (e) { softFail_('자료 파일 지우기 (' + o.id + ')', e); }
+      const T = docTrashOf_(o); if (!T.length || n >= 20) return; n++;
+      try {
+        const left = docTrash_(T), f = { trash: left.length ? JSON.stringify(left) : '' };
+        if (!left.length && !docFiles_(o).length && !o.purgedAt && (o.status === DOC_ST.OK || o.status === DOC_ST.CANCEL)) f.purgedAt = now; // 실제로 다 지운 뒤에만
+        writeFields_(SH.DREQ, o._row, f); o.trash = f.trash; if (f.purgedAt) o.purgedAt = now;
+      } catch (e) { softFail_('자료 파일 지우기 (' + o.id + ')', e); }
     });
     if (!hourly || c.get('docTick')) return; // 잠금을 기다리는 동안 다른 실행이 이미 했으면 건너뜀
     c.put('docTick', '1', 3600);
     if (!rows.length) return;
-    const today = todayText_(), now = nowText_(), hh = Number(now.slice(11, 13)), cfg = docCfg_();
+    const today = todayText_(), hh = Number(now.slice(11, 13)), cfg = docCfg_();
     rows.forEach(function (o) {
       try {
         const L = docFiles_(o);
-        if (L.length && !o.purgedAt && o.purgeAt && o.purgeAt <= today && o.status === DOC_ST.OK) {
-          writeFields_(SH.DREQ, o._row, { files: '[]', trash: docTrashAdd_(o, L), purgedAt: now }); // 다음 5분 실행이 실제로 지움
+        // 보관 기간 끝 (확인 완료) · 취소됐는데 파일이 남은 줄 → 지울 파일로 (다음 5분 실행이 지우고 지운 시각을 적음)
+        if (L.length && !o.purgedAt && ((o.status === DOC_ST.OK && o.purgeAt && o.purgeAt <= today) || o.status === DOC_ST.CANCEL)) {
+          writeFields_(SH.DREQ, o._row, { files: '[]', trash: docTrashAdd_(o, L) });
           return;
         }
         if ((o.status === DOC_ST.REQ || o.status === DOC_ST.RE) && o.due && hh >= 9 && hh < 21 && String(o.remindAt).slice(0, 10) !== today && String(o.reqAt).slice(0, 10) !== today) {

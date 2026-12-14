@@ -72,6 +72,8 @@ try {
   var rm = adm_docRemind('x', other); out.remindBtn = [rm.ok];
   out.marks = docSchMarks_(['2032-03-02'])[String(drv[1].id)];
   var cx = adm_docCancel('x', other); out.cancel = [cx.ok, docById_(other).status, adm_docList('x').items.some(function (x) { return x.id === other; })];
+  var cu = api_docUp, wa = who; who = drv[0].id; var r9 = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'etc', reason: '취소 시험' }); var id9 = r9.items[0].id; api_docUp('x', id9, [{ data: png, mime: 'image/png' }], true); var f9 = docFiles_(docById_(id9))[0];
+  adm_docCancel('x', id9); var p0 = !!docById_(id9).purgedAt; docTick_(); out.cancelPurge = [p0, !!docById_(id9).purgedAt, DriveApp.getFileById(docFileId_(f9)).getSize(), docById_(id9).trash]; who = wa;
   // 7 알림 메뉴: 자료 알림은 품앗이 메뉴가 꺼져도 감
   out.menu = alertMenuOf_({ kind: 'doc', jobId: 'DOC-x' });
   // 8 설정 검사
@@ -116,6 +118,7 @@ JSON.stringify(out);`);
   ok(j(a.remindBtn) === j([true]), '22 수동 다시 알림');
   ok(a.marks && a.marks['2032-03-02'] && a.marks['2032-03-02'].st === '요청함', '23 스케줄 칸 표시 ' + j(a.marks));
   ok(j(a.cancel) === j([true, '취소', false]), '24 취소하면 목록에서 빠짐 ' + j(a.cancel));
+  ok(j(a.cancelPurge) === j([false, true, 0, '']), '24-2 취소한 파일은 실제로 지운 뒤에만 지운 시각 ' + j(a.cancelPurge));
   ok(a.menu === '', '25 자료 알림은 메뉴 꺼짐과 상관없음');
   ok(j(a.badCfg) === j([false, false]), '26 빈 설정 · 겹친 종류 저장 안 됨');
   ok(j(a.badType) === j([false]) && j(a.pastDue) === j([false]), '27 없는 종류 · 지난 기한 막음');
