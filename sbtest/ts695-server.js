@@ -1,0 +1,102 @@
+// S695 러너 사무실 자료 제출: 요청 → 기사 올림 → 확인 완료 / 다시 요청 · 설정 · 권한 · 보관 기간 지우기 · 다시 알림 · 스케줄 표시
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = async (src) => { const t = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text(); let d = JSON.parse(t); if (typeof d === 'string') d = JSON.parse(d); return d; };
+(async () => {
+  const a = await ev(`var out = {}, oa = requireAdmin_, ou = pmUser_, oal = pmAlertAdd_, op = pmPushLater_, alerts = [];
+try {
+  if (!props_().DOCS_FOLDER_ID) { PropertiesService.getScriptProperties().setProperty('DOCS_FOLDER_ID', DriveApp.createFolder('시험 서류').getId()); _props = null; }
+  var drv = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.name; }).slice(0, 2);
+  out.nd = drv.length;
+  var A1 = { name: '시험관리', id: 'a1', loginId: 'adm1' }, ME = A1;
+  requireAdmin_ = function () { return ME; };
+  var who = drv[0].id; pmUser_ = function () { return { id: String(who) }; };
+  pmAlertAdd_ = function (L) { alerts = alerts.concat(L); }; pmPushLater_ = function () {};
+  var c0 = adm_docCfg('x'); out.def = [c0.ok, c0.types.length, c0.types[0].id, c0.types[0].sens, c0.types[0].keep, (c0.types[0].kinds || []).join(',')];
+  // 1 요청 (2명) · 기한 auto = 진료확인서 3일
+  var r1 = adm_docReq('x', { driverIds: [drv[0].id, drv[1].id], typeId: 'med', reason: '12/11 결근', date: '2032-03-02', issueId: 'IS-1', due: 'auto' });
+  out.req = [r1.ok, r1.n, r1.dup, r1.items[0].status, r1.items[0].due === ymd_(addDays_(parseYmd_(todayText_()), 3)), alerts.length, alerts[0] && alerts[0].kind, alerts[0] && alerts[0].jobId.indexOf('DOC-') === 0];
+  var r1b = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'med', reason: '다시', date: '2032-03-02', issueId: 'IS-1', due: 'auto' });
+  out.dup = [r1b.n, r1b.dup];
+  var id = r1.items.filter(function (x) { return x.driverId === String(drv[0].id); })[0].id;
+  // 2 기사 목록 · 동의 없이 못 올림 · 사진 2장 올림
+  var m = api_docMine('x'); out.mine = [m.ok, m.todo.length, m.done.length, !!m.todo[0].guide, m.todo[0].sens, 'files' in m.todo[0]];
+  var png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  var e1 = ''; try { api_docUp('x', id, [{ data: png, mime: 'image/png' }], false); } catch (e) { e1 = String(e.message || e); }
+  var u0 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], false); out.noConsent = [u0.ok, u0.msg || e1];
+  var e2 = api_docUp('x', id, [{ data: png, mime: 'text/html' }], true); out.badMime = [e2.ok];
+  var u1 = api_docUp('x', id, [{ data: png, mime: 'image/png' }, { data: png, mime: 'image/png' }], true);
+  out.up = [u1.ok, u1.item.status, u1.item.n, !!u1.item.consentAt];
+  // 다른 기사는 남의 요청에 못 올림
+  who = drv[1].id; var e3 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], true); out.other = [e3.ok]; who = drv[0].id;
+  // 3 관리자 목록 · 열기 · 다시 요청 · 다시 올림 · 확인 완료
+  var L = adm_docList('x'); out.list = [L.ok, L.items.length >= 2, L.canView, L.items.filter(function (x) { return x.id === id; })[0].status];
+  var f = adm_docFile('x', id, 1); out.file = [f.ok, f.n, f.i, f.mime];
+  var c1 = adm_docCheck('x', id, false, ''); out.reNoMsg = [c1.ok];
+  var c2 = adm_docCheck('x', id, false, '번호판이 안 보여요'); out.re = [c2.ok, c2.item.status, c2.item.reMsg, alerts.length];
+  var urlsBefore = docFiles_(docById_(id));
+  var u2 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], true); out.up2 = [u2.ok, u2.item.n, DriveApp.getFileById(docFileId_(urlsBefore[0])).isTrashed()];
+  var c3 = adm_docCheck('x', id, true); out.okd = [c3.ok, c3.item.status, c3.item.purgeAt === ymd_(addDays_(parseYmd_(todayText_()), 90))];
+  var u3 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], true); out.afterOk = [u3.ok];
+  var m2 = api_docMine('x'); out.mine2 = [m2.todo.length, m2.done.length, m2.done[0].status];
+  // 4 열람 권한: 지정 관리자만 (나 빼면 저장 안 됨)
+  var cfg = adm_docCfg('x');
+  var s1 = adm_docCfgSave('x', { types: cfg.types, viewers: ['a9'] }); out.viewMe = [s1.ok];
+  var s2 = adm_docCfgSave('x', { types: cfg.types, viewers: ['a1'] }); out.view = [s2.ok, s2.viewers.join(',')];
+  ME = { name: '다른', id: 'a2', loginId: 'adm2' };
+  out.noView = [adm_docFile('x', id, 0).ok, adm_docList('x').canView];
+  ME = A1;
+  adm_docCfgSave('x', { types: cfg.types, viewers: [] });
+  // 5 보관 기간 지나면 파일 지움 (확인 완료 · purgeAt 오늘 이하)
+  writeFields_(SH.DREQ, docById_(id)._row, { purgeAt: todayText_() });
+  var keepUrls = docFiles_(docById_(id));
+  cache_().remove('docTick'); docTick_();
+  var o = docById_(id); out.purge = [docFiles_(o).length, !!o.purgedAt, DriveApp.getFileById(docFileId_(keepUrls[0])).isTrashed(), adm_docFile('x', id, 0).ok];
+  // 6 다시 알림 (기한 하루 전 · 9~21시) · 수동 다시 알림 · 취소
+  var other = r1.items.filter(function (x) { return x.driverId === String(drv[1].id); })[0].id;
+  writeFields_(SH.DREQ, docById_(other)._row, { due: ymd_(addDays_(parseYmd_(todayText_()), 1)) });
+  var n0 = alerts.length, hh = Number(nowText_().slice(11, 13));
+  cache_().remove('docTick'); docTick_();
+  out.remind = [alerts.length - n0, hh >= 9 && hh < 21];
+  var rm = adm_docRemind('x', other); out.remindBtn = [rm.ok];
+  out.marks = docSchMarks_(['2032-03-02'])[String(drv[1].id)];
+  var cx = adm_docCancel('x', other); out.cancel = [cx.ok, docById_(other).status, adm_docList('x').items.some(function (x) { return x.id === other; })];
+  // 7 알림 메뉴: 자료 알림은 품앗이 메뉴가 꺼져도 감
+  out.menu = alertMenuOf_({ kind: 'doc', jobId: 'DOC-x' });
+  // 8 설정 검사
+  out.badCfg = [adm_docCfgSave('x', { types: [] }).ok, adm_docCfgSave('x', { types: [cfg.types[0], cfg.types[0]] }).ok];
+  var bad = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'nope' }); out.badType = [bad.ok];
+  var past = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'etc', due: '2001-01-01' }); out.pastDue = [past.ok];
+} catch (e) { out.err = String(e && e.message || e) + ' ' + String(e && e.stack || '').slice(0, 500); }
+finally { requireAdmin_ = oa; pmUser_ = ou; pmAlertAdd_ = oal; pmPushLater_ = op; }
+JSON.stringify(out);`);
+  if (a.err) console.log('ERR', a.err);
+  const j = (x) => JSON.stringify(x);
+  ok(a.nd === 2, '0 시험 기사 2명');
+  ok(j(a.def) === j([true, 5, 'med', true, 90, '질병,부상']), '1 기본 설정: 진료확인서 민감 · 90일 · 질병/부상 연결 ' + j(a.def));
+  ok(j(a.req) === j([true, 2, 0, '요청함', true, 2, 'doc', true]), '2 두 명에게 요청 · 기한 3일 · 알림 2건 (doc) ' + j(a.req));
+  ok(j(a.dup) === j([0, 1]), '3 같은 이슈 요청은 또 만들지 않음 ' + j(a.dup));
+  ok(j(a.mine) === j([true, 1, 0, true, true, false]), '4 기사 목록: 내 것만 · 안내문 · 파일 주소 안 보냄 ' + j(a.mine));
+  ok(a.noConsent && a.noConsent[0] === false && /동의/.test(a.noConsent[1]), '5 민감 서류는 동의 없이 못 올림 ' + j(a.noConsent));
+  ok(j(a.badMime) === j([false]), '6 사진 · PDF 말고는 못 올림');
+  ok(j(a.up) === j([true, '제출됨', 2, true]), '7 두 장 올림 → 제출됨 · 동의 시각 ' + j(a.up));
+  ok(j(a.other) === j([false]), '8 다른 기사는 남의 요청에 못 올림');
+  ok(j(a.list) === j([true, true, true, '제출됨']), '9 관리자 목록 ' + j(a.list));
+  ok(j(a.file) === j([true, 2, 1, 'image/png']), '10 둘째 장 열기 ' + j(a.file));
+  ok(j(a.reNoMsg) === j([false]), '11 다시 요청은 사유가 있어야 함');
+  ok(a.re && a.re[0] && a.re[1] === '다시 요청' && a.re[2] === '번호판이 안 보여요' && a.re[3] === 3, '12 다시 요청 → 기사에게 알림 ' + j(a.re));
+  ok(j(a.up2) === j([true, 1, true]), '13 다시 올리면 예전 파일은 지움 ' + j(a.up2));
+  ok(j(a.okd) === j([true, '확인 완료', true]), '14 확인 완료 → 90일 뒤 지울 날 ' + j(a.okd));
+  ok(j(a.afterOk) === j([false]), '15 확인 완료 뒤에는 못 바꿈');
+  ok(j(a.mine2) === j([0, 1, '확인 완료']), '16 기사 목록: 낸 서류로 ' + j(a.mine2));
+  ok(j(a.viewMe) === j([false]), '17 열람할 사람에서 나를 빼면 저장 안 됨');
+  ok(j(a.view) === j([true, 'a1']), '18 열람: 지정 관리자만 ' + j(a.view));
+  ok(j(a.noView) === j([false, false]), '19 지정 안 된 관리자는 못 엶 ' + j(a.noView));
+  ok(j(a.purge) === j([0, true, true, false]), '20 보관 기간이 지나면 파일 지움 · 기록은 남음 ' + j(a.purge));
+  ok(a.remind && (a.remind[1] ? a.remind[0] === 1 : a.remind[0] === 0), '21 기한 하루 전 다시 알림 (9~21시만) ' + j(a.remind));
+  ok(j(a.remindBtn) === j([true]), '22 수동 다시 알림');
+  ok(a.marks && a.marks['2032-03-02'] && a.marks['2032-03-02'].st === '요청함', '23 스케줄 칸 표시 ' + j(a.marks));
+  ok(j(a.cancel) === j([true, '취소', false]), '24 취소하면 목록에서 빠짐 ' + j(a.cancel));
+  ok(a.menu === '', '25 자료 알림은 메뉴 꺼짐과 상관없음');
+  ok(j(a.badCfg) === j([false, false]), '26 빈 설정 · 겹친 종류 저장 안 됨');
+  ok(j(a.badType) === j([false]) && j(a.pastDue) === j([false]), '27 없는 종류 · 지난 기한 막음');
+})();
