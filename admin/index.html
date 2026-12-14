@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a2e53df9","vat":1797238030979,"upd":"S698 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c8a594f3","vat":1797239061883,"upd":"S698 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -8630,7 +8630,7 @@
   const bStages = () => (bkind === '재허가' ? ['작성', '출력', '제출', '허가완료', '반려'] : ['작성', '출력', '제출', '최종서류 대기', '쿠팡 전달 대기', '허가완료', '반려']);
   const BDOC3 = [['permit', '화물운송 허가증', '허가증'], ['car', '자동차등록증', '등록증'], ['qual', '화물운송 자격증', '자격증']];
   // (S698) 자료 제출 칸 상태가 있으면: ✓ 확인 완료 · … 제출됨(확인 필요) · ↩ 다시 요청 · ✗ 아직
-  const bDocSt = (a, k) => { const x = a.docSt && a.docSt[k]; return x ? (x.st === '확인 완료' ? 'ok' : x.st === '제출됨' ? 'sub' : x.st === '다시 요청' ? 're' : 'no') : (a.docs && a.docs[k] ? 'ok' : 'no'); };
+  const bDocSt = (a, k) => { const x = a.docSt && a.docSt[k]; return x ? (x.st === '확인 완료' ? 'ok' : x.st === '제출됨' ? 'sub' : x.st === '다시 요청' ? 're' : 'no') : a.docSt ? 'no' : (a.docs && a.docs[k] ? 'sub' : 'no'); }; // 확인 완료 표시는 실제 확인 완료 칸만
   const BDS = { ok: ['ok', ' ✓', '확인 완료'], sub: ['warn', ' …', '제출됨 · 확인 필요'], re: ['danger', ' ↩', '다시 요청'], no: ['danger', ' ✗', '아직 안 냄'] };
   const bDocsMark = (a) => BDOC3.map((d) => { const k = bDocSt(a, d[0]), m = BDS[k]; return '<span title="' + m[2] + '" style="color:var(--' + m[0] + ')">' + d[2] + m[1] + '</span>'; }).join(' ');
   const FUELS = ['LPG', '경유', '전기', '휘발유', '기타'];
@@ -8902,7 +8902,7 @@
   /* (S580) 답을 기다리는 사이 창을 닫았거나 다른 신청을 열었으면 그 창을 앞 신청으로 덮어 그리지 않음 (목록 줄만 새 값) */
   function bibDraw(id, r) { if (bcur && bcur.app.id === id) renderBib(r); }
   /* (S698) 자료 제출 보기 창에서 배번호 칸을 확인하면 열린 배번호 창 · 목록 줄도 새로 */
-  window.__bibRefresh = (id) => { if (!bcur || bcur.app.id !== id) return; api('adm_bibGet', id).then((r) => { if (r && r.ok) { bibDraw(id, r); patchBib(r.app); } }).catch(() => {}); };
+  window.__bibRefresh = (id) => { if (!bcur || String(bcur.app.id) !== String(id)) return; api('adm_bibGet', id).then((r) => { if (r && r.ok) { bibDraw(id, r); patchBib(r.app); } }).catch(() => {}); };
   function bibStatus(action, value, msg) {
     const id = bcur.app.id;
     return api('adm_bibStatus', id, action, value).then((r) => {
@@ -8951,7 +8951,8 @@
       const k = b.dataset.k, inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,application/pdf';
       inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8 * 1024 * 1024) return toast('8MB 보다 작은 파일로 올려 주세요.');
         // (S698) 카톡 등에서 이미 내용을 확인했으면 바로 확인 완료 (아니면 「제출됨」으로 두고 나중에 확인)
-        const okNow = confirm('이 서류 내용을 이미 확인했나요?\n\n[확인] = 바로 「확인 완료」로 올림\n[취소] = 「제출됨」으로 올리고 나중에 확인');
+        const okNow = confirm('이 서류 내용을 이미 확인했나요?\n\n[확인] = 바로 「확인 완료」로 올림\n[취소] = 다음 질문으로');
+        if (!okNow && !confirm('「제출됨」으로 올리고 나중에 확인할까요?\n([취소]를 누르면 올리지 않습니다)')) return;
         const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }, okNow).then((r) => { if (!r.ok) return toast(r.msg); toast(okNow ? '올리고 확인 완료했습니다.' : '올렸습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
       inp.click();
     } else if (act === 'docchk') { // (S698) 자료 제출 보기 창에서 확인 완료 / 다시 요청
@@ -20862,7 +20863,7 @@
     }).catch(() => toast('보내지 못했습니다. 다시 눌러 주세요.')).finally(() => { b.disabled = false; });
   });
   $('#dqNew').addEventListener('click', () => dqReqOpen({}));
-  window.__dqViewOpen = (id) => dqViewOpen(id); // (S698) 배번호 화면 [확인하기]
+  window.__dqViewOpen = (id) => { DQ.items = DQ.items.filter((y) => y.id !== id); dqViewOpen(id); }; // (S698) 배번호 화면 [확인하기] — 늘 새로 받아서 (예전 상태 · 제출번호로 열리지 않게)
   // ── 보기 창: 왼쪽 서류 · 오른쪽 확인 완료 / 다시 요청
   function dqViewOpen(id, again) {
     const x = DQ.items.find((y) => y.id === id);

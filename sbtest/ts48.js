@@ -55,7 +55,7 @@ ok(r.ok && r.app.stage === '최종서류 대기' && r.app.docSt.qual.st === '확
 r = call('adm_bibGet', [tok, id]);
 ok(r.ok && r.app.stage === '쿠팡 전달 대기' && r.app.docs.qual === true, '18 3칸 모두 확인 완료 → 쿠팡 전달 대기');
 r = call('adm_bibDoc', [tok, id, 'car']); ok(r.ok && r.data === PNG && r.mime === 'image/png' && /홍길동_배번호_자동차등록증_/.test(r.name), '19 관리자: 올라온 서류 열기 (파일 이름에 기사 · 서류 종류)');
-r = call('adm_bibDocUp', [tok, id, 'qual', null]); ok(r.ok && r.app.docs.qual === false && r.app.stage === '최종서류 대기', '20 잘못 올린 서류 지우기');
+r = call('adm_bibDocUp', [tok, id, 'qual', null]); ok(!r.ok && /확인 완료/.test(r.msg), '20 (S698) 확인 완료된 서류는 지우지 못함 (확인 전 칸만 지우기)');
 r = call('adm_bibNotify', [tok, id, 'final']); ok(r.ok && JSON.parse(alerts('D1')).length === 3, '21 [기사에게 다시 알림]');
 call('adm_bibDocUp', [tok, id, 'qual', file, true]);
 // 4. 쿠팡 전달 = 허가완료

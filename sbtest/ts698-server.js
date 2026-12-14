@@ -59,8 +59,10 @@ try {
   // 열람 권한 없는 관리자는 바로 확인 완료 못 함
   var cfg = adm_docCfg('x'); adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id], rev: docCfg_().rev });
   ME = { name: '다른', id: 'a2', loginId: 'adm2' };
-  out.proxyNoView = [adm_bibDocUp('x', b2, 'qual', { data: png, mime: 'image/png' }, true).ok];
+  out.proxyNoView = [adm_bibDocUp('x', b2, 'qual', { data: png, mime: 'image/png' }, true).ok, adm_bibDocUp('x', b2, 'car', { data: png, mime: 'image/png' }, false).ok, adm_bibDocUp('x', b2, 'permit', null).ok, adm_bibDoc('x', b2, 'permit').ok];
   ME = A1; adm_docCfgSave('x', { types: cfg.types, viewers: [], rev: docCfg_().rev });
+  // 8-2 확인 완료 칸은 관리자도 바꾸거나 지우지 못함 · 빈 파일은 지우기로 처리되지 않음 · 쿠팡 전달 건너뛰기(force) 없음
+  out.okLock = [adm_bibDocUp('x', b2, 'permit', { data: png, mime: 'image/png' }, false).ok, adm_bibDocUp('x', b2, 'permit', null).ok, adm_bibDocUp('x', b2, 'qual', { data: '' }, false).ok, bibDocSt_(bibById_(b2)).qual.st, adm_bibStatus('x', b2, 'sent', 'force').ok, adm_bibDoc('x', b2, 'permit').ok];
   // 9 자료 제출 「요청 보내기」에서 배번호: 최종서류 신청서가 없는 기사는 막음 · 있으면 이미 있는 칸은 그대로
   who = drv[2].id;
   out.reqNo = [adm_docReq('x', { driverIds: [drv[2].id], typeId: 'bib' }).ok];
@@ -71,12 +73,16 @@ try {
   // 10 예전 방식 신청서 옮기기: 3종 다 있으면 확인 완료 · 일부만 있으면 그 칸 제출됨 · 알림 없음 · 기한 없음
   var f1 = DriveApp.createFolder('예전 배번호').createFile(Utilities.newBlob(Utilities.base64Decode(png), 'image/png', 'old.png')).getUrl();
   var b4 = mk(drv[0], BST.FINAL, { docPermit: f1, docCar: f1, docQual: f1 }), b5 = mk(drv[1], BST.FINAL, { docPermit: f1 });
-  out.legacy = [bibFinalAll_(bibById_(b4)), bibFinalAll_(bibById_(b5))];
+  out.legacy = [bibFinalAll_(bibById_(b4)), bibFinalAll_(bibById_(b5)), adm_bibStatus('x', b4, 'sent', '').ok];
   CacheService.getScriptCache().remove('docTick'); var al1 = alerts.length; docTick_();
   var s4 = bibDocSt_(bibById_(b4)), s5 = bibDocSt_(bibById_(b5));
   out.mig = [s4.permit.st, s4.car.st, s4.qual.st, bibStage_(bibById_(b4)), s5.permit.st, s5.car.st, bibStage_(bibById_(b5)), alerts.length - al1, docRows_().filter(function (o) { return o.bibId === b5; })[0].due];
   CacheService.getScriptCache().remove('docTick'); docTick_();
   out.migOnce = [docRows_().filter(function (o) { return o.bibId === b4; }).length];
+  // 10-2 칸 하나가 빠진(취소된) 신청서 → 5분 작업이 그 칸만 새로 (한 시간 기다리지 않음)
+  var lost = docRows_().filter(function (o) { return o.bibId === b5 && o.typeId === 'bib_qual'; })[0]; writeFields_(SH.DREQ, lost._row, { status: DOC_ST.CANCEL });
+  docTick_(); var s5b = bibDocSt_(bibById_(b5));
+  out.heal = [docRows_().filter(function (o) { return o.bibId === b5 && o.status !== DOC_ST.CANCEL; }).length, s5b.qual.st, s5b.permit.st];
   // 11 재허가는 칸이 생기지 않음
   var b6 = mk(drv[0], BST.SUBMITTED, { kind: '재허가' }); adm_bibStatus('x', b6, 'approve', '89배1111');
   out.re6 = [bibById_(b6).status, docRows_().filter(function (o) { return o.bibId === b6; }).length];
@@ -99,13 +105,15 @@ JSON.stringify(out);`);
   ok(j(a.sent) === j([true, '허가', false, false, 0]), '12 쿠팡 전달 뒤 잠금 ' + j(a.sent));
   ok(j(a.proxy) === j([true, true, '확인 완료', '제출됨', '요청함', '확인 완료']), '13 대신 올리기: 바로 확인 완료 / 제출됨 ' + j(a.proxy));
   ok(j(a.proxyDel) === j([true, '요청함', '']), '14 대신 올린 것 지우면 다시 요청함 ' + j(a.proxyDel));
-  ok(j(a.proxyNoView) === j([false]), '15 열람 권한 없으면 바로 확인 완료 못 함');
+  ok(j(a.proxyNoView) === j([false, false, false, false]), '15 열람 권한 없으면 대신 올리기 · 바꾸기 · 지우기 · 열기 모두 못 함 ' + j(a.proxyNoView));
+  ok(j(a.okLock) === j([false, false, false, '요청함', false, true]), '15-2 확인 완료 칸 잠금 · 빈 파일 거절 · force 없음 ' + j(a.okLock));
   ok(j(a.reqNo) === j([false]), '16 최종서류 신청서가 없는 기사는 배번호 요청 못 함');
   ok(j(a.req) === j([true, 3, true, 0, 1, 3]), '17 자료 제출에서 배번호 요청 · 두 번 눌러도 3칸 · 알림 1건 ' + j(a.req));
   ok(j(a.reqBadType) === j([false, false]), '18 배번호 칸 하나만 요청 · bib_ 서류 번호 설정 막음 ' + j(a.reqBadType));
-  ok(j(a.legacy) === j([true, false]), '19 옮기기 전 예전 신청서는 파일로 판단 ' + j(a.legacy));
+  ok(j(a.legacy) === j([false, false, false]), '19 옮기기 전에는 쿠팡 전달 대기 아님 (확인 없이 전달 막음) ' + j(a.legacy));
   ok(j(a.mig) === j(['확인 완료', '확인 완료', '확인 완료', '쿠팡 전달 대기', '제출됨', '요청함', '최종서류 대기', 0, '']), '20 옮기기: 다 있으면 확인 완료 · 일부는 제출됨 · 알림 · 기한 없음 ' + j(a.mig));
   ok(j(a.migOnce) === j([3]), '21 옮기기는 한 번만');
+  ok(j(a.heal) === j([3, '요청함', '제출됨']), '21-2 빠진 칸만 5분 작업이 다시 만듦 ' + j(a.heal));
   ok(j(a.re6) === j(['허가', 0]), '22 재허가는 칸이 안 생김 ' + j(a.re6));
   ok(j(a.list) === j([true, 3, 3]), '23 관리자 목록에 배번호 칸 · 종류 ' + j(a.list));
 })();
