@@ -40,21 +40,24 @@ r = call('adm_bibStatus', [tok, id, 'submit', '']); ok(r.ok && r.app.stage === '
 r = call('adm_bibStatus', [tok, id, 'approve', '경기93배1540']);
 ok(r.ok && r.app.status === '최종서류' && r.app.stage === '최종서류 대기' && r.app.plateNo === '경기93배1540' && ev("driverById_('D1').carNo") === '경기93배1540', '10 허가 났음: 최종서류 대기 단계 · 배 번호가 기사 정보에 반영');
 al = JSON.parse(alerts('D1'));
-ok(al.length === 2 && /^bib\|배번호 최종제출 서류 안내드립니다/.test(al[1]) && /화물운송 허가증 · 자동차등록증 · 화물운송 자격증/.test(al[1]), '11 기사에게 "배번호 최종제출 서류 안내드립니다" 알림');
+ok(al.length === 2 && /^doc\|배번호 최종제출 서류 안내드립니다/.test(al[1]) && /러너 사무실 자료 제출/.test(al[1]) && /화물운송 허가증 · 자동차등록증 · 화물운송 자격증/.test(al[1]), '11 기사에게 "배번호 최종제출 서류 안내드립니다" 알림 (S698: 누르면 자료 제출)');
 r = call('api_bibMine', [T1]);
-ok(r.items.length === 1 && r.items[0].step === 'final' && r.items[0].docs.permit === false && r.labels.length === 3 && r.labels[0][1] === '화물운송 허가증', '12 기사앱: 최종 서류 3종 올리기 안내');
+ok(r.items.length === 0 && r.labels.length === 3 && r.labels[0][1] === '화물운송 허가증' && r.prog[0].act === true, '12 기사앱: 최종 서류 3종은 홈 상자 대신 자료 제출 (S698) · 진행현황 [서류 올리기]');
 // 3. 기사가 올림
 r = call('api_bibDocUp', [T2, id, 'permit', file]); ok(!r.ok, '13 남의 신청서에는 못 올림');
 r = call('api_bibDocUp', [T1, id, 'etc', file]); ok(!r.ok, '14 모르는 서류 종류는 거절');
 r = call('api_bibDocUp', [T1, id, 'permit', { data: PNG, mime: 'text/html' }]); ok(!r.ok, '15 사진 · PDF 가 아니면 거절');
 r = call('api_bibDocUp', [T1, id, 'permit', file]); if (!r.ok) console.log('DBG', JSON.stringify(r)); ok(r.ok && r.docs.permit === true && r.all === false, '16 허가증 올림 (1/3)');
 r = call('adm_bibStatus', [tok, id, 'sent', '']); ok(!r.ok, '17 3종이 다 안 모이면 완료 처리 못 함');
-r = call('api_bibDocUp', [T1, id, 'car', file]); r = call('adm_bibDocUp', [tok, id, 'qual', file]);
-ok(r.ok && r.app.stage === '쿠팡 전달 대기' && r.app.docs.qual === true, '18 관리자가 대신 올릴 수 있음 → 3종 다 모이면 쿠팡 전달 대기');
+r = call('api_bibDocUp', [T1, id, 'car', file]); r = call('adm_bibDocUp', [tok, id, 'qual', file, true]);
+ok(r.ok && r.app.stage === '최종서류 대기' && r.app.docSt.qual.st === '확인 완료' && r.app.docSt.car.st === '제출됨', '18a (S698) 대신 올리기 = 바로 확인 완료 · 기사가 올린 칸은 확인 전이라 아직');
+['permit', 'car'].forEach((k) => { const s = r.app.docSt[k]; const c = call('adm_docCheck', [tok, s.id, true, '', s.ver]); if (!c.ok) console.log('chk', c.msg); });
+r = call('adm_bibGet', [tok, id]);
+ok(r.ok && r.app.stage === '쿠팡 전달 대기' && r.app.docs.qual === true, '18 3칸 모두 확인 완료 → 쿠팡 전달 대기');
 r = call('adm_bibDoc', [tok, id, 'car']); ok(r.ok && r.data === PNG && r.mime === 'image/png' && /홍길동_배번호_자동차등록증_/.test(r.name), '19 관리자: 올라온 서류 열기 (파일 이름에 기사 · 서류 종류)');
-r = call('adm_bibDocUp', [tok, id, 'qual', null]); ok(r.ok && r.app.docs.qual === false && r.app.stage === '최종서류 대기', '20 잘못 올린 서류 지우기');
+r = call('adm_bibDocUp', [tok, id, 'qual', null]); ok(!r.ok && /확인 완료/.test(r.msg), '20 (S698) 확인 완료된 서류는 지우지 못함 (확인 전 칸만 지우기)');
 r = call('adm_bibNotify', [tok, id, 'final']); ok(r.ok && JSON.parse(alerts('D1')).length === 3, '21 [기사에게 다시 알림]');
-call('adm_bibDocUp', [tok, id, 'qual', file]);
+call('adm_bibDocUp', [tok, id, 'qual', file, true]);
 // 4. 쿠팡 전달 = 허가완료
 r = call('adm_bibStatus', [tok, id, 'sent', '']);
 ok(r.ok && r.app.status === '허가' && r.app.stage === '허가완료' && !!r.app.sentAt, '22 [쿠팡에 보냈음] = 허가완료');

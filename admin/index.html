@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0a48d490","vat":1797243497926,"upd":"S703 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-305f6531","vat":1797243832009,"upd":"S703 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -8927,7 +8927,10 @@
   const bStage = (a) => a.stage || (a.status === '허가' ? '허가완료' : a.status);
   const bStages = () => (bkind === '재허가' ? ['작성', '출력', '제출', '허가완료', '반려'] : ['작성', '출력', '제출', '최종서류 대기', '쿠팡 전달 대기', '허가완료', '반려']);
   const BDOC3 = [['permit', '화물운송 허가증', '허가증'], ['car', '자동차등록증', '등록증'], ['qual', '화물운송 자격증', '자격증']];
-  const bDocsMark = (a) => BDOC3.map((d) => '<span style="color:var(--' + (a.docs && a.docs[d[0]] ? 'ok' : 'danger') + ')">' + d[2] + (a.docs && a.docs[d[0]] ? ' ✓' : ' ✗') + '</span>').join(' ');
+  // (S698) 자료 제출 칸 상태가 있으면: ✓ 확인 완료 · … 제출됨(확인 필요) · ↩ 다시 요청 · ✗ 아직
+  const bDocSt = (a, k) => { const x = a.docSt && a.docSt[k]; return x ? (x.st === '확인 완료' ? 'ok' : x.st === '제출됨' ? 'sub' : x.st === '다시 요청' ? 're' : 'no') : a.docSt ? 'no' : (a.docs && a.docs[k] ? 'sub' : 'no'); }; // 확인 완료 표시는 실제 확인 완료 칸만
+  const BDS = { ok: ['ok', ' ✓', '확인 완료'], sub: ['warn', ' …', '제출됨 · 확인 필요'], re: ['danger', ' ↩', '다시 요청'], no: ['danger', ' ✗', '아직 안 냄'] };
+  const bDocsMark = (a) => BDOC3.map((d) => { const k = bDocSt(a, d[0]), m = BDS[k]; return '<span title="' + m[2] + '" style="color:var(--' + m[0] + ')">' + d[2] + m[1] + '</span>'; }).join(' ');
   const FUELS = ['LPG', '경유', '전기', '휘발유', '기타'];
   let bapps = [], bcounts = {}, bdrivers = [], bfilter = '전체', bcur = null, bdirty = {}, bSaving = false, bkind = '신규'; // bkind (S54): 신규 / 재허가
   const bOfKind = () => bapps.filter((a) => (a.kind === '재허가' ? '재허가' : '신규') === bkind);
@@ -9070,7 +9073,7 @@
     const re = a.kind === '재허가'; // (S54) 재허가: 경력 · 허가 후 관리 · 선택 동의 칸이 서류에 없음
     $('#bTitle').textContent = a.name + (re ? ' · 배번호 재허가 신청' : ' · 신규 배번호 신청');
     $('#bBadge').innerHTML = '<span class="badge b-' + esc(a.status) + '">' + esc(bStage(a)) + '</span>';
-    const fin = a.status === '최종서류', allDocs = BDOC3.every((x) => a.docs && a.docs[x[0]]), md = (t) => (t ? ' <span class="sub" style="font-size:12px">(' + esc(String(t).slice(5, 16).replace('-', '/')) + ' 보냄)</span>' : '');
+    const fin = a.status === '최종서류', allDocs = !!a.allOk, md = (t) => (t ? ' <span class="sub" style="font-size:12px">(' + esc(String(t).slice(5, 16).replace('-', '/')) + ' 보냄)</span>' : '');
     const step = (label, date, state) => '<span class="' + state + '">' + label + (date ? ' ' + esc(String(date).slice(5, 10).replace('-', '/')) : '') + '</span>';
     const order = re ? ['작성', '출력', '제출', '허가'] : ['작성', '출력', '제출', '최종서류', '허가']; // (S57) 신규는 최종서류 단계가 있음
     const idx = order.indexOf(a.status);
@@ -9097,10 +9100,12 @@
         '</div>' +
         (!re && (a.status === '출력' || a.status === '제출') ? '<div class="bmail"><b>등기 보낼 곳</b> · (' + esc((det.mail || {}).zip || '') + ') ' + esc((det.mail || {}).addr || '') +
           '<div class="acts-row" style="margin-top:8px"><button type="button" class="btn sm" data-bact="mailnoti">📮 기사에게 등기 주소 알림</button>' + md(a.mailNotiAt) + '</div></div>' : '') +
-        (fin ? '<div class="bmail"><b>최종 서류 3종</b> <span class="sub" style="font-size:12px">기사가 앱에서 올리거나, 받은 파일을 여기서 대신 올립니다.</span><div class="bdoc3">' +
-          BDOC3.map((x) => { const has = a.docs && a.docs[x[0]]; return '<span>' + (has ? '<b style="color:var(--ok)">✓</b> ' : '<b style="color:var(--danger)">✗</b> ') + x[1] + '</span><span class="acts">' +
+        (fin ? '<div class="bmail"><b>최종 서류 3종</b> <span class="sub" style="font-size:12px">기사가 「러너 사무실 자료 제출」에서 올립니다. 칸마다 [확인하기]로 확인 완료 / 다시 요청 · 카톡으로 받은 파일은 대신 올립니다.</span><div class="bdoc3">' +
+          BDOC3.map((x) => { const has = a.docs && a.docs[x[0]], k = bDocSt(a, x[0]), m = BDS[k], ds = a.docSt && a.docSt[x[0]], ok = k === 'ok' && !!a.docSt; // (S698) 칸별 상태
+            return '<span><b style="color:var(--' + m[0] + ')">' + m[1].trim() + '</b> ' + x[1] + (a.docSt ? ' <small class="sub">' + m[2] + (ds && ds.late ? ' · 기한 지남' : '') + '</small>' : '') + '</span><span class="acts">' +
+            (has && ds && (k === 'sub' || k === 're') ? '<button type="button" class="btn sm" data-bact="docchk" data-dq="' + esc(ds.id) + '">확인하기</button>' : '') +
             (has ? '<button type="button" class="btn sm ghost" data-bact="docview" data-k="' + x[0] + '">보기</button><button type="button" class="btn sm ghost" data-bact="docdl" data-k="' + x[0] + '">내려받기</button>' : '') +
-            '<button type="button" class="btn sm ghost" data-bact="docup" data-k="' + x[0] + '">' + (has ? '바꾸기' : '올리기') + '</button>' + (has ? '<button type="button" class="btn sm ghost" data-bact="docdel" data-k="' + x[0] + '" style="color:var(--danger)">지우기</button>' : '') + '</span>'; }).join('') + '</div>' +
+            (ok ? '' : '<button type="button" class="btn sm ghost" data-bact="docup" data-k="' + x[0] + '">' + (has ? '바꾸기' : '대신 올리기') + '</button>' + (has ? '<button type="button" class="btn sm ghost" data-bact="docdel" data-k="' + x[0] + '" style="color:var(--danger)">지우기</button>' : '')) + '</span>'; }).join('') + '</div>' +
           '<div class="acts-row"><button type="button" class="btn sm ghost" data-bact="finalnoti">🔔 기사에게 다시 알림</button>' + md(a.finalNotiAt) +
             (allDocs ? '<button type="button" class="btn sm ghost" data-bact="docall">3종 모두 내려받기</button><button type="button" class="btn sm ok" data-bact="sent">✉ 쿠팡에 보냈음 → 허가완료</button>' : '') + '</div>' +
           (allDocs ? '<p class="sub" style="margin:8px 0 0;font-size:12px">아래 [쿠팡에 메일 보내기]로 보내면 저절로 허가완료가 됩니다. 직접 메일을 보냈다면 [쿠팡에 보냈음]을 누르세요.</p>' : '') + '</div>' : '') +
@@ -9194,6 +9199,8 @@
   function bibDocSave(f) { const u = URL.createObjectURL(f.blob), l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); }
   /* (S580) 답을 기다리는 사이 창을 닫았거나 다른 신청을 열었으면 그 창을 앞 신청으로 덮어 그리지 않음 (목록 줄만 새 값) */
   function bibDraw(id, r) { if (bcur && bcur.app.id === id) renderBib(r); }
+  /* (S698) 자료 제출 보기 창에서 배번호 칸을 확인하면 열린 배번호 창 · 목록 줄도 새로 */
+  window.__bibRefresh = (id) => { if (!bcur || String(bcur.app.id) !== String(id)) return; api('adm_bibGet', id).then((r) => { if (r && r.ok) { bibDraw(id, r); patchBib(r.app); } }).catch(() => {}); };
   function bibStatus(action, value, msg) {
     const id = bcur.app.id;
     return api('adm_bibStatus', id, action, value).then((r) => {
@@ -9241,10 +9248,15 @@
     } else if (act === 'docup') {
       const k = b.dataset.k, inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,application/pdf';
       inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8 * 1024 * 1024) return toast('8MB 보다 작은 파일로 올려 주세요.');
-        const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }).then((r) => { if (!r.ok) return toast(r.msg); toast('올렸습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
+        // (S698) 카톡 등에서 이미 내용을 확인했으면 바로 확인 완료 (아니면 「제출됨」으로 두고 나중에 확인)
+        const okNow = confirm('이 서류 내용을 이미 확인했나요?\n\n[확인] = 바로 「확인 완료」로 올림\n[취소] = 다음 질문으로');
+        if (!okNow && !confirm('「제출됨」으로 올리고 나중에 확인할까요?\n([취소]를 누르면 올리지 않습니다)')) return;
+        const rd = new FileReader(); rd.onload = () => { b.disabled = true; api('adm_bibDocUp', a.id, k, { data: String(rd.result).split(',')[1], mime: f.type }, okNow).then((r) => { if (!r.ok) return toast(r.msg); toast(okNow ? '올리고 확인 완료했습니다.' : '올렸습니다.'); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {}).finally(() => { b.disabled = false; }); }; rd.readAsDataURL(f); };
       inp.click();
+    } else if (act === 'docchk') { // (S698) 자료 제출 보기 창에서 확인 완료 / 다시 요청
+      if (window.__dqViewOpen) window.__dqViewOpen(b.dataset.dq);
     } else if (act === 'docdel') {
-      if (!confirm('이 서류를 지울까요? (기사가 다시 올릴 수 있습니다)')) return;
+      if (!confirm('이 서류를 지울까요? (자료 제출 칸이 다시 「요청함」이 되고 기사가 다시 올릴 수 있습니다)')) return;
       api('adm_bibDocUp', a.id, b.dataset.k, null).then((r) => { if (!r.ok) return toast(r.msg); bibDraw(a.id, r); patchBib(r.app); }).catch(() => {});
     } else if (act === 'submit') {
       if (confirm(a.name + ' 기사님 서류를 관할관청(협회)에 제출했나요?\n오늘 날짜로 제출 완료 처리합니다.')) bibStatus('submit', '', '제출 완료로 바꿨습니다.');
@@ -21085,7 +21097,7 @@
     if (!DQ.items.length) $('#dqBody').innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
     api('adm_docList').then((r) => {
       if (!r || !r.ok) { $('#dqBody').innerHTML = '<div class="sub" style="padding:30px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; }
-      DQ.items = r.items || []; DQ.types = r.types || []; DQ.canView = r.canView !== false; dqRender(); dqBadge();
+      DQ.items = r.items || []; DQ.types = (r.types || []).concat(r.bibTypes || []); DQ.canView = r.canView !== false; dqRender(); dqBadge();
     }).catch(() => { $('#dqBody').innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다. 「새로고침」을 눌러 주세요.</div>'; });
   }
   function dqBadge() { const n = DQ.items.filter((x) => x.status === '제출됨').length, b = $('#navDocB'); if (b) { b.textContent = n ? String(n) : ''; b.classList.toggle('hidden', !n); } }
@@ -21104,7 +21116,7 @@
       const k = dqStKey(x), memo = x.status === '다시 요청' && x.reMsg ? x.reMsg + (k === 'late' ? ' · 기한 지남' : '') : k === 'chk' ? dqWd(x.subAt) + ' ' + String(x.subAt).slice(11, 16) + ' · ' + x.n + '장' : k === 're' ? x.reMsg : k === 'ok' ? (x.purgedAt ? '파일 지움 ' + dqMd(x.purgedAt) : x.purgeAt ? '파일 지울 날 ' + dqMd(x.purgeAt) : '확인 ' + dqMd(x.chkAt)) : x.seenAt ? '기사 확인 ' + dqMd(x.seenAt) : '기사 아직 안 봄';
       const act = (x.n && !x.purgedAt && x.status !== '요청함' ? '<button type="button" class="btn sm' + (k === 'chk' ? '' : ' ghost') + '" data-dqv="' + esc(x.id) + '">보기</button>' : '') +
         (k === 'req' || k === 'late' || k === 're' ? '<button type="button" class="btn sm ghost" data-dqrm="' + esc(x.id) + '">다시 알림</button>' : '') +
-        (k !== 'ok' ? '<button type="button" class="btn sm ghost dq-x" data-dqcx="' + esc(x.id) + '" title="요청 취소 (잘못 보냈을 때)">✕</button>' : '');
+        (k !== 'ok' && !x.bibId ? '<button type="button" class="btn sm ghost dq-x" data-dqcx="' + esc(x.id) + '" title="요청 취소 (잘못 보냈을 때)">✕</button>' : '');
       return '<tr' + (k === 'chk' ? ' class="dq-hl"' : '') + '><td>' + esc(dqMd(x.reqAt)) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + esc((x.icon ? x.icon + ' ' : '') + x.type) + (x.sens ? ' <span class="dq-sens">민감</span>' : '') + '</td>' +
         '<td>' + esc([x.date ? dqWd(x.date) : '', x.hide ? '🔒' : x.reason].filter(Boolean).join(' · ') || '—') + (x.issueId ? ' <span class="sub">· 이슈</span>' : '') + '</td><td>' + esc(x.due ? dqMd(x.due) : '—') + '</td>' +
         '<td><span class="dq-st dq-' + k + '">' + esc(dqStLbl(k)) + '</span></td><td class="sub">' + esc(memo || '') + '</td><td class="dq-act">' + act + '</td></tr>';
@@ -21136,7 +21148,8 @@
     p = p || {};
     Promise.all([dqCfg(), dqDrivers()]).then(([cfg, drv]) => {
       if (!cfg) return toast('설정을 불러오지 못했습니다. 다시 눌러 주세요.');
-      const types = cfg.types.filter((t) => t.on);
+      // (S698) 「배번호 최종서류 3종」 = 허가 난 신청서가 있는 기사에게 3칸 요청 (이유 · 날짜 · 기한은 정해져 있음)
+      const types = cfg.types.filter((t) => t.on).concat([{ id: 'bib', name: '배번호 최종서류 3종', icon: '🔢', due: 7, bib: true, guide: '허가가 난(최종서류 단계) 배번호 신청서의 허가증 · 자동차등록증 · 화물운송 자격증 3칸을 요청합니다. 기한 7일 · 계속 보관 · 확인 완료되면 배번호 화면에서 쿠팡에 보낼 수 있습니다.' }]);
       const t0 = types.find((t) => t.id === p.typeId) || types[0];
       DQ.req = { ids: (p.driverIds || []).map(String), typeId: t0 ? t0.id : '', reason: p.reason || '', date: p.date || '', issueId: p.issueId || '', due: t0 && t0.due ? dqPlus(t0.due) : '', drv: drv, types: types, q: '' };
       dqReqPaint(); $('#dqReqM').classList.remove('hidden'); setTimeout(() => $('#dqRqQ') && $('#dqRqQ').focus(), 30);
@@ -21153,11 +21166,11 @@
         '<div id="dqRqHits"></div>' +
         (camps.length > 0 ? '<select class="inp" id="dqRqCamp" style="margin-top:6px;width:auto"><option value="">캠프 전체 넣기…</option>' + camps.map((c) => '<option>' + esc(c) + '</option>').join('') + '</select>' : '') + '</div></div>' +
       '<div class="dq-f"><label>서류</label><div class="dq-pick">' + R.types.map((x) => '<button type="button" data-dqrt="' + esc(x.id) + '" class="' + (x.id === R.typeId ? 'on' : '') + '">' + esc((x.icon ? x.icon + ' ' : '') + x.name) + '</button>').join('') + '</div></div>' +
-      (t && t.guide ? '<div class="dq-f"><label></label><div class="sub" style="white-space:pre-line;font-size:12.5px">기사에게 보일 안내: ' + esc(t.guide) + '</div></div>' : '') +
-      '<div class="dq-f"><label>이유</label><input class="inp" id="dqRqWhy" maxlength="100" placeholder="예: 12/11(목) 결근 소명" value="' + esc(R.reason) + '"></div>' +
+      (t && t.guide ? '<div class="dq-f"><label></label><div class="sub" style="white-space:pre-line;font-size:12.5px">' + (t.bib ? '' : '기사에게 보일 안내: ') + esc(t.guide) + '</div></div>' : '') +
+      (t && t.bib ? '' : '<div class="dq-f"><label>이유</label><input class="inp" id="dqRqWhy" maxlength="100" placeholder="예: 12/11(목) 결근 소명" value="' + esc(R.reason) + '"></div>' +
       '<div class="dq-f"><label>관련 날짜</label><input class="inp" type="date" id="dqRqDate" value="' + esc(R.date) + '" style="width:auto"> <span class="sub" style="font-size:12px">(넣으면 기사스케줄 그 날 칸에 📄 표시)</span></div>' +
       '<div class="dq-f"><label>기한</label><div class="dq-pick">' + dues.map(([v, l]) => '<button type="button" data-dqrd="' + v + '" class="' + (R.due === v ? 'on' : '') + '">' + l + (v ? ' (' + dqMd(v) + ')' : '') + '</button>').join('') +
-        '<input class="inp" type="date" id="dqRqDue" value="' + esc(R.due) + '" style="width:auto"></div></div>' +
+        '<input class="inp" type="date" id="dqRqDue" value="' + esc(R.due) + '" style="width:auto"></div></div>') +
       (R.issueId ? '<div class="mhint">💡 이슈에 연결된 요청입니다. 기사가 올리면 이슈 화면 · 스케줄 칸에서도 보입니다.</div>' : '');
     $('#dqReqGo').textContent = R.ids.length > 1 ? R.ids.length + '명에게 보내기' : '보내기';
     dqHitsPaint();
@@ -21196,14 +21209,19 @@
     api('adm_docReq', { driverIds: R.ids, typeId: R.typeId, reason: R.reason.trim(), date: R.date, issueId: R.issueId, due: R.due }).then((r) => {
       if (!r || !r.ok) return toast((r && r.msg) || '보내지 못했습니다.');
       $('#dqReqM').classList.add('hidden');
-      if (r.alertFail) toast('요청은 저장했지만 알림을 못 보냈습니다. 표에서 「다시 알림」을 눌러 주세요.'); else toast(r.n ? r.n + '명에게 요청을 보냈습니다' + (r.dup ? ' (이미 요청한 ' + r.dup + '명은 뺌)' : '') + '.' : '이미 같은 요청이 있어 새로 보내지 않았습니다.');
+      if (r.alertFail) toast('요청은 저장했지만 알림을 못 보냈습니다. 표에서 「다시 알림」을 눌러 주세요.'); else if (R.typeId === 'bib') toast(r.n ? '배번호 서류 ' + r.n + '칸을 요청했습니다.' : '이미 요청한 배번호 서류입니다.'); else toast(r.n ? r.n + '명에게 요청을 보냈습니다' + (r.dup ? ' (이미 요청한 ' + r.dup + '명은 뺌)' : '') + '.' : '이미 같은 요청이 있어 새로 보내지 않았습니다.');
       if (currentView === 'docs') loadDocs(); else dqSchMark(r.items);
     }).catch(() => toast('보내지 못했습니다. 다시 눌러 주세요.')).finally(() => { b.disabled = false; });
   });
   $('#dqNew').addEventListener('click', () => dqReqOpen({}));
+  window.__dqViewOpen = (id) => { DQ.items = DQ.items.filter((y) => y.id !== id); dqViewOpen(id); }; // (S698) 배번호 화면 [확인하기] — 늘 새로 받아서 (예전 상태 · 제출번호로 열리지 않게)
   // ── 보기 창: 왼쪽 서류 · 오른쪽 확인 완료 / 다시 요청
-  function dqViewOpen(id) {
-    const x = DQ.items.find((y) => y.id === id); if (!x) return;
+  function dqViewOpen(id, again) {
+    const x = DQ.items.find((y) => y.id === id);
+    if (!x) { // (S698) 배번호 화면에서 바로 열 때: 목록을 아직 안 받았으면 받아서
+      if (again) return toast('요청을 찾을 수 없습니다. 새로고침해 주세요.');
+      return api('adm_docList').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '불러오지 못했습니다. 다시 눌러 주세요.'); DQ.items = r.items || []; DQ.types = (r.types || []).concat(r.bibTypes || []); DQ.canView = r.canView !== false; dqBadge(); dqViewOpen(id, true); }).catch(() => toast('불러오지 못했습니다. 다시 눌러 주세요.'));
+    }
     if (!DQ.canView) return toast('이 서류를 열어 볼 권한이 없습니다. (올인원 설정 › 자료 제출)');
     DQ.cur = x; DQ.idx = 0; DQ.n = 0; DQ.name = ''; DQ.ver = null; DQ.busy = false;
     $('#dqVPrev').classList.add('hidden'); $('#dqVNext').classList.add('hidden');
@@ -21256,6 +21274,7 @@
       if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.');
       const i = DQ.items.findIndex((y) => y.id === x.id); if (i >= 0) DQ.items[i] = r.item;
       dqRender(); dqBadge(); dqSchMark([r.item]);
+      if (r.item.bibId && window.__bibRefresh) window.__bibRefresh(r.item.bibId); // (S698) 열린 배번호 창도 새로
       if (DQ.cur && DQ.cur.id === x.id) { DQ.cur = r.item; dqViewSide(); } // 그새 다른 서류를 열었으면 그 창은 그대로
       toast(ok ? '확인 완료했습니다.' : '기사에게 다시 요청했습니다.');
     }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => { DQ.busy = false; btns.forEach((b) => { b.disabled = false; }); });
@@ -21316,7 +21335,7 @@
       '<div class="table-wrap"><table class="dqc-t"><thead><tr><th>서류</th><th>파일 보관</th><th>기본 기한</th><th>다시 알림</th><th>이슈 연결</th><th>사용</th></tr></thead><tbody>' +
       S.types.map((x) => '<tr data-dqcs="' + esc(x.id) + '" class="' + (x.id === DQ.csSel ? 'sel' : '') + (x.on ? '' : ' off') + '"><td>' + esc((x.icon ? x.icon + ' ' : '') + x.name) + (x.sens ? ' <span class="dq-sens">민감</span>' : '') + '</td><td>' + (x.keep ? '확인 후 ' : '') + keepL(x.keep) + '</td><td>' + (x.due ? x.due + '일' : '—') + '</td><td>' + remL[x.remind || ''] + '</td><td>' + esc((x.kinds || []).join(', ') || '—') + '</td><td>' + cfgSw(x.on, 'data-dqcon="' + esc(x.id) + '"') + '</td></tr>').join('') +
       '<tr class="dqc-old"><td>🪪 고정 서류 5종 <span class="sub">(자격증 · 면허증 · 사업자 · 자동차 · 외국인)</span></td><td>계속</td><td colspan="3" class="sub">기사정보 › 서류 탭에서 따로 관리</td><td></td></tr>' +
-      '<tr class="dqc-old"><td>🪪 배번호 최종서류 3종</td><td>계속</td><td colspan="3" class="sub">배번호 화면에서 따로 관리</td><td></td></tr></tbody></table></div>' +
+      '<tr class="dqc-old"><td>🔢 배번호 최종서류 3종</td><td>계속</td><td colspan="3" class="sub">자료 제출로 받음 · 허가가 나면 저절로 요청 · 기한 7일 · 칸마다 확인 완료 (바꿀 수 없음)</td><td></td></tr></tbody></table></div>' +
       '<div class="cfg-box" style="margin-top:12px"><h4>공통</h4>' +
       '<div class="cfg-it"><div><b>열어 볼 수 있는 사람</b><div class="sub" style="font-size:12px">' + (S.vLock ? '🔒 명단에 있는 관리자만 바꿀 수 있습니다' : '아무도 안 고르면 모든 관리자') + '</div></div><div class="dq-pick">' + S.admins.map((a) => '<button type="button" data-dqcv="' + esc(a.id) + '" class="' + (S.viewers.includes(a.id) ? 'on' : '') + '"' + (S.vLock ? ' disabled' : '') + '>' + esc(a.name) + '</button>').join('') + '</div></div>' +
       '<div class="cfg-it"><div><b>이슈 · 스케줄 결근 칸에서 요청</b><div class="sub" style="font-size:12px">사유가 「이슈 연결」에 맞으면 저장할 때 요청 체크가 나옵니다</div></div>' + cfgSw(S.issueBtn, 'data-dqcib') + '</div></div></div>' +
