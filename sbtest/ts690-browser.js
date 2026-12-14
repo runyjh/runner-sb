@@ -52,8 +52,11 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   await q.waitForSelector('#mSched', { state: 'visible', timeout: 30000 }); await q.addStyleTag({ content: '#instPop,#pushPop,#ntPop,#dirPop,.pmbanner{display:none!important}' });
   await q.waitForFunction(() => document.querySelector('#hmPmS.able'), null, { timeout: 15000 }).catch(() => {});
   const h = await q.evaluate(() => ({ able: document.querySelector('#hmPmS').classList.contains('able'), b: document.querySelector('#hmPmN').textContent, l: document.querySelector('#hmPmL').textContent, col: getComputedStyle(document.querySelector('#hmPmN')).color }));
-  ok(h.able && h.b === '⚡ 2건' && h.l === '지원 가능' && /229, 56, 59/.test(h.col), '11 홈: 새 품앗이 칸 → 빨간 「⚡ 2건 · 지원 가능」 ' + JSON.stringify(h));
+  ok(h.able && h.b === '⚡ 2건' && h.l === '품앗이 지원 가능' && /229, 56, 59/.test(h.col), '11 홈: 새 품앗이 칸 → 빨간 「⚡ 2건 · 품앗이 지원 가능」 ' + JSON.stringify(h));
   if (shots) await q.screenshot({ path: shots + '/S691_기사앱홈.png' });
+  await q.setViewportSize({ width: 320, height: 700 }); const w3 = await q.evaluate(() => { const l = document.querySelector('#hmPmL'), s = document.querySelector('#hmPmS'); return { lw: Math.ceil(l.getBoundingClientRect().width), sw: Math.floor(s.getBoundingClientRect().width), h: Math.round(l.getBoundingClientRect().height) }; });
+  if (shots) await q.screenshot({ path: shots + '/S691_320.png', clip: { x: 0, y: 150, width: 320, height: 250 } });
+  ok(w3.lw <= w3.sw && w3.h < 22, '11b 좁은 폰(320)에서도 「품앗이 지원 가능」 안 잘림 · 한 줄 ' + JSON.stringify(w3)); await q.setViewportSize({ width: 390, height: 844 });
   await q.click('#hmPmS'); await q.waitForTimeout(2500);
   ok(await q.evaluate(() => document.getElementById('v-pumasi').classList.contains('on')), '12 누르면 품앗이 (내 스케줄 아님)');
   const card = await q.evaluate(() => (document.getElementById('v-pumasi').innerText.match(/당일[^\n]{0,12}/) || [''])[0]);
