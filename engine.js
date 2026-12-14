@@ -12303,7 +12303,7 @@ function adm_docCheck(token, id, ok, msg, ver) {
       writeFields_(SH.DREQ, o._row, f);
       o = readObj_(SH.DREQ, o._row);
     } catch (e) {
-      if (!fixDone) dropCopy(); // 기사 칸에 이미 적은 뒤(fixDone)에는 지우지 않음 — 저장이 되돌려지지 않아도 지운 파일을 가리키지 않게
+      if (!(fx && fx.used)) dropCopy(); // 기사 칸에 이미 적은 뒤(fixDone)에는 지우지 않음 — 저장이 되돌려지지 않아도 지운 파일을 가리키지 않게
       throw e;
     } finally { lock.releaseLock(); }
     if (!ok) docAlert_(o, '서류를 다시 올려 주세요', (o.icon ? o.icon + ' ' : '') + o.type + ' · ' + o.reMsg);
@@ -12624,6 +12624,7 @@ function docFixApply_(o, fx, now) {
   if (fx.urls.docFolder && !str_(d.docFolder)) w.docFolder = fx.urls.docFolder; // 폴더가 없던 기사면 새 폴더 주소도
   if (k === 'alien' && !docIsFg_(d)) fail_('이 기사는 외국인등록증 칸이 없습니다 (외국인 기사만).'); // 요청 뒤 기사 정보가 바뀐 경우
   const b = rev_(d);
+  fx.used = true; // 기사 칸에 적기 시작함 → 이 뒤에 멈춰도 사본은 지우지 않음
   writeFields_(SH.DRIVERS, d._row, w);
   forgetDriver_(d);
   return { lbl: DOCS[k].label + (d[DOCS[k].col] ? ' (바꿈)' : ''), b: b, a: rev_(readObj_(SH.DRIVERS, d._row)) };
