@@ -25,6 +25,8 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const tip = await p.evaluate(() => { const x = document.querySelector('#sTdTip'); return x && !x.classList.contains('hidden') ? { n: x.querySelectorAll('.tr').length, t: x.textContent.slice(0, 80) } : null; });
   ok(!!tip && tip.n > 0, '4 마우스를 올리면 미리보기 (' + (tip ? tip.n + '줄 · ' + tip.t : '안 뜸') + ')');
   if (shots) await p.screenshot({ path: shots + '/S696_미리보기.png', clip: { x: 0, y: 0, width: 1440, height: 420 } });
+  await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => document.querySelector('#sTdTip').classList.contains('hidden')), '4b 화면 크기가 바뀌면 미리보기 닫힘');
   const top0 = (await rect('#sWrap')).y;
   await p.click(sel); await p.waitForTimeout(300);
   const s1 = await st(), tipOff = await p.evaluate(() => { const x = document.querySelector('#sTdTip'); return !x || x.classList.contains('hidden'); });
@@ -38,7 +40,9 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(r1.x - r0.x === 120 && r1.y - r0.y === 60 && (await st()).open, '7 제목 줄을 끌면 팝업이 옮겨짐 (' + (r1.x - r0.x) + ', ' + (r1.y - r0.y) + ')');
   await p.mouse.move(h0.x + 124, h0.y + 68); await p.mouse.down(); await p.mouse.move(3000, 3000, { steps: 4 }); await p.mouse.up();
   const r2 = await rect('#sChkBox');
-  ok(r2.x <= 1440 - 80 && r2.y <= 900 - 60, '8 화면 밖으로 끌어도 제목 줄은 남음 (' + r2.x + ', ' + r2.y + ')');
+  ok(r2.x + r2.w <= 1440 && r2.y <= 900 - 60, '8 화면 밖으로 끌어도 ✕ 와 제목 줄은 화면 안 (' + r2.x + ', ' + r2.y + ')');
+  await p.mouse.move(r2.x + 40, r2.y + 30); await p.mouse.down(); await p.mouse.move(-3000, -3000, { steps: 4 }); await p.mouse.up();
+  const r2b = await rect('#sChkBox'); ok(r2b.x + r2b.w >= 60 && r2b.y >= 0 && (await st()).open, '8b 왼쪽 위로 끌어도 ✕ 가 남고 닫히지 않음 (' + r2b.x + ', ' + r2b.y + ')');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   ok(!(await st()).open, '9 Esc 로 닫힘');
   await p.click(sel); await p.waitForTimeout(250);
