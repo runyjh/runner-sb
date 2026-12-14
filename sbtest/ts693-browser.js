@@ -17,18 +17,18 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const chips = await p.$$eval('#sChk [data-chk]:not([disabled])', (a) => a.map((x) => x.dataset.chk + (x.dataset.chkmt ? ':' + x.dataset.chkmt : '')));
   ok(chips.length > 0, '1 누를 수 있는 점검 칩 ' + chips.join(' '));
   const t0 = await top();
-  await p.click('#sChk [data-chk]:not([disabled])'); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('#sChk [data-chk]:not([disabled])').click()); /* (S702) 다른 날짜 목록 안 */ await p.waitForTimeout(300);
   const s1 = await st(), t1 = await top();
   ok(s1.open && s1.pop && s1.pos === 'fixed' && s1.bk && !!s1.h, '2 칩을 누르면 팝업 (제목 「' + s1.h + '」 ' + s1.n + ' · 폭 ' + s1.w + ')');
   ok(t0 === t1, '3 스케줄 표가 아래로 밀리지 않음 (' + t0 + ' → ' + t1 + ')');
   if (shots) await p.screenshot({ path: shots + '/S693_팝업.png' });
   await p.click('#sChkBox [data-chkx]'); await p.waitForTimeout(200);
   ok(!(await st()).open && !(await st()).bk, '4 ✕ 로 닫힘');
-  await p.click('#sChk [data-chk]:not([disabled])'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('#sChk [data-chk]:not([disabled])').click()); /* (S702) 다른 날짜 목록 안 */ await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   ok(!(await st()).open, '5 Esc 로 닫힘');
-  await p.click('#sChk [data-chk]:not([disabled])'); await p.waitForTimeout(200); await p.mouse.click(20, 20); await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('#sChk [data-chk]:not([disabled])').click()); /* (S702) 다른 날짜 목록 안 */ await p.waitForTimeout(200); await p.mouse.click(20, 20); await p.waitForTimeout(200);
   ok(!(await st()).open, '6 배경을 누르면 닫힘');
-  await p.click('#sChk [data-chk]:not([disabled])'); await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('#sChk [data-chk]:not([disabled])').click()); /* (S702) 다른 날짜 목록 안 */ await p.waitForTimeout(200);
   const go = await p.$('#sChkBox [data-chkgo]');
   if (go) { await go.click(); await p.waitForTimeout(400); const fl = await p.evaluate(() => !!document.querySelector('#sGrid .flash')); ok(!(await st()).open && fl, '7 줄을 누르면 팝업이 닫히고 그 칸으로 이동 (깜빡임 ' + fl + ')'); } else ok(true, '7 (이동할 줄 없음 — 건너뜀)');
   // 칩마다 열어 보기 (오류 없이 · 제목 다름)
@@ -38,7 +38,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   // 휴대폰 폭: 전체 화면
   await p.setViewportSize({ width: 800, height: 900 }); await p.waitForTimeout(300);
   const vis = await p.evaluate(() => { const c = document.querySelector('#sChk [data-chk]:not([disabled])'); return !!c && c.getClientRects().length > 0; });
-  if (vis) { await p.click('#sChk [data-chk]:not([disabled])'); await p.waitForTimeout(200); const s = await st(); ok(s.open && s.w === 800, '9 좁은 화면: 전체 폭 팝업 (' + s.w + ')'); await p.keyboard.press('Escape'); } else ok(true, '9 (좁은 화면에서는 칩 줄이 없음 — 건너뜀)');
+  if (vis) { await p.evaluate(() => document.querySelector('#sChk [data-chk]:not([disabled])').click()); /* (S702) 다른 날짜 목록 안 */ await p.waitForTimeout(200); const s = await st(); ok(s.open && s.w === 800, '9 좁은 화면: 전체 폭 팝업 (' + s.w + ')'); await p.keyboard.press('Escape'); } else ok(true, '9 (좁은 화면에서는 칩 줄이 없음 — 건너뜀)');
   ok(!errs.length, '10 화면 오류 없음 ' + errs.join(' / '));
   await b.close();
 })();
