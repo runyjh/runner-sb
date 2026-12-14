@@ -1,0 +1,128 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e38fc47..11eb9b1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3258,7 +3258,7 @@
+ </div>
+ <!-- (S703) 품앗이 나누기: 노선 글자 × 회전 → 여러 기사 (시안 3) -->
+ <div class="modal hidden" id="psModal">
+-  <div class="m-box ps-box">
++  <div class="m-box ps-box" role="dialog" aria-modal="true" aria-labelledby="psH">
+     <h3 id="psH"><span>품앗이 나누기</span><span class="ps-prog" id="psProg"></span></h3>
+     <div id="psBody"><div class="sub">불러오는 중…</div></div>
+     <div class="ps-foot"><span class="ps-left" id="psLeft"></span><button type="button" class="btn ghost" id="psCancel">취소</button><button type="button" class="btn" id="psGo">확정</button></div>
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 8cd7233..0344bb6 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -591,6 +591,7 @@ function api_pmSave(token, job) {
+       if (w0 && w0.cell && w0.campId === f.campId) {
+         const open = pmUnits_(w0.route).filter(function (x) { return !rv0[x] && !d0.some(function (j) { return j.posterId === u.id && pmDate_(j.date) === f.date && j.campId === f.campId && j.status !== PST.CANCEL && (j.status !== PST.CLOSED || !!str_(j.split)) && pmUnits_(j.route).indexOf(x) >= 0; }); });
+         const mine = pmUnits_(f.route);
++        if (!open.length && mine.some(function (x) { return pmUnits_(w0.route).indexOf(x) >= 0; })) fail_(josa_(pmCodesJoin_(mine), '은', '는') + ' 이미 품앗이로 맡긴 노선입니다.'); // (S703-3 검토) 다 맡긴 날 또 올리기 막기
+         if (open.length && (mine.length !== open.length || open.some(function (x) { return mine.indexOf(x) < 0; }))) fail_('품앗이는 그날 노선 통째로만 맡길 수 있습니다 (' + pmCodesJoin_(open) + '). 일부 코드만 맡겨야 하면 사무실에 문의해 주세요.');
+       }
+     }
+@@ -1141,6 +1142,7 @@ function api_pmClose(token, id, action) {
+ function pmClose_(posterId, id, action, sink, opt) {
+   {
+     const lock = scriptLock_(), out = [];
++    let done = false; // (S703-3 검토) 실패한 취소의 스케줄 · 알림은 sink 에 넣지 않음
+     lock.waitLock(20000);
+     try {
+       const j = pmJobById_(id), jr = findRow_(SH.PJOB, 'id', j.id), now = nowText_();
+@@ -1172,13 +1174,26 @@ function pmClose_(posterId, id, action, sink, opt) {
+       if (!posterId) out.push(pmA_(j.posterId, j.poster, j, 'admin', action));
+       if (!sink) pmAlertAdd_(out); // (S703-3) sink 면 알림 기록도 부른 쪽이 한 번에 (같은 알림 합치기)
+       pmTouch_();
++      done = true;
+       return { ok: true };
+     } finally {
+       lock.releaseLock();
+-      if (sink) { out.forEach(function (x) { sink.push(x); }); if (out.sch) (sink.sch = sink.sch || []).push.apply(sink.sch, out.sch); } else pmAfter_(out); // (S703-3 검토) 나누기 저장 안에서는 후처리를 잠금 밖에서 한 번에
++      if (sink) { if (done) { out.forEach(function (x) { sink.push(x); }); if (out.sch) (sink.sch = sink.sch || []).push.apply(sink.sch, out.sch); } } else pmAfter_(out); // (S703-3 검토) 나누기 저장 안에서는 후처리를 잠금 밖에서 한 번에
+     }
+   }
+ }
++/** (S703-3 검토) 나누기 저장 안에서 조각 하나를 확실히 취소 (pmClose_ 가 막히면 직접 · 그 조각의 확정 알림은 빼서 확정·취소 알림이 둘 다 가지 않게) */
++function pmSplitKill_(id, sink, errs) {
++  const pre = sink.filter(function (x) { return x && x.jobId === id; }).length;
++  try { pmClose_('', id, 'cancel', sink, { split: true }); }
++  catch (e) {
++    softFail_('품앗이 나누기 조각 취소', e);
++    const r = findRow_(SH.PJOB, 'id', id), k = r ? pmJobById_(id) : null;
++    if (r) { writeFields_(SH.PJOB, r, { status: PST.CANCEL, acceptedId: '', accepted: '', updatedAt: nowText_() }); if (k && k.acceptedId) pmSchOp_(sink, 'clear', k.acceptedId, k); }
++  }
++  if (pre) { const keep = sink.filter(function (x) { return !(x && x.jobId === id); }); sink.length = 0; keep.forEach(function (x) { sink.push(x); }); }
++  errs.push('맡긴 ID 조각은 취소했습니다 (모든 칸이 배정되지 않아서)');
++}
+ /** (S703-3) 같은 원래 일감의 다른 확정 조각 중 맡긴 기사 아이디로 뛰는 것이 있나 */
+ function pmSplitGiveSib_(j) {
+   return readAll_(SH.PJOB).some(function (x) { return x.id !== j.id && str_(x.parentId) === str_(j.parentId) && x.status === PST.DONE && str_(x.useId) === '주는 기사 아이디'; });
+@@ -2914,7 +2929,7 @@ function adm_pmSplitSave(token, id, plan, ver) {
+       const make = keys.filter(function (k) { return !keep[k]; }), mine = {};
+       st.kids.forEach(function (k) { mine[k.id] = 1; });
+       // (S703-3 검토) 맡긴 기사가 그 사이 같은 날 같은 노선을 다시 맡긴 일감이 있으면 (다시 모집 · 새로 맡기기) 나누지 않음 — 같은 노선이 두 번 배정되지 않게
+-      if (str_(j.posterId) && str_(j.posterId) !== PM_RUNNER_ID) {
++      if (make.length && str_(j.posterId) && str_(j.posterId) !== PM_RUNNER_ID) { // 빼기만 하는 저장은 막지 않음
+         const u0 = Object.keys(st.all);
+         const dup = pmData_().jobs.filter(function (x) { return x.id !== j.id && str_(x.parentId) !== j.id && str_(x.posterId) === str_(j.posterId) && pmDate_(x.date) === pmDate_(j.date) && x.campId === j.campId && str_(x.kind) === str_(j.kind) && x.status !== PST.CANCEL && (x.status !== PST.CLOSED || !!str_(x.split)) && pmUnits_(x.route).some(function (c) { return u0.indexOf(c) >= 0; }); })[0];
+         if (dup) fail_('이 날 같은 노선이 다른 품앗이 일감에도 있습니다 (' + dup.route + ' · ' + dup.status + (dup.accepted ? ' · ' + dup.accepted : '') + '). 그 일감을 먼저 정리해 주세요.');
+@@ -2942,15 +2957,15 @@ function adm_pmSplitSave(token, id, plan, ver) {
+         const units = w.units, full = Object.keys(units).every(function (c) { return units[c].join() === st.rots.join(); });
+         const row = Object.assign({}, j, {
+           id: kid, status: PST.OPEN, route: pmCodesJoin_(Object.keys(units)), rot: full ? '' : issCompose_(units, st.rots, ''), parentId: j.id, split: '',
+-          acceptedId: '', accepted: '', offerToId: o.id, offerTo: o.name, useId: w.useId, byOffice: a.name + ' · 나누기 · ' + now.slice(0, 16), createdAt: now, updatedAt: now // offerToId: 확정 전 잠깐도 다른 기사 목록에 안 보이게
++          acceptedId: '', accepted: '', offerToId: '', offerTo: '', useId: w.useId, byOffice: a.name + ' · 나누기 · ' + now.slice(0, 16), createdAt: now, updatedAt: now // offerToId: 확정 전 잠깐도 다른 기사 목록에 안 보이게
+         });
+         delete row._row;
+         appendObj_(SH.PJOB, row);
+         const ap = apps.filter(function (x) { return x.driverId === o.id && !moved[x.id]; })[0];
+         let appId;
+-        if (ap) { moved[ap.id] = 1; appId = ap.id; writeFields_(SH.PAPP, ap._row, { jobId: kid, status: PAST.APPLY, updatedAt: now }); } // 원래 일감에 지원한 기사 → 그 지원을 조각으로 옮김 (기사앱에 미선정 · 확정이 따로 보이지 않게)
++        if (ap) { moved[ap.id] = ap.status; appId = ap.id; writeFields_(SH.PAPP, ap._row, { jobId: kid, status: PAST.APPLY, updatedAt: now }); } // 원래 일감에 지원한 기사 → 그 지원을 조각으로 옮김 (기사앱에 미선정 · 확정이 따로 보이지 않게)
+         else { appId = uniqId_('A'); appendObj_(SH.PAPP, { id: appId, jobId: kid, driverId: o.id, name: o.name, date: j.date, status: PAST.APPLY, memo: '사무실 나누기', createdAt: now, updatedAt: now }); }
+-        made.push({ id: kid, appId: appId, name: o.name, fromParent: !!ap, key: k });
++        made.push({ id: kid, appId: appId, name: o.name, fromParent: ap ? ap.status : '', key: k });
+       });
+       // 6) 조각 확정 (기사앱 확정과 같은 길: 알림 · 스케줄 품앗이 칸 · 맡긴 기사 칸 · 정산 아이디 기록 — 후처리는 잠금을 푼 뒤 한 번에)
+       made.forEach(function (m) {
+@@ -2959,28 +2974,32 @@ function adm_pmSplitSave(token, id, plan, ver) {
+         catch (e) {
+           errs.push(m.name + ': ' + String(e && e.message || e));
+           try { // 못 한 조각은 취소하고 지원도 되돌림 (원래 일감에서 옮긴 지원이면 원래 일감으로 · moved 는 그대로 둬서 아래 미선정에 덮이지 않게)
+-            const r = findRow_(SH.PJOB, 'id', m.id); if (r) writeFields_(SH.PJOB, r, { status: PST.CANCEL, offerToId: '', offerTo: '', updatedAt: nowText_() });
+-            const ar = findRow_(SH.PAPP, 'id', m.appId); if (ar) writeFields_(SH.PAPP, ar, m.fromParent ? { jobId: j.id, status: PAST.APPLY, updatedAt: nowText_() } : { status: PAST.NO, updatedAt: nowText_() });
++            const r = findRow_(SH.PJOB, 'id', m.id); if (r) writeFields_(SH.PJOB, r, { status: PST.CANCEL, updatedAt: nowText_() });
++            const ar = findRow_(SH.PAPP, 'id', m.appId); if (ar) writeFields_(SH.PAPP, ar, m.fromParent ? { jobId: j.id, status: m.fromParent, updatedAt: nowText_() } : { status: PAST.NO, updatedAt: nowText_() });
+           } catch (e2) { /* 무시 */ }
+         }
+         m.ok = ok;
+-        if (ok) { try { const r0 = findRow_(SH.PJOB, 'id', m.id); if (r0) writeFields_(SH.PJOB, r0, { offerToId: '', offerTo: '' }); } catch (e3) { softFail_('품앗이 나누기 제안 표시 지우기', e3); } } // 확정 뒤에는 제안 표시를 지움 (따로 · 실패해도 확정은 그대로)
+       });
+       let okN = made.filter(function (m) { return m.ok; }).length;
+       // (S703-3 검토) 맡긴 ID 조각이 있는데 다른 조각이 안 됐으면 → 맡긴 ID 조각도 취소 (미배정 칸 몫이 맡긴 ID 정산에 섞이지 않게 · 「모든 칸 배정」 규칙 유지)
+       if (errs.length && gives.length) {
+         const gk = gives[0], gid = keep[gk] || (made.filter(function (m) { return m.ok && m.key === gk; })[0] || {}).id;
+-        if (gid) { try { pmClose_('', gid, 'cancel', sink, { split: true }); made.forEach(function (m) { if (m.id === gid) m.ok = false; }); errs.push('맡긴 ID 조각도 취소했습니다 (모든 칸이 배정되지 않아서)'); } catch (e4) { softFail_('품앗이 나누기 맡긴 ID 조각 취소', e4); } }
++        if (gid) pmSplitKill_(gid, sink, errs);
++        if (keep[gk]) { delete keep[gk]; drop.push({ id: gid }); }
++        made.forEach(function (m) { if (m.id === gid) m.ok = false; });
+       }
++      // (S703-3 검토) 마지막으로 남은 확정 조각 전체를 다시 보고: 맡긴 ID 조각이 있는데 미배정 칸이 있으면 맡긴 ID 조각을 뺀다 (어떤 길로 와도 규칙이 지켜지게)
++      pmTouch_(); // 아래 두 번 다시 읽기는 방금 쓴 것까지 보게
++      { const st2 = pmSplitState_(pmData_(), j); st2.kids.forEach(function (k) { if (str_(k.useId) === '주는 기사 아이디' && st2.leftN > 0) { pmSplitKill_(k.id, sink, errs); made.forEach(function (m) { if (m.id === k.id) m.ok = false; }); Object.keys(keep).forEach(function (x) { if (keep[x] === k.id) { delete keep[x]; drop.push({ id: k.id }); } }); } }); }
+       okN = made.filter(function (m) { return m.ok; }).length + Object.keys(keep).length;
+       // (S703-3 검토) 처음 나누다가 한 조각도 못 만들었으면 원래 일감을 나누기 전으로 되돌림 (지원자도 그대로)
+       if (first && !okN) writeFields_(SH.PJOB, jr, { status: st0, split: '', updatedAt: nowText_() });
++      else if (!first && (pmTouch_(), !pmSplitState_(pmData_(), j).kids.length)) writeFields_(SH.PJOB, jr, { status: PST.OPEN, split: '', updatedAt: nowText_() }); // (S703-3 검토) 조각을 다 뺐으면 원래 일감은 다시 모집 중 (노선을 쥔 채 막히지 않게)
+       // 조각을 못 받은 지원자 → 미선정 (처음 나눌 때만 · 이어서 나눌 때는 이미 처리됨)
+       if (first && okN) apps.forEach(function (x) { if (moved[x.id]) return; writeFields_(SH.PAPP, x._row, { status: PAST.NO, updatedAt: now }); sink.push(pmA_(x.driverId, x.name, j, 'lost')); });
+       if (sink.length) { const merged = pmMergeAlerts_(sink); pmAlertAdd_(merged); sink.length = 0; merged.forEach(function (x) { sink.push(x); }); } // 여러 조각의 같은 알림은 한 줄로 (api_pmPick 과 같게)
+       pmTouch_();
+-    } finally { lock.releaseLock(); }
+-    pmAfter_(sink);
++    } finally { lock.releaseLock(); if (sink.length || (sink.sch && sink.sch.length)) pmAfter_(sink); } // (S703-3 검토) 중간에 막혀도 이미 쓴 취소의 스케줄 · 알림은 처리
+     j = pmJobById_(j.id); // (S703-3 검토) 바뀐 상태(마감 · 되돌림)로 다시 읽어 ver 를 만든다
+     st = pmSplitState_(pmData_(), j);
+     logAdmin_(a, '품앗이 나누기', j.poster || PM_RUNNER, j.date + ' ' + j.camp + ' ' + j.route + ' → ' + (st.kids.map(function (k) { return k.accepted + ' ' + (str_(k.rot) || k.route) + (k.useId === '주는 기사 아이디' ? ' (맡긴 ID)' : ''); }).join(' / ') || '없음') + (st.leftN ? ' · 미배정 ' + st.leftText : '') + (errs.length ? ' · 실패 ' + errs.length : ''));

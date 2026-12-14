@@ -151,5 +151,9 @@ const c3 = call('adm_pmCreate', [tok, { posterId: D.P, date: DT3, kind: '야간'
 r = call('adm_pmSplitSave', [tok, c3.id, pl([['527A', 'D1', 'X'], ['527A', 'D2', 'X'], ['527A', 'F3', 'X']])]);
 const c3b = call('adm_pmCreate', [tok, { posterId: D.P, date: DT3, kind: '야간', campId: C1, route: '527B', price: 1100, mode: 'open', okLow: true }]);
 rep(r.ok && c3b.ok === false && /이미 품앗이로 맡겼/.test(c3b.msg || ''), '13', '나눈 일감의 미배정 527B 를 또 등록 → 막힘 ' + (c3b.msg || '').slice(0, 40));
+// 14 (S703-3 검토) 조각을 다 빼면 원래 일감은 다시 모집 중 (노선을 쥔 채 막히지 않게) · 지원 상태(협의 등)는 그대로 돌아옴
+r = call('adm_pmSplitSave', [tok, c3.id, []]);
+const p3 = jobs().find((j) => j.id === c3.id);
+rep(r.ok && r.canceled === 1 && p3.status === '모집 중' && !p3.split && cell('P') !== '휴무', '14', '다 빼면 원래 일감 모집 중 · 나눔 표시 지움 ' + JSON.stringify([r.canceled, p3.status, p3.split]));
 console.log(R.filter(Boolean).length + ' / ' + R.length + ' 정상');
 process.exit(R.every(Boolean) ? 0 : 1);
