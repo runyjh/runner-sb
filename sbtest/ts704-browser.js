@@ -65,6 +65,8 @@ const addJob = (S, id, di, route, app) => evq(`var D = readAll_(SH.DRIVERS).filt
   await p.evaluate(() => { window.__hid = false; document.dispatchEvent(new Event('visibilitychange')); });
   await p.waitForTimeout(1500);
   ok((await p.title()) === title0, '8 돌아오면 탭 제목 되돌림');
+  await p.waitForTimeout(15000);
+  ok(await p.evaluate(() => [...document.querySelectorAll('#pmLive .pml')].some((x) => /531A/.test(x.textContent))), '8b 다른 탭에 있는 동안 온 카드는 돌아온 뒤에도 남아 있음 (돌아온 뒤부터 20초)');
   ok(!errs.length, '9 관리자 화면 오류 없음 ' + errs.slice(0, 2).join(' | '));
   await b.close();
 })();
