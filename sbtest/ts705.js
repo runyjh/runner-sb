@@ -91,6 +91,27 @@ const items = (pa && pa.items) || [];
 rep(items.length === 2 && items.some((t) => /기사X/.test(t) && /527AB · 300건/.test(t)) && items.some((t) => /기사Y/.test(t) && /527B · 100건/.test(t)), '4e', '품앗이 줄 = 조각마다 1줄 (X 527A 100 + 527B 200 = 300 · Y 527B 100) ' + JSON.stringify(items));
 rep(dv('기사X').pay === 300 * 1100 && dv('기사Y').pay === 100 * 1100, '4f', '지급: X ' + dv('기사X').pay + ' · Y ' + dv('기사Y').pay);
 
+rep(W('pmSplitDone') && W('pmSplitDone').level === 'info' && W('pmSplitDone').acts[0].pms.list.map((x) => x.qty).join() === '200,100', '4g', '(S705-2) 넣은 건수는 「건수 고치기」 줄로 남음');
+
+// 4h (S705-2 검토) 0건 몫 → 품앗이 줄 · 할증 없음
+r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '300' }, { driverId: D.Y, qty: '0' }]]);
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+const it2 = (W('pmAuto') || {}).items || [];
+rep(r.ok && it2.length === 1 && /기사X/.test(it2[0]) && /400건/.test(it2[0]) && !dv('기사Y').pay && !W('pmNoPerf'), '4h', '(S705-2) Y 0건 → Y 품앗이 줄 없음 · X 400건 ' + JSON.stringify(it2));
+// 4i 배분표가 통째로 없어져도 (쓰기 실패) 확정 조각 기준으로 경고 · 보류 (두 기사가 같은 건수를 가져가지 않음)
+ev("stlWriteAll_('stl_pmsplit', []); stlBump_(); 1");
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+const w4 = W('pmSplit');
+rep(w4 && w4.acts[0].pms.list.length === 2 && W('pmSplitWait') && !W('pmAuto') && dv('기사P').qty === 700, '4i', '(S705-2) 배분표 없음 → 경고 · 527B 보류 (두 조각 품앗이 줄 보류) · 명의자 그대로 ' + JSON.stringify((W('pmAuto') || {}).items));
+r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '100' }]]);
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+rep(r.ok && split().length === 2 && dv('기사X').qty === 300 && dv('기사Y').qty === 100, '4j', '(S705-2) 줄이 없어도 건수 넣기로 다시 만들어짐 ' + JSON.stringify(split().map((u) => u.name + ':' + u.qty)));
+// 4k 반올림: 1건 줄 3개를 2:1 → 기사별 건수 정확히 2 · 1 · 금액 합계 그대로
+const rs = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: [{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 1 }], qtyOf: {} } } } }; var row = function (q, rt, t) { return { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: q, ret: rt, base: t, incAmt: 0, total: t, fresh: 0 }; }; var out = stlPmSplitRaw_(ctx, [row(1, 0, 1000), row(0, 1, 990), row(1, 0, 1010)], stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0 }); x.u += r.qty + r.ret; x.t += r.total; }); return s; })()");
+rep(rs.a && rs.a.u === 2 && rs.b && rs.b.u === 1 && rs.a.t + rs.b.t === 3000, '4k', '(S705-2) 1건 줄 3개 2:1 → ' + JSON.stringify(rs));
+const rs2 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: [{ driverId: 'a', qty: 25 }, { driverId: 'b', qty: 25 }], qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, [{ kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: 49, ret: 1, base: 50000, incAmt: 0, total: 50001, fresh: 7 }], stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0, f: 0 }); x.u += r.qty + r.ret; x.t += r.total; x.f += r.fresh; }); return s; })()");
+rep(rs2.a.u === 25 && rs2.b.u === 25 && rs2.a.t + rs2.b.t === 50001 && rs2.a.f + rs2.b.f === 7, '4l', '(S705-2) qty 49 + ret 1 을 25:25 → ' + JSON.stringify(rs2));
+
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
 if (cl && cl.ok) {
@@ -106,7 +127,10 @@ clock('2026-11-21T10:00:00');
 const tokY = ev("createSession_('" + D.Y + "', true).token");
 r = call('api_pmCancelApply', [tokY, kY.id]);
 const left = split();
-rep(!left.some((u) => u.driverId === D.Y), '6', 'Y 조각 취소되면 Y 기록 지워짐 (' + (r.msg || r.ok) + ') ' + JSON.stringify(left.map((u) => u.name + ':' + u.route)));
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+const w6 = W('pmSplit');
+rep(w6 && w6.acts[0].pms.list.some((x) => /명의자/.test(x.name)) && w6.acts[0].pms.list.some((x) => x.driverId === D.X), '6b', '(S705-2) 한 명이 취소해 미배정이 남으면 남은 기사 + 명의자로 다시 건수 넣기 ' + JSON.stringify(w6 && w6.acts[0].pms.list.map((x) => x.name)));
+rep(!w6.acts[0].pms.list.some((x) => x.driverId === D.Y), '6', 'Y 조각 취소되면 Y 는 건수 대상에서 빠짐 (' + (r.msg || r.ok) + ') ' + JSON.stringify(left.map((u) => u.name + ':' + u.route)));
 
 console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음 ' + R.filter(Boolean).length + ' / ' + R.length);
 process.exit(R.every(Boolean) ? 0 : 1);

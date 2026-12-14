@@ -45,8 +45,10 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   await p.waitForTimeout(3000);
   const q = await evq("JSON.stringify(stlRead_('stl_pmsplit').map(function (u) { return u.name + ':' + u.qty; }))");
   ok(Array.isArray(q) && q.join() === S.names[0] + ':200,' + S.names[1] + ':100', '7 저장 → 기록 ' + JSON.stringify(q));
-  const left = await p.$('#stWarn [data-pms]');
-  ok(!left, '8 다시 계산 뒤 「건수 넣기」 경고 사라짐');
+  const left = await p.$('#stWarn [data-pmk="pmSplit"]'), fix = await p.$('#stWarn [data-pmk="pmSplitDone"]');
+  ok(!left && !!fix, '8 다시 계산 뒤 「건수 넣기」 경고 사라지고 「건수 고치기」 줄로 남음');
+  if (fix) { await p.evaluate(() => { const x = document.querySelector('#stWarn [data-pmk="pmSplitDone"]'); const d = x.closest('details'); if (d) d.open = true; }); await p.click('#stWarn [data-pmk="pmSplitDone"]'); await p.waitForSelector('#spqModal:not(.hidden)', { timeout: 5000 });
+    const v = await p.$$eval('#spqBody input[data-d]', (a) => a.map((x) => x.value).join()); ok(v === '200,100', '8b 고치기 창에 넣은 건수 그대로 ' + v); await p.keyboard.press('Escape'); }
   ok(!errs.length, '9 화면 오류 없음 ' + errs.join(' | '));
   await b.close();
 })();
