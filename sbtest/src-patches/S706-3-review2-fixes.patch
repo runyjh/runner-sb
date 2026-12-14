@@ -1,0 +1,92 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 321bd44..947e244 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1640,9 +1640,9 @@ function adm_driverDocUp(token, id, files) {
+       if (!o) fail_('기사를 찾을 수 없습니다. 목록을 새로고침해 주세요.');
+       const had = keys.filter(function (k) { return !!o[DOCS[k].col]; });
+       urls.updatedAt = nowText_();
++      docFixClose_(o.id, keys, '관리자가'); // (S706) 열린 갱신 요청은 닫음 (서류 칸을 쓰기 전 · 실패하면 서류도 안 바뀜)
+       writeFields_(SH.DRIVERS, o._row, urls);
+       forgetDriver_(o);
+-      docFixClose_(o.id, keys, '관리자가'); // (S706) 열린 갱신 요청은 닫음
+       logAdmin_(a, '기사 서류 올리기', o.name + ' (' + o.id + ')', keys.map(function (k) { return DOCS[k].label + (had.indexOf(k) >= 0 ? ' (바꿈)' : ''); }).join(', '));
+       return { ok: true, driver: detailOf_(readObj_(SH.DRIVERS, o._row)), up: keys };
+     } finally {
+@@ -1693,9 +1693,9 @@ function api_myProfileSave(token, changes, files, pw) {
+       if (docKeys.length) {
+         const o = driverById_(me.id);
+         urls.updatedAt = nowText_();
++        docFixClose_(o.id, docKeys, '기사가'); // (S706) 열린 갱신 요청은 닫음 (서류 칸을 쓰기 전 · 실패하면 서류도 안 바뀜)
+         writeFields_(SH.DRIVERS, o._row, urls);
+         forgetDriver_(o);
+-        docFixClose_(o.id, docKeys, '기사가'); // (S706) 열린 갱신 요청은 닫음
+         logAdmin_(who, '기사 서류 교체', me.name + ' (' + me.id + ')', docKeys.map(function (k) { return DOCS[k].label; }).join(', '));
+         changed = changed.concat(docKeys.map(function (k) { return DOCS[k].label + ' 사진'; }));
+       }
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index 91bd170..019cabc 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -165,7 +165,7 @@ function adm_docReq(token, p) {
+     const reason = str_(p.reason).slice(0, 100), issueId = str_(p.issueId).slice(0, 40);
+     const drvs = ids.map(function (id) { const d = driverById_(id); if (!d) fail_('기사를 찾을 수 없습니다. 새로고침해 주세요.'); return d; });
+     if (t.fix === 'alien') drvs.forEach(function (d) { // (S706) 외국인등록증은 외국인 기사에게만 (기사정보 창에 칸이 있는 기사)
+-      if (!((str_(d.nation) && !/^(대한민국|한국|korea)$/i.test(str_(d.nation).trim())) || str_(d.visa) || str_(d.docAlien))) fail_(str_(d.name) + ' 기사는 외국인등록증 칸이 없습니다 (외국인 기사만).');
++      if (!docIsFg_(d)) fail_(str_(d.name) + ' 기사는 외국인등록증 칸이 없습니다 (외국인 기사만).');
+     });
+     const lock = scriptLock_(); lock.waitLock(20000);
+     const made = [];
+@@ -218,7 +218,9 @@ function adm_docCheck(token, id, ok, msg, ver) {
+     const a = requireAdmin_(token), cfg = docCfg_();
+     if (!docCanView_(a, cfg)) fail_('서류를 열어 볼 권한이 있는 관리자만 확인할 수 있습니다.');
+     const fx = ok ? docFixPrep_(id, ver) : null; // (S706) 고정 서류: 기사 서류 폴더에 새 파일로 먼저 넣어 둠 (잠그기 전 · 예전 파일은 폴더에 그대로)
+-    const lock = scriptLock_(); lock.waitLock(20000);
++    const lock = scriptLock_();
++    const dropCopy = function () { if (fx) { try { docTrash_([fx.urls[DOCS[fx.k].col]]); } catch (e2) { softFail_('고정 서류 사본 지우기', e2); } } }; // (S706) 쓰지 않게 된 사본 (아무 데서도 가리키지 않음)
++    try { lock.waitLock(20000); } catch (e) { dropCopy(); throw e; }
+     let o, fixDone = '', fixRev = null;
+     try {
+       o = docById_(id); if (!o) fail_('요청을 찾을 수 없습니다. 새로고침해 주세요.');
+@@ -240,7 +242,7 @@ function adm_docCheck(token, id, ok, msg, ver) {
+       writeFields_(SH.DREQ, o._row, f);
+       o = readObj_(SH.DREQ, o._row);
+     } catch (e) {
+-      if (fx) { try { docTrash_([fx.urls[DOCS[fx.k].col]]); } catch (e2) { softFail_('고정 서류 사본 지우기', e2); } } // (S706) 쓰지 않게 된 사본은 지움 (아무 데서도 가리키지 않음)
++      if (!fixDone) dropCopy(); // 기사 칸에 이미 적은 뒤(fixDone)에는 지우지 않음 — 저장이 되돌려지지 않아도 지운 파일을 가리키지 않게
+       throw e;
+     } finally { lock.releaseLock(); }
+     if (!ok) docAlert_(o, '서류를 다시 올려 주세요', (o.icon ? o.icon + ' ' : '') + o.type + ' · ' + o.reMsg);
+@@ -559,6 +561,7 @@ function docFixApply_(o, fx, now) {
+   if (fx.k !== k || !str_(fx.urls[DOCS[k].col])) fail_('기사 서류 칸에 넣을 파일이 없습니다. 다시 눌러 주세요.'); // 빈 주소로 기존 서류를 지우지 않게
+   const w = { updatedAt: now }; w[DOCS[k].col] = fx.urls[DOCS[k].col];
+   if (fx.urls.docFolder && !str_(d.docFolder)) w.docFolder = fx.urls.docFolder; // 폴더가 없던 기사면 새 폴더 주소도
++  if (k === 'alien' && !docIsFg_(d)) fail_('이 기사는 외국인등록증 칸이 없습니다 (외국인 기사만).'); // 요청 뒤 기사 정보가 바뀐 경우
+   const b = rev_(d);
+   writeFields_(SH.DRIVERS, d._row, w);
+   forgetDriver_(d);
+@@ -574,16 +577,15 @@ function docFixOpenOf_(driverId) {
+   });
+   return out;
+ }
+-/** 관리자 [바꾸기] · 기사앱 내 정보에서 서류를 직접 바꿨으면 그 서류의 열린 갱신 요청은 닫음 (나중에 예전 제출 파일로 덮어쓰지 않게) — 잠금 안에서 · 닫은 줄 수 */
++function docIsFg_(d) { return !!((str_(d.nation) && !/^(대한민국|한국|korea)$/i.test(str_(d.nation).trim())) || str_(d.visa) || str_(d.docAlien)); } // 기사정보 창 isFg 와 같은 규칙
++/** 관리자 [바꾸기] · 기사앱 내 정보에서 서류를 직접 바꿨으면 그 서류의 열린 갱신 요청은 닫음 (나중에 예전 제출 파일로 덮어쓰지 않게) — 잠금 안에서 · 서류 칸을 쓰기 전에 부름 · 실패하면 멈춤 (서류만 바뀌고 요청이 남지 않게) · 닫은 줄 수 */
+ function docFixClose_(driverId, keys, by) {
+   let n = 0;
+-  try {
+-    docRows_().forEach(function (o) {
+-      const k = docFixKey_(o);
+-      if (!k || keys.indexOf(k) < 0 || String(o.driverId) !== String(driverId) || o.status === DOC_ST.CANCEL || o.status === DOC_ST.OK) return;
+-      writeFields_(SH.DREQ, o._row, { status: DOC_ST.CANCEL, reMsg: '서류를 ' + by + ' 직접 바꿔서 요청을 닫음', files: '[]', trash: docTrashAdd_(o, docFiles_(o)), upAt: nowText_() });
+-      n++;
+-    });
+-  } catch (e) { softFail_('고정 서류 요청 닫기', e); }
++  docRows_().forEach(function (o) {
++    const k = docFixKey_(o);
++    if (!k || keys.indexOf(k) < 0 || String(o.driverId) !== String(driverId) || o.status === DOC_ST.CANCEL || o.status === DOC_ST.OK) return;
++    writeFields_(SH.DREQ, o._row, { status: DOC_ST.CANCEL, reMsg: '서류를 ' + by + ' 직접 바꿔서 요청을 닫음', files: '[]', trash: docTrashAdd_(o, docFiles_(o)), upAt: nowText_() });
++    n++;
++  });
+   return n;
+ }
