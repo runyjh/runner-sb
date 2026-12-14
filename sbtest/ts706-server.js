@@ -57,6 +57,23 @@ try {
   // 9 여러 기사에게 한 번에 · 취소 가능 (확인 전)
   var r4 = adm_docReq('x', { driverIds: [drv[1].id, drv[2].id], typeId: 'fix_biz', due: '' });
   out.multi = [r4.ok, r4.n, adm_docCancel('x', r4.items[0].id).ok, Object.keys(detailOf_(driverById_(drv[1].id)).docReq).length];
+  // 9-2 반려한 뒤 예전 창에서 확인 완료 → 막힘 (기사 칸 그대로) · 관리자가 직접 바꾸면 열린 요청 닫힘 · 기사앱에서 바꿔도 닫힘
+  var r6 = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'fix_biz', due: '' }), id6 = r6.items[0].id, oldBiz = str_(driverById_(drv[0].id).docBiz);
+  api_docUp('x', id6, [{ data: png, mime: 'image/png' }], false); var v6 = docById_(id6).ver;
+  adm_docCheck('x', id6, false, '흐려요', v6);
+  out.reOk = [adm_docCheck('x', id6, true, '', v6).ok, str_(driverById_(drv[0].id).docBiz) === oldBiz, docById_(id6).status];
+  var up6 = adm_driverDocUp('x', drv[0].id, { biz: { data: png, mime: 'image/png' } });
+  out.close = [up6.ok, docById_(id6).status, Object.keys(detailOf_(driverById_(drv[0].id)).docReq).length];
+  // 9-3 S706 전 설정에서 fix_ 번호로 만든 일반 요청(이름이 다름)은 고정 서류로 보지 않음
+  var fake = { id: 'DQFAKE', driverId: String(drv[0].id), name: 'x', typeId: 'fix_qual', type: '옛 일반 서류', icon: '', sens: '', status: DOC_ST.SUB, files: '[]', ver: 1 };
+  out.legacyId = [docFixKey_(fake), docFixKey_(Object.assign({}, fake, { type: '화물운송종사자격증' }))];
+  // 9-4 외국인등록증은 외국인 기사에게만
+  out.alien = [adm_docReq('x', { driverIds: [drv[2].id], typeId: 'fix_alien', due: '' }).ok];
+  // 9-5 확인 완료 응답의 rev (전 · 후)
+  var r7 = adm_docReq('x', { driverIds: [drv[1].id], typeId: 'fix_car', due: '' }), id7 = r7.items[0].id; who = drv[1].id;
+  api_docUp('x', id7, [{ data: png, mime: 'image/png' }], false); var b7 = rev_(driverById_(drv[1].id));
+  var c7 = adm_docCheck('x', id7, true, '', docById_(id7).ver); who = drv[0].id;
+  out.rev = [c7.fixRev.b === b7, c7.fixRev.a === rev_(driverById_(drv[1].id)), c7.fixRev.a !== b7];
   // 10 예전 일반 종류(설정 'fix' 등)는 그대로 여러 장
   var gen = cfg.types.filter(function (t) { return t.on; })[0];
   var r5 = adm_docReq('x', { driverIds: [drv[2].id], typeId: gen.id, reason: '시험', due: '' });
@@ -76,5 +93,10 @@ JSON.stringify(out);`);
   ok(j(a.re) === j([true, '다시 요청', true, '다시 요청']), '10 다시 요청 → 서류 칸 그대로 ' + j(a.re));
   ok(j(a.re2) === j([true, true]), '11 다시 올려 확인 → 새 파일 ' + j(a.re2));
   ok(j(a.multi) === j([true, 2, true, 0]), '12 여러 기사 · 확인 전 취소 ' + j(a.multi));
+  ok(j(a.reOk) === j([false, true, '다시 요청']), '12-2 반려한 파일은 예전 창에서 확인 완료 못 함 ' + j(a.reOk));
+  ok(j(a.close) === j([true, '취소', 0]), '12-3 관리자가 직접 바꾸면 열린 갱신 요청 닫힘 ' + j(a.close));
+  ok(j(a.legacyId) === j(['', 'qual']), '12-4 예전 fix_ 번호 일반 요청은 고정 서류 아님 ' + j(a.legacyId));
+  ok(j(a.alien) === j([false]), '12-5 외국인등록증은 외국인 기사만 ' + j(a.alien));
+  ok(j(a.rev) === j([true, true, true]), '12-6 확인 완료 응답에 기사 rev 전 · 후 ' + j(a.rev));
   ok(j(a.gen) === j([true, 5, '']), '13 일반 종류는 그대로 여러 장 ' + j(a.gen));
 })();

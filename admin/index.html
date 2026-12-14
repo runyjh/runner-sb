@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-f8d2230d","vat":1797261063425,"upd":"S706 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-cbd5a2e2","vat":1797261666381,"upd":"S706 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4712,12 +4712,13 @@
   $('#dClose').addEventListener('click', () => closeDrawer());
   $('#dDocReq').addEventListener('click', () => { if (cur && cur.id && !cur.isNew && window.__dqReqOpen) window.__dqReqOpen({ driverIds: [cur.id] }); }); // (S706)
   /** (S706) 자료 요청을 보냈거나 확인 완료했을 때 열린 기사정보 창의 서류 칸만 새로 (고치던 다른 칸은 그대로) */
-  window.__drvDocsRefresh = (ids) => {
+  window.__drvDocsRefresh = (ids, rv) => {
     if (!cur || !cur.id || cur.isNew || !(ids || []).map(String).includes(String(cur.id))) return;
     const id = cur.id;
     api('adm_getDriver', id).then((r) => {
       if (!r || !r.ok || !cur || cur.id !== id) return;
-      ['docs', 'docReq', 'docFolder', 'updatedAt', 'rev'].forEach((k) => { cur[k] = r.driver[k]; });
+      ['docs', 'docReq', 'docFolder'].forEach((k) => { cur[k] = r.driver[k]; }); // rev 는 그대로 (다른 관리자가 고친 것을 저장 때 알아채게)
+      if (rv && rv.b && cur.rev === rv.b && r.driver.rev === rv.a) { cur.rev = rv.a; cur.updatedAt = r.driver.updatedAt; } // 확인 완료로 서류 칸만 바뀐 경우에만 이어받음
       const box = $('#dBody .docs'); if (box) box.innerHTML = docsHtml(cur);
       const tb = $('#dBody .dtabs .tab[data-dp="doc"]'); if (tb) tb.textContent = dDocTabLbl(cur);
       const i = all.findIndex((x) => x.id === id); if (i >= 0) { all[i].docs = r.driver.docs; renderRows(); }
@@ -21353,7 +21354,7 @@
       const i = DQ.items.findIndex((y) => y.id === x.id); if (i >= 0) DQ.items[i] = r.item;
       dqRender(); dqBadge(); dqSchMark([r.item]);
       if (r.item.bibId && window.__bibRefresh) window.__bibRefresh(r.item.bibId); // (S698) 열린 배번호 창도 새로
-      if (r.item.fix && window.__drvDocsRefresh) window.__drvDocsRefresh([r.item.driverId]); // (S706) 기사정보 › 서류 칸도 새로
+      if (r.item.fix && window.__drvDocsRefresh) window.__drvDocsRefresh([r.item.driverId], r.fixRev); // (S706) 기사정보 › 서류 칸도 새로
       if (DQ.cur && DQ.cur.id === x.id) { DQ.cur = r.item; dqViewSide(); } // 그새 다른 서류를 열었으면 그 창은 그대로
       toast(ok ? (r.fixDone ? '확인 완료 · 기사정보 › 서류 칸을 새 파일로 바꿨습니다.' : '확인 완료했습니다.') : '기사에게 다시 요청했습니다.');
     }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => { DQ.busy = false; btns.forEach((b) => { b.disabled = false; }); });
