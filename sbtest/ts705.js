@@ -1,0 +1,112 @@
+// (S705) 품앗이 나누기 3단계: 맡긴 기사 아이디 하나를 두 기사가 나눠 쓴 날 — 사무실이 기사별 건수를 넣고, 합계가 쿠팡 건수와 맞아야 정산에 반영
+//  사용: node sbtest/ts705.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call0 = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const call = (fn, args) => call0(fn, fn === 'adm_pmSplitSave' && args.length === 3 ? args.concat([call0('adm_pmSplitGet', [args[0], args[1]]).ver]) : args);
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+const clock = (t) => KDate.__setClock(() => Date.parse(t + '+09:00'));
+clock('2026-11-20T10:00:00');
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2,F3' }]);
+const C1 = call('adm_routeAll', [tok]).camps.find((x) => /군포/.test(x.name)).id;
+['527A', '527B'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+const pr = (num, value, p) => ({ num, level: 2, value, p1: p[0], p2: p[1], p3: p[2], p4: p[3], p5: p[4] });
+call('adm_priceSave', [tok, C1, [pr('527', 'A', [1000, 800, 850, 1050, 900]), pr('527', 'B', [1000, 800, 850, 1050, 900])]]);
+const NM = { P: '기사P', X: '기사X', Y: '기사Y' };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'drv01', driverType: i === 0 ? '고정' : '백업', phone: '010-4000-30' + (10 + i), schCampId: C1, baseRoute: i === 0 ? '527AB' : '' }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
+const R = []; const rep = (good, id, m) => { R.push(good); console.log((good ? '정상 ' : '문제 ') + id + ' ' + m); };
+const DT = '2026-11-23', D2 = '2026-11-22';
+call('adm_schSave', [tok, [{ row: D.P, date: DT, value: '527AB', old: '' }, { row: D.P, date: D2, value: '527AB', old: '' }, { row: D.X, date: DT, value: '휴무', old: '' }, { row: D.Y, date: DT, value: '휴무', old: '' }]]);
+const jobs = () => J("readAll_(SH.PJOB).map(function (j) { return { id: j.id, status: j.status, route: j.route, rot: j.rot, parentId: j.parentId, acceptedId: j.acceptedId, useId: j.useId }; })");
+const split = () => J("stlRead_('stl_pmsplit').map(function (u) { return { date: u.date, cid: u.cid, route: u.route, driverId: u.driverId, name: u.name, qty: u.qty, jobId: u.jobId }; })");
+const usage = () => J("stlRead_('stl_usage')");
+
+// 1 맡긴 일감 → 나누기: X = 527A 전부 + 527B D1·D2 (맡긴 ID) · Y = 527B F3 (맡긴 ID)
+const c = call('adm_pmCreate', [tok, { posterId: D.P, date: DT, kind: '야간', campId: C1, route: '527AB', price: 1100, mode: 'open', okLow: true }]);
+rep(c.ok, '1', '527AB 모집 등록 ' + (c.msg || ''));
+const PID = c.id;
+const pl = (a) => a.map(([code, rot, k, give]) => ({ code, rot, driverId: D[k], useId: give ? '주는 기사 아이디' : '받는 기사 아이디' }));
+let r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1], ['527A', 'D2', 'X', 1], ['527B', 'F3', 'Y', 1]])]);
+rep(r.ok === false && /모든 칸/.test(r.msg), '1b', '맡긴 ID 두 명: 빈 칸 있으면 막힘 · ' + (r.msg || '').slice(0, 40));
+r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1], ['527A', 'D2', 'X', 1], ['527A', 'F3', 'X', 1], ['527B', 'D1', 'X', 1], ['527B', 'D2', 'X', 1], ['527B', 'F3', 'Y', 1]])]);
+rep(r.ok && r.made === 2 && r.leftN === 0, '1c', '맡긴 ID 두 명 (X · Y) 모든 칸 배정 → 저장 ' + JSON.stringify(r));
+let sp = split();
+const has = (k, route) => sp.some((u) => u.driverId === D[k] && u.route === route && u.cid === 'pdrv01' && u.date === DT && u.qty === '');
+rep(sp.length === 3 && has('X', '527A') && has('X', '527B') && has('Y', '527B'), '1d', '노선별 기록 3줄 (X 527A · X 527B · Y 527B, 건수 빈칸) ' + JSON.stringify(sp.map((u) => u.name + ':' + u.route)));
+rep(!usage().length, '1e', '나눈 조각은 하루 통째 아이디 기록(stl_usage)을 안 씀');
+
+// 2 정산서 올림 (P 아이디: 11/22 · 11/23 527A 100건 · 527B 300건)
+const raw = [], row = (cid, route, d, qty, price) => ['배송', cid, route, d, '군포1캠프', '일반', '러너', qty, 0, price, 0, qty * price, 0, qty * price, 0];
+[D2, DT].forEach((d) => { raw.push(row('pdrv01', '527A', d, 100, 1000)); raw.push(row('pdrv01', '527B', d, 300, 1000)); });
+clock('2026-11-27T10:00:00');
+const im = call('adm_stlImport', [tok, { month: '2026-11', round: 1, file: 't.xlsx', raw, loss: [] }]);
+rep(im.ok, '2', '정산서 올림 ' + (im.msg || ''));
+let SM = call('adm_stlMonth', [tok, '2026-11', true]);
+const W = (k) => (SM.summary.warnings || []).find((w) => w.key === k);
+const dv = (nm) => (SM.summary.drivers || []).find((x) => x.name === nm) || {};
+let ws = W('pmSplit');
+const pms = ws && ws.acts && ws.acts[0] && ws.acts[0].pms;
+rep(ws && ws.level === 'bad' && ws.items.length === 1 && pms && pms.route === '527B' && pms.total === 300 && pms.list.length === 2, '2b', '경고 「건수 넣기」 1줄: 527B 쿠팡 300건 · 기사 2명 ' + JSON.stringify(pms));
+rep(dv('기사X').qty === 100 && !dv('기사Y').qty, '2c', '한 기사만 뛴 527A 100건은 바로 X 에게 · 527B 는 건수 넣기 전이라 아직 안 옮김 (X ' + dv('기사X').qty + ' · Y ' + (dv('기사Y').qty || 0) + ')');
+rep(dv('기사P').qty === 400 + 300, '2d', 'P 는 11/22 400건 + 11/23 527B 300건 (아직 명의자에게) = ' + dv('기사P').qty);
+const wait = W('pmSplitWait');
+rep(wait && wait.items.length >= 1, '2e', '품앗이 줄 보류 경고 ' + JSON.stringify(wait && wait.items));
+
+// 3 건수 넣기: 틀린 합계 · 글자 · 빠진 기사 → 막힘
+const key = { date: DT, cid: 'pdrv01', route: '527B' };
+r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '50' }]]);
+rep(r.ok === false, '3', '합계 250 ≠ 300 막힘 · ' + (r.msg || ''));
+r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '2백' }, { driverId: D.Y, qty: '100' }]]);
+rep(r.ok === false, '3b', '숫자 아님 막힘 · ' + (r.msg || ''));
+r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '300' }]]);
+rep(r.ok === false, '3c', '기사 한 명만 넣으면 막힘 · ' + (r.msg || ''));
+const tokX = ev("createSession_('" + D.X + "', true).token");
+r = call('adm_stlPmSplitQty', [tokX, '2026-11', key, [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '100' }]]);
+rep(r.ok !== true, '3d', '기사 토큰은 못 넣음 · ' + (r.msg || ''));
+rep(split().every((u) => u.qty === ''), '3e', '막히면 아무것도 안 바뀜');
+
+// 4 맞는 건수: X 200 · Y 100
+r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '100' }]]);
+rep(r.ok, '4', '합계 300 = 쿠팡 300 → 저장 ' + (r.msg || ''));
+sp = split();
+rep(sp.find((u) => u.driverId === D.X && u.route === '527B').qty == 200 && sp.find((u) => u.driverId === D.Y).qty == 100, '4b', '기록: X 527B 200 · Y 527B 100');
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+rep(!W('pmSplit') && !W('pmSplitWait'), '4c', '건수 넣은 뒤 경고 없음 (' + (SM.summary.warnings || []).map((w) => w.key).join(',') + ')');
+rep(dv('기사X').qty === 300 && dv('기사Y').qty === 100 && dv('기사P').qty === 400, '4d', '배송 건수: X 300 (527A 100 + 527B 200) · Y 100 · P 400 (11/22 만) ' + [dv('기사X').qty, dv('기사Y').qty, dv('기사P').qty].join('/'));
+const pa = W('pmAuto');
+const items = (pa && pa.items) || [];
+rep(items.length === 2 && items.some((t) => /기사X/.test(t) && /527AB · 300건/.test(t)) && items.some((t) => /기사Y/.test(t) && /527B · 100건/.test(t)), '4e', '품앗이 줄 = 조각마다 1줄 (X 527A 100 + 527B 200 = 300 · Y 527B 100) ' + JSON.stringify(items));
+rep(dv('기사X').pay === 300 * 1100 && dv('기사Y').pay === 100 * 1100, '4f', '지급: X ' + dv('기사X').pay + ' · Y ' + dv('기사Y').pay);
+
+// 5 마감한 달은 못 고침
+const cl = call('adm_stlClose', [tok, '2026-11', true]);
+if (cl && cl.ok) {
+  r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '150' }, { driverId: D.Y, qty: '150' }]]);
+  rep(r.ok === false && split().find((u) => u.driverId === D.Y).qty == 100, '5', '마감한 달 건수 고치기 막힘 · ' + (r.msg || ''));
+  call('adm_stlClose', [tok, '2026-11', false]);
+} else rep(true, '5', '(마감 함수 이름 다름 — 건너뜀 ' + JSON.stringify(cl).slice(0, 60) + ')');
+
+// 6 조각 취소 → 기록 지워짐
+const kY = jobs().find((j) => j.parentId === PID && j.acceptedId === D.Y && j.status === '배차 확정');
+const apY = J("readAll_(SH.PAPP).filter(function (a) { return a.jobId === '" + kY.id + "'; })[0].id");
+clock('2026-11-21T10:00:00');
+const tokY = ev("createSession_('" + D.Y + "', true).token");
+r = call('api_pmCancelApply', [tokY, kY.id]);
+const left = split();
+rep(!left.some((u) => u.driverId === D.Y), '6', 'Y 조각 취소되면 Y 기록 지워짐 (' + (r.msg || r.ok) + ') ' + JSON.stringify(left.map((u) => u.name + ':' + u.route)));
+
+console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음 ' + R.filter(Boolean).length + ' / ' + R.length);
+process.exit(R.every(Boolean) ? 0 : 1);

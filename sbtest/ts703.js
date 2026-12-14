@@ -56,7 +56,7 @@ rep(dX && dX.applied && dX.off && dY && dY.off && !g.drivers.some((x) => x.id ==
 // 3 맡긴 ID 두 명 → 막힘
 const pl = (a) => a.map(([code, rot, k, give]) => ({ code, rot, driverId: D[k], useId: give ? '주는 기사 아이디' : '받는 기사 아이디' }));
 let r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1], ['527B', 'D1', 'Y', 1]])]);
-rep(r.ok === false && /한 명만/.test(r.msg), '3', '맡긴 ID 두 명 막힘: ' + (r.msg || '').slice(0, 30));
+rep(r.ok === false && /모든 칸/.test(r.msg), '3', '(S705) 맡긴 ID 두 명은 되지만 모든 칸 배정 필요: ' + (r.msg || '').slice(0, 30));
 r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'Q']])]);
 rep(r.ok === false && /출근/.test(r.msg), '3b', '그날 다른 캠프 출근 기사(Q 안양1 530A) 막힘: ' + (r.msg || '').slice(0, 40));
 rep(jobs().find((j) => j.id === PID).status === '모집 중' && !kids(PID).length, '3c', '막히면 아무것도 안 바뀜');
@@ -107,8 +107,8 @@ rep(r.ok && jobs().find((j) => j.id === kX2.id).status === '취소' && cell('P')
 r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1], ['527A', 'D2', 'X', 1], ['527A', 'F3', 'X', 1], ['527B', 'D1', 'Y'], ['527B', 'D2', 'Y'], ['527B', 'F3', 'Y']])]);
 rep(r.ok && r.made === 2 && r.leftN === 0, '9', '맡긴 ID X + 자기 ID Y ' + JSON.stringify(r));
 rep(cell('P') === '527A', '9b', '맡긴 ID 조각(527A)은 맡긴 기사 칸에 남음 (쿠팡 업로드가 맡긴 기사 아이디) · ' + cell('P'));
-const use = J("stlRead_('stl_usage').map(function (u) { return u.cid + '>' + u.name; })");
-rep(use.length === 1 && /pdrv01/.test(use[0]) && /기사X/.test(use[0]), '9c', '정산 아이디 사용 기록 1줄 (P 아이디 → X) ' + JSON.stringify(use));
+const use = J("stlRead_('stl_usage').map(function (u) { return u.cid + '>' + u.name; }).concat(stlRead_('stl_pmsplit').map(function (u) { return u.cid + '>' + u.name + '>' + u.route; }))");
+rep(use.length === 1 && /pdrv01/.test(use[0]) && /기사X>527A/.test(use[0]), '9c', '(S705) 나눈 조각은 노선별 기록(stl_pmsplit) 1줄 (P 아이디 527A → X) ' + JSON.stringify(use));
 
 // 10 기사앱 알림 문구에 회전
 const al = J("readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + D.Y + "'; }).map(function (a) { return a.text; })");

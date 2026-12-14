@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-acd9ace4","vat":1797245290226,"upd":"S704 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-7be11494","vat":1797261323056,"upd":"S705 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3275,6 +3275,14 @@
     <h3 id="psH"><span>품앗이 나누기</span><span class="ps-prog" id="psProg"></span></h3>
     <div id="psBody"><div class="sub">불러오는 중…</div></div>
     <div class="ps-foot"><span class="ps-left" id="psLeft"></span><button type="button" class="btn ghost" id="psCancel">취소</button><button type="button" class="btn" id="psGo">확정</button></div>
+  </div>
+</div>
+<!-- (S705) 품앗이 나누기: 한 아이디를 두 기사가 나눠 쓴 날 기사별 건수 -->
+<div class="modal hidden" id="spqModal">
+  <div class="m-box" role="dialog" aria-modal="true" aria-labelledby="spqH" style="width:min(460px,100%)">
+    <h3 id="spqH">기사별 배송 건수</h3>
+    <div id="spqBody"></div>
+    <div class="m-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button type="button" class="btn ghost" id="spqCancel">취소</button><button type="button" class="btn" id="spqGo" disabled>저장</button></div>
   </div>
 </div>
 <div class="modal hidden" id="paModal">
@@ -7754,7 +7762,7 @@
   }
   /** 확정을 막는 까닭 (빈 글 = 됨): 서버와 같은 규칙 */
   function psWarn(gives, left, n) {
-    if (gives.size > 1) return '맡긴 ID는 한 명만 쓸 수 있습니다.';
+    if (gives.size > 2) return '맡긴 ID는 두 명까지 나눠 쓸 수 있습니다.'; // (S705) 같은 노선을 둘이 나눴으면 정산 화면에서 기사별 건수를 넣음
     if (gives.size && left) return '맡긴 ID를 쓰면 모든 칸을 배정해야 합니다. (그날 맡긴 기사 아이디 매출이 통째로 그 기사에게 갑니다)';
     if (PS.d && n > (PS.d.maxDrv || 3)) return '한 일감은 ' + (PS.d.maxDrv || 3) + '명까지 나눌 수 있습니다.';
     return '';
@@ -17249,7 +17257,7 @@
       return '<select class="inp vset wact" data-wk="' + esc(w.key) + '" data-wi="' + i + '" aria-label="처리"><option value="">' + (all ? d.all : d.head) + '</option>' +
         opts.filter((o) => !(a && a.leave && /^leave/.test(o[0]))).map((o) => '<option value="' + o[0] + '">' + esc(o[0] === 'sub' && a && a.owner ? '서브 인원 · 명의자(' + a.owner + ') 정산에 그대로 포함' : o[0] === 'ownId' && a ? '본인 정산 아이디 만들기 · ' + a.name + ' 정산서로 옮김' : o[1]) + '</option>').join('') + '</select>';
     };
-    const asel = (w, i) => (WACT[w.key] ? wsel(w, i) : vsel(w.key, i));
+    const asel = (w, i) => (w.key === 'pmSplit' ? (s.closed ? '' : '<button type="button" class="btn sm" data-pms="' + i + '">✂ 건수 넣기</button>') : WACT[w.key] ? wsel(w, i) : vsel(w.key, i)); // (S705) 한 아이디 나눠 쓴 날
     // 경고 줄의 이름(앞부분)을 눌러 바로 입력하는 곳으로 간다 — 기사 정보 · 용차업체 · 정산서 · 노선관리
     const wname = (w, i, x) => {
       const l = w.links && w.links[i]; if (!l) return esc(x);
@@ -17261,7 +17269,7 @@
     const wasOpen = {}, hadAny = $$('#stWarn details').length > 0;
     $$('#stWarn details').forEach((d) => { if (d.open) wasOpen[d.dataset.wk] = 1; });
     $('#stWarn').innerHTML = (s.warnings || []).map((w) => '<details class="stw ' + w.level + '" data-wk="' + esc(w.key) + '"' + ((hadAny ? wasOpen[w.key] : w.level === 'bad') ? ' open' : '') + '><summary><span data-uik="warn:' + esc(w.key) + '">' + esc(uiWarn(w)) + '</span> · ' + w.count +
-      (w.acts && w.acts.filter(Boolean).length > 1 ? ' ' + (WACT[w.key] ? wsel(w, 'all') : vsel(w.key, 'all').replace('🚚 용차업체로 지정…', '🚚 전부 한 업체로…')) : '') + '</summary><ul>' +
+      (w.acts && w.key !== 'pmSplit' && w.acts.filter(Boolean).length > 1 ? ' ' + (WACT[w.key] ? wsel(w, 'all') : vsel(w.key, 'all').replace('🚚 용차업체로 지정…', '🚚 전부 한 업체로…')) : '') + '</summary><ul>' +
       w.items.map((x, i) => '<li' + (/✓ \d+월 퇴사 등록됨$/.test(x) ? ' class="wdone"' : '') + '>' + wname(w, i, x) + (w.acts && w.acts[i] ? ' ' + asel(w, i) : '') + '</li>').join('') + (w.count > w.items.length ? '<li>… 외 ' + (w.count - w.items.length) + '</li>' : '') + '</ul></details>').join('');
     const q = $('#stQ').value.trim().toLowerCase();
     const list = s.drivers.filter((d) => !q || d.name.toLowerCase().includes(q) || d.cids.some((x) => x.toLowerCase().includes(q)) || (d.workers || []).some((x) => x.toLowerCase().includes(q)));
@@ -19675,7 +19683,44 @@
   $('#stFinSw').addEventListener('click', (e) => { const b = e.target.closest('[data-stfin]'); if (!b || b.classList.contains('on')) return; const w = b.dataset.stfin || 'import'; if ((STX.tab === 'pnl') !== (w === 'pnl')) stShowTab(w); }); // (S152)
   $('#stKpi').addEventListener('click', (e) => { if (e.target.closest('#stKpiNet')) stShowTab('pnl'); });
   // 경고창: 미등록·명의자 없는 아이디 → 용차업체 아이디로 한 번에 지정
+  // (S705) 한 아이디를 두 기사가 나눠 쓴 날: 기사별 건수 (합계 = 쿠팡 배송 건수일 때만 저장)
+  const SPQ = { a: null, busy: false, back: null };
+  function spqSum() { return $$('#spqBody input[data-d]').reduce((n, x) => n + (/^\d+$/.test(x.value.trim()) ? Number(x.value.trim()) : NaN), 0); }
+  function spqPaint() {
+    const a = SPQ.a; if (!a) return;
+    const n = spqSum(), ok = n === a.total;
+    $('#spqSum').textContent = isNaN(n) ? '숫자로 넣어 주세요' : '합계 ' + wn(n) + ' / 쿠팡 ' + wn(a.total) + (ok ? ' ✓' : n > a.total ? ' · ' + wn(n - a.total) + '건 많음' : ' · ' + wn(a.total - n) + '건 모자람');
+    $('#spqSum').style.color = ok ? 'var(--ok)' : 'var(--danger)';
+    $('#spqGo').disabled = !ok || SPQ.busy;
+  }
+  function spqOpen(a, from) {
+    SPQ.a = a; SPQ.back = from || null;
+    $('#spqBody').innerHTML = '<div class="sub" style="margin-bottom:10px">' + esc(String(a.date).slice(5).replace('-', '/')) + ' · ' + esc(String(a.cid).replace(/@.*$/, '')) + ' 아이디 · <b>' + esc(a.route) + '</b> · 쿠팡 배송 <b>' + wn(a.total) + '건</b><br>쿠팡 정산서엔 회전이 없어 기사별로 나눠 넣어 주세요.</div>' +
+      a.list.map((x) => '<label style="display:flex;align-items:center;gap:10px;margin:6px 0"><span style="min-width:96px;font-weight:700">' + esc(x.name) + '</span><input class="inp" inputmode="numeric" style="width:120px" data-d="' + esc(x.driverId) + '" value="' + (x.qty === '' ? '' : esc(String(x.qty))) + '" aria-label="' + esc(x.name) + ' 배송 건수"> 건</label>').join('') +
+      '<div id="spqSum" role="status" aria-live="polite" style="margin-top:8px;font-weight:700"></div>';
+    $('#spqModal').classList.remove('hidden');
+    spqPaint();
+    setTimeout(() => { const f = $('#spqBody input'); if (f) f.focus(); }, 0);
+  }
+  function spqClose() { if (SPQ.busy) return; $('#spqModal').classList.add('hidden'); SPQ.a = null; if (SPQ.back) { try { SPQ.back.focus(); } catch (e) { /* 무시 */ } } }
+  $('#spqBody').addEventListener('input', spqPaint);
+  $('#spqBody').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !$('#spqGo').disabled) { e.preventDefault(); $('#spqGo').click(); } });
+  $('#spqCancel').addEventListener('click', spqClose);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#spqModal').classList.contains('hidden')) { e.stopImmediatePropagation(); spqClose(); } }, true);
+  $('#spqGo').addEventListener('click', () => {
+    const a = SPQ.a; if (!a || SPQ.busy) return;
+    const list = $$('#spqBody input[data-d]').map((x) => ({ driverId: x.dataset.d, qty: x.value.trim() }));
+    SPQ.busy = true; spqPaint();
+    api('adm_stlPmSplitQty', STX.month, { date: a.date, cid: a.cid, route: a.route }, list).then((r) => {
+      SPQ.busy = false;
+      if (!r.ok) { spqPaint(); return toast(r.msg); }
+      spqClose(); STX.sum = null;
+      loadSettle(STX.month, true).then(() => toast('건수를 넣었습니다 · 다시 계산했습니다'));
+    }).catch(() => { SPQ.busy = false; spqPaint(); });
+  });
   $('#stWarn').addEventListener('click', (e) => {
+    const pb = e.target.closest('[data-pms]');
+    if (pb) { e.preventDefault(); const w = ((STX.sum || {}).warnings || []).find((x) => x.key === 'pmSplit'), a = w && w.acts && w.acts[+pb.dataset.pms]; if (a && a.pms) spqOpen(a.pms, pb); return; }
     if (e.target.closest('.vset')) e.preventDefault();
     const a = e.target.closest('.wlink'); if (!a) return;
     e.preventDefault();
