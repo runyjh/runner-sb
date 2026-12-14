@@ -40,10 +40,21 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const g1 = await p.$eval('#pmcGo', (e) => e.textContent), tv = await p.$eval('#pmcTo', (e) => e.value);
   ok(/ 확정$/.test(g1) && !!tv, '9 기사 칩 누르면 버튼 「' + g1 + '」');
   if (shots) await p.screenshot({ path: shots + '/S692_내부용등록창.png' });
+  // (검토 반영) 칩으로 못 나타내는 노선 글자 → 입력 칸이 닫히지 않고 값도 안 바뀜 (보이는 것 = 보내는 것)
+  await p.click('#pmcRtChips [data-u=""]'); await p.fill('#pmcRoute', '527AB,528'); await p.click('#pmcRtChips [data-u=""]'); await p.waitForTimeout(100);
+  const mix = await p.evaluate(() => ({ v: document.querySelector('#pmcRoute').value, vis: document.querySelector('#pmcRoute').getClientRects().length > 0, chips: document.querySelectorAll('#pmcRtChips [data-u]:not([data-u=""])').length }));
+  ok(mix.v === '527AB,528' && mix.vis && mix.chips === 0, '9b 「527AB,528」: 입력 칸 그대로 보임 · 칩 없음 · 값 그대로 ' + JSON.stringify(mix));
+  await p.fill('#pmcRoute', '527AB'); await p.click('#pmcRtChips [data-u=""]'); await p.waitForTimeout(100);
+  ok(!(await vis('#pmcRoute')) && (await p.$$eval('#pmcRtChips .on', (a) => a.map((x) => x.textContent).join(' '))) === '527A 527B', '9c 「527AB」로 고치면 다시 칩');
+  await p.click('#pmcMode [data-m="open"]'); await p.click('#pmcMode [data-m="confirm"]'); await p.waitForTimeout(100);
+  ok(!(await vis('#pmcTo')), '9d 모집을 눌렀다 돌아와도 기사 전체 목록이 저절로 열리지 않음');
+  await p.click('#pmcPrEd'); await p.fill('#pmcPrice', ''); await p.evaluate(() => { const w = document.querySelector('#pmcUrgWrap'), i = document.querySelector('#pmcUrg'); w.classList.remove('hidden'); i.value = '400'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  const pr0 = await p.$eval('#pmcPrT', (e) => e.textContent.trim()); ok(/당일\s*\+400원/.test(pr0), '9e 단가 없이 할증만: 「' + pr0 + '」');
+  await p.evaluate(() => { const w = document.querySelector('#pmcUrgWrap'), i = document.querySelector('#pmcUrg'); i.value = ''; delete i.dataset.touched; w.classList.add('hidden'); }); await p.fill('#pmcPrice', '1100');
   await p.click('#pmcMode [data-m="open"]'); await p.waitForTimeout(150);
   ok((await p.$eval('#pmcGo', (e) => e.textContent)) === '모집 올리기' && !(await vis('#pmcToWrap')), '10 모집: 버튼 「모집 올리기」 · 받는 기사 숨김');
   await p.click('#pmcMode [data-m="offer"]'); ok((await p.$eval('#pmcGo', (e) => e.textContent)) === '제안 보내기', '11 제안: 버튼 「제안 보내기」');
-  await p.click('#pmcPrEd'); await p.fill('#pmcPrice', '1300'); await p.waitForTimeout(100);
+  await p.fill('#pmcPrice', '1300'); await p.waitForTimeout(100);
   const pr2 = await p.$eval('#pmcPrT', (e) => e.textContent.trim()); ok(await vis('#pmcPrice') && /1,[37]00원/.test(pr2), '12 수정 → 단가 칸 열림 · 금액 ' + pr2);
   await p.click('#pmcMoreBtn'); ok(await vis('#pmcUse') && await vis('#pmcDesc'), '13 「배송 아이디 · 메모」 펼침');
   await p.click('#pmcToChips [data-to=""]'); ok(await vis('#pmcTo'), '14 전체 ▾ → 기사 전체 목록');
