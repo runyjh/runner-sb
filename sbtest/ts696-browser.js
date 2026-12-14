@@ -43,8 +43,12 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(r2.x + r2.w <= 1440 && r2.y <= 900 - 60, '8 화면 밖으로 끌어도 ✕ 와 제목 줄은 화면 안 (' + r2.x + ', ' + r2.y + ')');
   await p.mouse.move(r2.x + 40, r2.y + 30); await p.mouse.down(); await p.mouse.move(-3000, -3000, { steps: 4 }); await p.mouse.up();
   const r2b = await rect('#sChkBox'); ok(r2b.x + r2b.w >= 60 && r2b.y >= 0 && (await st()).open, '8b 왼쪽 위로 끌어도 ✕ 가 남고 닫히지 않음 (' + r2b.x + ', ' + r2b.y + ')');
+  // 끌다가 Esc 로 닫힌 뒤의 첫 클릭은 먹지 않음
+  const hx = await rect('#sChkBox .chk-h b'); await p.mouse.move(hx.x + 4, hx.y + 8); await p.mouse.down(); await p.mouse.move(hx.x + 40, hx.y + 40, { steps: 3 }); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(100);
+  ok(!(await st()).open, '9 끄는 중 Esc 로 닫힘');
+  await p.click(sel); await p.waitForTimeout(250);
+  ok((await st()).open, '9b 닫힌 직후의 클릭이 그대로 먹힘 (다시 열림)');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
-  ok(!(await st()).open, '9 Esc 로 닫힘');
   await p.click(sel); await p.waitForTimeout(250);
   const r3 = await rect('#sChkBox');
   ok(r3.x === r0.x && r3.y === r0.y, '10 다시 열면 가운데 (' + r3.x + ', ' + r3.y + ')');

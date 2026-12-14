@@ -49,7 +49,14 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(ex2.on === !first.on && ex2.cols !== ex.cols && ex2.open, '12 체크를 바꾸면 표 칸이 바뀜 (' + ex.cols + ' → ' + ex2.cols + ') · 더 보기는 열린 채');
   await p.click('#sMoreBox [data-excol="' + first.k + '"]'); await p.waitForTimeout(400);
   ok((await p.evaluate(() => document.querySelectorAll('#sGrid thead th').length)) === ex.cols, '13 되돌리면 원래대로');
+  // 키보드로 체크해도 자리(포커스) 유지
+  await p.focus('#sMoreBox [data-excol="' + first.k + '"]'); await p.keyboard.press('Space'); await p.waitForTimeout(400);
+  const kb = await p.evaluate((k) => ({ foc: document.activeElement === document.querySelector('#sMoreBox [data-excol="' + k + '"]'), on: document.querySelector('#sMoreBox [data-excol="' + k + '"]').checked }), first.k);
+  ok(kb.foc && kb.on === !first.on, '13b 키보드(Space)로 바꿔도 그 자리에 그대로');
+  await p.keyboard.press('Space'); await p.waitForTimeout(400);
   await p.keyboard.press('Escape');
+  await p.click('#sOdBtn'); await p.waitForTimeout(100); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => document.querySelector('#sOdBtn').getAttribute('aria-expanded') === 'false' && document.querySelector('#sOdBox').classList.contains('hidden')), '13c 다른 날짜 목록: Esc 로 닫히고 상태 표시도 닫힘');
   // 주 이동 · 한 달
   const t0 = await p.evaluate(() => (document.querySelector('#sGrid th.dc') || {}).textContent);
   await p.click('#sNext'); await p.waitForTimeout(2500);
