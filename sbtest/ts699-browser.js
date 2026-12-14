@@ -20,7 +20,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const cells = () => p.evaluate(() => [...document.querySelectorAll('#sGrid td.c[data-pmo]')].map((td) => { const cs = getComputedStyle(td), af = getComputedStyle(td, '::after'); return { r: td.dataset.r, c: td.dataset.c, t: td.getAttribute('data-pmo'), cls: td.className, an: cs.animationName, ow: cs.outlineWidth, oc: cs.outlineColor, bg: cs.backgroundColor, abg: af.backgroundColor, acol: af.color }; }));
   let C = await cells();
   const post0 = C.find((x) => x.t === '🤝 모집'), post1 = C.find((x) => /🙋 지원 1/.test(x.t)), app = C.find((x) => /✦ 지원함/.test(x.t));
-  ok(post0 && post0.an === 'pmBlink' && post0.ow === '3px' && post0.abg === 'rgb(234, 88, 12)' && post0.acol === 'rgb(255, 255, 255)', '1 모집 칸: 「🤝 모집」 주황 띠(흰 글자) · 굵은 테두리 깜빡 ' + JSON.stringify(post0));
+  ok(post0 && post0.an === 'pmBlink' && post0.ow === '3px' && post0.abg === 'rgb(194, 65, 12)' && post0.acol === 'rgb(255, 255, 255)', '1 모집 칸: 「🤝 모집」 주황 띠(흰 글자) · 굵은 테두리 깜빡 ' + JSON.stringify(post0));
   ok(post1 && /pmop1/.test(post1.cls) && post1.oc === 'rgb(124, 58, 237)' && post1.abg === 'rgb(124, 58, 237)', '2 지원 받은 칸: 「🙋 지원 1」 보라 테두리 · 보라 띠');
   ok(app && app.an === 'pmGlow' && app.bg === 'rgb(243, 232, 255)', '3 지원한 칸: 「✦ 지원함」 보라 칸 · 빛남');
   const hd = await p.evaluate(() => [...document.querySelectorAll('#sGrid th.dc .tg-pm')].map((x) => ({ t: x.textContent, hot: x.classList.contains('hot'), col: x.closest('th').dataset.col })));
