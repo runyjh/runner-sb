@@ -115,6 +115,14 @@ rep(rs2.a.u === 25 && rs2.b.u === 25 && rs2.a.t + rs2.b.t === 50001 && rs2.a.f +
 const rs3 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: [{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 1 }, { driverId: 'c', qty: 0 }], qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, [{ kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: 4, ret: 0, base: 4000, incAmt: 0, total: 4000, fresh: 0 }, { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: -1, ret: 0, base: -1000, incAmt: 0, total: -1000, fresh: 0 }], stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0 }); x.u += r.qty + r.ret; x.t += r.total; }); return s; })()");
 rep(rs3.a && rs3.a.u === 2 && rs3.b.u === 1 && !rs3.c && rs3.a.t + rs3.b.t === 3000, '4m', '(S705-3) +4건 · -1건 줄에 2:1(+0건 기사) → ' + JSON.stringify(rs3));
 
+const RW = (list, rows) => J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: " + JSON.stringify(list) + ", qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, " + JSON.stringify(rows) + ".map(function (r) { return { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: r[0], ret: r[1], base: r[2], incAmt: 0, total: r[2], fresh: 0 }; }), stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0 }); x.u += r.qty + r.ret; x.t += r.total; }); return s; })()");
+const rs4 = RW([{ driverId: 'a', qty: 3 }, { driverId: 'b', qty: 1 }], [[3, -1, 2000], [4, -2, 2000]]);
+rep(rs4.a.u === 3 && rs4.b.u === 1 && rs4.a.t + rs4.b.t === 4000, '4n', '(S705-4) (3,-1)·(4,-2) 에 3:1 → ' + JSON.stringify(rs4));
+const rs5 = RW([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 19 }], [[12, -2, 10000], [12, -2, 10000]]);
+rep(rs5.a.u === 1 && rs5.b.u === 19, '4o', '(S705-4) (12,-2)×2 에 1:19 → ' + JSON.stringify(rs5));
+const rs6 = RW([{ driverId: 'a', qty: 3 }, { driverId: 'b', qty: 1 }], [[4, 0, 4000], [1, -1, 800], [0, 0, 400]]);
+rep(rs6.a.u === 3 && rs6.b.u === 1 && rs6.a.t === 3000 + 600 + 300 && rs6.b.t === 1000 + 200 + 100, '4p', '(S705-4) 건수 0 줄 금액은 3:1 비율 → ' + JSON.stringify(rs6));
+
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
 if (cl && cl.ok) {
