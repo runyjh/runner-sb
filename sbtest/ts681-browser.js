@@ -43,6 +43,6 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(u === (hr >= 7 ? '300' : '0'), '8 내일 일감 (지금 ' + hr + '시) = ' + u);
   await p.selectOption('#pmcPoster', 'RUNNER');
   ok((await p.textContent('#pmcUrgBy')) === '러너', '9 러너가 맡기면 부담 러너');
-  await p.fill('#pmcUrg', '700'); await p.fill('#pmcDate', far); await p.dispatchEvent('#pmcDate', 'change');
+  await p.click('#pmcPrEd'); /* (S692) 내부용: 금액 「수정」을 눌러야 단가·할증 칸이 열림 */ await p.fill('#pmcUrg', '700'); await p.fill('#pmcDate', far); await p.dispatchEvent('#pmcDate', 'change');
   ok((await p.inputValue('#pmcUrg')) === '700', '10 직접 고친 값은 날짜 바꿔도 그대로');
   ok(!errs.length, '11 오류 없음 ' + errs.slice(0, 2).join('|')); await b.close(); })();
