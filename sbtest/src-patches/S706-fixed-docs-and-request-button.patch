@@ -1,0 +1,332 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 6d61bd5..5f5f821 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -449,6 +449,8 @@
+   .d-head { background: #fff; padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+   .d-head h3 { margin: 0; font-size: 18px; }
+   .d-head .x { margin-left: auto; border: 0; background: none; font-size: 22px; color: var(--sub); }
++  .d-head .d-dq { margin-left: auto; white-space: nowrap; } .d-head .d-dq:not(.hidden) + .x { margin-left: 4px; } /* (S706) 기사정보 창 [자료 요청] */
++  .doc .doc-rq { display: inline-block; margin-top: 2px; font-size: 11.5px; font-weight: 700; color: #e8590c; font-style: normal; } .doc .doc-rq.late { color: #e03131; }
+   .d-body { flex: 1; overflow: auto; padding: 16px 20px 24px; }
+   .d-foot { background: #fff; padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+   .d-foot .msg { color: var(--sub); font-size: 12px; margin-right: auto; }
+@@ -3186,7 +3188,7 @@
+ <!-- ───────────── 기사 상세 ───────────── -->
+ <div class="shade hidden" id="shade"></div>
+ <aside class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+-  <div class="d-head"><h3 id="dTitle">기사</h3><span id="dBadge"></span><span class="d-sub" id="dSub"></span><button class="x" id="dClose" aria-label="닫기">×</button></div>
++  <div class="d-head"><h3 id="dTitle">기사</h3><span id="dBadge"></span><span class="d-sub" id="dSub"></span><button type="button" class="btn sm ghost d-dq hidden" id="dDocReq" title="이 기사에게 자료 제출 요청 (서류 · 소명 자료)">📄 자료 요청</button><button class="x" id="dClose" aria-label="닫기">×</button></div>
+   <div class="d-body" id="dBody"><div style="padding:40px"><div class="spin"></div></div></div>
+   <div class="d-foot">
+     <span class="msg" id="dMsg">바뀐 항목은 주황색으로 표시됩니다.</span>
+@@ -4678,7 +4680,7 @@
+     selectedId = id; renderRows();
+     $('#shade').classList.remove('hidden'); $('#drawer').classList.remove('hidden');
+     $('#dBody').innerHTML = '<div style="padding:40px"><div class="spin"></div></div>';
+-    $('#dTitle').textContent = '불러오는 중…'; $('#dBadge').innerHTML = ''; $('#dSub').textContent = '';
++    $('#dTitle').textContent = '불러오는 중…'; $('#dBadge').innerHTML = ''; $('#dSub').textContent = ''; $('#dDocReq').classList.add('hidden');
+     setDirty({});
+     // 기사 목록(all)이 아직 없으면(정산·배번호 화면에서 바로 열 때) 같이 받아 둔다 → 서브아이디 안내가 빠지지 않게
+     const pAll = all.length ? Promise.resolve() : loadList(true).catch(() => {});
+@@ -4696,6 +4698,19 @@
+     if (!force && store.get() && !$('#stp-drv').classList.contains('hidden') && currentView === 'settle') loadStDrivers();
+   }
+   $('#dClose').addEventListener('click', () => closeDrawer());
++  $('#dDocReq').addEventListener('click', () => { if (cur && cur.id && !cur.isNew && window.__dqReqOpen) window.__dqReqOpen({ driverIds: [cur.id] }); }); // (S706)
++  /** (S706) 자료 요청을 보냈거나 확인 완료했을 때 열린 기사정보 창의 서류 칸만 새로 (고치던 다른 칸은 그대로) */
++  window.__drvDocsRefresh = (ids) => {
++    if (!cur || !cur.id || cur.isNew || !(ids || []).map(String).includes(String(cur.id))) return;
++    const id = cur.id;
++    api('adm_getDriver', id).then((r) => {
++      if (!r || !r.ok || !cur || cur.id !== id) return;
++      ['docs', 'docReq', 'docFolder', 'updatedAt', 'rev'].forEach((k) => { cur[k] = r.driver[k]; });
++      const box = $('#dBody .docs'); if (box) box.innerHTML = docsHtml(cur);
++      const tb = $('#dBody .dtabs .tab[data-dp="doc"]'); if (tb) tb.textContent = dDocTabLbl(cur);
++      const i = all.findIndex((x) => x.id === id); if (i >= 0) { all[i].docs = r.driver.docs; renderRows(); }
++    }).catch(() => {});
++  };
+   $('#shade').addEventListener('click', () => { if (!$('#bdrawer').classList.contains('hidden')) closeBib(); else closeDrawer(); });
+   document.addEventListener('keydown', (e) => {
+     if (e.key !== 'Escape' || $$('.modal').some((m) => !m.classList.contains('hidden'))) return;
+@@ -4705,14 +4720,19 @@
+ 
+   /** 서류 칸: 보기 · (PC) 올리기/바꾸기 · 끌어다 놓기 (S88) */
+   function docsHtml(d) {
+-    return docKeys(d).map((k) => '<div class="doc" data-dropdoc="' + k + '"><span>' + DOCS[k] + '<br><em>' + (d.docs[k] ? '등록됨' : '없음') + '</em></span><span class="doc-b">' +
++    // (S706) 자료 제출로 갱신 요청한 칸: 상태 표시 · 기사가 올렸으면 [확인하기] · 요청이 없으면 [갱신 요청]
++    const rq = d.docReq || {}, rqLbl = (x) => x.late ? '기한 지남' : x.st === '제출됨' ? '새 서류 올라옴 · 확인 전' : x.st === '다시 요청' ? '다시 요청함' : '갱신 요청함' + (x.due ? ' · ' + String(x.due).slice(5).replace('-', '/') + '까지' : '');
++    return docKeys(d).map((k) => '<div class="doc" data-dropdoc="' + k + '"><span>' + DOCS[k] + '<br><em>' + (d.docs[k] ? '등록됨' : '없음') + '</em>' +
++      (rq[k] ? '<br><b class="doc-rq' + (rq[k].late ? ' late' : '') + '">📄 ' + esc(rqLbl(rq[k])) + '</b>' : '') + '</span><span class="doc-b">' +
+       (d.docs[k] ? '<button type="button" class="btn sm ghost" data-doc="' + k + '">보기</button>' : '') +
++      (d.isNew ? '' : rq[k] ? (rq[k].st === '제출됨' ? '<button type="button" class="btn sm" data-docrqv="' + esc(rq[k].id) + '">확인하기</button>' : '') : '<button type="button" class="btn sm ghost" data-docrq="' + k + '" title="기사앱 「러너 사무실 자료 제출」로 새 서류를 요청합니다">' + (d.docs[k] ? '갱신 요청' : '요청') + '</button>') +
+       '<button type="button" class="btn sm ghost" data-docup="' + k + '">' + (d.docs[k] ? '바꾸기' : '올리기') + '</button></span></div>').join('');
+   }
+   function renderDetail(d) {
+     cur = d; setDirty({});
+     $('#dTitle').textContent = d.name || '(이름 없음)';
+     $('#dBadge').innerHTML = '<span class="badge b-' + esc(d.status) + '">' + esc(d.status) + '</span>';
++    $('#dDocReq').classList.toggle('hidden', !!d.isNew || !d.id); // (S706)
+     $('#dSub').textContent = [String(d.schCamp || '').replace(/\s*캠프$/, ''), d.baseRoute, d.driverType, d.workStatus || '재직'].filter(Boolean).join(' · '); // (S684)
+     const docs = docsHtml(d);
+     $('#dBody').innerHTML =
+@@ -4766,6 +4786,8 @@
+   // 기사 정보 창: 위 5칸(기사 앱 · 근무상태 · 직급 · 쿠팡아이디·단가코드 · 배정 캠프·라우트)은 한 묶음, 나머지는 위쪽 버튼으로 하나씩
+   //  (화면만 나눔 — 모든 칸은 그대로 있어서 어느 탭에서 고쳐도 [저장] 한 번에 같이 저장됨)
+   let DTAB = 'main';
++  /** 서류 탭 이름: 서류 N/M (+ (S706) 자료 제출로 갱신 요청 중인 칸 수) */
++  function dDocTabLbl(d) { const ks = docKeys(d), n = Object.keys(d.docReq || {}).length; return '서류 ' + ks.filter((k) => d.docs[k]).length + '/' + ks.length + (n ? ' · 📄' + n : ''); }
+   //  (S684) PC: 탭 6개로 묶음 — 기본(근무·배정 · 기본 정보 · 계정) · 차량 · 계좌 · 사업자 · 서류(자격·면허 · 서류 N/M) · 메모
+   const dWide = () => !document.documentElement.classList.contains('m') && matchMedia('(min-width: 821px)').matches;
+   const DGRP = { '기본 정보': 'main', '계정': 'main', '차량': 'car', '정산 계좌': 'acct', '사업자 정보': 'biz', '자격 · 면허': 'doc', '서류': 'doc', '관리자 메모': 'memo' };
+@@ -4788,7 +4810,7 @@
+       const ord = ['main', 'car', 'acct', 'biz', 'doc', 'memo'], oi = (k) => { const i = ord.indexOf(k); return i < 0 ? 99 : i; };
+       tabs.sort((a, b) => oi(a[0]) - oi(b[0]));
+       const dt = tabs.find((x) => x[0] === 'doc');
+-      if (dt && cur && cur.docs && !cur.isNew) { const ks = docKeys(cur); dt[1] = '서류 ' + ks.filter((k) => cur.docs[k]).length + '/' + ks.length; }
++      if (dt && cur && cur.docs && !cur.isNew) dt[1] = dDocTabLbl(cur);
+       secs.slice().sort((a, b) => oi(a.dataset.dp) - oi(b.dataset.dp)).forEach((x) => body.appendChild(x)); // 같은 탭 줄을 붙여 둠 (계정은 기본 탭 끝)
+     }
+     if (!tabs.some((x) => x[0] === DTAB)) DTAB = 'main';
+@@ -5073,7 +5095,7 @@
+     selectedId = ''; renderRows();
+     cur = { isNew: true, status: '승인', driverType: tfilter && tfilter !== '미지정' ? tfilter : '', has: {} };
+     $('#shade').classList.remove('hidden'); $('#drawer').classList.remove('hidden');
+-    $('#dTitle').textContent = '새 기사 등록'; $('#dBadge').innerHTML = ''; $('#dSub').textContent = ''; DTAB = 'main';
++    $('#dTitle').textContent = '새 기사 등록'; $('#dBadge').innerHTML = ''; $('#dSub').textContent = ''; $('#dDocReq').classList.add('hidden'); DTAB = 'main';
+     const inp = (key, label, extra) => fld(key, label + (extra && extra.req ? '<span class="req">*</span>' : ''), '', extra);
+     $('#dBody').innerHTML =
+       '<div class="warnbox" style="background:var(--brand-weak);color:var(--brand)">관리자가 직접 등록하는 기사는 바로 승인 상태로 만들어집니다. <span class="req">*</span> 표시만 꼭 입력하면 되고, 나머지는 나중에 채워도 됩니다.</div>' +
+@@ -5177,6 +5199,10 @@
+       const rb = $('[data-reveal="' + key + '"]', $('#dBody')); if (rb) rb.remove();
+     } else if (dc && cur) {
+       openDoc(dc.dataset.doc);
++    } else if (e.target.closest('[data-docrq]') && cur) { // (S706) 서류 칸 [갱신 요청] → 자료 요청 창 (그 서류 골라 둠)
++      if (window.__dqReqOpen) window.__dqReqOpen({ driverIds: [cur.id], typeId: 'fix_' + e.target.closest('[data-docrq]').dataset.docrq });
++    } else if (e.target.closest('[data-docrqv]') && cur) {
++      if (window.__dqViewOpen) window.__dqViewOpen(e.target.closest('[data-docrqv]').dataset.docrqv);
+     } else if (e.target.closest('[data-docup]') && cur) {
+       docPick(e.target.closest('[data-docup]').dataset.docup);
+     } else if (e.target.id === 'delDrvBtn' && cur) {
+@@ -5208,6 +5234,7 @@
+     cur = d;
+     $('#dTitle').textContent = d.name || '(이름 없음)';
+     $('#dBadge').innerHTML = '<span class="badge b-' + esc(d.status) + '">' + esc(d.status) + '</span>';
++    $('#dDocReq').classList.toggle('hidden', !!d.isNew || !d.id); // (S706)
+     $$('[data-k], [data-s]', $('#dBody')).forEach((el) => {
+       const k = el.dataset.k || el.dataset.s, on = k in late;
+       if (!on && el.dataset.s && k in sent) { el.value = d[k] || ''; el.readOnly = true; }
+@@ -21133,7 +21160,7 @@
+     if (!DQ.items.length) $('#dqBody').innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
+     api('adm_docList').then((r) => {
+       if (!r || !r.ok) { $('#dqBody').innerHTML = '<div class="sub" style="padding:30px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; }
+-      DQ.items = r.items || []; DQ.types = (r.types || []).concat(r.bibTypes || []); DQ.canView = r.canView !== false; dqRender(); dqBadge();
++      DQ.items = r.items || []; DQ.types = (r.types || []).concat(r.bibTypes || [], r.fixTypes || []); DQ.canView = r.canView !== false; dqRender(); dqBadge();
+     }).catch(() => { $('#dqBody').innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다. 「새로고침」을 눌러 주세요.</div>'; });
+   }
+   function dqBadge() { const n = DQ.items.filter((x) => x.status === '제출됨').length, b = $('#navDocB'); if (b) { b.textContent = n ? String(n) : ''; b.classList.toggle('hidden', !n); } }
+@@ -21185,7 +21212,8 @@
+     Promise.all([dqCfg(), dqDrivers()]).then(([cfg, drv]) => {
+       if (!cfg) return toast('설정을 불러오지 못했습니다. 다시 눌러 주세요.');
+       // (S698) 「배번호 최종서류 3종」 = 허가 난 신청서가 있는 기사에게 3칸 요청 (이유 · 날짜 · 기한은 정해져 있음)
+-      const types = cfg.types.filter((t) => t.on).concat([{ id: 'bib', name: '배번호 최종서류 3종', icon: '🔢', due: 7, bib: true, guide: '허가가 난(최종서류 단계) 배번호 신청서의 허가증 · 자동차등록증 · 화물운송 자격증 3칸을 요청합니다. 기한 7일 · 계속 보관 · 확인 완료되면 배번호 화면에서 쿠팡에 보낼 수 있습니다.' }]);
++      // (S706) 고정 서류 5종 (기사정보 › 서류 칸) = 확인 완료하면 그 칸이 새 파일로
++      const types = cfg.types.filter((t) => t.on).concat((cfg.fixTypes || []).map((t) => Object.assign({}, t, { name: t.name + ' 갱신', guide: t.guide + '\n\n(러너: 확인 완료하면 기사정보 › 서류 칸이 이 파일로 바뀝니다. 예전 파일은 기사 서류 폴더에 남습니다)' }))).concat([{ id: 'bib', name: '배번호 최종서류 3종', icon: '🔢', due: 7, bib: true, guide: '허가가 난(최종서류 단계) 배번호 신청서의 허가증 · 자동차등록증 · 화물운송 자격증 3칸을 요청합니다. 기한 7일 · 계속 보관 · 확인 완료되면 배번호 화면에서 쿠팡에 보낼 수 있습니다.' }]);
+       const t0 = types.find((t) => t.id === p.typeId) || types[0];
+       DQ.req = { ids: (p.driverIds || []).map(String), typeId: t0 ? t0.id : '', reason: p.reason || '', date: p.date || '', issueId: p.issueId || '', due: t0 && t0.due ? dqPlus(t0.due) : '', drv: drv, types: types, q: '' };
+       dqReqPaint(); $('#dqReqM').classList.remove('hidden'); setTimeout(() => $('#dqRqQ') && $('#dqRqQ').focus(), 30);
+@@ -21247,16 +21275,18 @@
+       $('#dqReqM').classList.add('hidden');
+       if (r.alertFail) toast('요청은 저장했지만 알림을 못 보냈습니다. 표에서 「다시 알림」을 눌러 주세요.'); else if (R.typeId === 'bib') toast(r.n ? '배번호 서류 ' + r.n + '칸을 요청했습니다.' : '이미 요청한 배번호 서류입니다.'); else toast(r.n ? r.n + '명에게 요청을 보냈습니다' + (r.dup ? ' (이미 요청한 ' + r.dup + '명은 뺌)' : '') + '.' : '이미 같은 요청이 있어 새로 보내지 않았습니다.');
+       if (currentView === 'docs') loadDocs(); else dqSchMark(r.items);
++      if (window.__drvDocsRefresh) window.__drvDocsRefresh(R.ids); // (S706) 기사정보 창 서류 칸 표시
+     }).catch(() => toast('보내지 못했습니다. 다시 눌러 주세요.')).finally(() => { b.disabled = false; });
+   });
+   $('#dqNew').addEventListener('click', () => dqReqOpen({}));
++  window.__dqReqOpen = (p) => dqReqOpen(p); // (S706) 기사정보 창 [자료 요청] · 서류 칸 [갱신 요청]
+   window.__dqViewOpen = (id) => { DQ.items = DQ.items.filter((y) => y.id !== id); dqViewOpen(id); }; // (S698) 배번호 화면 [확인하기] — 늘 새로 받아서 (예전 상태 · 제출번호로 열리지 않게)
+   // ── 보기 창: 왼쪽 서류 · 오른쪽 확인 완료 / 다시 요청
+   function dqViewOpen(id, again) {
+     const x = DQ.items.find((y) => y.id === id);
+     if (!x) { // (S698) 배번호 화면에서 바로 열 때: 목록을 아직 안 받았으면 받아서
+       if (again) return toast('요청을 찾을 수 없습니다. 새로고침해 주세요.');
+-      return api('adm_docList').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '불러오지 못했습니다. 다시 눌러 주세요.'); DQ.items = r.items || []; DQ.types = (r.types || []).concat(r.bibTypes || []); DQ.canView = r.canView !== false; dqBadge(); dqViewOpen(id, true); }).catch(() => toast('불러오지 못했습니다. 다시 눌러 주세요.'));
++      return api('adm_docList').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '불러오지 못했습니다. 다시 눌러 주세요.'); DQ.items = r.items || []; DQ.types = (r.types || []).concat(r.bibTypes || [], r.fixTypes || []); DQ.canView = r.canView !== false; dqBadge(); dqViewOpen(id, true); }).catch(() => toast('불러오지 못했습니다. 다시 눌러 주세요.'));
+     }
+     if (!DQ.canView) return toast('이 서류를 열어 볼 권한이 없습니다. (올인원 설정 › 자료 제출)');
+     DQ.cur = x; DQ.idx = 0; DQ.n = 0; DQ.name = ''; DQ.ver = null; DQ.busy = false;
+@@ -21311,8 +21341,9 @@
+       const i = DQ.items.findIndex((y) => y.id === x.id); if (i >= 0) DQ.items[i] = r.item;
+       dqRender(); dqBadge(); dqSchMark([r.item]);
+       if (r.item.bibId && window.__bibRefresh) window.__bibRefresh(r.item.bibId); // (S698) 열린 배번호 창도 새로
++      if (r.item.fix && window.__drvDocsRefresh) window.__drvDocsRefresh([r.item.driverId]); // (S706) 기사정보 › 서류 칸도 새로
+       if (DQ.cur && DQ.cur.id === x.id) { DQ.cur = r.item; dqViewSide(); } // 그새 다른 서류를 열었으면 그 창은 그대로
+-      toast(ok ? '확인 완료했습니다.' : '기사에게 다시 요청했습니다.');
++      toast(ok ? (r.fixDone ? '확인 완료 · 기사정보 › 서류 칸을 새 파일로 바꿨습니다.' : '확인 완료했습니다.') : '기사에게 다시 요청했습니다.');
+     }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => { DQ.busy = false; btns.forEach((b) => { b.disabled = false; }); });
+   });
+   /** 기사스케줄 칸 📄 표시를 바로 고침 (다시 불러오기 전) */
+@@ -21370,7 +21401,7 @@
+       '<div class="dqc-g"><div><div class="dqc-h"><b>서류 종류</b><button type="button" class="btn sm" id="dqcAdd">＋ 서류 종류 추가</button></div>' +
+       '<div class="table-wrap"><table class="dqc-t"><thead><tr><th>서류</th><th>파일 보관</th><th>기본 기한</th><th>다시 알림</th><th>이슈 연결</th><th>사용</th></tr></thead><tbody>' +
+       S.types.map((x) => '<tr data-dqcs="' + esc(x.id) + '" class="' + (x.id === DQ.csSel ? 'sel' : '') + (x.on ? '' : ' off') + '"><td>' + esc((x.icon ? x.icon + ' ' : '') + x.name) + (x.sens ? ' <span class="dq-sens">민감</span>' : '') + '</td><td>' + (x.keep ? '확인 후 ' : '') + keepL(x.keep) + '</td><td>' + (x.due ? x.due + '일' : '—') + '</td><td>' + remL[x.remind || ''] + '</td><td>' + esc((x.kinds || []).join(', ') || '—') + '</td><td>' + cfgSw(x.on, 'data-dqcon="' + esc(x.id) + '"') + '</td></tr>').join('') +
+-      '<tr class="dqc-old"><td>🪪 고정 서류 5종 <span class="sub">(자격증 · 면허증 · 사업자 · 자동차 · 외국인)</span></td><td>계속</td><td colspan="3" class="sub">기사정보 › 서류 탭에서 따로 관리</td><td></td></tr>' +
++      '<tr class="dqc-old"><td>🪪 고정 서류 5종 <span class="sub">(자격증 · 면허증 · 사업자 · 자동차 · 외국인)</span></td><td>계속</td><td colspan="3" class="sub">요청 창 · 기사정보 창 [자료 요청] · 서류 칸 [갱신 요청]으로 받음 · 확인 완료하면 기사정보 › 서류 칸이 새 파일로 (예전 파일은 기사 서류 폴더에 남음)</td><td></td></tr>' +
+       '<tr class="dqc-old"><td>🔢 배번호 최종서류 3종</td><td>계속</td><td colspan="3" class="sub">자료 제출로 받음 · 허가가 나면 저절로 요청 · 기한 7일 · 칸마다 확인 완료 (바꿀 수 없음)</td><td></td></tr></tbody></table></div>' +
+       '<div class="cfg-box" style="margin-top:12px"><h4>공통</h4>' +
+       '<div class="cfg-it"><div><b>열어 볼 수 있는 사람</b><div class="sub" style="font-size:12px">' + (S.vLock ? '🔒 명단에 있는 관리자만 바꿀 수 있습니다' : '아무도 안 고르면 모든 관리자') + '</div></div><div class="dq-pick">' + S.admins.map((a) => '<button type="button" data-dqcv="' + esc(a.id) + '" class="' + (S.viewers.includes(a.id) ? 'on' : '') + '"' + (S.vLock ? ' disabled' : '') + '>' + esc(a.name) + '</button>').join('') + '</div></div>' +
+diff --git a/src/Code.gs b/src/Code.gs
+index 95a3681..4681354 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -2131,6 +2131,7 @@ function detailOf_(o) {
+   out.rrn = o.rrn; out.licenseNo = o.licenseNo; out.account = o.account;
+   out.has = { rrn: !!o.rrnEnc, licenseNo: !!o.licenseNoEnc, account: !!o.accountEnc };
+   out.rev = rev_(o);
++  try { out.docReq = docFixOpenOf_(o.id); } catch (e) { out.docReq = {}; softFail_('기사 서류 요청 표시', e); } // (S706) 서류 칸별 열린 자료 요청
+   return out;
+ }
+ 
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index 63d8226..7f723c6 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -42,6 +42,7 @@ function docTypeClean_(t) {
+ }
+ function docTypeOf_(cfg, id) {
+   if (/^bib_/.test(str_(id))) return docBibTypes_().filter(function (t) { return t.id === str_(id); })[0] || null; // (S698) 배번호 3종은 설정과 따로 (고정)
++  if (/^fix_/.test(str_(id))) return docFixTypes_().filter(function (t) { return t.id === str_(id); })[0] || null; // (S706) 고정 서류 5종도 설정과 따로 (고정)
+   return cfg.types.filter(function (t) { return t.id === str_(id); })[0] || null;
+ }
+ function docCanView_(a, cfg) { return !cfg.viewers.length || cfg.viewers.indexOf(String(a.id)) >= 0; }
+@@ -54,7 +55,7 @@ function docView_(o) {
+   return { id: o.id, driverId: o.driverId, name: o.name, typeId: o.typeId, type: o.type, icon: o.icon, sens: o.sens === 'Y', reason: o.reason, date: o.date, issueId: o.issueId,
+     due: o.due, status: o.status, late: docLate_(o), reqAt: o.reqAt, reqBy: o.reqBy, subAt: o.subAt, n: docFiles_(o).length, consentAt: o.consentAt,
+     chkAt: o.chkAt, chkBy: o.chkBy, reMsg: o.reMsg, purgeAt: o.purgeAt, purgedAt: o.purgedAt, seenAt: o.seenAt, ver: Number(o.ver) || 0,
+-    bibId: o.bibId || '', max: o.bibId ? 1 : DOC_MAX_FILES }; // bibId (S698): 배번호 최종서류 칸 (한 장만)
++    bibId: o.bibId || '', fix: docFixKey_(o), max: o.bibId || docFixKey_(o) ? 1 : DOC_MAX_FILES }; // bibId (S698): 배번호 최종서류 칸 · fix (S706): 고정 서류 칸 (둘 다 한 장만)
+ }
+ function docRows_() { return readAll_(SH.DREQ).filter(function (o) { return o.id; }); }
+ function docKeepOf_(o, cfg) { // 요청 때 적어 둔 보관일 (0 = 계속) → 적힌 게 없는 예전 줄만 지금 설정 → 종류도 없으면 민감 90일
+@@ -99,7 +100,7 @@ function adm_docCfg(token) {
+     const a = requireAdmin_(token);
+     const admins = readAll_(SH.ADMINS).filter(function (x) { return x.id && x.status === AST.ACTIVE; }).map(function (x) { return { id: String(x.id), name: str_(x.name) || str_(x.loginId) }; });
+     const cfg = docCfg_();
+-    return Object.assign({ ok: true, admins: admins, kinds: SCH_ISSUE.CODES.concat(['차량사고', '차량고장']), canView: docCanView_(a, cfg), bibTypes: docBibTypes_() }, cfg);
++    return Object.assign({ ok: true, admins: admins, kinds: SCH_ISSUE.CODES.concat(['차량사고', '차량고장']), canView: docCanView_(a, cfg), bibTypes: docBibTypes_(), fixTypes: docFixTypes_() }, cfg);
+   });
+ }
+ function adm_docCfgSave(token, c) {
+@@ -110,7 +111,7 @@ function adm_docCfgSave(token, c) {
+     if (!types.length) fail_('서류 종류가 하나는 있어야 합니다.');
+     if (types.length > 30) fail_('서류 종류는 30개까지 만들 수 있습니다.');
+     const seen = {};
+-    types.forEach(function (t) { if (seen[t.id]) fail_('같은 서류가 두 번 있습니다: ' + t.name); if (/^bib_?$|^bib_/.test(t.id)) fail_('서류 번호 「' + t.id + '」는 배번호 서류용이라 쓸 수 없습니다.'); seen[t.id] = 1; });
++    types.forEach(function (t) { if (seen[t.id]) fail_('같은 서류가 두 번 있습니다: ' + t.name); if (/^bib_?$|^bib_/.test(t.id)) fail_('서류 번호 「' + t.id + '」는 배번호 서류용이라 쓸 수 없습니다.'); if (/^fix_/.test(t.id)) fail_('서류 번호 「' + t.id + '」는 고정 서류용이라 쓸 수 없습니다.'); seen[t.id] = 1; });
+     const lock = scriptLock_(); lock.waitLock(20000);
+     try {
+       // 명단은 지금 활성 관리자만 (이미 명단에 있던 퇴사 · 정지 관리자 ID 는 그대로 두어도 저장은 됨)
+@@ -142,7 +143,7 @@ function adm_docList(token) {
+     const items = docRows_().filter(function (o) { return o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && String(o.chkAt).slice(0, 10) < old) && !(o.bibId && !live[String(o.bibId)] && o.status !== DOC_ST.OK); }).map(function (o) { // (S698) 끝난 · 없어진 배번호 신청서의 안 끝난 칸은 빼고
+       const v = docView_(o); if (!can && v.sens) { v.reason = ''; v.reMsg = ''; v.hide = true; } return v; // 민감 서류 사유는 열람할 수 있는 사람에게만
+     }).sort(function (x, y) { return String(y.reqAt).localeCompare(String(x.reqAt)); });
+-    return { ok: true, items: items, types: cfg.types, bibTypes: docBibTypes_(), canView: can, today: todayText_() };
++    return { ok: true, items: items, types: cfg.types, bibTypes: docBibTypes_(), fixTypes: docFixTypes_(), canView: can, today: todayText_() };
+   });
+ }
+ /** 요청 보내기 — p = { driverIds:[], typeId, reason, date(관련 날짜), issueId, due(YYYY-MM-DD 또는 '') } */
+@@ -170,7 +171,8 @@ function adm_docReq(token, p) {
+       const now = nowText_();
+       drvs.forEach(function (d) {
+         // 같은 기사 · 같은 서류 · 같은 날짜(또는 같은 이슈) 요청이 아직 열려 있으면 또 만들지 않음 (두 번 누름 · 이슈 다시 저장)
+-        const dup = open.filter(function (o) { return String(o.driverId) === String(d.id) && o.typeId === t.id && (issueId ? o.issueId === issueId : o.date === date && o.reason === reason); })[0];
++        // (S706) 고정 서류는 이유 · 날짜와 상관없이 같은 서류 요청이 열려 있으면 또 만들지 않음 (한 칸에 요청 하나)
++        const dup = open.filter(function (o) { return String(o.driverId) === String(d.id) && o.typeId === t.id && (t.fix || (issueId ? o.issueId === issueId : o.date === date && o.reason === reason)); })[0];
+         if (dup) { made.push({ dup: true, o: dup }); return; }
+         const o = { id: uniqId_('DQ'), driverId: String(d.id), name: str_(d.name), typeId: t.id, type: t.name, icon: t.icon, sens: t.sens ? 'Y' : '', reason: reason, date: date, issueId: issueId,
+           due: due, status: DOC_ST.REQ, reqAt: now, reqBy: str_(a.name) || str_(a.loginId), files: '[]', subAt: '', consentAt: '', chkAt: '', chkBy: '', reMsg: '', purgeAt: '', purgedAt: '', remindAt: '', seenAt: '', upAt: now,
+@@ -212,8 +214,9 @@ function adm_docCheck(token, id, ok, msg, ver) {
+   return run_(function () {
+     const a = requireAdmin_(token), cfg = docCfg_();
+     if (!docCanView_(a, cfg)) fail_('서류를 열어 볼 권한이 있는 관리자만 확인할 수 있습니다.');
++    const fx = ok ? docFixPrep_(id, ver) : null; // (S706) 고정 서류: 기사 서류 폴더에 새 파일로 먼저 넣어 둠 (잠그기 전 · 예전 파일은 폴더에 그대로)
+     const lock = scriptLock_(); lock.waitLock(20000);
+-    let o;
++    let o, fixDone = '';
+     try {
+       o = docById_(id); if (!o) fail_('요청을 찾을 수 없습니다. 새로고침해 주세요.');
+       if (o.status !== DOC_ST.SUB && !(ok && o.status === DOC_ST.RE && docFiles_(o).length)) fail_('기사가 올린 서류만 확인할 수 있습니다. (지금: ' + o.status + ')');
+@@ -224,6 +227,7 @@ function adm_docCheck(token, id, ok, msg, ver) {
+       if (ok) {
+         const keep = docKeepOf_(o, cfg);
+         Object.assign(f, { status: DOC_ST.OK, reMsg: '', purgeAt: keep ? ymd_(addDays_(parseYmd_(todayText_()), keep)) : '' });
++        if (docFixKey_(o)) fixDone = docFixApply_(o, fx, now); // (S706) 기사정보 › 서류 칸을 새 파일로
+       } else {
+         msg = str_(msg).slice(0, 200);
+         if (!msg) fail_('다시 요청하는 사유를 적어 주세요. (기사에게 보입니다)');
+@@ -234,7 +238,8 @@ function adm_docCheck(token, id, ok, msg, ver) {
+     } finally { lock.releaseLock(); }
+     if (!ok) docAlert_(o, '서류를 다시 올려 주세요', (o.icon ? o.icon + ' ' : '') + o.type + ' · ' + o.reMsg);
+     logAdmin_(a, ok ? '서류 확인 완료' : '서류 다시 요청', o.name + ' (' + o.driverId + ')', o.type + (ok ? '' : ' · ' + o.reMsg));
+-    return { ok: true, item: docView_(o) };
++    if (fixDone) logAdmin_(a, '기사 서류 올리기', o.name + ' (' + o.driverId + ')', fixDone + ' (자료 제출 확인 완료)');
++    return { ok: true, item: docView_(o), fixDone: fixDone };
+   });
+ }
+ /** 요청 취소 (잘못 보냄) — 올라온 파일도 지움 */
+@@ -327,7 +332,7 @@ function api_docUp(token, id, files, consent) {
+       if (o.status === DOC_ST.OK) fail_('사무실에서 이미 확인한 서류입니다.');
+       if (o.sens === 'Y' && consent !== true) fail_(o.type + ' 제출에 동의해 주세요.');
+       const bapp = o.bibId ? docBibLive_(o) : null; // (S698) 배번호 칸: 신청서가 최종서류 단계일 때만 · 한 장만
+-      if (bapp && bins.length > 1) fail_(o.type + '는 한 장만 올려 주세요. (여러 장이면 PDF 하나로)');
++      if ((bapp || docFixKey_(o)) && bins.length > 1) fail_(o.type + '는 한 장만 올려 주세요. (여러 장이면 PDF 하나로)'); // (S706) 고정 서류도 한 장
+       const d = driverById_(u.id); if (!d) fail_('기사 정보를 찾을 수 없습니다.');
+       const folder = docReqFolder_(), safe = function (x) { return str_(x).replace(/[\\/:*?"<>|.\s]+/g, '_').slice(0, 30); };
+       const stamp = Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd_HHmmss'), old = docFiles_(o);
+@@ -515,3 +520,46 @@ function docBibMigrate_(rows) {
+     try { docBibOpen_(b, null, !any); } catch (e) { softFail_('배번호 최종서류 옮기기 (' + b.id + ')', e); } // 반쪽만 만들어졌으면 다음 5분에 빠진 칸만 채움
+   });
+ }
++
++// ───────────── (S706) 고정 서류 5종 (자격증 · 면허증 · 사업자 · 자동차 · 외국인) = 자료 요청으로 갱신 ─────────────
++//  · 요청 창 · 기사정보 창 [자료 요청] · 서류 칸 [갱신 요청] 에서 보냄 · 계속 보관 · 민감 아님 · 기한 7일 · 하루 전 다시 알림 · 한 장만
++//  · 확인 완료하면 그 파일을 기사 서류 폴더에 새 파일로 넣고 기사정보 › 서류 칸을 바꿈 (예전 파일은 폴더에 그대로 = 이력)
++function docFixTypes_() {
++  return Object.keys(DOCS).map(function (k) { return { id: 'fix_' + k, name: DOCS[k].label, icon: '🪪', guide: '새 ' + DOCS[k].label + ' 앞면 전체가 보이게 찍어 주세요\n글자가 흐리지 않게 밝은 곳에서 찍어 주세요', sens: false, keep: 0, due: 7, remind: 'd1', on: true, kinds: [], fix: k }; });
++}
++function docFixKey_(o) { const k = o && !o.bibId ? str_(o.typeId).replace(/^fix_/, '') : ''; return k && k !== str_(o.typeId) && DOCS[k] ? k : ''; }
++/** 확인 완료 전 (잠그기 전): 올라온 파일을 기사 서류 폴더에 새 파일로 → { url(원래 파일), col, val(새 주소) } · 고정 서류가 아니면 null */
++function docFixPrep_(id, ver) {
++  const o = docById_(id); if (!o || !docFixKey_(o)) return null;
++  if (o.status !== DOC_ST.SUB && o.status !== DOC_ST.RE) return null; // 확인할 수 없는 상태 → 아래 잠금 안 검사가 멈춤 (파일을 미리 만들지 않음)
++  if (ver == null || ver === '' || Number(ver) !== (Number(o.ver) || 0)) return null; // 예전 제출번호 → 잠금 안에서 멈춤
++  const L = docFiles_(o); if (L.length !== 1) fail_('올라온 파일이 한 장이 아니라 기사 서류 칸에 넣을 수 없습니다. 다시 요청해 주세요.');
++  const d = driverById_(o.driverId); if (!d) fail_('기사를 찾을 수 없습니다.');
++  let f; try { f = DriveApp.getFileById(docFileId_(L[0])); } catch (e) { fail_('올라온 파일을 열 수 없습니다.'); }
++  const bytes = f.getBlob().getBytes(), mime = docSniff_(bytes);
++  if (DOC_MIME_OK.indexOf(mime) < 0) fail_('사진(JPG · PNG) · PDF 가 아닌 파일이라 기사 서류 칸에 넣지 않았습니다.');
++  const k = docFixKey_(o), files = {}; files[k] = { data: Utilities.base64Encode(bytes), mime: mime };
++  const urls = drvDocPut_(d, files, [k], '서류 보관 폴더(DOCS_FOLDER_ID)가 설정되지 않아 기사 서류 칸에 넣을 수 없습니다.');
++  return { url: L[0], urls: urls };
++}
++/** 확인 완료 (잠금 안): 미리 넣어 둔 새 파일로 기사 서류 칸을 바꿈 → 서류 이름 (바꾼 게 없으면 멈춤) */
++function docFixApply_(o, fx, now) {
++  const k = docFixKey_(o);
++  if (!fx || docFiles_(o)[0] !== fx.url) fail_('기사가 방금 서류를 다시 올렸습니다. 새로 열어 보고 확인해 주세요.');
++  const d = driverById_(o.driverId); if (!d) fail_('기사를 찾을 수 없습니다.');
++  const w = { updatedAt: now }; w[DOCS[k].col] = fx.urls[DOCS[k].col];
++  if (fx.urls.docFolder && !str_(d.docFolder)) w.docFolder = fx.urls.docFolder; // 폴더가 없던 기사면 새 폴더 주소도
++  writeFields_(SH.DRIVERS, d._row, w);
++  forgetDriver_(d);
++  return DOCS[k].label + (d[DOCS[k].col] ? ' (바꿈)' : '');
++}
++/** 기사정보 창: 서류 칸별 열린 요청 { qual: { st, due, late, id } } */
++function docFixOpenOf_(driverId) {
++  const out = {};
++  docRows_().forEach(function (o) {
++    const k = docFixKey_(o);
++    if (!k || String(o.driverId) !== String(driverId) || o.status === DOC_ST.CANCEL || o.status === DOC_ST.OK) return;
++    out[k] = { st: o.status, due: o.due, late: docLate_(o), id: o.id };
++  });
++  return out;
++}
