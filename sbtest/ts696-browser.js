@@ -56,7 +56,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(heads.every((h) => !/안 열림/.test(h)), '12 묶음마다 팝업: ' + heads.join(' · '));
   // 다른 날짜 칩(S693)도 그대로
   const oc = await p.$('#sChk [data-chk]:not([disabled])');
-  if (oc) { await oc.click(); await p.waitForTimeout(250); const s = await st(); ok(s.open && !/오늘 PDD/.test(s.h) && !s.rows, '13 다른 날짜 칩 팝업은 그대로 (「' + s.h + '」)'); await p.keyboard.press('Escape'); await p.waitForTimeout(150); } else ok(true, '13 (다른 날짜 칩 없음 — 건너뜀)');
+  if (oc) { await p.click('#sOdBtn'); await p.waitForTimeout(150); await oc.click(); await p.waitForTimeout(250); const s = await st(); ok(s.open && !/오늘 PDD/.test(s.h) && !s.rows, '13 다른 날짜 칩 팝업은 그대로 (「' + s.h + '」)'); await p.keyboard.press('Escape'); await p.waitForTimeout(150); } else ok(true, '13 (다른 날짜 칩 없음 — 건너뜀)');
   // 공통 창도 끌어 옮김 · 닫으면 제자리
   await p.evaluate(() => { const c = document.querySelector('#sGrid td.c'); c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })); });
   await p.waitForTimeout(500);
