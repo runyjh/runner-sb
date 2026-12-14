@@ -12029,7 +12029,7 @@ function adm_insEnrSync(token, items) {
  *  · 민감 서류(진료확인서)는 올릴 때 동의 체크 · 열람할 때마다 관리자 기록 · 확인 뒤 보관 기간이 지나면 파일을 지움 (기록 한 줄은 남음)
  */
 const DOC_ST = { REQ: '요청함', SUB: '제출됨', OK: '확인 완료', RE: '다시 요청', CANCEL: '취소' };
-const DOC_MAX_FILES = 5, DOC_FILE_MAX = 8 * 1024 * 1024, DOC_TOTAL_MAX = 15 * 1024 * 1024; // 한 장 8MB · 한 번에 합계 15MB (실제 바이트)
+const DOC_MAX_FILES = 5, DOC_FILE_MAX = 8 * 1024 * 1024, DOC_TOTAL_MAX = 10 * 1024 * 1024; // 한 장 8MB · 한 번에 합계 10MB (실제 바이트 · 보내는 글자는 약 13MB)
 const DOC_MIME_OK = ['image/jpeg', 'image/png', 'application/pdf'];
 const DOC_DEFAULT_TYPES = [
   { id: 'med', name: '진료확인서', icon: '🏥', sens: true, keep: 90, due: 3, remind: 'd1', on: true, kinds: ['질병', '부상'],
@@ -12052,7 +12052,7 @@ function docCfg_() {
   const types = Array.isArray(c.types) && c.types.length ? c.types : DOC_DEFAULT_TYPES;
   if (!bad && 'viewers' in c && !Array.isArray(c.viewers)) bad = true; // 명단 칸이 이상하면 깨진 것으로 (모두 열람 X)
   const viewers = bad ? ['-'] : Array.isArray(c.viewers) ? c.viewers.map(String).filter(Boolean) : [];
-  return { types: types.map(docTypeClean_).filter(Boolean), viewers: viewers, issueBtn: c.issueBtn !== false, bad: bad };
+  return { types: types.map(docTypeClean_).filter(Boolean), viewers: viewers, issueBtn: c.issueBtn !== false, bad: bad, rev: str_(c.rev) };
 }
 function docTypeClean_(t) {
   if (!t || typeof t !== 'object') return null;
@@ -12065,7 +12065,7 @@ function docTypeClean_(t) {
 }
 function docTypeOf_(cfg, id) { return cfg.types.filter(function (t) { return t.id === str_(id); })[0] || null; }
 function docCanView_(a, cfg) { return !cfg.viewers.length || cfg.viewers.indexOf(String(a.id)) >= 0; }
-function docFiles_(o) { try { const L = JSON.parse(str_(o.files) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
+function docFiles_(o) { const raw = str_(o.files); if (!raw) return []; try { const L = JSON.parse(raw); return Array.isArray(L) ? L.map(String) : [raw]; } catch (e) { return [raw]; } } // 깨진 값도 잃지 않게 글자 그대로
 function docFileId_(url) { const m = String(url || '').match(/\/d\/([A-Za-z0-9_-]{10,})/) || String(url || '').match(/[?&]id=([A-Za-z0-9_-]{10,})/); return m ? m[1] : ''; }
 function docDue_(due) { return due ? ymd_(addDays_(parseYmd_(todayText_()), due)) : ''; }
 function docLate_(o) { return (o.status === DOC_ST.REQ || o.status === DOC_ST.RE) && !!o.due && o.due < todayText_(); }
@@ -12094,8 +12094,7 @@ function docSniff_(b) {
 function docReqFolder_() {
   const P = PropertiesService.getScriptProperties(), id = str_(P.getProperty('DOC_REQ_FOLDER_ID'));
   if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* 새로 */ } }
-  const root = DriveApp.getFolderById(props_().DOCS_FOLDER_ID), it = root.getFoldersByName('러너 사무실 자료 제출 (열람 기록)');
-  const f = it.hasNext() ? it.next() : root.createFolder('러너 사무실 자료 제출 (열람 기록)');
+  const f = DriveApp.createFolder('러너 사무실 자료 제출 (열람 기록)'); // 맨 위에 따로 (기사 서류 폴더 아래가 아님 · 다른 폴더 권한을 물려받지 않음)
   P.setProperty('DOC_REQ_FOLDER_ID', f.getId()); _props = null;
   return f;
 }
@@ -12131,21 +12130,23 @@ function adm_docCfgSave(token, c) {
     if (types.length > 30) fail_('서류 종류는 30개까지 만들 수 있습니다.');
     const seen = {};
     types.forEach(function (t) { if (seen[t.id]) fail_('같은 서류가 두 번 있습니다: ' + t.name); seen[t.id] = 1; });
-    const viewers = (Array.isArray(c.viewers) ? c.viewers : []).map(String).filter(function (v, i, L) { return v && L.indexOf(v) === i; }).slice(0, 30);
     const lock = scriptLock_(); lock.waitLock(20000);
     try {
       // 명단은 지금 활성 관리자만 (이미 명단에 있던 퇴사 · 정지 관리자 ID 는 그대로 두어도 저장은 됨)
       const adminIds = readAll_(SH.ADMINS).filter(function (x) { return x.id && x.status === AST.ACTIVE; }).map(function (x) { return String(x.id); });
       const was = docCfg_().viewers;
+      // 명단 칸이 없거나 이상하면 지금 명단 그대로 (실수로 제한이 풀리지 않게)
+      const viewers = (Array.isArray(c.viewers) ? c.viewers : was).map(String).filter(function (v, i, L) { return v && v !== '-' && L.indexOf(v) === i; }).slice(0, 30);
       if (viewers.some(function (v) { return adminIds.indexOf(v) < 0 && was.indexOf(v) < 0; })) fail_('열어 볼 수 있는 사람 명단에 없는 관리자가 있습니다. 새로고침해 주세요.');
       // 열람할 사람이 정해져 있으면 그 사람들만 이 설정을 저장할 수 있음 (다른 관리자가 자기를 넣거나 민감 · 보관을 바꾸는 것을 막음)
       const cur = docCfg_();
       if (cur.bad) fail_('자료 제출 설정이 깨져 있어 저장하지 않았습니다. 개발자에게 알려 주세요.');
       if (cur.viewers.length && !docCanView_(a, cur)) fail_('자료 제출 설정은 「열어 볼 수 있는 사람」 명단에 있는 관리자만 바꿀 수 있습니다.');
+      if (str_(c.rev) !== cur.rev) fail_('그사이 다른 관리자가 자료 제출 설정을 바꿨습니다. 탭을 다시 열어 확인한 뒤 저장해 주세요.'); // 예전 화면으로 덮어쓰지 않게
       if (!docSameList_(viewers, cur.viewers) && viewers.length && viewers.indexOf(String(a.id)) < 0) fail_('열어 볼 수 있는 사람에 나를 빼면 저장 뒤 서류를 볼 수 없습니다. 나를 넣어 주세요.');
-      appSetPut_('docCfg', JSON.stringify({ types: types, viewers: viewers, issueBtn: c.issueBtn !== false }), '자료 제출 설정 (올인원 설정 › 자료 제출)');
+      appSetPut_('docCfg', JSON.stringify({ types: types, viewers: viewers, issueBtn: c.issueBtn !== false, rev: uniqId_('R') }), '자료 제출 설정 (올인원 설정 › 자료 제출)');
     } finally { lock.releaseLock(); }
-    logAdmin_(a, '자료 제출 설정', '', types.length + '종 · 열람 ' + (viewers.length ? viewers.length + '명' : '모든 관리자'));
+    logAdmin_(a, '자료 제출 설정', '', types.length + '종');
     const nc = docCfg_();
     return Object.assign({ ok: true, canView: docCanView_(a, nc) }, nc);
   });
@@ -12318,7 +12319,7 @@ function api_docUp(token, id, files, consent) {
     if (!files.length) fail_('사진을 골라 주세요.');
     if (files.length > DOC_MAX_FILES) fail_('한 번에 ' + DOC_MAX_FILES + '장까지 올릴 수 있습니다.');
     let total = 0;
-    if (files.reduce(function (n, f) { return n + (f && typeof f.data === 'string' ? f.data.length : 0); }, 0) > Math.ceil(DOC_TOTAL_MAX / 3) * 4 + 40) fail_('한 번에 올리는 파일이 너무 큽니다 (합계 15MB). 장수를 줄이거나 더 작은 파일로 올려 주세요.');
+    if (files.reduce(function (n, f) { return n + (f && typeof f.data === 'string' ? f.data.length : 0); }, 0) > Math.ceil(DOC_TOTAL_MAX / 3) * 4 + 40) fail_('한 번에 올리는 파일이 너무 큽니다 (합계 10MB). 장수를 줄이거나 더 작은 파일로 올려 주세요.');
     const bins = files.map(function (f) { // 잠그기 전에 풀고 검사 (실제 바이트 · 실제 형식)
       if (!f || typeof f.data !== 'string' || !f.data) fail_('파일이 비어 있습니다.');
       if (f.data.length > Math.ceil(DOC_FILE_MAX / 3) * 4 + 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(f.data)) fail_('파일이 너무 크거나 깨졌습니다. 8MB 보다 작은 파일로 올려 주세요.');
@@ -12328,7 +12329,7 @@ function api_docUp(token, id, files, consent) {
       total += b.length;
       return { b: b, mime: mime };
     });
-    if (total > DOC_TOTAL_MAX) fail_('한 번에 올리는 파일이 너무 큽니다 (합계 15MB). 장수를 줄이거나 더 작은 파일로 올려 주세요.');
+    if (total > DOC_TOTAL_MAX) fail_('한 번에 올리는 파일이 너무 큽니다 (합계 10MB). 장수를 줄이거나 더 작은 파일로 올려 주세요.');
     const lock = scriptLock_(); lock.waitLock(20000);
     let o;
     try {
@@ -12378,17 +12379,19 @@ function docSchMarks_(dates) {
 /** 5분 작업 (cafeAdTick): 보관 기간이 지난 파일 지우기 · 기한 전날/당일 다시 알림 — 한 시간에 한 번만 */
 function docTick_() {
   const c = cache_();
-  // ① 지울 파일 (취소 · 다시 올림 · 보관 기간 끝): 그 저장이 끝난 뒤의 실행에서 지움 — 5분마다, 있을 때만 (한 번에 20줄)
+  // ① 지울 파일 (취소 · 다시 올림 · 보관 기간 끝): 그 저장이 끝난 뒤의 실행에서 지움 — 5분마다, 있을 때만 (한 번에 10줄)
   // ② 보관 기간 끝 → 지울 파일로 옮김 · 기한 다시 알림 — 한 시간에 한 번
   let rows; try { rows = docRows_(); } catch (e) { softFail_('자료 요청 5분 작업', e); return; } // 못 읽으면 다음에 다시
-  const hourly = !c.get('docTick'), work = rows.filter(function (o) { return docTrashOf_(o).length; }).slice(0, 20);
+  const hourly = !c.get('docTick'), work = rows.filter(function (o) { return docTrashOf_(o).length; });
   if (!hourly && !work.length) return; // 할 일이 없으면 잠그지도 않음
   const lock = scriptLock_(); if (!lock.tryLock(5000)) return;
   try {
     rows = docRows_(); // 잠근 뒤 다시 읽음
-    const now = nowText_(); let n = 0;
-    rows.forEach(function (o) {
-      const T = docTrashOf_(o); if (!T.length || n >= 20) return; n++;
+    const now = nowText_();
+    // 지울 줄을 섞어서 10줄씩 (앞쪽 줄이 계속 실패해도 뒤쪽 줄이 밀리지 않게 · 잠금은 짧게)
+    const todo = rows.filter(function (o) { return docTrashOf_(o).length; }).map(function (o) { return [Math.random(), o]; }).sort(function (x, y) { return x[0] - y[0]; }).slice(0, 10).map(function (x) { return x[1]; });
+    todo.forEach(function (o) {
+      const T = docTrashOf_(o);
       try {
         const left = docTrash_(T), f = { trash: left.length ? JSON.stringify(left) : '' };
         if (!left.length && !docFiles_(o).length && !o.purgedAt && (o.status === DOC_ST.OK || o.status === DOC_ST.CANCEL)) f.purgedAt = now; // 실제로 다 지운 뒤에만

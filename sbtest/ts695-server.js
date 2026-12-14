@@ -47,14 +47,14 @@ try {
   var m2 = api_docMine('x'); out.mine2 = [m2.todo.length, m2.done.length, m2.done[0].status];
   // 4 열람 권한: 지정 관리자만 (나 빼면 저장 안 됨)
   var cfg = adm_docCfg('x');
-  var s1 = adm_docCfgSave('x', { types: cfg.types, viewers: ['a9'] }); out.viewMe = [s1.ok];
-  var s2 = adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id] }); out.view = [s2.ok, s2.viewers.join(',') === A1.id];
+  var s1 = adm_docCfgSave('x', { types: cfg.types, viewers: ['a9'], rev: docCfg_().rev }); out.viewMe = [s1.ok];
+  var s2 = adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id], rev: docCfg_().rev }); out.view = [s2.ok, s2.viewers.join(',') === A1.id];
   ME = { name: '다른', id: 'a2', loginId: 'adm2' };
   out.noView = [adm_docFile('x', id, 0).ok, adm_docList('x').canView];
-  out.noSelfAdd = [adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id, 'a2'] }).ok, adm_docCfgSave('x', { types: cfg.types, viewers: [] }).ok, adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id] }).ok, adm_docCheck('x', id, true, '', 9).ok];
+  out.noSelfAdd = [adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id, 'a2'], rev: docCfg_().rev }).ok, adm_docCfgSave('x', { types: cfg.types, viewers: [], rev: docCfg_().rev }).ok, adm_docCfgSave('x', { types: cfg.types, viewers: [A1.id], rev: docCfg_().rev }).ok, adm_docCheck('x', id, true, '', 9).ok];
   ME = A1;
   var okCfg = appSet_().docCfg; appSetPut_('docCfg', '{broken', 't'); out.brokenCfg = [adm_docFile('x', id, 0).ok, adm_docList('x').canView]; appSetPut_('docCfg', okCfg, 't');
-  adm_docCfgSave('x', { types: cfg.types, viewers: [] });
+  adm_docCfgSave('x', { types: cfg.types, viewers: [], rev: docCfg_().rev });
   // 5 보관 기간 지나면 파일 지움 (확인 완료 · purgeAt 오늘 이하)
   writeFields_(SH.DREQ, docById_(id)._row, { purgeAt: todayText_() });
   var keepUrls = docFiles_(docById_(id));
@@ -77,7 +77,8 @@ try {
   // 7 알림 메뉴: 자료 알림은 품앗이 메뉴가 꺼져도 감
   out.menu = alertMenuOf_({ kind: 'doc', jobId: 'DOC-x' });
   // 8 설정 검사
-  out.badCfg = [adm_docCfgSave('x', { types: [] }).ok, adm_docCfgSave('x', { types: [cfg.types[0], cfg.types[0]] }).ok];
+  var oldRev = docCfg_().rev; adm_docCfgSave('x', { types: cfg.types, viewers: [], rev: oldRev }); out.staleRev = adm_docCfgSave('x', { types: cfg.types, viewers: [], rev: oldRev }).ok;
+  out.badCfg = [adm_docCfgSave('x', { types: [], rev: docCfg_().rev }).ok, adm_docCfgSave('x', { types: [cfg.types[0], cfg.types[0]], rev: docCfg_().rev }).ok];
   var bad = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'nope' }); out.badType = [bad.ok];
   var past = adm_docReq('x', { driverIds: [drv[0].id], typeId: 'etc', due: '2001-01-01' }); out.pastDue = [past.ok];
 } catch (e) { out.err = String(e && e.message || e) + ' ' + String(e && e.stack || '').slice(0, 500); }
@@ -121,5 +122,6 @@ JSON.stringify(out);`);
   ok(j(a.cancelPurge) === j([false, true, 0, '']), '24-2 취소한 파일은 실제로 지운 뒤에만 지운 시각 ' + j(a.cancelPurge));
   ok(a.menu === '', '25 자료 알림은 메뉴 꺼짐과 상관없음');
   ok(j(a.badCfg) === j([false, false]), '26 빈 설정 · 겹친 종류 저장 안 됨');
+  ok(a.staleRev === false, '26-2 예전 화면으로는 설정을 덮어쓰지 못함');
   ok(j(a.badType) === j([false]) && j(a.pastDue) === j([false]), '27 없는 종류 · 지난 기한 막음');
 })();
