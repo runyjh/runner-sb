@@ -112,5 +112,28 @@ rep(use.length === 1 && /pdrv01/.test(use[0]) && /기사X/.test(use[0]), '9c', '
 const al = J("readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + D.Y + "'; }).map(function (a) { return a.text; })");
 rep(al.some((t) => /527B \(D1,D2\)/.test(t)), '10', 'Y 알림에 「527B (D1,D2)」 ' + JSON.stringify(al));
 
+
+// 11 (검토 반영) 창을 연 뒤 배정이 바뀌면 저장 막힘 · 한 기사 아이디 섞임 · 맡긴 ID 인데 미배정 · 3명 넘음 · 조각 남은 원래 일감 취소
+g = call('adm_pmSplitGet', [tok, PID]);
+const full = pl([['527A', 'D1', 'X'], ['527A', 'D2', 'X'], ['527A', 'F3', 'X'], ['527B', 'D1', 'Y'], ['527B', 'D2', 'Y'], ['527B', 'F3', 'Y']]);
+r = call('adm_pmSplitSave', [tok, PID, full, g.ver + 'x']);
+rep(r.ok === false && /다시 열어/.test(r.msg), '11', '다른 곳에서 바뀜 → 막힘: ' + (r.msg || '').slice(0, 30));
+r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1], ['527A', 'D2', 'X'], ['527A', 'F3', 'X'], ['527B', 'D1', 'Y'], ['527B', 'D2', 'Y'], ['527B', 'F3', 'Y']]), g.ver]);
+rep(r.ok === false && /섞여/.test(r.msg), '11b', '한 기사 자기·맡긴 ID 섞임 막힘');
+r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1], ['527A', 'D2', 'X', 1], ['527A', 'F3', 'X', 1], ['527B', 'D1', 'Y']]), g.ver]);
+rep(r.ok === false && /모든 칸/.test(r.msg), '11c', '맡긴 ID 쓰는데 미배정 칸 → 막힘');
+call('adm_schSave', [tok, [{ row: D.Q, date: DT, value: '휴무', old: '안양1 530A' }]]);
+r = call('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X'], ['527A', 'D2', 'Y'], ['527A', 'F3', 'Z'], ['527B', 'D1', 'Q']]), g.ver]);
+rep(r.ok === false && /3명까지/.test(r.msg), '11d', '4명 → 막힘');
+rep(call('adm_pmAction', [tok, PID, 'cancel', '']).ok === false, '11e', '조각이 남은 원래 일감 취소 막힘');
+rep(JSON.stringify(call('adm_pmSplitGet', [tok, PID]).cells) === JSON.stringify(g.cells), '11f', '막힌 저장은 아무것도 안 바꿈');
+// 12 러너가 맡긴 일감: 이미 받은 기사 회전 바꾸기 (자기 조각에 걸리지 않음)
+const DT2 = '2026-11-24';
+call('adm_schSave', [tok, ['X', 'Y'].map((k) => ({ row: D[k], date: DT2, value: '휴무', old: '' }))]);
+const c2 = call('adm_pmCreate', [tok, { posterId: 'RUNNER', date: DT2, kind: '야간', campId: C1, route: '530A', price: 1100, mode: 'open', okLow: true }]);
+r = call('adm_pmSplitSave', [tok, c2.id, pl([['530A', 'D1', 'X'], ['530A', 'D2', 'X'], ['530A', 'F3', 'Y']])]);
+const r2 = call('adm_pmSplitSave', [tok, c2.id, pl([['530A', 'D1', 'X'], ['530A', 'D2', 'Y'], ['530A', 'F3', 'Y']])]);
+rep(r.ok && r2.ok && r2.made === 2 && r2.canceled === 2 && kids(c2.id).length === 2, '12', '러너 일감 다시 나누기 됨 ' + JSON.stringify([r.msg, r2.msg, r2.made, r2.canceled]));
+rep(pmCell('X') === '군포1 527A' && J("schCellsOf_(SCH_PM_PREFIX + '" + D.X + "', ['" + DT2 + "'])['" + DT2 + "'] || ''") === '군포1 530A(D1)', '12b', 'X 24일 품앗이 줄 「군포1 530A(D1)」');
 console.log(R.filter(Boolean).length + ' / ' + R.length + ' 정상');
 process.exit(R.every(Boolean) ? 0 : 1);

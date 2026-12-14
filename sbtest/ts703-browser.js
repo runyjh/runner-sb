@@ -49,23 +49,35 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   await p.mouse.move(h[0], h[1]); await p.mouse.down(); await p.mouse.move(h[0] + 60, h[1] + 30, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(100);
   const box1 = await p.$eval('#psModal .m-box', (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y]; });
   ok(Math.round(box1[0] - box0[0]) === 60 && Math.round(box1[1] - box0[1]) === 30, '9 제목 줄을 끌면 창이 옮겨짐 (리뉴얼 공통 팝업) ' + JSON.stringify([box0, box1]));
+  // 맡긴 ID 를 쓰면 미배정이 있을 때 확정 막힘 → 남은 칸을 세 번째 기사에게
+  const w1 = await p.evaluate(() => ({ dis: document.querySelector('#psGo').disabled, w: document.querySelector('#psBody [role=alert]').textContent }));
+  ok(w1.dis && /모든 칸/.test(w1.w), '9b 맡긴 ID + 미배정 → 확정 잠김 · 「' + w1.w.slice(0, 30) + '」');
+  const third = await p.$$eval('#psBody .ps-dc:not(.add)', (a, f) => a.find((x) => !/[1-9]$/.test(x.querySelector('em').textContent) && x.dataset.psd).dataset.psd);
+  await p.click('#psBody [data-psd="' + third + '"]'); await p.click('#psBody [data-psc="527B|F3"]'); await p.waitForTimeout(100);
+  const w2 = await p.evaluate(() => ({ dis: document.querySelector('#psGo').disabled, go: document.querySelector('#psGo').textContent }));
+  ok(!w2.dis && w2.go === '6개 확정', '9c 다 채우면 「6개 확정」');
   // 확정
   await p.click('#psGo'); await p.waitForSelector('#psModal.hidden', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(1500);
   const jobs = await evq("JSON.stringify(readAll_(SH.PJOB).filter(function (j) { return j.id === 'PJS1' || j.parentId === 'PJS1'; }).map(function (j) { return [j.id === 'PJS1' ? 'P' : 'K', j.status, j.route, j.rot, j.accepted, j.useId, j.split]; }))");
   const K = jobs.filter((x) => x[0] === 'K' && x[1] === '배차 확정');
-  ok(jobs.find((x) => x[0] === 'P')[1] === '모집 마감' && K.length === 2 && K.some((x) => x[3] === '527B (D1,D2)' && x[5] === '주는 기사 아이디'), '10 확정: 원래 일감 마감 · 조각 2 ' + JSON.stringify(jobs));
+  ok(jobs.find((x) => x[0] === 'P')[1] === '모집 마감' && K.length === 3 && K.some((x) => x[3] === '527B (D1,D2)' && x[5] === '주는 기사 아이디'), '10 확정: 원래 일감 마감 · 조각 3 ' + JSON.stringify(jobs));
   await p.waitForSelector('#paBody .pa-split', { timeout: 10000 });
   const sp = await p.$eval('#paBody .pa-split', (e) => e.innerText.replace(/\s+/g, ' '));
-  ok(/여러 기사에게 나눔/.test(sp) && /미배정 527B \(F3\)/.test(sp) && /나누기 고치기/.test(sp), '11 일감 창에 나눈 조각 · 미배정 · [나누기 고치기]: ' + sp);
+  ok(/여러 기사에게 나눔/.test(sp) && /527B \(D1,D2\) 맡긴 ID/.test(sp) && /527B \(F3\)/.test(sp) && /나누기 고치기/.test(sp), '11 일감 창에 나눈 조각 · [나누기 고치기]: ' + sp);
   // 다시 열면 그대로 · 버튼 바뀐 것 없음
   await p.click('#paBody [data-pasplit]'); await p.waitForSelector('#psModal:not(.hidden) .ps-g', { timeout: 10000 }); await p.waitForTimeout(300);
   const s3 = await p.evaluate(() => ({ prog: document.querySelector('#psProg').innerText, go: document.querySelector('#psGo').textContent, got: [...document.querySelectorAll('#psBody .ps-dc .gt')].length }));
-  ok(/5\/6/.test(s3.prog) && s3.go === '바뀐 것 없음' && s3.got === 2, '12 다시 열면 5/6 그대로 · 받은 기사 「받음」 ' + JSON.stringify(s3));
+  ok(/6\/6/.test(s3.prog) && s3.go === '바뀐 것 없음' && s3.got === 3, '12 다시 열면 6/6 그대로 · 받은 기사 「받음」 ' + JSON.stringify(s3));
+  // Esc 는 나누기 창만 닫음
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  const esc1 = await p.evaluate(() => [document.querySelector('#psModal').classList.contains('hidden'), document.querySelector('#paModal').classList.contains('hidden')]);
+  ok(esc1[0] && !esc1[1], '12b Esc → 나누기 창만 닫힘 ' + JSON.stringify(esc1));
+  await p.click('#paBody [data-pasplit]'); await p.waitForSelector('#psModal:not(.hidden) .ps-g', { timeout: 10000 });
   await p.click('#psCancel'); await p.$eval('#paClose', (e) => e.click());
   // 목록 표시
   await p.waitForTimeout(1500);
   const tags = await p.$$eval('#paRows .ps-tag', (a) => a.map((x) => x.textContent).join(' '));
-  ok(/미배정 1칸/.test(tags) && /조각/.test(tags), '13 품앗이 목록: ' + tags);
+  ok(/다 나눔/.test(tags) && /조각/.test(tags), '13 품앗이 목록: ' + tags);
   // 좁은 화면 (휴대폰)
   await p.setViewportSize({ width: 390, height: 844 });
   await p.click('#paRows [data-pa="PJS1"] td:nth-child(3)'); await p.waitForSelector('#paBody [data-pasplit]', { timeout: 10000 }); await p.click('#paBody [data-pasplit]'); await p.waitForSelector('#psModal:not(.hidden) .ps-g', { timeout: 10000 }); await p.waitForTimeout(300);
