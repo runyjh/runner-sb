@@ -10,7 +10,9 @@ const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' 
 ['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
 Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
 const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
-const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const call0 = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+// (S703-3) 저장에는 ver 가 꼭 필요 → 시험에서 안 넘기면 지금 창의 ver 를 넣음
+const call = (fn, args) => call0(fn, fn === 'adm_pmSplitSave' && args.length === 3 ? args.concat([call0('adm_pmSplitGet', [args[0], args[1]]).ver]) : args);
 const ev = (src) => fresh().__sbEval(src);
 const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
 const clock = (t) => KDate.__setClock(() => Date.parse(t + '+09:00'));
@@ -112,6 +114,13 @@ rep(use.length === 1 && /pdrv01/.test(use[0]) && /기사X/.test(use[0]), '9c', '
 const al = J("readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + D.Y + "'; }).map(function (a) { return a.text; })");
 rep(al.some((t) => /527B \(D1,D2\)/.test(t)), '10', 'Y 알림에 「527B (D1,D2)」 ' + JSON.stringify(al));
 
+// 10b (S703-3 검토) 맡긴 ID 조각이 함께 있으면 다른 조각 하나만 사무실 취소 · 확정 풀기 막힘 (나누기 고치기로)
+const kY9 = kids(PID).find((j) => j.acceptedId === D.Y), apY9 = J("readAll_(SH.PAPP).filter(function (a) { return a.jobId === '" + kY9.id + "'; })[0].id");
+r = call('adm_pmAction', [tok, kY9.id, 'cancel', '']);
+const r9b = call('adm_pmAction', [tok, kY9.id, 'back', apY9]);
+rep(r.ok === false && /나누기 고치기/.test(r.msg) && r9b.ok === false && jobs().find((j) => j.id === kY9.id).status === '배차 확정', '10b', '맡긴 ID 조각이 있으면 다른 조각 하나만 취소 · 확정 풀기 막힘');
+r = call0('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1]])]);
+rep(r.ok === false && /다시 열어/.test(r.msg), '10c', 'ver 없이 저장 → 막힘');
 
 // 11 (검토 반영) 창을 연 뒤 배정이 바뀌면 저장 막힘 · 한 기사 아이디 섞임 · 맡긴 ID 인데 미배정 · 3명 넘음 · 조각 남은 원래 일감 취소
 g = call('adm_pmSplitGet', [tok, PID]);
@@ -135,5 +144,12 @@ r = call('adm_pmSplitSave', [tok, c2.id, pl([['530A', 'D1', 'X'], ['530A', 'D2',
 const r2 = call('adm_pmSplitSave', [tok, c2.id, pl([['530A', 'D1', 'X'], ['530A', 'D2', 'Y'], ['530A', 'F3', 'Y']])]);
 rep(r.ok && r2.ok && r2.made === 2 && r2.canceled === 2 && kids(c2.id).length === 2, '12', '러너 일감 다시 나누기 됨 ' + JSON.stringify([r.msg, r2.msg, r2.made, r2.canceled]));
 rep(pmCell('X') === '군포1 527A' && J("schCellsOf_(SCH_PM_PREFIX + '" + D.X + "', ['" + DT2 + "'])['" + DT2 + "'] || ''") === '군포1 530A(D1)', '12b', 'X 24일 품앗이 줄 「군포1 530A(D1)」');
+// 13 (S703-3 검토) 나눈 원래 일감(모집 마감)에 남은 노선은 사무실이 또 맡겨 등록할 수 없음 · 처음 나누다 다 실패하면 원래대로
+const DT3 = '2026-11-25';
+call('adm_schSave', [tok, [{ row: D.P, date: DT3, value: '527AB', old: '' }, { row: D.X, date: DT3, value: '휴무', old: '' }, { row: D.Y, date: DT3, value: '안양1 530A', old: '' }]]);
+const c3 = call('adm_pmCreate', [tok, { posterId: D.P, date: DT3, kind: '야간', campId: C1, route: '527AB', price: 1100, mode: 'open', okLow: true }]);
+r = call('adm_pmSplitSave', [tok, c3.id, pl([['527A', 'D1', 'X'], ['527A', 'D2', 'X'], ['527A', 'F3', 'X']])]);
+const c3b = call('adm_pmCreate', [tok, { posterId: D.P, date: DT3, kind: '야간', campId: C1, route: '527B', price: 1100, mode: 'open', okLow: true }]);
+rep(r.ok && c3b.ok === false && /이미 품앗이로 맡겼/.test(c3b.msg || ''), '13', '나눈 일감의 미배정 527B 를 또 등록 → 막힘 ' + (c3b.msg || '').slice(0, 40));
 console.log(R.filter(Boolean).length + ' / ' + R.length + ' 정상');
 process.exit(R.every(Boolean) ? 0 : 1);
