@@ -112,6 +112,9 @@ rep(rs.a && rs.a.u === 2 && rs.b && rs.b.u === 1 && rs.a.t + rs.b.t === 3000, '4
 const rs2 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: [{ driverId: 'a', qty: 25 }, { driverId: 'b', qty: 25 }], qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, [{ kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: 49, ret: 1, base: 50000, incAmt: 0, total: 50001, fresh: 7 }], stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0, f: 0 }); x.u += r.qty + r.ret; x.t += r.total; x.f += r.fresh; }); return s; })()");
 rep(rs2.a.u === 25 && rs2.b.u === 25 && rs2.a.t + rs2.b.t === 50001 && rs2.a.f + rs2.b.f === 7, '4l', '(S705-2) qty 49 + ret 1 을 25:25 → ' + JSON.stringify(rs2));
 
+const rs3 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: [{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 1 }, { driverId: 'c', qty: 0 }], qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, [{ kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: 4, ret: 0, base: 4000, incAmt: 0, total: 4000, fresh: 0 }, { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: -1, ret: 0, base: -1000, incAmt: 0, total: -1000, fresh: 0 }], stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0 }); x.u += r.qty + r.ret; x.t += r.total; }); return s; })()");
+rep(rs3.a && rs3.a.u === 2 && rs3.b.u === 1 && !rs3.c && rs3.a.t + rs3.b.t === 3000, '4m', '(S705-3) +4건 · -1건 줄에 2:1(+0건 기사) → ' + JSON.stringify(rs3));
+
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
 if (cl && cl.ok) {

@@ -1,0 +1,183 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index efe554f..981ae6f 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2296,6 +2296,7 @@ function pmStlUsageApply_(ops) {
+         if (keep.length !== rows.length) { rows = keep; changed = true; }
+         const gone = sp.filter(function (r) { return str_(r.jobId) === str_(o.jobId) && str_(r.driverId) === str_(o.driverId); });
+         if (gone.length) { sp = sp.filter(function (r) { return gone.indexOf(r) < 0; }); spCh = true; spReset(gone); } // (S705-2) 같은 날 · 노선에 남은 건수는 다시 넣게 비움
++        if (o.op !== 'set' && o.piece && o.piece.length) { const pz0 = driverById_(o.posterId); if (pz0 && pz0.loginId) spReset(o.piece.map(function (rt) { return { cid: pz0.loginId, date: o.date, route: rt }; })); } // (S705-3) 건수 넣기로 만든 줄(일감ID 없음)도
+         if (o.op !== 'set') return;
+         if (o.piece && o.piece.length) {
+           const pz = driverById_(o.posterId), dz = driverById_(o.driverId);
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 4ad58ac..9787817 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -1336,7 +1336,7 @@ function stlAcctLabel_(X, D, key) {
+  *  배분표(stl_pmsplit)는 건수만 담음 — 배분표 쓰기가 실패하거나 옛 줄이 남아도 누가 뛰었는지는 확정 조각으로 정함 */
+ function stlPmPieces_(D) {
+   let d;
+-  try { d = pmData_(); } catch (e) { return {}; }
++  d = pmData_(); // (S705-3) 못 읽으면 정산 계산 자체를 멈춤 (조각을 못 알아보면 두 기사가 같은 건수를 가져갈 수 있음)
+   const out = {}, kids = pmSplitKidMap_(d), byJob = {};
+   d.jobs.forEach(function (j) { byJob[j.id] = j; });
+   Object.keys(kids).forEach(function (pid) {
+@@ -1344,21 +1344,22 @@ function stlPmPieces_(D) {
+     if (!parent) return;
+     const give = kids[pid].filter(function (k) { return str_(k.useId) === '주는 기사 아이디'; });
+     if (!give.length) return;
+-    const poster = D.byId[parent.posterId];
+-    if (!poster || !poster.loginId) return;
++    const poster = D.byId[str_(parent.posterId)];
++    if (!poster || !poster.loginId) return; // 러너 · 아이디 없는 맡긴 쪽 = 아이디 나눠 쓸 일 없음
+     const login = stlLogin_(poster.loginId), date = stlYmd_(parent.date);
+     let st = null;
+-    try { st = pmSplitState_(d, parent); } catch (e) { st = null; }
+-    const rots = st ? st.rots : ROTS.slice();
++    st = pmSplitState_(d, parent);
++    const rots = st.rots;
+     give.forEach(function (k) {
+-      const doer = D.byId[k.acceptedId];
+-      if (!doer) return;
++      const doer = D.byId[str_(k.acceptedId)];
++      if (!doer) fail_('품앗이 나누기 조각의 받은 기사를 기사 정보에서 못 찾았습니다 (' + k.id + '). 기사 정보를 확인한 뒤 다시 계산해 주세요.');
+       const u = pmPieceUnits_(k, rots);
+       Object.keys(u).forEach(function (c) {
+         const rt = normCode_(c), key = login + '|' + date + '|' + rt;
+         const e = out[key] || (out[key] = { key: key, date: date, cid: poster.loginId, route: rt, list: [], ownerId: poster.id, ownerName: poster.name });
+-        if (!e.list.some(function (x) { return x.driverId === doer.id; })) e.list.push({ driverId: doer.id, name: doer.name, owner: false });
+-        if (st && st.left && st.left[c] && st.left[c].length && !e.list.some(function (x) { return x.owner; })) e.list.push({ driverId: poster.id, name: poster.name + ' (명의자 · 미배정 회전)', owner: true });
++        const had = e.list.filter(function (x) { return x.driverId === doer.id; })[0];
++        if (had) { if (!had.jobId) had.jobId = k.id; } else e.list.push({ driverId: doer.id, name: doer.name, owner: false, jobId: k.id });
++        if (st.left && st.left[c] && st.left[c].length && !e.list.some(function (x) { return x.driverId === poster.id; })) e.list.push({ driverId: poster.id, name: poster.name + ' (명의자 · 미배정 회전)', owner: true, jobId: '' });
+       });
+     });
+   });
+@@ -1376,7 +1377,7 @@ function stlPmSplitMap_(D) {
+   Object.keys(byKey).forEach(function (k) {
+     const e = byKey[k];
+     e.multi = e.list.length > 1; e.total = 0; e.sum = null; e.ok = false; e.qtyOf = {};
+-    e.list.forEach(function (x) { const g = got[k + '|' + x.driverId]; x.qty = !g || g.blank ? '' : g.n; if (!x.owner) (byDay[e.key.split('|').slice(0, 2).join('|')] = byDay[e.key.split('|').slice(0, 2).join('|')] || {})[x.driverId] = 1; });
++    e.list.forEach(function (x) { const g = got[k + '|' + x.driverId]; x.qty = !g || g.blank ? '' : g.n; (byDay[e.key.split('|').slice(0, 2).join('|')] = byDay[e.key.split('|').slice(0, 2).join('|')] || {})[x.driverId] = 1; });
+     e.list.sort(function (a, b) { return (a.owner ? 1 : 0) - (b.owner ? 1 : 0) || koCmp_(a.name, b.name); });
+   });
+   return { byKey: byKey, byDay: byDay };
+@@ -1399,33 +1400,53 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+   // (S705-2) 기사별 배송 건수(qty+ret)가 넣은 건수와 정확히 같게: 그날 배송 줄을 차례로 기사 몫만큼 채움 (줄 하나가 두 기사에 걸치면 그 줄만 나눔)
+   //  금액(base · incAmt · total · fresh)은 그 줄 안에서 건수 비율 · 끝자리는 마지막 몫에 → 줄 합계 그대로
+   const MF = ['base', 'incAmt', 'total', 'fresh'], left = {}, out = [];
+-  const pieceOf = function (r, shares, unitsOf) { // shares = [{ id, q, rt, u }] → 줄 복사본들
++  const pieceOf = function (r, shares) { // shares = [{ id, q, rt, u }] → 줄 복사본들
+     const tot = shares.reduce(function (n, x) { return n + x.u; }, 0);
+     const ps = shares.map(function (x) { return Object.assign({}, r, { _pmw: x.id, qty: x.q, ret: x.rt }); });
+     MF.forEach(function (f) { const v = stlNum_(r[f]); let used = 0; ps.forEach(function (p, i) { if (i === ps.length - 1) { p[f] = v - used; return; } const pv = tot ? Math.round(v * shares[i].u / tot) : 0; p[f] = pv; used += pv; }); });
+     return ps;
+   };
++  // (S705-3) 정수 몫 나누기 (최대 나머지): v 를 w 비율로 · 합계 정확히 v
++  const apport = function (v, w) {
++    const W = w.reduce(function (n, x) { return n + x; }, 0), s = v < 0 ? -1 : 1, a = Math.abs(v);
++    const base = w.map(function (x) { return W ? Math.floor(a * x / W) : 0; }), rem = w.map(function (x, i) { return { i: i, f: W ? a * x / W - base[i] : 0 }; });
++    let r = a - base.reduce(function (n, x) { return n + x; }, 0);
++    rem.sort(function (p, q) { return q.f - p.f || p.i - q.i; }).forEach(function (x) { if (r > 0 && w[x.i] > 0) { base[x.i]++; r--; } });
++    return base.map(function (x) { return x * s; });
++  };
++  const isPos = function (r) { const q = stlNum_(r.qty), rt = stlNum_(r.ret); return q >= 0 && rt >= 0 && q + rt > 0; };
++  // 먼저 그날 노선의 음수 배송 줄(취소 · 조정)을 건수 넣은 기사들에게 비율로 → 그만큼 양수 줄 몫을 늘림 (최종 qty+ret = 넣은 건수)
++  const negOf = new Map(), quota = {};
++  raw.forEach(function (r) {
++    const e = M.byKey[kOf(r)], kind = stlKindOf_(kinds, r.kind);
++    if (!e || !e.multi || !e.ok || skip[kind] || kind !== '배송' || isPos(r)) return;
++    const live = e.list.filter(function (x) { return x.qty > 0; }), w = live.map(function (x) { return x.qty; });
++    const aq = apport(stlNum_(r.qty), w), ar = apport(stlNum_(r.ret), w);
++    negOf.set(r, live.map(function (x, i) { return { id: x.driverId, q: aq[i], rt: ar[i], u: Math.abs(aq[i] + ar[i]) }; }));
++    const Q = quota[e.key] || (quota[e.key] = {});
++    live.forEach(function (x, i) { Q[x.driverId] = (Q[x.driverId] || 0) - aq[i] - ar[i]; });
++  });
+   raw.forEach(function (r) {
+     const e = M.byKey[kOf(r)], kind = stlKindOf_(kinds, r.kind);
+     if (!e || skip[kind]) { out.push(r); return; }
+     if (!e.multi) { out.push(Object.assign({}, r, { _pmw: e.list[0].driverId })); return; }
+     if (!e.ok) { out.push(r); return; } // 건수 입력 전 · 합계가 다름 → 명의자 정산 그대로 (경고 「한 아이디 나눠 쓴 날」)
+-    const L = left[e.key] || (left[e.key] = e.list.map(function (x) { return { id: x.driverId, n: x.qty }; }));
++    const live = e.list.filter(function (x) { return x.qty > 0; });
++    if (!live.length) { out.push(r); return; }
++    const Q = quota[e.key] || {};
++    const L = left[e.key] || (left[e.key] = live.map(function (x) { return { id: x.driverId, n: x.qty + (Q[x.driverId] || 0) }; }));
+     const q = stlNum_(r.qty), rt = stlNum_(r.ret);
+-    if (kind === '배송' && q >= 0 && rt >= 0 && q + rt > 0) {
++    if (kind === '배송' && isPos(r)) {
+       let rq = q, rr = rt; const sh = [];
+       L.forEach(function (x) { if (rq + rr <= 0 || x.n <= 0) return; const take = Math.min(x.n, rq + rr), tq = Math.min(take, rq), tr = take - tq; rq -= tq; rr -= tr; x.n -= take; sh.push({ id: x.id, q: tq, rt: tr, u: take }); });
+-      if (rq + rr > 0) { if (sh.length) { const z = sh[sh.length - 1]; z.q += rq; z.rt += rr; z.u += rq + rr; } else sh.push({ id: L[0].id, q: rq, rt: rr, u: rq + rr }); } // 합계가 맞으면 생기지 않음
+-      pieceOf(r, sh, null).forEach(function (p) { out.push(p); });
++      if (rq + rr > 0) { const z = sh.length ? sh[sh.length - 1] : { id: L[L.length - 1].id, q: 0, rt: 0, u: 0 }; if (!sh.length) sh.push(z); z.q += rq; z.rt += rr; z.u += rq + rr; } // 합계가 맞으면 생기지 않음 · 남으면 건수 넣은 마지막 기사
++      pieceOf(r, sh).forEach(function (p) { out.push(p); });
+       return;
+     }
+-    // 배송이 아닌 줄(프레시백 등) · 음수 줄: 건수 비율로 금액 · 건수 나눔 (끝자리는 마지막 몫)
+-    const live = e.list.filter(function (x) { return x.qty > 0; });
+-    if (!live.length) { out.push(r); return; }
+-    const sh = live.map(function (x) { return { id: x.driverId, q: 0, rt: 0, u: x.qty }; });
+-    let uq = 0, ur = 0;
+-    sh.forEach(function (x, i) { if (i === sh.length - 1) { x.q = q - uq; x.rt = rt - ur; return; } x.q = Math.round(q * x.u / e.total); x.rt = Math.round(rt * x.u / e.total); uq += x.q; ur += x.rt; });
+-    pieceOf(r, sh, null).forEach(function (p) { out.push(p); });
++    if (kind === '배송' && negOf.has(r)) { pieceOf(r, negOf.get(r)).forEach(function (p) { out.push(p); }); return; }
++    // 배송이 아닌 줄(프레시백 등): 넣은 건수 비율로 (정수 몫 · 합계 그대로)
++    const w = live.map(function (x) { return x.qty; }), aq = apport(q, w), ar = apport(rt, w);
++    pieceOf(r, live.map(function (x, i) { return { id: x.driverId, q: aq[i], rt: ar[i], u: x.qty }; })).forEach(function (p) { out.push(p); });
+   });
+   return out;
+ }
+@@ -1457,7 +1478,7 @@ function adm_stlPmSplitQty(token, month, key, list) {
+       const sum = Object.keys(want).reduce(function (n, k) { return n + want[k]; }, 0);
+       if (sum !== total) fail_('합계 ' + won_(sum) + '건이 쿠팡 배송 ' + won_(total) + '건과 다릅니다. 합계를 맞춰 주세요.');
+       const e = stlPmPieces_(stlDrivers_())[login + '|' + date + '|' + route];
+-      const ids = e ? e.list.map(function (x) { return x.driverId; }) : [];
++      const ids = e ? e.list.map(function (x) { return str_(x.driverId); }) : [];
+       if (ids.length < 2 || ids.length !== Object.keys(want).length || ids.some(function (k) { return !(k in want); })) fail_('그 사이 품앗이 배정이 바뀌었습니다. 다시 계산한 뒤 넣어 주세요.');
+       const seen = {}, same = function (r) { return stlLogin_(r.cid) === login && stlYmd_(r.date) === date && normCode_(r.route) === route; };
+       const next = [];
+@@ -1466,7 +1487,7 @@ function adm_stlPmSplitQty(token, month, key, list) {
+         if (same(r)) { const k = str_(r.driverId); if (!(k in want)) return; x.qty = seen[k] ? 0 : want[k]; seen[k] = 1; } // 지난 배정 줄은 지움 · 한 기사 줄이 둘이면 첫 줄에만
+         next.push(x);
+       });
+-      e.list.forEach(function (x) { if (!seen[x.driverId]) next.push({ date: date, cid: e.cid, route: route, driverId: x.driverId, name: x.name, qty: want[x.driverId], jobId: '', memo: '건수 입력 (' + (x.owner ? '명의자' : '품앗이 나누기') + ')' }); });
++      e.list.forEach(function (x) { if (!seen[x.driverId]) next.push({ date: date, cid: e.cid, route: route, driverId: x.driverId, name: x.name, qty: want[x.driverId], jobId: x.jobId || '', memo: '건수 입력 (' + (x.owner ? '명의자' : '품앗이 나누기') + ')' }); });
+       stlWriteAll_('stl_pmsplit', next);
+       stlBump_();
+     } finally { lock.releaseLock(); }
+@@ -1856,14 +1877,17 @@ function stlCompute_(month, opts) {
+     let pieceQty = null;
+     if (y._piece && hitIx) {
+       let q = 0, wait = false, seen = false;
++      const use = [];
+       y._piece.map(normCode_).filter(function (rt, i, a) { return rt && a.indexOf(rt) === i; }).forEach(function (rt) {
+         const k = stlLogin_(y._hitLogin) + '|' + date + '|' + rt, e = ctx.pms.byKey[k], uk = k + '|' + y._doerId;
+-        if (pmPieceUsed[uk]) return; // (S705-2) 한 기사가 같은 노선 조각을 둘 가져도 건수는 한 번만
+-        pmPieceUsed[uk] = 1;
+         hits.forEach(function (x) { if (x.route === rt) seen = true; });
+-        if (e && e.multi) { if (!e.total) return; if (!e.ok) wait = true; else q += e.qtyOf[y._doerId] || 0; }
++        if (pmPieceUsed[uk]) { seen = true; return; } // (S705-2) 한 기사가 같은 노선 조각을 둘 가져도 건수는 한 번만 (먼저 반영된 조각에)
++        if (!e || !e.list.some(function (x) { return x.driverId === y._doerId; })) { wait = true; return; } // (S705-3) 조각을 못 알아봄 → 지급 안 하고 보류
++        if (e.multi) { if (e.total <= 0) return; if (!e.ok) { wait = true; return; } q += e.qtyOf[y._doerId] || 0; }
+         else hits.forEach(function (x) { if (x.route === rt) q += x.qty; });
++        use.push(uk);
+       });
++      if (!wait && q > 0) use.forEach(function (uk) { pmPieceUsed[uk] = 1; });
+       if (wait) { pmSplitWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + y._camp + ' ' + routeLabel); return; }
+       if (q <= 0) { // 0건 몫 · 쿠팡 자료 없음 → 품앗이 줄 안 만듦 (할증도 없음) · 자료가 들어온 날인데 그 노선 배송이 아예 없으면 결행 경고
+         if (!seen && date <= rawMax) pmNoPerf.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + y._camp + ' ' + routeLabel);
+@@ -2220,10 +2244,10 @@ function stlCompute_(month, opts) {
+     return c + ' (' + (nm || '이름 미확인') + ')';
+   };
+   // links[i] = 그 줄 이름을 누르면 갈 곳 { t: 'drv'(기사 정보), id } · { t: 'vendor' } (용차업체) · { t: 'slip', id } (정산서) · { t: 'route' } (노선관리)
+-  const W = function (key, label, list, level, acts, links) { const n = key === 'manual' ? 1000 : 50; if (list.length) warnings.push({ key: key, label: label, count: list.length, items: list.slice(0, n), level: level || 'warn', acts: acts ? acts.slice(0, n) : null, links: links ? links.slice(0, n) : null }); };
++  const W = function (key, label, list, level, acts, links) { const n = key === 'manual' || key === 'pmSplit' || key === 'pmSplitDone' ? 1000 : 50; if (list.length) warnings.push({ key: key, label: label, count: list.length, items: list.slice(0, n), level: level || 'warn', acts: acts ? acts.slice(0, n) : null, links: links ? links.slice(0, n) : null }); };
+   const lnk = function (d) { return d.vendor ? { t: 'vendor' } : d.ownerId ? { t: 'drv', id: d.ownerId } : { t: 'slip', id: d.id }; };
+   W('pmSkip', '품앗이 배차 확정인데 정산에 넣지 못함 (라우트가 비었거나 받은 기사가 없음 · 품앗이 · 용차에 직접 적어 주세요)', pmSkip, 'warn');
+-  { const L = [], A = [], L2 = [], A2 = []; Object.keys(ctx.pms.byKey).forEach(function (k) { const e = ctx.pms.byKey[k]; if (!e.multi || !e.total || e.date < P.from || e.date > P.to) return;
++  { const L = [], A = [], L2 = [], A2 = []; Object.keys(ctx.pms.byKey).forEach(function (k) { const e = ctx.pms.byKey[k]; if (!e.multi || !(e.total > 0) || e.date < P.from || e.date > P.to) return;
+       if (e.ok) { L2.push(Number(e.date.slice(5, 7)) + '/' + Number(e.date.slice(8, 10)) + ' · ' + cidNm(e.cid) + ' · ' + e.route + ' 쿠팡 ' + won_(e.total) + '건 → ' + e.list.map(function (x) { return x.name + ' ' + won_(x.qty); }).join(' + ')); A2.push({ pms: { date: e.date, cid: e.cid, route: e.route, total: e.total, list: e.list.map(function (x) { return { driverId: x.driverId, name: x.name, qty: x.qty }; }) } }); return; }
+       L.push(Number(e.date.slice(5, 7)) + '/' + Number(e.date.slice(8, 10)) + ' · ' + cidNm(e.cid) + ' · ' + e.route + ' 쿠팡 ' + won_(e.total) + '건 → ' + e.list.map(function (x) { return x.name + (x.qty !== '' ? ' ' + won_(x.qty) : ' ?'); }).join(' + ') + (e.sum !== null && e.sum !== e.total ? ' (합계 ' + won_(e.sum) + ' · 안 맞음)' : ''));
+       A.push({ pms: { date: e.date, cid: e.cid, route: e.route, total: e.total, list: e.list.map(function (x) { return { driverId: x.driverId, name: x.name, qty: x.qty }; }) } }); });
