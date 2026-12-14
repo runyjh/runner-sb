@@ -12146,8 +12146,8 @@ function adm_docCfgSave(token, c) {
       if (!docSameList_(viewers, cur.viewers) && viewers.length && viewers.indexOf(String(a.id)) < 0) fail_('열어 볼 수 있는 사람에 나를 빼면 저장 뒤 서류를 볼 수 없습니다. 나를 넣어 주세요.');
       appSetPut_('docCfg', JSON.stringify({ types: types, viewers: viewers, issueBtn: c.issueBtn !== false, rev: uniqId_('R') }), '자료 제출 설정 (올인원 설정 › 자료 제출)');
     } finally { lock.releaseLock(); }
-    logAdmin_(a, '자료 제출 설정', '', types.length + '종');
     const nc = docCfg_();
+    logAdmin_(a, '자료 제출 설정', '', types.length + '종 · 열람 ' + (nc.viewers.length ? nc.viewers.join(',') : '모든 관리자')); // 열람 명단이 바뀐 것도 기록에 남음
     return Object.assign({ ok: true, canView: docCanView_(a, nc) }, nc);
   });
 }
