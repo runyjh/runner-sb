@@ -1,4 +1,4 @@
-// (S698) 스케줄 품앗이를 눈에 띄게 + 실시간: 모집 칸 주황 칸·굵은 테두리 깜빡 · 지원 받음 보라 테두리 · 지원한 칸 보라 칸 빛남 · 글자 색 띠
+// (S699) 스케줄 품앗이를 눈에 띄게 + 실시간: 모집 칸 주황 칸·굵은 테두리 깜빡 · 지원 받음 보라 테두리 · 지원한 칸 보라 칸 빛남 · 글자 색 띠
 //  날짜 머리 「🤝 N」 · 표 위 요약 칩 주황 · 기사가 새로 올리면(품앗이 변경 신호) 새로고침 없이 표가 바뀌고 칸 번쩍 + 오른쪽 아래 카드
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄움 · ts690-setup.txt 를 /__eval 로 한 번 (아래에서 함)
 const fs = require('fs');
@@ -27,7 +27,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   ok(hd.length === 1 && hd[0].t === '🤝 2' && hd[0].hot, '4 날짜 머리: 「🤝 2」 (모집 있으면 주황 깜빡) ' + JSON.stringify(hd));
   const chip = await p.evaluate(() => { const x = document.querySelector('#sChk .tpm'); return x && { hot: x.classList.contains('hot'), an: getComputedStyle(x).animationName, t: x.textContent }; });
   ok(chip && chip.hot && chip.an === 'pmChip' && /모집 1 · 지원 1 · 확정 0/.test(chip.t), '5 표 위 요약 칩: 주황 · 깜빡 ' + JSON.stringify(chip));
-  if (shots) await p.screenshot({ path: shots + '/S698_스케줄.png', clip: { x: 0, y: 0, width: 1440, height: 900 } });
+  if (shots) await p.screenshot({ path: shots + '/S699_스케줄.png', clip: { x: 0, y: 0, width: 1440, height: 900 } });
   // 실시간: 다른 기사가 앱에서 새로 올림 + 지원 → 새로고침 없이
   const before = await p.evaluate(() => { window.__noReload = 1; return document.querySelectorAll('#sGrid td.c[data-pmo]').length; });
   const R = await evq(`var D = readAll_(SH.DRIVERS).filter(function (o) { return o.status === '승인'; }); var now = nowText_(); var pdd = '${S.pdd}';
@@ -39,7 +39,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   ok(L.still && L.n > before, '6 새로고침 없이 표가 바뀜 (품앗이 칸 ' + before + ' → ' + L.n + ')');
   ok(L.cards.some((t) => /새 품앗이 모집/.test(t) && t.includes(R.n) && /529A/.test(t)) && L.cards.some((t) => /품앗이 지원/.test(t) && t.includes(R.a)), '7 오른쪽 아래 카드: 새 모집 · 새 지원 ' + JSON.stringify(L.cards));
   ok(L.flash.length >= 2, '8 바뀐 칸 번쩍 (pmnew) ' + JSON.stringify(L.flash));
-  if (shots) await p.screenshot({ path: shots + '/S698_실시간.png', clip: { x: 0, y: 0, width: 1440, height: 900 } });
+  if (shots) await p.screenshot({ path: shots + '/S699_실시간.png', clip: { x: 0, y: 0, width: 1440, height: 900 } });
   await p.waitForTimeout(4600);
   ok(await p.evaluate(() => !document.querySelector('#sGrid td.c.pmnew')), '9 번쩍은 4초쯤 뒤 끝남 (그 뒤 평소 표시)');
   await p.evaluate(() => { const g = document.querySelector('#pmLive .pml .go'); window.scrollTo(0, 0); const w = document.querySelector('#sWrap'); if (w) w.scrollLeft = 0; g.click(); });
