@@ -1,0 +1,96 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 0435267..0ef57f4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1689,7 +1689,7 @@
+   #pmLive .pml.ap button.go { background: #7c3aed; } #pmLive .pml.ok button.go { background: #0f7a3c; } #pmLive .pml.cx button.go { background: #64748b; }
+   #pmLive .pml button.x { background: transparent; color: #64748b; padding: 4px 8px; font-size: 18px; }
+   #sChk .tk[data-td="pm"]:not(.z) { background: #ffedd5; border-color: #fb923c; color: #c2410c; font-weight: 800; } /* (S699) S696 한 줄 요약의 품앗이 버튼도 주황 */
+-  #sPmSnd[aria-pressed="false"] { color: var(--faint, #94a3b8); } /* (S704) 알림음 끔 */
++  #sPmSnd[aria-pressed="false"] { color: #64748b; } /* (S704) 알림음 끔 */
+   @keyframes pmlIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+   /* 품앗이 칸은 품앗이만 표시 (출근·휴무 글자 숨김) */
+   .sg td.c.pmk.pmonly { background: #f1fbf4; }
+@@ -2927,7 +2927,7 @@
+       <div class="grow">
+         <button class="btn" id="sUpload" title="쿠팡에 올라가는 첫 날(내일 · 오전 10시 마감이 지나면 모레)부터 어드민 업로드용 표를 만듭니다">어드민 업로드<span class="lw"> 테이블</span></button>
+         <button class="btn" id="cmOpen" type="button" title="쿠팡 ACM 공유: 신규 입차 · 2주 미입차 후 복귀 (입차 예정일이 잡히면 바로 뜸)">🚚 <span class="lw">신규입차 </span>Commit <b id="cmN" class="al-no" style="display:none"></b></button>
+-        <button class="btn ghost" id="sReload" aria-label="새로고침" title="새로고침"><span class="lw">새로고침</span><span class="sw" aria-hidden="true">↻</span></button><button class="btn ghost" id="sPmSnd" type="button" aria-pressed="true" title="품앗이 알림음 켜기 · 끄기 (이 PC에 기억)">🔔<span class="lw"> 알림음</span></button>
++        <button class="btn ghost" id="sReload" aria-label="새로고침" title="새로고침"><span class="lw">새로고침</span><span class="sw" aria-hidden="true">↻</span></button><button class="btn ghost" id="sPmSnd" type="button" aria-pressed="true" aria-label="품앗이 알림음" title="품앗이 알림음 켜기 · 끄기 (이 PC에 기억)"><span aria-hidden="true">🔔</span><span class="lw"> 알림음</span></button>
+         <div class="smore" id="sMoreWrap"><button class="btn ghost" id="sMore" type="button" aria-haspopup="true" aria-expanded="false" title="보기 설정 · 자동 채우기 · 기존 스케줄">⋯ 더 보기</button>
+           <div class="smore-box hidden" id="sMoreBox">
+             <button class="btn ghost" id="sMobBack" type="button">📅 달력으로 보기 (한 달 / 캠프)</button>
+@@ -4006,35 +4006,40 @@
+     return first;
+   }
+   // ───── (S704) 품앗이 알림음 · 다른 탭에서도: 모집·취소 = 「띵동」, 지원·확정 = 「띵」 · 3초 안에 온 것은 한 번 · 🔔 버튼 (기본 켬, 이 PC에 기억) ─────
+-  const PMS = { ctx: null, at: 0, hidN: 0, title: '' };
++  const PMS = { ctx: null, at: 0, hi: false, hidN: 0, title: '', asking: false };
+   const pmsOn = () => { try { return localStorage.getItem('runner.sch.pmsnd') !== '0'; } catch (e) { return true; } };
+-  function pmsUnlock() { try { if (!PMS.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; PMS.ctx = new A(); } if (PMS.ctx.state === 'suspended') PMS.ctx.resume(); } catch (e) { /* 소리 못 냄 */ } }
+-  document.addEventListener('pointerdown', () => { if (pmsOn()) pmsUnlock(); }, { capture: true }); // 브라우저 규칙: 한 번 누른 뒤에만 소리
++  function pmsUnlock() { try { if (!PMS.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return Promise.resolve(); PMS.ctx = new A(); } if (PMS.ctx.state !== 'running') return Promise.resolve(PMS.ctx.resume()).catch(() => {}); } catch (e) { /* 소리 못 냄 */ } return Promise.resolve(); }
++  function pmsGesture() {
++    if (PMS.ctx && PMS.ctx.state === 'running') return; if (!pmsOn()) return; pmsUnlock(); // 브라우저 규칙: 한 번 누르거나 키를 친 뒤에만 소리
++    try { if ('Notification' in window && Notification.permission === 'default' && currentView === 'sched' && localStorage.getItem('runner.sch.pmntf') !== '1') { localStorage.setItem('runner.sch.pmntf', '1'); Notification.requestPermission(); } } catch (e) { /* 무시 */ } // (S704-2) 기본 켬이어도 처음 한 번 윈도우 알림 허용을 물음
++  }
++  document.addEventListener('pointerdown', pmsGesture, { capture: true }); document.addEventListener('keydown', pmsGesture, { capture: true });
+   function pmsTone(f, t0, d) { const c = PMS.ctx, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d + 0.05); }
+   function pmsPlay(hi, test) {
+-    if (!test && (!pmsOn() || Date.now() - PMS.at < 3000)) return; PMS.at = Date.now();
+-    try { if (!PMS.ctx || PMS.ctx.state !== 'running') return; const t = PMS.ctx.currentTime + 0.02; if (hi) { pmsTone(1319, t, 0.35); pmsTone(988, t + 0.28, 0.5); } else pmsTone(1175, t, 0.3); } catch (e) { /* 소리 못 냄 */ }
++    if (!test && (!pmsOn() || (Date.now() - PMS.at < 3000 && (PMS.hi || !hi)))) return; // 3초 안에는 한 번 (단 「띵」 뒤의 「띵동」은 울림)
++    try { if (!PMS.ctx || PMS.ctx.state !== 'running') return; PMS.at = Date.now(); PMS.hi = !!hi; const t = PMS.ctx.currentTime + 0.02; if (hi) { pmsTone(1319, t, 0.35); pmsTone(988, t + 0.28, 0.5); } else pmsTone(1175, t, 0.3); } catch (e) { /* 소리 못 냄 */ }
+   }
+-  function pmsPaint() { const b = $('#sPmSnd'); if (!b) return; const on = pmsOn(); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.innerHTML = (on ? '🔔' : '🔕') + '<span class="lw"> 알림음</span>'; b.title = on ? '품앗이 알림음 켜짐 · 누르면 끔' : '품앗이 알림음 꺼짐 · 누르면 켬'; }
++  function pmsPaint() { const b = $('#sPmSnd'); if (!b) return; const on = pmsOn(); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.innerHTML = '<span aria-hidden="true">' + (on ? '🔔' : '🔕') + '</span><span class="lw"> 알림음</span>'; b.title = on ? '품앗이 알림음 켜짐 · 누르면 끔' : '품앗이 알림음 꺼짐 · 누르면 켬'; }
+   document.addEventListener('click', (e) => {
+     if (!e.target.closest || !e.target.closest('#sPmSnd')) return;
+     const on = !pmsOn(); try { localStorage.setItem('runner.sch.pmsnd', on ? '1' : '0'); } catch (x) { /* 무시 */ }
+     pmsPaint();
+-    if (on) { pmsUnlock(); setTimeout(() => pmsPlay(true, true), 60); try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (x) { /* 무시 */ } toast('품앗이 알림음을 켰습니다 (다른 탭을 보고 있어도 1분 안에 울림)'); }
++    if (on) { pmsUnlock().then(() => pmsPlay(true, true)); try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (x) { /* 무시 */ } toast('품앗이 알림음을 켰습니다 (다른 탭을 보고 있어도 보통 1분 안에 울림 · 컴퓨터가 절전 중이면 늦을 수 있음)'); }
+     else toast('품앗이 알림음을 껐습니다');
+   });
+   /** 다른 탭·창을 보고 있을 때: 탭 제목 「(N) 🤝 품앗이」 + 윈도우 알림(허용했으면) · 돌아오면 제목 되돌림 */
+   function pmsAway(ev) {
+-    if (!document.hidden || !ev.length) return;
++    if (!document.hidden || !ev.length || !pmsOn()) return;
+     if (!PMS.hidN) PMS.title = document.title; PMS.hidN += ev.length; document.title = '(' + PMS.hidN + ') 🤝 품앗이 · ' + PMS.title;
+-    try { if ('Notification' in window && Notification.permission === 'granted') { const e = ev[0], n = new Notification(e.t + (ev.length > 1 ? ' 외 ' + (ev.length - 1) + '건' : ''), { body: e.s, tag: 'runner-pm', renotify: true }); n.onclick = () => { window.focus(); n.close(); }; } } catch (x) { /* 무시 */ }
++    try { if ('Notification' in window && Notification.permission === 'granted') { const e = ev[ev.length - 1], n = new Notification(PMS.hidN > 1 ? '🤝 품앗이 ' + PMS.hidN + '건 (자리 비운 동안)' : e.t, { body: e.s, tag: 'runner-pm', renotify: true, silent: true }); n.onclick = () => { window.focus(); n.close(); }; } } catch (x) { /* 무시 */ }
+   }
+   pmsPaint();
+   document.addEventListener('visibilitychange', () => { if (!document.hidden && PMS.hidN) { document.title = PMS.title; PMS.hidN = 0; } });
+   // 다른 탭에 있는 동안(실시간 연결은 화면이 보일 때만 돔): 알림음이 켜져 있으면 1분마다 품앗이 바뀜만 확인 → 바뀌었으면 표를 받아 알림
+   setInterval(() => {
+-    if (!document.hidden || !pmsOn() || currentView !== 'sched' || !store.get() || liveSched.busy) return;
+-    api('adm_live').then((r) => { if (!r || !r.ok || !(+r.pmAt > LIVE.pmAt) || LIVE.first) return; LIVE.pmAt = +r.pmAt; liveSched.bg = true; liveSched(); }).catch(() => {});
++    if (!document.hidden || !pmsOn() || currentView !== 'sched' || !store.get() || liveSched.busy || PMS.asking) return;
++    PMS.asking = true;
++    api('adm_live').then((r) => { if (!document.hidden || !r || !r.ok || !(+r.pmAt > LIVE.pmAt) || LIVE.first) return; LIVE.pmPend = Math.max(LIVE.pmPend || 0, +r.pmAt); liveSched.bg = true; liveSched(); }).catch(() => {}).finally(() => { PMS.asking = false; });
+   }, 60000);
+   function pmLiveCard(e) {
+     let box = $('#pmLive'); if (!box) { box = document.createElement('div'); box.id = 'pmLive'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+@@ -4047,10 +4052,10 @@
+     el.__t = setTimeout(close, 20000);
+   }
+   function liveSched() {
+-    if (currentView !== 'sched') return;
++    if (currentView !== 'sched') { liveSched.bg = false; return; }
+     if (sEdit || (document.hidden && !liveSched.bg)) return liveLater('sched', liveSched, 3000); // 칸을 입력 중이면 끝난 뒤에 · (S704) 다른 탭이어도 알림음 확인에서 부른 것은 진행
+-    liveSched.bg = false;
+-    if (liveSched.busy) { liveSched.again = true; return; } // (S699-2) 받는 중에 또 신호 → 끝난 뒤 한 번 더 (겹쳐 받아 알림이 두 번 · 늦은 답이 새 표를 덮지 않게)
++    if (liveSched.busy) { liveSched.again = true; return; } // (S704-2) 다른 탭 요청(bg)은 지우지 않고 남김 → 끝난 뒤 again 으로 다시 돌 때도 진행
++    liveSched.bg = false; const pmPend = LIVE.pmPend || 0; // (S699-2) 받는 중에 또 신호 → 끝난 뒤 한 번 더 (겹쳐 받아 알림이 두 번 · 늦은 답이 새 표를 덮지 않게)
+     liveSched.busy = true;
+     const prev = JSON.parse(JSON.stringify(SD.cells || {})), y = window.scrollY, wrap = $('#sWrap'), x = wrap ? wrap.scrollLeft : 0;
+     const pm0 = pmSnap(); // (S699) 받기 전 품앗이 (새로 온 것 알림용)
+@@ -4070,6 +4075,7 @@
+       });
+       window.scrollTo(0, y); if (wrap) wrap.scrollLeft = x;
+       if (n) toast('기사스케줄이 바뀌었습니다 (' + n + '칸 · 노란 칸)');
++      if (pmPend) { LIVE.pmAt = Math.max(LIVE.pmAt || 0, pmPend); if (LIVE.pmPend === pmPend) LIVE.pmPend = 0; } // (S704-2) 표를 받은 뒤에야 「확인함」
+       try { pmLiveDiff(pm0); } catch (e) { console.warn('품앗이 실시간 알림', e); /* 알림만 · 표는 이미 새로 그림 */ }
+     }).catch(() => {}).finally(() => { liveSched.busy = false; if (liveSched.again) { liveSched.again = false; liveLater('sched', liveSched, 300); } });
+   }
