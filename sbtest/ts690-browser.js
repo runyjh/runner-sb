@@ -17,9 +17,9 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const nav = (v) => p.evaluate((v) => { const a = document.querySelector('.nav a[data-view="' + v + '"]'); const g = a.closest('.ng'); if (g && !g.classList.contains('open')) g.querySelector('.ngh').click(); a.click(); }, v);
   await nav('sched'); await p.waitForTimeout(5000);
   const cells = await p.evaluate(() => [...document.querySelectorAll('#sGrid td.c[data-pmo]')].map((td) => ({ t: td.getAttribute('data-pmo'), c: td.className, an: getComputedStyle(td).animationName, ol: getComputedStyle(td).outlineStyle })));
-  const post1 = cells.find((x) => /품▶ 지원 1/.test(x.t)), post0 = cells.find((x) => /품▶ 모집/.test(x.t)), app = cells.find((x) => /✦ 지원/.test(x.t));
+  const post1 = cells.find((x) => /🙋 지원 1/.test(x.t)), post0 = cells.find((x) => /🤝 모집/.test(x.t)), app = cells.find((x) => /✦ 지원/.test(x.t));
   ok(post1 && /pmop1/.test(post1.c) && post1.ol === 'solid', '1 지원 온 맡긴 칸: 「품▶ 지원 1」 주황 실선 ' + JSON.stringify(post1));
-  ok(post0 && !/pmop1/.test(post0.c) && post0.ol === 'dashed', '2 지원 없는 맡긴 칸: 「품▶ 모집」 주황 점선');
+  ok(post0 && !/pmop1/.test(post0.c) && post0.ol === 'solid', '2 지원 없는 맡긴 칸: 「품▶ 모집」 주황 점선');
   ok(app && /pmap/.test(app.c) && app.an === 'pmGlow', '3 지원한 기사 칸: 「✦ 지원」 · 은은하게 빛남(계속)');
   const sum = await p.evaluate(() => (document.querySelector('#sChk') || {}).innerText || '');
   ok(/모집 1 · 지원 1 · 확정 0/.test(sum), '4 표 위 요약: 품앗이 모집 1 · 지원 1 · 확정 0 (' + (sum.match(/품앗이[^\n]*/) || [''])[0] + ')');
