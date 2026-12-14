@@ -83,6 +83,12 @@ try {
   var lost = docRows_().filter(function (o) { return o.bibId === b5 && o.typeId === 'bib_qual'; })[0]; writeFields_(SH.DREQ, lost._row, { status: DOC_ST.CANCEL });
   docTick_(); var s5b = bibDocSt_(bibById_(b5));
   out.heal = [docRows_().filter(function (o) { return o.bibId === b5 && o.status !== DOC_ST.CANCEL; }).length, s5b.qual.st, s5b.permit.st];
+  // 10-3 예전 3종 신청서를 [다시 알림]이 먼저 열어도 확인 완료로 옮김 · S698 전에 허가완료된 신청서는 파일로 판단 (메일 다시 보내기)
+  var b7 = mk(drv[1], BST.FINAL, { docPermit: f1, docCar: f1, docQual: f1 }), b8 = mk(drv[1], BST.APPROVED, { docPermit: f1, docCar: f1, docQual: f1 });
+  var n7 = adm_bibNotify('x', b7, 'final'); var s7b = bibDocSt_(bibById_(b7));
+  out.order = [n7.ok, s7b.permit.st, s7b.qual.st, n7.app.allOk, bibFinalAll_(bibById_(b8)), docRows_().filter(function (o) { return o.bibId === b8; }).length];
+  // 10-4 기사 정보가 없는 신청서는 옮길 대상에서 빠짐 (5분 작업이 계속 잡지 않게)
+  appendObj_(SH.BIB, { id: 'BNODRV', driverId: 'NOPE', name: '없음', status: BST.FINAL, kind: '신규' }); out.nodrv = [docBibMissing_().some(function (b) { return b.id === 'BNODRV'; })];
   // 11 재허가는 칸이 생기지 않음
   var b6 = mk(drv[0], BST.SUBMITTED, { kind: '재허가' }); adm_bibStatus('x', b6, 'approve', '89배1111');
   out.re6 = [bibById_(b6).status, docRows_().filter(function (o) { return o.bibId === b6; }).length];
@@ -114,6 +120,8 @@ JSON.stringify(out);`);
   ok(j(a.mig) === j(['확인 완료', '확인 완료', '확인 완료', '쿠팡 전달 대기', '제출됨', '요청함', '최종서류 대기', 0, '']), '20 옮기기: 다 있으면 확인 완료 · 일부는 제출됨 · 알림 · 기한 없음 ' + j(a.mig));
   ok(j(a.migOnce) === j([3]), '21 옮기기는 한 번만');
   ok(j(a.heal) === j([3, '요청함', '제출됨']), '21-2 빠진 칸만 5분 작업이 다시 만듦 ' + j(a.heal));
+  ok(j(a.order) === j([true, '확인 완료', '확인 완료', true, true, 0]), '21-3 예전 3종은 누가 먼저 열어도 확인 완료 · 예전 허가완료는 파일로 ' + j(a.order));
+  ok(j(a.nodrv) === j([false]), '21-4 기사 정보 없는 신청서는 옮기기 대상 아님');
   ok(j(a.re6) === j(['허가', 0]), '22 재허가는 칸이 안 생김 ' + j(a.re6));
   ok(j(a.list) === j([true, 3, 3]), '23 관리자 목록에 배번호 칸 · 종류 ' + j(a.list));
 })();

@@ -1564,6 +1564,7 @@ function bibFinalDocs_(app) { const o = {}; BIB_FINAL.forEach(function (f) { o[f
 /** 3종이 다 됐는지 — (S698) 자료 제출 칸 3개가 모두 「확인 완료」 + 신청서 칸에 파일. 칸이 없으면(아직 안 옮김) 거짓 (5분 작업이 옮긴 뒤 판단) */
 function bibFinalAll_(app, ds) {
   ds = ds === undefined ? bibDocSt_(app) : ds;
+  if (!ds && app.status === BST.APPROVED) return BIB_FINAL.every(function (f) { return !!str_(app[f[1]]); }); // S698 전에 이미 쿠팡에 보낸 신청서 (메일 다시 보내기용 · 옮기지 않음)
   return !!ds && BIB_FINAL.every(function (f) { return ds[f[0]] && ds[f[0]].st === DOC_ST.OK && !!str_(app[f[1]]); });
 }
 /** 화면에 보이는 단계 (저장된 진행상태 + 최종 서류가 다 모였는지) */
@@ -1607,7 +1608,8 @@ function adm_bibNotify(token, id, what) {
     } else writeFields_(SH.BIB, app._row, f);
     bibAlert_(app, what);
     logAdmin_(a, '배번호 알림', app.name + ' (' + app.driverId + ')', what === 'mail' ? '등기 주소 안내' : '최종 서류 안내');
-    return Object.assign({ ok: true }, bibDetail_(readObj_(SH.BIB, app._row)));
+    const back = bibById_(id) || app;
+    return Object.assign({ ok: true }, bibDetail_(back));
   });
 }
 /** 파일 한 개를 기사 서류 폴더에 넣고 주소를 돌려준다 */
@@ -12507,11 +12509,13 @@ function docBibOpen_(app, a, migrate) {
   if (!app || !app.id || app.kind === '재허가') return [];
   const d = driverById_(app.driverId); if (!d) return [];
   const rows = docRows_(), now = nowText_(), all = BIB_FINAL.every(function (f) { return !!str_(app[f[1]]); });
+  // 요청 줄이 하나도 없던 예전 신청서는 누가 먼저 열든(5분 작업 · [다시 알림] · 요청 창) 같은 규칙으로 옮김 (3종 다 있으면 확인 완료)
+  const fresh = !rows.some(function (o) { return String(o.bibId) === String(app.id) && o.status !== DOC_ST.CANCEL; });
   const made = [];
   docBibTypes_().forEach(function (t) {
     if (rows.some(function (o) { return String(o.bibId) === String(app.id) && o.typeId === t.id && o.status !== DOC_ST.CANCEL; })) return;
     const url = str_(app[BIB_FINAL.filter(function (f) { return f[0] === t.bib; })[0][1]]);
-    const okNow = migrate && all && !!url, by = a ? str_(a.name) || str_(a.loginId) : '자동';
+    const okNow = (migrate || fresh) && all && !!url, by = a ? str_(a.name) || str_(a.loginId) : '자동';
     const o = { id: uniqId_('DQ'), driverId: String(d.id), name: str_(d.name) || str_(app.name), typeId: t.id, type: t.name, icon: t.icon, sens: '', reason: '배번호 최종서류' + (str_(app.plateNo) ? ' · ' + str_(app.plateNo) : ''),
       date: '', issueId: '', due: migrate ? '' : docDue_(t.due), status: okNow ? DOC_ST.OK : url ? DOC_ST.SUB : DOC_ST.REQ, reqAt: now, reqBy: by,
       files: url ? JSON.stringify([url]) : '[]', subAt: url ? now : '', consentAt: '', chkAt: okNow ? now : '', chkBy: okNow ? '자동 (예전 방식에서 옮김)' : '', reMsg: '', purgeAt: '', purgedAt: '',
@@ -12557,7 +12561,7 @@ function docBibReq_(a, cfg, ids) {
 /** 최종서류 단계인데 칸(요청 줄)이 3개가 안 되는 신청서 목록 — 취소된 줄은 없는 것으로 */
 function docBibMissing_(rows) {
   const has = {}; (rows || docRows_()).forEach(function (o) { if (o.bibId && o.status !== DOC_ST.CANCEL && /^bib_/.test(o.typeId)) has[String(o.bibId) + '|' + o.typeId] = 1; });
-  return readAll_(SH.BIB).filter(function (b) { return b.id && b.status === BST.FINAL && b.kind !== '재허가' && BIB_FINAL.some(function (f) { return !has[String(b.id) + '|bib_' + f[0]]; }); });
+  return readAll_(SH.BIB).filter(function (b) { return b.id && b.status === BST.FINAL && b.kind !== '재허가' && !!driverById_(b.driverId) && BIB_FINAL.some(function (f) { return !has[String(b.id) + '|bib_' + f[0]]; }); });
 }
 /** 5분 작업: 칸이 빠진 신청서를 조용히 채움 (알림 없음) — 잠금 안에서 · 한 신청서는 통째로 성공하거나 통째로 다음에
  *  요청 줄이 하나도 없던 예전 신청서는 옮기기(3종 다 있으면 확인 완료 = 예전처럼 쿠팡 전달 대기 · 일부는 제출됨) · 일부만 있으면 빠진 칸만 새 요청 */
