@@ -17727,7 +17727,7 @@ const PM_ALERT_TEXT = {
   unaccept: function (j) { return ['⚠️ 배차 확정 취소', pmJobLabel_(j) + ' 일감의 배차 확정이 풀렸습니다.']; },
   closed: function (j) { return ['모집 마감', pmJobLabel_(j) + ' 일감의 모집이 마감되었습니다.']; },
   canceled: function (j) { return ['⚠️ 일감 취소', pmJobLabel_(j) + ' 일감이 취소되었습니다.']; },
-  newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (j.price ? (Number(j.urg) > 0 ? ' 당일 ' : ' 건당 ') + String(Number(j.price) + (Number(j.urg) > 0 ? Number(j.urg) : 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; }, // (S690) 할증이면 합친 금액 하나로
+  newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (Number(j.price) > 0 ? (Number(j.urg) > 0 ? ' 당일 ' : ' 건당 ') + String(Number(j.price) + (Number(j.urg) > 0 ? Number(j.urg) : 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; }, // (S690) 할증이면 합친 금액 하나로
   edit: function (j) { return ['✏️ 일감 내용 변경', pmJobLabel_(j) + ' 일감 내용이 바뀌었습니다. 확인해 주세요.']; },
   office: function (j, how) { return ['🛠 사무실 등록', '사무실에서 기사님 이름으로 ' + pmJobLabel_(j) + ' 품앗이 일감을 ' + (how || '올렸습니다.')]; },
   reopen: function (j, w) { return w === 'keep' ? ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 기사님의 지원은 그대로 살아 있습니다. 못 하게 되셨으면 지원을 취소해 주세요.'] : ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '지원') + '해 주세요.']; }, // (S397) keep = 지원이 저절로 되살아난 기사 (눌러서 지원하면 「이미 지원했습니다」였음)
@@ -18013,7 +18013,7 @@ function pmPushSend_(list) {
     // (S110) 앱 사용이 「승인」인 기사에게만 (정지 · 반려된 기사 폰에 게시판 댓글 등이 가던 것) — 퇴사 기사도 마지막 정산서 때문에 승인 동안은 받음
     if (list.length) { const act = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE) act[String(o.id)] = 1; }); why(list.filter(function (a) { return a.kind !== 'test' && !act[String(a.driverId)]; }), '앱 사용 정지'); list = list.filter(function (a) { return a.kind === 'test' || act[String(a.driverId)]; }); }
     // (S110 → S689 매너 설정) 매너 시간: 「나중」으로 고른 종류는 알림함에만 바로 · 휴대폰 알림은 끝나는 시각에 모아서 (pmQuietSend_)
-    if (list.length && pmQuietNow_()) { const qc = pmCfg_(), q = list.filter(function (a) { return pmQtOf_(a, qc) === '나중'; }); if (q.length) { try { pmQuietAdd_(q); } catch (e) { softFail_('매너 시간 알림 모으기 실패', e); } why(q, '매너 시간 · ' + qc.qtTo + '에 보냄'); list = list.filter(function (a) { return q.indexOf(a) < 0; }); } }
+    if (list.length && pmQuietNow_()) { const qc = pmCfg_(), q = list.filter(function (a) { return pmQtOf_(a, qc) === '나중'; }); if (q.length) { let qok = true; try { pmQuietAdd_(q); } catch (e) { qok = false; softFail_('매너 시간 알림 모으기 실패', e); } why(q, qok ? '매너 시간 · ' + qc.qtTo + '에 보냄' : '매너 시간 · 모으기 실패 (알림함에만)'); list = list.filter(function (a) { return q.indexOf(a) < 0; }); } }
     if (!list.length) { pmLogPut_(LOG); return 0; }
     const cfg = pmPushCfg_();
     if (!cfg.sa || !cfg.web) { why(list, '알림 설정 없음'); pmLogPut_(LOG); return 0; }
@@ -18171,6 +18171,8 @@ function pmQuietNow_(at) {
   return f < e ? n >= f && n < e : n >= f || n < e; // 22:00~07:00 처럼 자정을 넘는 시간도
 }
 const pmQBytes_ = function (t) { return unescape(encodeURIComponent(t)).length; };
+/** 글자 자르기 — 이모지 반쪽이 남지 않게 (반쪽이면 encodeURIComponent 오류) */
+const pmCut_ = function (t, n) { return Array.from(String(t || '')).slice(0, n).join(''); };
 /** 모아 둘 알림 넣기 — 잠금 안에서 (07:01 · 5분 작업 · 다른 요청과 겹쳐도 덮어쓰지 않게) · 너무 크면 오래된 것부터 버림 (알림함에는 남음) */
 function pmQuietAdd_(list) {
   const lock = scriptLock_(); lock.waitLock(20000);
@@ -18178,12 +18180,11 @@ function pmQuietAdd_(list) {
     const sp = PropertiesService.getScriptProperties();
     let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
     const by = {};
-    list.forEach(function (a) { const k = str_(a.jobId) + '|' + a.kind + '|' + a.title + '|' + a.text; (by[k] = by[k] || { j: str_(a.jobId), t: String(a.title || '').slice(0, 60), b: String(a.text || '').slice(0, 160), k: a.kind, to: [] }).to.push(String(a.driverId)); });
-    Object.keys(by).forEach(function (k) { q.push(by[k]); });
+    list.forEach(function (a) { const k = str_(a.jobId) + '|' + a.kind + '|' + a.title + '|' + a.text; (by[k] = by[k] || { j: str_(a.jobId), t: pmCut_(a.title, 60), b: pmCut_(a.text, 160), k: a.kind, to: [] }).to.push(String(a.driverId)); });
+    Object.keys(by).forEach(function (k) { if (pmQBytes_(JSON.stringify(by[k])) <= PUSH_QUIET.MAX / 2) q.push(by[k]); }); // 한 묶음이 너무 크면(받는 사람이 아주 많음) 그 묶음만 알림함에만
     let j = JSON.stringify(q);
     while (pmQBytes_(j) > PUSH_QUIET.MAX && q.length > 1) { q.shift(); j = JSON.stringify(q); }
-    if (pmQBytes_(j) > PUSH_QUIET.MAX) return; // 한 묶음이 너무 크면 알림함에만
-    sp.setProperty(PUSH_QUIET.PROP, j); _props = null;
+    if (q.length) sp.setProperty(PUSH_QUIET.PROP, j); _props = null;
   } finally { lock.releaseLock(); }
 }
 /** 예약 작업 07시: 아침 다시 알림 + 매너 시간이 끝났으면 모아 둔 알림 보내기 */
@@ -18202,13 +18203,13 @@ function pmQuietSend_() {
   if (!sp.getProperty(PUSH_QUIET.PROP) || pmQuietNow_()) return { jobs: 0, sent: 0 };
   let q = [];
   { const lock = scriptLock_(); lock.waitLock(20000); // (S690 검토) 꺼내기는 잠금 안에서 한 번만 → 07:01 · 5분 작업이 겹쳐도 두 번 안 감
-    try { const raw = sp.getProperty(PUSH_QUIET.PROP); if (!raw) return { jobs: 0, sent: 0 }; try { q = JSON.parse(raw) || []; } catch (e) { q = []; } sp.deleteProperty(PUSH_QUIET.PROP); _props = null; } finally { lock.releaseLock(); } }
+    try { const raw = sp.getProperty(PUSH_QUIET.PROP); if (!raw || pmQuietNow_()) return { jobs: 0, sent: 0 }; try { q = JSON.parse(raw) || []; } catch (e) { q = []; } sp.deleteProperty(PUSH_QUIET.PROP); _props = null; } finally { lock.releaseLock(); } }
   try { return pmQuietSendList_(q); } catch (e) { try { pmQuietBack_(q); } catch (e2) { /* 무시 */ } throw e; } // 보내기 전에 실패하면 다시 넣어 둠
 }
 /** (S690 검토) 보내기 전에 실패한 목록을 큐에 다시 넣음 */
 function pmQuietBack_(q) {
   const lock = scriptLock_(); lock.waitLock(20000);
-  try { const sp = PropertiesService.getScriptProperties(); let c = []; try { c = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { c = []; } let all = q.concat(c), j = JSON.stringify(all); while (pmQBytes_(j) > PUSH_QUIET.MAX && all.length > 1) { all.shift(); j = JSON.stringify(all); } sp.setProperty(PUSH_QUIET.PROP, j); _props = null; } finally { lock.releaseLock(); }
+  try { const sp = PropertiesService.getScriptProperties(); let c = []; try { c = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { c = []; } let all = q.concat(c), j = JSON.stringify(all); while (pmQBytes_(j) > PUSH_QUIET.MAX && all.length > 1) { all.shift(); j = JSON.stringify(all); } if (all.length && pmQBytes_(j) <= PUSH_QUIET.MAX) sp.setProperty(PUSH_QUIET.PROP, j); _props = null; } finally { lock.releaseLock(); }
 }
 function pmQuietSendList_(q) {
   const open = {}; readAll_(SH.PJOB).forEach(function (j) { if (j.id && (j.status === PST.OPEN || j.status === PST.TALK) && !pmPast_(j)) open[j.id] = 1; });

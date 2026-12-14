@@ -66,4 +66,7 @@ f = FLUSH('pmQuietTick_'); ok(Q().length === 0 && f.got.length === 1 && f.got[0]
 ok(J("alertMenuOf_({ kind: 'night', driverId: 'D1' })") === '', '15 밤사이 묶음은 메뉴 거름에 안 걸림');
 const v = J("(function(){ requireAdmin_ = function () { return { name: '시험', id: 'a1' }; }; var r = adm_pmCfg('x', { price: 1100, urgOn: false, urgCut: '07:00', urgAdd: 0, urgBy: '맡긴 쪽', qtFrom: '07:00', qtTo: '06:55', qtNew: '나중', qtPm: '바로', qtEtc: '바로' }); return r.ok ? 'ok' : r.msg; })()");
 ok(/너무 깁니다/.test(v), '16 하루 10분도 안 남는 매너 시간은 막음 (' + v + ')');
+at('03:00'); ev("PropertiesService.getScriptProperties().deleteProperty(PUSH_QUIET.PROP); _props = null; 1");
+SEND('[' + A('D1', 'slip', '', '🚚'.repeat(70)) + ']');
+ok(Q().length === 1 && !/\uFFFD/.test(Q()[0].t), '17 이모지가 많은 제목도 반쪽 없이 잘라 모음');
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
