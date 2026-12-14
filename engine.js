@@ -24577,7 +24577,7 @@ function stlCompute_(month, opts) {
         let rq = 0;
         if (e.multi) { if (e.total <= 0) return; if (!e.ok) { wait = true; return; } rq = e.qtyOf[y._doerId] || 0; }
         else hits.forEach(function (x) { if (x.route === rt) rq += x.qty; });
-        if (rq > 0) { q += rq; use.push(uk); }
+        if (rq !== 0) { q += rq; use.push(uk); } // (S705-5) 음수 노선(취소 · 조정)도 빼서 셈
       });
       if (bad) { pmSplitBad.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + y._camp + ' ' + routeLabel); return; }
       if (wait) { pmSplitWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + y._camp + ' ' + routeLabel); return; }
