@@ -471,6 +471,8 @@ function sbMakeDrive(F, blob, nope) {
       getSize: function () { return +rec().size || 0; }, getMimeType: function () { return rec().mime; },
       getDateCreated: function () { return new Date(rec().created || Date.now()); }, getLastUpdated: function () { return new Date(rec().updated || rec().created || Date.now()); },
       isTrashed: function () { return !!rec().trashed; }, setTrashed: function (b) { touch(rec(), { trashed: !!b }); return o; },
+      // (S695) 민감 서류 지우기: 저장소의 내용을 빈 것으로 덮어쓰고 휴지통 (휴지통만 하면 원본이 저장소에 남음)
+      sbWipe: function () { F.setContent(id, new Uint8Array(0)); touch(rec(), { trashed: true, size: 0, stored: true }); return o; },
       getParents: function () { const p = rec().parent; return iter(p ? [folderObj(p)] : []); },
       moveTo: function (f) { touch(rec(), { parent: f.getId() }); return o; },
       getBlob: function () {

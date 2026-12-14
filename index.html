@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-101dbcfc","vat":1797233853783,"upd":"S695 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8588f296","vat":1797234684954,"upd":"S695 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3175,7 +3175,8 @@
     }).catch((err) => toast((err && err.message) || '올리지 못했습니다. 다시 시도해 주세요.')).finally(() => { BIBA.busy = false; });
   });
   // ───── (S695) 러너 사무실 자료 제출: 사무실이 요청한 서류만 올림 (기사는 고를 수 없음) ─────
-  const DOCA = { todo: [], done: [], cur: null, files: [], ok: false, busy: false, reading: 0 };
+  const DOCA = { todo: [], done: [], cur: null, files: [], ok: false, busy: false, reading: 0, seq: 0 };
+  const DOC_TOTAL = 15 * 1024 * 1024; // 한 번에 합계 (서버와 같음)
   const docMd = (d) => (d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : '');
   const docWd = (d) => { if (!d) return ''; const p = String(d).slice(0, 10).split('-'); return docMd(d) + '(' + '일월화수목금토'[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
   function docLeft(d) { if (!d) return ''; const p = d.split('-'), t = new Date(); t.setHours(0, 0, 0, 0); const n = Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - t) / 86400000); return n < 0 ? '기한 지남' : n === 0 ? '오늘까지' : n + '일 남음'; }
@@ -3185,6 +3186,7 @@
       if (!r || !r.ok || store.get(TOKEN) !== token) return;
       DOCA.todo = r.todo || []; DOCA.done = r.done || []; docBanPaint();
       if (curView === 'docs') docListPaint();
+      if ((curView === 'docs' || curView === 'docup') && DOCA.todo.some((x) => !x.seenAt)) api('api_docSeen', token).catch(() => {}); // 알림으로 바로 들어온 때도 「봤음」
     }).catch(() => { /* 다음에 열 때 다시 */ });
   }
   function docBanPaint() {
@@ -3197,9 +3199,10 @@
     box.classList.remove('hidden');
   }
   function openDocs() {
-    if (menuBlocked('my')) return;
+    if (menuBlocked('my')) return false;
     show('docs'); docListPaint(); docBoot();
     const token = store.get(TOKEN); if (token && DOCA.todo.some((x) => !x.seenAt)) api('api_docSeen', token).catch(() => {});
+    return true;
   }
   function docListPaint() {
     const box = $('#docList'); if (!box) return;
@@ -3220,7 +3223,7 @@
   }
   function docUpOpen(id) {
     const x = DOCA.todo.concat(DOCA.done).find((y) => y.id === id); if (!x) return;
-    DOCA.cur = x; DOCA.files = []; DOCA.ok = false; show('docup'); docUpPaint();
+    DOCA.cur = x; DOCA.files = []; DOCA.ok = false; DOCA.reading = 0; DOCA.seq++; show('docup'); docUpPaint();
   }
   function docUpPaint() {
     const x = DOCA.cur; if (!x) return;
@@ -3232,41 +3235,49 @@
       '<div class="dph">' + DOCA.files.map((f, i) => '<div class="dth">' + (f.mime === 'application/pdf' ? '<span class="pdf">PDF</span>' : '<img alt="" src="' + f.preview + '">') + '<button type="button" class="x" data-dudel="' + i + '" aria-label="빼기">✕</button><span class="n">' + (i + 1) + '장</span></div>').join('') +
         (DOCA.reading ? '<div class="dth wait">줄이는 중…</div>' : '') + '</div>' +
       (DOCA.files.length < 5 ? '<div class="dpick"><button type="button" class="btn ghost" id="duCam">📷 사진 찍기</button><button type="button" class="btn ghost" id="duAlb">🖼 앨범 · PDF</button></div>' : '<p class="hint">한 번에 5장까지 올릴 수 있습니다.</p>') +
-      (x.sens ? '<label class="dcons"><input type="checkbox" id="duOk"' + (DOCA.ok ? ' checked' : '') + '><span><b>진료 기록 제출에 동의합니다</b><br>결근 확인에만 쓰고, 러너가 확인한 뒤 정해진 기간이 지나면 파일은 지워집니다.</span></label>' : '') +
+      (x.status === '제출됨' && x.n ? '<p class="hint" style="color:#c2410c">이미 낸 ' + x.n + '장은 새로 고른 사진으로 모두 바뀝니다. 함께 낼 사진은 모두 다시 골라 주세요.</p>' : '') +
+      (x.sens ? '<label class="dcons"><input type="checkbox" id="duOk"' + (DOCA.ok ? ' checked' : '') + (DOCA.busy ? ' disabled' : '') + '><span><b>' + escH(x.type) + ' 제출에 동의합니다</b><br>요청한 확인에만 쓰고, 러너가 확인한 뒤 정해진 기간이 지나면 파일은 지워집니다.</span></label>' : '') +
       '<button type="button" class="btn" id="duGo" style="width:100%;margin-top:6px"' + (DOCA.busy ? ' disabled' : '') + '>' + (DOCA.busy ? '올리는 중…' : x.status === '제출됨' ? '바꿔서 제출하기' : '제출하기') + '</button>' +
       '<p class="hint" style="text-align:center">러너가 확인하기 전까지는 사진을 바꿀 수 있습니다.</p>';
   }
   function docAddFiles(list) {
-    const L = Array.from(list || []).slice(0, 5 - DOCA.files.length); if (!L.length) return;
+    if (DOCA.busy) return;
+    const room = 5 - DOCA.files.length - DOCA.reading, all = Array.from(list || []);
+    if (all.length > room) toast('한 번에 5장까지라 ' + Math.max(0, room) + '장만 넣었습니다.');
+    const L = all.slice(0, Math.max(0, room)); if (!L.length) return;
     L.forEach((f) => {
-      const pdf = f.type === 'application/pdf';
-      if (!pdf && !/^image\//.test(f.type)) return toast('사진 또는 PDF 만 올릴 수 있습니다.');
+      const pdf = f.type === 'application/pdf' || (!f.type && /\.pdf$/i.test(f.name || '')); // 일부 폰은 PDF 형식을 비워서 줌
+      if (!pdf && !/^image\/(?!svg)/.test(f.type)) return toast('사진 또는 PDF 만 올릴 수 있습니다.');
       if (pdf && f.size > 8 * 1024 * 1024) return toast('8MB 보다 작은 PDF 로 올려 주세요.');
       DOCA.reading++; docUpPaint();
-      const cur = DOCA.cur;
+      const cur = DOCA.cur, seq = DOCA.seq;
       const read = pdf ? new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res({ data: String(rd.result).split(',')[1], mime: 'application/pdf' }); rd.onerror = () => rej(new Error('파일을 읽을 수 없습니다.')); rd.readAsDataURL(f); }) : compressImage(f, 2000, 0.85);
-      read.then((x) => { if (DOCA.cur === cur && DOCA.files.length < 5) DOCA.files.push(x); }).catch((e) => toast((e && e.message) || '파일을 읽을 수 없습니다.')).finally(() => { DOCA.reading = Math.max(0, DOCA.reading - 1); if (curView === 'docup') docUpPaint(); });
+      read.then((x) => { if (DOCA.seq === seq && DOCA.cur === cur && DOCA.files.length < 5) DOCA.files.push(x); }).catch((e) => { if (DOCA.seq === seq) toast((e && e.message) || '파일을 읽을 수 없습니다.'); })
+        .finally(() => { if (DOCA.seq !== seq) return; DOCA.reading = Math.max(0, DOCA.reading - 1); if (curView === 'docup') docUpPaint(); }); // 다른 서류를 열었으면 버림
     });
   }
-  $('#docBan').addEventListener('click', () => { if (DOCA.todo.length === 1) { openDocs(); docUpOpen(DOCA.todo[0].id); } else openDocs(); });
+  $('#docBan').addEventListener('click', () => { if (!openDocs()) return; if (DOCA.todo.length === 1) docUpOpen(DOCA.todo[0].id); });
   $('#docList').addEventListener('click', (e) => { const b = e.target.closest('[data-docup]'); if (b) docUpOpen(b.dataset.docup); });
   $('#dsBack').addEventListener('click', openMyPage);
   $('#duBack').addEventListener('click', () => { if (DOCA.busy) return; openDocs(); });
   $('#duCamF').addEventListener('change', (e) => { docAddFiles(e.target.files); e.target.value = ''; });
   $('#duAlbF').addEventListener('change', (e) => { docAddFiles(e.target.files); e.target.value = ''; });
-  $('#duBody').addEventListener('change', (e) => { if (e.target.id === 'duOk') DOCA.ok = e.target.checked; });
+  $('#duBody').addEventListener('change', (e) => { if (e.target.id === 'duOk') { if (DOCA.busy) { e.target.checked = DOCA.ok; return; } DOCA.ok = e.target.checked; } });
   $('#duBody').addEventListener('click', (e) => {
+    if (DOCA.busy) return; // 올리는 중에는 바꾸지 않음
     if (e.target.closest('#duCam')) return $('#duCamF').click();
     if (e.target.closest('#duAlb')) return $('#duAlbF').click();
     const d = e.target.closest('[data-dudel]'); if (d) { DOCA.files.splice(+d.dataset.dudel, 1); return docUpPaint(); }
-    if (!e.target.closest('#duGo') || DOCA.busy) return;
+    if (!e.target.closest('#duGo')) return;
     const x = DOCA.cur, token = store.get(TOKEN); if (!x || !token) return;
     if (DOCA.reading) return toast('사진을 줄이는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     if (!DOCA.files.length) return toast('사진을 먼저 찍거나 골라 주세요.');
-    if (x.sens && !DOCA.ok) return toast('진료 기록 제출에 동의해 주세요.');
+    if (x.sens && !DOCA.ok) return toast(x.type + ' 제출에 동의해 주세요.');
+    if (DOCA.files.reduce((a, f) => a + Math.floor(String(f.data || '').length * 3 / 4), 0) > DOC_TOTAL) return toast('파일이 너무 큽니다 (합계 15MB). 장수를 줄여 나눠서 올려 주세요.');
     DOCA.busy = true; docUpPaint(); toast('올리는 중입니다…');
-    api('api_docUp', token, x.id, DOCA.files.map((f) => ({ data: f.data, mime: f.mime })), DOCA.ok).then((r) => {
-      if (!r.ok) return toast(r.msg);
+    api('api_docUp', token, x.id, DOCA.files.map((f) => ({ data: f.data, mime: f.mime })), DOCA.ok === true).then((r) => {
+      if (store.get(TOKEN) !== token) return; // 그새 로그아웃 · 다른 기사로 바뀜 → 버림
+      if (!r || !r.ok) return toast((r && r.msg) || '올리지 못했습니다. 다시 시도해 주세요.');
       toast('제출했습니다. 러너가 확인하면 알려 드릴게요.');
       DOCA.todo = DOCA.todo.filter((y) => y.id !== x.id); DOCA.done = [Object.assign({}, x, r.item)].concat(DOCA.done.filter((y) => y.id !== x.id));
       DOCA.files = []; DOCA.cur = null; docBanPaint(); show('docs'); docListPaint(); docBoot();
@@ -3324,7 +3335,7 @@
     // (S100) 본 내용(바뀐 시각)까지만 확인 → 그 사이 또 바뀐 칸은 서버가 돌려준 대로 다시 띄움
     api('api_seenAck', token, L.map((x) => ({ d: x.date, at: x.at || '' }))).then((r) => { if (r && r.ok) { SEEN.ackAt = Date.now(); SEEN.chg = Array.isArray(r.changes) ? r.changes : []; chgPaint(); seenAlertsRead(); if (SEEN.chg.length) toast('그 사이 스케줄이 또 바뀌었습니다. 다시 확인해 주세요.'); } else { b.disabled = false; b.textContent = '확인했습니다'; toast((r && r.msg) || '확인을 보내지 못했습니다. 다시 눌러 주세요.'); } }).catch(() => { b.disabled = false; b.textContent = '확인했습니다'; toast('확인을 보내지 못했습니다. 다시 눌러 주세요.'); }); // (S361) 실패했을 때 아무 말이 없던 것
   });
-  window.seenReset = () => { try { DOCA.todo = []; DOCA.done = []; DOCA.cur = null; DOCA.files = []; docBanPaint(); } catch (e) { /* (S695) */ } SEEN.q = []; SEEN.chg = []; SEEN.boot = ''; try { chgPaint(); } catch (e) { /* 무시 */ } try { SEEN.fk = []; fkPaint(); BIBA.items = []; BIBA.prog = []; BIBA.cur = null; bibPaint(); bibProgPaint(); } catch (e) { /* 무시 */ } }; // (S228) 로그아웃하면 앞 기사의 허위 배송 안내 · 배번호 상자도 비움
+  window.seenReset = () => { try { DOCA.todo = []; DOCA.done = []; DOCA.cur = null; DOCA.files = []; DOCA.ok = false; DOCA.reading = 0; DOCA.seq++; docBanPaint(); $('#docList').innerHTML = ''; $('#duBody').innerHTML = ''; } catch (e) { /* (S695) 앞 기사 서류가 남지 않게 */ } SEEN.q = []; SEEN.chg = []; SEEN.boot = ''; try { chgPaint(); } catch (e) { /* 무시 */ } try { SEEN.fk = []; fkPaint(); BIBA.items = []; BIBA.prog = []; BIBA.cur = null; bibPaint(); bibProgPaint(); } catch (e) { /* 무시 */ } }; // (S228) 로그아웃하면 앞 기사의 허위 배송 안내 · 배번호 상자도 비움
   // ───── (S663) 업무 마감 보고 (구글폼 서베이 대신 · 관리자앱 › 올인원 설정 › 기사앱 에서 켜고 끔) ─────
   // 근무일 = 기사스케줄 날짜 · 그날 근무가 있는 기사만 · 근무일 20:00 까지 제출 · 수정 (시각 판단은 서버)
   const EO = { r: null, items: [], diff: false, busy: false, seq: 0 };

@@ -23,16 +23,21 @@ try {
   var png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   var e1 = ''; try { api_docUp('x', id, [{ data: png, mime: 'image/png' }], false); } catch (e) { e1 = String(e.message || e); }
   var u0 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], false); out.noConsent = [u0.ok, u0.msg || e1];
-  var e2 = api_docUp('x', id, [{ data: png, mime: 'text/html' }], true); out.badMime = [e2.ok];
+  var e2 = api_docUp('x', id, [{ data: Utilities.base64Encode(Utilities.newBlob('hello').getBytes()), mime: 'image/png' }], true); out.badMime = [e2.ok];
   var u1 = api_docUp('x', id, [{ data: png, mime: 'image/png' }, { data: png, mime: 'image/png' }], true);
   out.up = [u1.ok, u1.item.status, u1.item.n, !!u1.item.consentAt];
+  var html = Utilities.base64Encode(Utilities.newBlob('<html><script>alert(1)</script></html>').getBytes());
+  out.fake = [api_docUp('x', id, [{ data: html, mime: 'image/png' }], true).ok, api_docUp('x', id, [{ data: png, mime: 'image/png' }], 'false').ok];
+  out.folder = DriveApp.getFileById(docFileId_(docFiles_(docById_(id))[0])).getParents().next().getName();
+  out.staleVer = [adm_docCheck('x', id, true, '', 0).ok, u1.item.ver];
   // 다른 기사는 남의 요청에 못 올림
   who = drv[1].id; var e3 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], true); out.other = [e3.ok]; who = drv[0].id;
   // 3 관리자 목록 · 열기 · 다시 요청 · 다시 올림 · 확인 완료
   var L = adm_docList('x'); out.list = [L.ok, L.items.length >= 2, L.canView, L.items.filter(function (x) { return x.id === id; })[0].status];
   var f = adm_docFile('x', id, 1); out.file = [f.ok, f.n, f.i, f.mime];
   var c1 = adm_docCheck('x', id, false, ''); out.reNoMsg = [c1.ok];
-  var c2 = adm_docCheck('x', id, false, '번호판이 안 보여요'); out.re = [c2.ok, c2.item.status, c2.item.reMsg, alerts.length];
+  api_docSeen('x'); writeFields_(SH.DREQ, docById_(id)._row, { seenAt: nowText_() });
+  var c2 = adm_docCheck('x', id, false, '번호판이 안 보여요', 1); out.re = [c2.ok, c2.item.status, c2.item.reMsg, alerts.length, c2.item.seenAt];
   var urlsBefore = docFiles_(docById_(id));
   var u2 = api_docUp('x', id, [{ data: png, mime: 'image/png' }], true); out.up2 = [u2.ok, u2.item.n, DriveApp.getFileById(docFileId_(urlsBefore[0])).isTrashed()];
   var c3 = adm_docCheck('x', id, true); out.okd = [c3.ok, c3.item.status, c3.item.purgeAt === ymd_(addDays_(parseYmd_(todayText_()), 90))];
@@ -44,16 +49,20 @@ try {
   var s2 = adm_docCfgSave('x', { types: cfg.types, viewers: ['a1'] }); out.view = [s2.ok, s2.viewers.join(',')];
   ME = { name: '다른', id: 'a2', loginId: 'adm2' };
   out.noView = [adm_docFile('x', id, 0).ok, adm_docList('x').canView];
+  out.noSelfAdd = [adm_docCfgSave('x', { types: cfg.types, viewers: ['a1', 'a2'] }).ok, adm_docCfgSave('x', { types: cfg.types, viewers: [] }).ok, adm_docCfgSave('x', { types: cfg.types, viewers: ['a1'] }).ok, adm_docCheck('x', id, true).ok];
   ME = A1;
+  var okCfg = appSet_().docCfg; appSetPut_('docCfg', '{broken', 't'); out.brokenCfg = [adm_docFile('x', id, 0).ok, adm_docList('x').canView]; appSetPut_('docCfg', okCfg, 't');
   adm_docCfgSave('x', { types: cfg.types, viewers: [] });
   // 5 보관 기간 지나면 파일 지움 (확인 완료 · purgeAt 오늘 이하)
   writeFields_(SH.DREQ, docById_(id)._row, { purgeAt: todayText_() });
   var keepUrls = docFiles_(docById_(id));
   cache_().remove('docTick'); docTick_();
-  var o = docById_(id); out.purge = [docFiles_(o).length, !!o.purgedAt, DriveApp.getFileById(docFileId_(keepUrls[0])).isTrashed(), adm_docFile('x', id, 0).ok];
+  var o = docById_(id); out.purge = [docFiles_(o).length, !!o.purgedAt, DriveApp.getFileById(docFileId_(keepUrls[0])).isTrashed(), adm_docFile('x', id, 0).ok, DriveApp.getFileById(docFileId_(keepUrls[0])).getSize()];
   // 6 다시 알림 (기한 하루 전 · 9~21시) · 수동 다시 알림 · 취소
   var other = r1.items.filter(function (x) { return x.driverId === String(drv[1].id); })[0].id;
   writeFields_(SH.DREQ, docById_(other)._row, { due: ymd_(addDays_(parseYmd_(todayText_()), 1)) });
+  var n00 = alerts.length; cache_().remove('docTick'); docTick_(); out.sameDay = alerts.length - n00; // 오늘 보낸 요청은 바로 또 알리지 않음
+  writeFields_(SH.DREQ, docById_(other)._row, { reqAt: ymd_(addDays_(parseYmd_(todayText_()), -1)) + ' 10:00:00' });
   var n0 = alerts.length, hh = Number(nowText_().slice(11, 13));
   cache_().remove('docTick'); docTick_();
   out.remind = [alerts.length - n0, hh >= 9 && hh < 21];
@@ -80,10 +89,13 @@ JSON.stringify(out);`);
   ok(j(a.badMime) === j([false]), '6 사진 · PDF 말고는 못 올림');
   ok(j(a.up) === j([true, '제출됨', 2, true]), '7 두 장 올림 → 제출됨 · 동의 시각 ' + j(a.up));
   ok(j(a.other) === j([false]), '8 다른 기사는 남의 요청에 못 올림');
+  ok(j(a.fake) === j([false, false]), '7-2 PNG 로 속인 HTML · 동의 "false" 글자는 막음 ' + j(a.fake));
+  ok(/러너 사무실 자료 제출/.test(a.folder), '7-3 기사 서류 폴더가 아닌 따로 둔 폴더에 저장 ' + j(a.folder));
+  ok(j(a.staleVer) === j([false, 1]), '7-4 관리자가 본 것과 다른 제출본은 확인 안 됨 ' + j(a.staleVer));
   ok(j(a.list) === j([true, true, true, '제출됨']), '9 관리자 목록 ' + j(a.list));
   ok(j(a.file) === j([true, 2, 1, 'image/png']), '10 둘째 장 열기 ' + j(a.file));
   ok(j(a.reNoMsg) === j([false]), '11 다시 요청은 사유가 있어야 함');
-  ok(a.re && a.re[0] && a.re[1] === '다시 요청' && a.re[2] === '번호판이 안 보여요' && a.re[3] === 3, '12 다시 요청 → 기사에게 알림 ' + j(a.re));
+  ok(a.re && a.re[0] && a.re[1] === '다시 요청' && a.re[2] === '번호판이 안 보여요' && a.re[3] === 3 && a.re[4] === '', '12 다시 요청 → 기사에게 알림 · 「봤음」 지움 ' + j(a.re));
   ok(j(a.up2) === j([true, 1, true]), '13 다시 올리면 예전 파일은 지움 ' + j(a.up2));
   ok(j(a.okd) === j([true, '확인 완료', true]), '14 확인 완료 → 90일 뒤 지울 날 ' + j(a.okd));
   ok(j(a.afterOk) === j([false]), '15 확인 완료 뒤에는 못 바꿈');
@@ -91,7 +103,10 @@ JSON.stringify(out);`);
   ok(j(a.viewMe) === j([false]), '17 열람할 사람에서 나를 빼면 저장 안 됨');
   ok(j(a.view) === j([true, 'a1']), '18 열람: 지정 관리자만 ' + j(a.view));
   ok(j(a.noView) === j([false, false]), '19 지정 안 된 관리자는 못 엶 ' + j(a.noView));
-  ok(j(a.purge) === j([0, true, true, false]), '20 보관 기간이 지나면 파일 지움 · 기록은 남음 ' + j(a.purge));
+  ok(j(a.noSelfAdd) === j([false, false, true, false]), '19-2 명단 밖 관리자는 명단을 못 바꾸고 확인도 못 함 ' + j(a.noSelfAdd));
+  ok(j(a.brokenCfg) === j([false, false]), '19-3 설정이 깨지면 아무도 못 엶 ' + j(a.brokenCfg));
+  ok(j(a.purge) === j([0, true, true, false, 0]), '20 보관 기간이 지나면 파일 내용까지 지움 · 기록은 남음 ' + j(a.purge));
+  ok(a.sameDay === 0, '20-2 오늘 보낸 요청은 다시 알림 안 함 ' + a.sameDay);
   ok(a.remind && (a.remind[1] ? a.remind[0] === 1 : a.remind[0] === 0), '21 기한 하루 전 다시 알림 (9~21시만) ' + j(a.remind));
   ok(j(a.remindBtn) === j([true]), '22 수동 다시 알림');
   ok(a.marks && a.marks['2032-03-02'] && a.marks['2032-03-02'].st === '요청함', '23 스케줄 칸 표시 ' + j(a.marks));
