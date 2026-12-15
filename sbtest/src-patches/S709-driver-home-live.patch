@@ -1,0 +1,81 @@
+diff --git a/src/Index.html b/src/Index.html
+index f5b2ee7..eee074e 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -560,6 +560,8 @@
+   .bib-m .addr { background: #f2f4f6; border-radius: 10px; padding: 12px; margin: 10px 0; font-size: 15px; line-height: 1.5; word-break: keep-all; } .bib-m .addr i { font-style: normal; color: #6b7684; font-size: 13px; display: block; }
+   .bib-m .drow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid #e5e8eb; font-size: 15px; } .bib-m .drow .ok { color: #0f9d58; font-weight: 700; } .bib-m .drow button { flex: none; }
+   .bib-m p { margin: 8px 0; font-size: 14px; line-height: 1.5; color: #4e5968; }
++  .lv-new { animation: lvNew 1.2s ease-out 2; } @keyframes lvNew { 0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, .55); } 70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); } 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); } } /* (S709) 사무실 조치가 홈에 바로 반영될 때 */
++  @media (prefers-reduced-motion: reduce) { .lv-new { animation: none; outline: 2px solid #3b82f6; } }
+   .chgbox { background: #fff7ed; border: 1px solid #fdba74; border-radius: var(--radius); padding: 13px 16px; margin: 0 0 12px; } .chgbox h4 { margin: 0 0 6px; font-size: 15px; color: #9a3412; }
+   .chgbox .cg { display: flex; gap: 8px; align-items: baseline; padding: 5px 0; font-size: 14px; line-height: 1.45; border-top: 1px dashed #fed7aa; } .chgbox .cg:first-of-type { border-top: 0; } .chgbox .cg i { font-style: normal; flex: none; font-weight: 800; color: #7c2d12; white-space: nowrap; }
+   .chgbox .cg span { min-width: 0; overflow-wrap: anywhere; } .chgbox .cg s { color: #9ca3af; } .chgbox .cg b { color: #111827; } .chgbox .cgb { display: flex; gap: 8px; margin-top: 10px; } .chgbox .cgb button { flex: 1; border: 0; border-radius: 10px; padding: 11px 0; font: inherit; font-weight: 800; font-size: 14.5px; cursor: pointer; background: #ea580c; color: #fff; } .chgbox .cgb button.g { flex: 0 0 38%; background: #fff; color: #9a3412; border: 1px solid #fdba74; }
+@@ -5742,6 +5744,56 @@
+     openAlertTarget(bannerJob, 'pumasi');
+   });
+   /** 새 알림이 오면: 배너, 배지, 보고 있는 화면 새로고침 */
++  // ───── (S709) 기사앱 홈 바로 반영: 푸시 · 1~2분 알림 확인에서 새 알림이 오면 그 부분만 다시 받아 그리고 살짝 깜빡임
++  //  - 서류 요청(doc) → 주황 배너 · 스케줄 변경(seen) → 「내 스케줄이 바뀌었습니다」 상자 + 내일 카드 · 품앗이 확정/취소 → 내일 카드 + 지원 가능 수
++  //  - 화면 이동 없음 · 입력 중인 화면(서류 올리기 등)은 건드리지 않음 · [확인했습니다]는 기사가 직접
++  //  - 한꺼번에 많은 기사에게 갈 때 서버 호출이 몰리지 않게 0~2초 흩어서 · 같은 순간 여러 알림은 한 번으로
++  const LVH = { t: 0, k: {}, hidAt: 0, resAt: 0 };
++  const LVH_PM = ['accept', 'picked', 'unaccept', 'canceled', 'offerOk', 'cancelOk', 'offerCancel', 'lost', 'reject', 'withdrawn'];
++  function lvFlash(el) {
++    if (!el || el.classList.contains('hidden')) return;
++    el.classList.remove('lv-new'); void el.offsetWidth; el.classList.add('lv-new');
++    setTimeout(() => el.classList.remove('lv-new'), 2600);
++  }
++  function liveHome(list) {
++    (list || []).forEach((a) => {
++      const k = String((a && a.kind) || ''), j = String((a && a.jobId) || '');
++      if (k === 'doc' || j.indexOf('DOC-') === 0) LVH.k.doc = 1;
++      else if (k === 'seen' || j === 'SC-CHK') { LVH.k.chg = 1; LVH.k.day = 1; }
++      else if (LVH_PM.includes(k)) { LVH.k.day = 1; LVH.k.pm = 1; }
++      else if (k === 'newjob') LVH.k.pm = 1;
++    });
++    if (!Object.keys(LVH.k).length || LVH.t) return;
++    LVH.t = setTimeout(liveHomeRun, 300 + Math.floor(Math.random() * 1700));
++  }
++  function liveHomeRun() {
++    LVH.t = 0; const k = LVH.k; LVH.k = {};
++    const token = store.get(TOKEN); if (!token || PVT) return;
++    const home = curView === 'home';
++    if (k.doc) { const n0 = DOCA.todo.length, f0 = JSON.stringify(DOCA.todo.map((x) => x.id + x.status)); try { lvDoc(token, n0, f0); } catch (e) { /* 무시 */ } }
++    if (k.chg) { try { const c0 = JSON.stringify(SEEN.chg || []); seenFlush(true); lvWait(() => JSON.stringify(SEEN.chg || []) !== c0, () => { if (curView === 'home') lvFlash($('#chgBox')); }); } catch (e) { /* 무시 */ } }
++    if (k.day && home) { try { const d0 = ($('#hmDay') || {}).textContent || ''; hmLoad(); lvWait(() => (($('#hmDay') || {}).textContent || '') !== d0, () => { if (curView === 'home') lvFlash($('#hmDay')); }); } catch (e) { /* 무시 */ } }
++    if (k.pm && home) { try { hmAble(true); } catch (e) { /* 무시 */ } }
++  }
++  function lvDoc(token, n0, f0) {
++    api('api_docMine', token).then((r) => {
++      if (!r || !r.ok || store.get(TOKEN) !== token) return;
++      DOCA.todo = r.todo || []; DOCA.done = r.done || []; docBanPaint();
++      if (curView === 'docs') docListPaint(); // 서류 올리기(docup) 화면은 고르던 사진 · 입력을 지키려고 그대로
++      if (curView === 'home' && JSON.stringify(DOCA.todo.map((x) => x.id + x.status)) !== f0) lvFlash($('#docBan'));
++    }).catch(() => { /* 다음 확인 때 */ });
++  }
++  /** 다시 받은 결과가 그려지면(최대 8초) 한 번 깜빡임 */
++  function lvWait(changed, done) { let n = 0; const iv = setInterval(() => { n++; if (changed()) { clearInterval(iv); done(); } else if (n >= 32) clearInterval(iv); }, 250); }
++  // 앱으로 돌아왔을 때(1분 넘게 다른 앱): 홈이면 서류 배너 · 내일 카드도 다시 (스케줄 확인 상자는 seenResume 이 이미 다시 받음)
++  document.addEventListener('visibilitychange', () => {
++    if (document.hidden) { LVH.hidAt = Date.now(); return; }
++    if (!LVH.hidAt || Date.now() - LVH.hidAt < 60000 || Date.now() - LVH.resAt < 60000) return;
++    LVH.hidAt = 0; LVH.resAt = Date.now();
++    if (curView !== 'home' || !store.get(TOKEN) || PVT) return;
++    try { docBoot(); } catch (e) { /* 무시 */ }
++    try { hmLoad(); } catch (e) { /* 무시 */ }
++  });
+   function onNewAlerts(fresh) {
+     if (!fresh.length) return;
+     const top = fresh[0];
+@@ -5774,8 +5826,9 @@
+       const seen = seenGet(), dayAgo = Date.now() - 86400000;
+       const fresh = paList.filter((a) => !a.read && !seen.includes(a.id) && (!paFirst || new Date(String(a.at).replace(' ', 'T')).getTime() > dayAgo));
+       lsSet(PM_SEEN, JSON.stringify(seen.concat(paList.map((a) => a.id)).slice(-300)));
+-      paFirst = false;
++      const wasFirst = paFirst; paFirst = false;
+       onNewAlerts(fresh);
++      if (!wasFirst) liveHome(fresh); // (S709) 사무실 조치(서류 요청 · 스케줄 변경 · 품앗이 결과)가 오면 홈을 바로 다시 받음
+     }).catch(() => {}).finally(() => { paBusy = false; });
+   }
+   window.pmAlertStart = function () {
