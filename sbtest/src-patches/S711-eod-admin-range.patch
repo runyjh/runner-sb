@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index e0f3712..dfa4f4b 100644
+index fdba451..a5f33cf 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -2223,6 +2223,12 @@
@@ -15,7 +15,7 @@ index e0f3712..dfa4f4b 100644
    .eo-tb td { vertical-align: top; } .eo-tb td.num { text-align: right; font-weight: 700; white-space: nowrap; } .eo-tb tr.miss td { background: #fff8f1; } .eo-tb .miss-b { color: #c2410c; font-weight: 700; }
    .eo-it2 { font-size: 12.5px; line-height: 1.6; white-space: nowrap; } .eo-it2 .p { color: #0b7a3b; font-weight: 700; } .eo-it2 .m { color: #c2262c; font-weight: 700; } .eo-it2 small { color: var(--sub); }
    .eo-bd { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 0 6px; margin-left: 4px; background: #f2f4f6; color: #4e5968; } .eo-bd.ok { background: #e7f6ee; color: #0b6b35; } .eo-bd.no { background: #fdecec; color: #a32025; } .eo-bd.man { background: #fff4e5; color: #9a5b00; }
-@@ -2846,18 +2852,18 @@
+@@ -2849,18 +2855,18 @@
      <div class="head">
        <h2>마감보고 <small id="eoCount" style="font-size:13px;color:var(--sub);font-weight:600"></small></h2>
        <div class="tools">
@@ -34,16 +34,16 @@ index e0f3712..dfa4f4b 100644
      <div class="table-wrap">
        <table class="is-tb eo-tb">
 -        <thead><tr><th>캠프</th><th>기사 (아이디)</th><th>스케줄 노선</th><th>마감 수량</th><th>다른 아이디 협업 ＋ · 물량조율 －</th><th>내 아이디에 받은 협업</th><th>한마디 · 노선 다름</th><th>제출</th></tr></thead>
-+        <thead id="eoHead"></thead>
++        <thead id="eoHead"><tr><th>캠프</th><th>기사 (아이디)</th><th>스케줄 노선</th><th>마감 수량 · 전월 대비</th><th>다른 아이디 협업 ＋ · 물량조율 －</th><th>내 아이디에 받은 협업</th><th>한마디 · 노선 다름</th><th>제출</th></tr></thead>
          <tbody id="eoRows"></tbody>
        </table>
      </div>
-@@ -6982,51 +6988,139 @@
+@@ -6985,51 +6991,139 @@
      IS.drivers = (r.drivers || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko'));
    }
    // ───── (S663) 일일 마감보고 (기사앱 업무 마감 보고 모아 보기 · 보기 전용) ─────
 -  const EOA = { r: null, seq: 0 };
-+  const EOA = { r: null, seq: 0, mode: 'day', chip: 'all', open: {}, days: null };
++  const EOA = { r: null, seq: 0, hd: 'd', mode: 'day', chip: 'all', open: {}, days: null };
    function eodNavLoad() { api('adm_eodOn').then((r) => { const a = $('#navEod'); if (a && r && r.ok) a.classList.toggle('hidden', !r.on); }).catch(() => {}); }
 +  // (S711) 하루 · 2주 · 한 달 · 정산 기간 · 칸(근무 · 제출 · 미제출 · 협업 · 물량조율)을 누르면 그 기사만 · 전월 기준 수량 대비 %
 +  const eoYmd = (t) => t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
@@ -147,7 +147,7 @@ index e0f3712..dfa4f4b 100644
 +    const list = all.filter((o) => EO_CHIP[chip](o) && (!q || (o.name + ' ' + o.login + ' ' + o.camp).toLowerCase().includes(q)));
 +    const head = many ? '<tr><th>캠프</th><th>기사 (아이디)</th><th>노선</th><th>근무 · 제출 · 미제출</th><th>마감 수량 합계</th><th>협업 ＋ · 물량조율 －</th><th></th></tr>'
 +      : '<tr><th>캠프</th><th>기사 (아이디)</th><th>스케줄 노선</th><th>마감 수량 · 전월 대비</th><th>다른 아이디 협업 ＋ · 물량조율 －</th><th>내 아이디에 받은 협업</th><th>한마디 · 노선 다름</th><th>제출</th></tr>';
-+    $('#eoHead').innerHTML = head;
++    if (EOA.hd !== (many ? 'r' : 'd')) { EOA.hd = many ? 'r' : 'd'; $('#eoHead').innerHTML = head; } // 머리글은 보기가 바뀔 때만 (표 도구 · 엑셀이 같은 표를 계속 씀)
 +    const dayRow = (o, d, sub) => '<tr class="' + (sub ? 'eo-sub ' : '') + (d.st === 'miss' ? 'miss' : '') + '">' + (sub ? '<td class="sub">' + eoMd(d.date) + '</td><td></td>' : '<td>' + esc(o.camp) + '</td><td><b>' + esc(o.name) + '</b><br><small class="sub">' + esc(o.login) + '</small>' + (d.w.offSched ? '<br><span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td>')
 +      + '<td>' + esc(d.w.routes) + (sub && d.w.offSched ? ' <span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td><td class="num">' + qtyCell(d) + '</td>'
 +      + '<td>' + d.its.map(line).join('') + '</td><td>' + d.got.map(gotL).join('') + '</td>'
