@@ -79,6 +79,20 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.evaluate(() => { const u = document.createElement('div'); u.id = 'uiPop'; u.style.left = '400px'; u.style.top = '300px'; u.innerHTML = '<div class="sub" style="font-size:12px">문구 · 기본: 시험</div><input class="inp" id="uiPopIn" value="시험"><div class="r"><span style="flex:1"></span><button class="btn ghost" type="button">취소</button><button class="btn" type="button">저장</button></div>'; document.body.appendChild(u); });
   const ud = await dragAt('#uiPop', ''); await p.evaluate(() => document.getElementById('uiPop').remove());
   ok(pd === '-40,30' && ud === '-40,30', '10 직원 고르기 창 · 문구 고치기 창도 맨 위를 잡고 끌어 옮겨짐 (' + pd + ' / ' + ud + ')');
+  // (S717-4) 옆 창 본문의 작은 제목(h3)은 손잡이가 아님 · 제목 줄 안의 누르는 것(role=button)도 끌기 시작 안 함 · 좁은 화면이 되면 옮긴 자리 버림
+  const body = await p.evaluate(async () => { document.getElementById('shade').classList.remove('hidden'); const d = document.getElementById('drawer'); d.classList.remove('hidden'); const bd = document.getElementById('dBody'); bd._old = bd.innerHTML; bd.innerHTML = '<h3 id="tH3" style="margin:40px 0">본문 작은 제목 시험</h3>'; const hd = d.querySelector('.d-head'); const sp = document.createElement('span'); sp.id = 'tRb'; sp.setAttribute('role', 'button'); sp.textContent = '누름'; hd.insertBefore(sp, hd.firstChild); await new Promise((r) => setTimeout(r, 80)); const a = document.getElementById('tH3').getBoundingClientRect(), b = sp.getBoundingClientRect(), r = d.getBoundingClientRect(); return { x: a.left + 6, y: a.top + 6, rx: b.left + 4, ry: b.top + 4, l: r.left }; });
+  await p.mouse.move(body.x, body.y); await p.mouse.down(); await p.mouse.move(body.x + 40, body.y + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(400);
+  const b1 = await p.$eval('#drawer', (e) => e.getBoundingClientRect().left);
+  await p.mouse.move(body.rx, body.ry); await p.mouse.down(); await p.mouse.move(body.rx + 40, body.ry + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(400);
+  const b2 = await p.$eval('#drawer', (e) => e.getBoundingClientRect().left);
+  ok(Math.round(b1 - body.l) === 0 && Math.round(b2 - body.l) === 0, '11 기사 상세 본문의 작은 제목 · 제목 줄 안 누르는 자리에서는 끌리지 않음 (' + Math.round(b1 - body.l) + ' / ' + Math.round(b2 - body.l) + ')');
+  await p.evaluate(() => { document.getElementById('tRb').remove(); });
+  const nd = await dragAt('#drawer', '.d-head');
+  await p.setViewportSize({ width: 800, height: 900 }); await p.waitForTimeout(200);
+  const tf = await p.$eval('#drawer', (e) => e.style.transform);
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(200);
+  await p.evaluate(() => { const bd = document.getElementById('dBody'); bd.innerHTML = bd._old || ''; document.getElementById('drawer').classList.add('hidden'); document.getElementById('shade').classList.add('hidden'); });
+  ok(nd === '-40,30' && tf === '', '12 옮긴 뒤 화면이 좁아지면 제자리로 (' + nd + ' · ' + (tf || '비움') + ')');
   // 휴대폰 화면 모드에서는 끌기 없음
   const mob = await p.evaluate(async () => { document.documentElement.classList.add('m'); const m = document.getElementById('docModal'), bx = m.querySelector('.m-box'); m.classList.remove('hidden'); await new Promise((r) => setTimeout(r, 80)); const t = bx.querySelector('.m-top b').getBoundingClientRect(), r = bx.getBoundingClientRect(); return { x: t.left + 3, y: t.top + 3, l: r.left, t: r.top }; });
   await p.mouse.move(mob.x, mob.y); await p.mouse.down(); await p.mouse.move(mob.x + 40, mob.y + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(100);
