@@ -84,3 +84,25 @@ const adm = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 ok(/data-view="clsmail"/.test(adm) && /data-mmv="clsmail"/.test(adm) && /id="view-clsmail"/.test(adm), '30 게시판관리 › 본사 메일 메뉴 (PC · 휴대폰)');
 ok(/SEARCH3 = 'from:coupangls\.com newer_than:30d'/.test(adm) && /fn: 'api_mailNote'/.test(adm) && /getPermalink\(\)/.test(adm), '31 수집기 코드에 본사 메일 묶음');
 ok(/clsId: ntEdit \? '' : ntCls/.test(adm), '32 공지 저장에 본사 메일 ID');
+
+// (S720-2) 검토 반영
+ok(due('', '마감: 2027.01.08', '2026-12-16 10:00') === '2027-01-08' && due('', '마감: 2025.12.22', '2026-12-16 10:00') === '', '33 적힌 연도는 그대로 (지난 해면 버림)');
+ok(due('', '11/1~11/30 정산 11/30까지', '2026-12-16 10:00') === '' && due('', '5월 31일까지 제출', '2026-06-10 10:00') === '', '34 지난 달을 다음 해로 넘기지 않음');
+ok(due('', '12/18까지 운행합니다. 회신 기한: 12/22', '2026-12-16 10:00') === '2026-12-22', '35 「회신 기한」 날짜가 일반 「까지」보다 먼저');
+ok(due('공지', '12/16~12/18 폭설 예보', '2026-12-16 10:00') === '' && due('회신 요청', '~12/20 회신', '2026-12-16 10:00') === '2026-12-20', '36 「~날짜」는 제목에 회신·제출·요청이 있을 때만');
+ok(due('', '12/18 내용 · 12/20 한파 · 12.5% 한도 · 3.5톤', '2026-12-16 10:00') === '', '37 내용 · 한파 · 소수점은 기한 아님');
+ok(due('', '기한: 2026-12-22', '2026-12-16 10:00') === '2026-12-22', '38 2026-12-22 모양도 찾음');
+const longFrom = '"' + 'G'.repeat(190) + '" <grp_quickflex@coupangls.com>';
+ok(call('api_mailNote', [key, { msgId: 'm6', from: longFrom, subject: '[CLS] 긴 이름', date: T0, text: 'x' }]).status === '저장', '39 보낸 사람 이름이 길어도 저장 (자르기 전에 주소 확인)');
+ok(call('api_mailNote', [key, { msgId: 'm7', from: '이름 <evil@other.com> x@coupangls.com', subject: '[CLS] 가짜', date: T0, text: 'x' }]).status === '쿠팡 파일 아님', '40 꺾쇠 밖 주소로 속이면 건너뜀');
+ok(call('api_mailNote', [key, { msgId: 'm8', from: 'a@coupangls.com', subject: '[CLS] 날짜 이상', date: 'abc', text: 'x' }]).status === '저장' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(call('adm_clsGet', [tok, 'm8']).mail.mailAt), '41 메일 시각 모양이 이상하면 받은 시각으로');
+const nsBad = call('adm_noticeSave', [tok, { title: '정산 공지', body: 'x', status: '게시', clsId: 'm3' }]);
+ok(nsBad.ok === false && /주의·협조/.test(nsBad.msg) && !ev("readAll_(SH.NOTICE)").some((n) => n.title === '정산 공지'), '42 정산·차감 메일은 서버도 공지로 못 옮김 (공지도 안 생김)');
+ok(call('adm_noticeSave', [tok, { title: '없는 메일', body: 'x', status: '게시', clsId: 'zzz' }]).ok === false, '43 없는 메일 ID 로는 공지 안 만듦');
+ok(ev("readAll_(SH.CLSM)").every((o) => !('body' in o) || !o.body) && /사례2/.test(ev("readAll_(SH.CLSB)").find((o) => o.id === 'm1').body), '44 본문은 따로 탭 (목록 탭엔 앞부분만)');
+ok(call('adm_clsSave', [tok, '', { status: '확인' }]).ok === false && call('adm_clsGet', [tok, '']).ok === false, '45 빈 ID 막음');
+// 46. 수집기 코드가 올바른 JS 이고 done3 를 9KB 아래로
+{ const m = adm.match(/const mailCode = \(key\) => (\[[\s\S]*?\n  \])\.join\('\\n'\);/);
+  let code = ''; try { const RUNNER_API = 'https://x'; code = eval(m[1]).join('\n'); new Function(code); } catch (e) { code = 'ERR ' + e.message; }
+  ok(/function collectNotes/.test(code) && /done3/.test(code) && /slice\(-400\)/.test(code) && /slice\(-350\)/.test(code) && /includeInlineImages: false/.test(code), '46 수집기 코드: 문법 OK · 본사 메일 기록 따로(400개) · 예전 기록 350개 ' + code.slice(0, 40));
+  ok(JSON.stringify(Array(400).fill('1a2791feafa1c492')).length < 9000, '47 done3 400개 = ' + JSON.stringify(Array(400).fill('1a2791feafa1c492')).length + '바이트 (< 9KB)'); }
