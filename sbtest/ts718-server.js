@@ -1,4 +1,4 @@
-// S717 15일 입금과 배분: 받는 계좌(은행·번호·예금주) · 인건비 직원별 계좌 · 용차업체 선입금 (기사정산금에서 떼어 쿠팡정산 통장에서 바로)
+// S718 15일 입금과 배분: 받는 계좌(은행·번호·예금주) · 인건비 직원별 계좌 · 용차업체 선입금 (기사정산금에서 떼어 쿠팡정산 통장에서 바로)
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const ev = async (src) => { const t = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text(); let d = JSON.parse(t); if (typeof d === 'string') d = JSON.parse(d); return d; };
 (async () => {
