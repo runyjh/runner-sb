@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 79ae41e..7040b9e 100644
+index 79ae41e..e0f3712 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -1540,8 +1540,8 @@
@@ -31,13 +31,14 @@ index 79ae41e..7040b9e 100644
        <div class="grow">
          <button class="btn" id="sUpload" title="쿠팡에 올라가는 첫 날(내일 · 오전 10시 마감이 지나면 모레)부터 어드민 업로드용 표를 만듭니다">어드민 업로드<span class="lw"> 테이블</span></button>
          <button class="btn" id="cmOpen" type="button" title="쿠팡 ACM 공유: 신규 입차 · 2주 미입차 후 복귀 (입차 예정일이 잡히면 바로 뜸)">🚚 <span class="lw">신규입차 </span>Commit <b id="cmN" class="al-no" style="display:none"></b></button>
-@@ -5534,6 +5536,9 @@
+@@ -5534,6 +5536,10 @@
      const x = document.createElement('button'); x.type = 'button'; x.className = 'm-x'; x.setAttribute('aria-label', '닫기'); x.textContent = '×';
      bx.insertBefore(x, bx.firstChild);
    });
 +  // (S708) 닫는 단추는 하나만: 창에 보이는 [닫기] · [취소] 가 있으면 자동 ✕ 는 숨김 — 닫는 단추가 하나도 없는 창에만 ✕ 가 남음 (창을 열 때 · 안이 다시 그려질 때 다시 판단)
-+  function mXMark(m) { const x = m.querySelector(':scope > .m-box > .m-x'); if (!x || m.classList.contains('hidden')) return; const off = !!mCloseBtn(m) || Array.from(m.querySelectorAll('button, a.btn')).some((b) => !b.classList.contains('m-x') && /^([✕×]\s*)?(닫기|취소|아니오)(\s*[✕×])?$/.test((b.textContent || '').trim()) && b.getClientRects().length > 0); if (x.hidden !== off) x.hidden = off; }
-+  try { $$('.modal[id]').forEach((m) => { if (!m.querySelector(':scope > .m-box > .m-x')) return; let q = 0; const run = () => { q = 0; mXMark(m); }; mXMark(m); new MutationObserver(() => { if (!q) q = requestAnimationFrame(run); }).observe(m, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] }); }); } catch (e) {}
++  function mXMark(m) { const x = m.querySelector(':scope > .m-box > .m-x'); if (!x || m.classList.contains('hidden')) return; const off = !!mCloseBtn(m) || Array.from(m.querySelectorAll('button, a.btn')).some((b) => !b.classList.contains('m-x') && /^([✕×]\s*)?(닫기|취소)(\s*[✕×])?$/.test((b.textContent || '').trim()) && b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden'); if (x.hidden !== off) x.hidden = off; }
++  try { $$('.modal[id]').forEach((m) => { if (!m.querySelector(':scope > .m-box > .m-x')) return; let q = 0; const run = () => { q = 0; mXMark(m); }; mXMark(m); new MutationObserver((rs) => { if (q || rs.every((r) => r.type === 'attributes' && r.target.classList && (r.target.classList.contains('m-x') || (r.attributeName === 'style' && r.target.classList.contains('m-box'))))) return; q = requestAnimationFrame(run); }).observe(m, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'disabled'] }); }); } catch (e) {} // ✕ 자신의 변화 · 창을 끄는 동안의 위치 변화는 건너뜀
++  window.addEventListener('resize', () => { $$('.modal[id]:not(.hidden)').forEach(mXMark); });
    document.addEventListener('click', (e) => {
      const x = e.target.closest('.m-x'); if (!x) return;
      const m = x.closest('.modal'); if (!m) return;
