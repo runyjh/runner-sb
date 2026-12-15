@@ -15,11 +15,14 @@ try {
   out.s2 = adm_perfList(tk, 16).span;
   adm_perfSave(tk, { year: 2026, wk: 50, file: 'WK50_4주.xlsx', rows: file([47,48,49,50], 50) }); // 같은 최신 주차 · 4주 파일 → 4주
   var L = adm_perfList(tk, 16); out.s3 = L.span; out.weeks = L.weeks;
+  out.r5 = adm_perfSave(tk, { year: 2026, wk: 50, file: 'WK50_고침_2주.xlsx', rows: file([49,50], 50) }); // 몇 주만 든 고침 파일 → 구간 그대로
+  out.s5 = adm_perfList(tk, 16).span;
 } finally { requireAdmin_ = oa; }
 out;`);
   ok(a.r1 && a.r1.ok, '1 6주 파일 저장');
   ok(a.s1 && a.s1.from === '2026-W45' && a.s1.to === '2026-W50', '2 6주 파일 → 평균 구간 W45~W50 ' + JSON.stringify(a.s1));
   ok(a.s2 && a.s2.from === '2026-W45', '3 지난 주차 파일을 다시 올려도 구간 그대로 ' + JSON.stringify(a.s2));
   ok(a.s3 && a.s3.from === '2026-W47' && a.s3.to === '2026-W50', '4 같은 주차 4주 파일 → W47~W50 ' + JSON.stringify(a.s3));
+  ok(a.r5 && a.r5.ok && !a.r5.spanErr && a.s5 && a.s5.from === '2026-W47', '6 2주만 든 고침 파일은 구간을 안 바꿈 ' + JSON.stringify(a.s5));
   ok(a.weeks && a.weeks.length === 8, '5 주차 8개 ' + (a.weeks || []).join(','));
 })();

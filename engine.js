@@ -20776,12 +20776,12 @@ function adm_perfSave(token, p) {
         sh.getRange(r0, 1, add.length, c.__w).setNumberFormat('@').setValues(add.map(toArr));
       }
       SpreadsheetApp.flush();
-      // (S721) 쿠팡 파일의 평균 구간 = 파일에 든 WK 열(4 · 5 · 6주) — 가장 최근 주차 파일일 때만 기억 (지난 파일을 다시 올려도 안 바뀜)
-      const wkL = Object.keys(weeks).sort(), wkTop = cur.reduce(function (m, o) { return o.week > m ? o.week : m; }, '');
-      if (wkL.length && wkL[wkL.length - 1] >= wkTop) { try { appSetPut_('perfSpan', wkL[0] + '~' + wkL[wkL.length - 1], '주간 수행률 표 평균 구간 (가장 최근 쿠팡 파일의 주차 · 자동)'); } catch (e) { /* 표시용 · 실패해도 저장은 됨 */ } }
+      // (S721) 쿠팡 파일의 평균 구간 = 파일에 든 WK 열(4 · 5 · 6주) — 가장 최근 주차 · 4주 이상 파일일 때만 기억 (지난 파일 · 몇 주만 든 고침 파일은 안 바꿈)
+      const wkList = Object.keys(weeks).sort(), latest = wkList[wkList.length - 1], wkTop = cur.reduce(function (m, o) { return o.week > m ? o.week : m; }, '');
+      let spanErr = '';
+      if (wkList.length >= 4 && latest >= wkTop) { try { appSetPut_('perfSpan', wkList[0] + '~' + latest, '주간 수행률 표 평균 구간 (가장 최근 쿠팡 파일의 주차 · 자동)'); } catch (e) { spanErr = String((e && e.message) || e); console.error('perfSpan 저장 실패: ' + spanErr); } }
       rpfBump_();
       // 가장 최근 주차의 3~4등급 · 개선 요청 → 업무스케줄 메모 (주차마다 한 번만)
-      const wkList = Object.keys(weeks).sort(), latest = wkList[wkList.length - 1];
       let memo = null;
       if (latest && perfMemoOn_()) {
         // 업무스케줄에 짧게: '44주차 수행률 업로드 (3~4등급 4 · 개선 요청 1)'
@@ -20790,7 +20790,7 @@ function adm_perfSave(token, p) {
         memo = uploadMemo_(a, Number(latest.slice(6)) + '주차 수행률 업로드', [bad ? '3~4등급 ' + bad : '', imp ? '개선 요청 ' + imp : ''].filter(Boolean).join(' · '), !!(bad || imp));
       }
       logAdmin_(a, '수행률 업로드', wkList.join(', '), '새로 ' + add.length + ' · 바뀜 ' + upd.length + ' · 같음 ' + unchanged + (file ? ' · ' + file : ''));
-      return { ok: true, added: add.length, changed: upd.length, unchanged: unchanged, weeks: wkList, memo: memo };
+      return { ok: true, added: add.length, changed: upd.length, unchanged: unchanged, weeks: wkList, memo: memo, spanErr: spanErr };
     } finally { lock.releaseLock(); }
   });
 }
@@ -20843,7 +20843,7 @@ function adm_perfList(token, weeksN) {
 /** (S721) 평균 구간 { from, to } ('2026-W47') — 아직 기억한 값이 없으면 null (화면은 최근 4주로) */
 function rpfSpan_() {
   const m = /^(\d{4}-W\d{2})~(\d{4}-W\d{2})$/.exec(str_(appSet_().perfSpan));
-  return m ? { from: m[1], to: m[2] } : null;
+  return m && m[1] <= m[2] ? { from: m[1], to: m[2] } : null;
 }
 /** 관리자: 설정 (기사 앱 표시 · 메모 자동) */
 function adm_perfSet(token, f) {

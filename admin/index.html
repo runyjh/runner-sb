@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-64671292","vat":1797376303019,"upd":"S721 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-75e4a9f8","vat":1797376972187,"upd":"S721-2 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1169,7 +1169,7 @@
   .rp-table td.wkc { text-align: center; white-space: nowrap; } .rp-table td.wkc small { display: block; font-size: 10px; color: var(--sub); margin-top: 1px; }
   .rp-table tr.bad td { background: #fff8f0; } .rp-table tr.imp td { background: #fff1f1; }
   .rp-table .spn-end { border-right: 2px solid #64748b; } .rp-table th.spn { background: #eef2f7; }
-  .rp-table tr.grp th { height: 26px; padding: 3px 10px; box-sizing: border-box; text-align: center; font-weight: 700; } .rp-table tr.grp + tr th { top: 26px; } .rp-table tr.grp th.spn { color: #334155; }
+  .rp-table tr.grp th { height: 26px; padding: 3px 10px; box-sizing: border-box; text-align: center; font-weight: 700; white-space: nowrap; } .rp-table tr.grp + tr th { top: 26px; } .rp-table tr.grp th.spn { color: #334155; }
   .rp-adj { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; } .rp-adj.near { background: #fff; color: #b45309; box-shadow: inset 0 0 0 1px #f59e0b; }
   .rp-table td.rc { cursor: pointer; } .rp-table td.rc:hover b { text-decoration: underline; }
   /* 파일 올리기 상자: 끌어다 놓기 + [파일 찾기] */
@@ -10407,10 +10407,12 @@
   const rpCamp = (name) => shortCamp(name).replace(/\s/g, '');
   const rpWkLabel = (w) => 'WK' + Number(String(w).slice(6));
   const rpMd = (d) => d ? Number(String(d).slice(5, 7)) + '/' + Number(String(d).slice(8, 10)) : '';
-  /** (S721) 평균 구간의 첫 주차 — 가장 최근 쿠팡 파일에 든 주차 (모르면 최근 4주) */
-  const rpSpanFrom = () => RP.span && RP.span.to === RP.latest ? RP.span.from : (RP.weeks.slice(-4)[0] || '');
-  /** (S721) 위탁조정: 최근 4주 중 3~4등급 횟수 → 3번 이상 대상 · 2번 임박 */
-  const rpAdjN = (x) => RP.weeks.slice(-4).filter((w) => x.byWeek[w] && x.byWeek[w].grade >= 3).length;
+  /** (S721) 최신 주차부터 거꾸로 이어진 n주 ('2026-W50' …) — 빠진 주차가 있어도 달력대로 */
+  const rpLastWks = (n) => { const m = /^(\d{4})-W(\d{2})$/.exec(RP.latest || ''); if (!m) return []; const out = []; for (let i = 0; i < n; i++) { const t = rpWkBack(+m[1], +m[2], i); out.push(t.year + '-W' + (t.wk < 10 ? '0' : '') + t.wk); } return out; };
+  /** (S721) 평균 구간 주차 수 — 가장 최근 쿠팡 파일에 든 주차 (모르면 4주) */
+  const rpSpanN = () => { if (!RP.span || RP.span.to !== RP.latest) return 4; const L = rpLastWks(12), i = L.indexOf(RP.span.from); return i >= 0 ? i + 1 : 4; };
+  /** (S721) 위탁조정: 최근 4주(달력) 중 3~4등급 횟수 → 3번 이상 대상 · 2번 주의 */
+  const rpAdjN = (x) => rpLastWks(4).filter((w) => x.byWeek[w] && x.byWeek[w].grade >= 3).length;
   const rpAdjTag = (n) => n >= 3 ? '<span class="rp-adj">위탁조정 ' + n + '/4</span>' : n === 2 ? '<span class="rp-adj near">주의 ' + n + '/4</span>' : '';
   function rpIndex() {
     RP.map = new Map();
@@ -10489,8 +10491,8 @@
     const opt = (v, t, cur) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
     const cnt = (g) => lrows.filter((r) => r.grade === g).length;
     const bad = lrows.filter((r) => r.grade >= 3).length, imp = lrows.filter((r) => r.improve).length;
-    const live = [...RP.map.values()].filter((x) => !LN.ended.has(rpKey(x.camp, x.code))), adj = live.filter((x) => rpAdjN(x) >= 3).length, near = live.filter((x) => rpAdjN(x) === 2).length, sf = rpSpanFrom();
-    const sn = wks.filter((w) => w >= sf && w <= lw).length; // 평균 구간 주차 수 (보이는 8주 안)
+    const live = [...RP.map.values()].filter((x) => !LN.ended.has(rpKey(x.camp, x.code))), adj = live.filter((x) => rpAdjN(x) >= 3).length, near = live.filter((x) => rpAdjN(x) === 2).length;
+    const N = rpSpanN(), inSp = new Set(rpLastWks(N)), shown = wks.filter((w) => inSp.has(w)), sn = shown.length, sf = sn && sn < wks.length ? shown[sn - 1] : ''; // 구간 안 보이는 열 · 끝선은 그중 가장 오래된 열 (표 끝이면 선 없음)
     box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="xp-head"><h4 style="margin:0">주간 수행률</h4><span class="xp-sum">' + (lw ? esc(rpWkLabel(lw)) + ' (' + rpMd(lrows[0].from) + '~' + rpMd(lrows[0].to) + ') · 이력 ' + RP.totalWeeks + '주' : '아직 올린 자료가 없습니다') + '</span></div>' +
       (lw ? '<div class="rp-sum"><span>라우트<b>' + lrows.length + '</b></span><span>1등급<b>' + cnt(1) + '</b></span><span>2등급<b>' + cnt(2) + '</b></span><span class="' + (bad ? 'bad' : '') + '">3~4등급<b>' + bad + '</b></span><span class="' + (imp ? 'bad' : '') + '">개선 요청<b>' + imp + '</b></span><span class="' + (adj ? 'bad' : '') + '">위탁조정<b>' + adj + '</b></span><span class="' + (near ? 'warn' : '') + '">주의<b>' + near + '</b></span>' +
         '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' : '') +
@@ -10499,14 +10501,14 @@
         '<select class="inp" id="rpMode" aria-label="보기">' + opt('', '전체', RP.f.mode) + opt('bad', '3~4등급만', RP.f.mode) + opt('imp', '개선 요청만', RP.f.mode) + opt('chg', '등급 바뀐 라우트', RP.f.mode) + opt('adj', '위탁조정 대상만', RP.f.mode) + opt('near', '위탁조정 대상 · 주의', RP.f.mode) + '</select>' +
         '<input class="inp" id="rpQ" placeholder="캠프·라우트 검색" value="' + esc(RP.f.q) + '" autocomplete="off" style="width:150px">' + '<label class="check" style="align-self:center"><input type="checkbox" id="rpEnded"' + (RP.f.ended ? ' checked' : '') + '> 종료 포함</label>' +
         '</div>' +
-      '<div class="table-wrap rt-table rp-table"><table><thead>' + (sn ? '<tr class="grp"><th rowspan="2">캠프</th><th rowspan="2">라우트</th><th rowspan="2">최신 등급</th><th rowspan="2">추세 (8주)</th><th rowspan="2">개선 요청 · 위탁조정</th><th colspan="' + sn + '" class="spn spn-end">최근 ' + sn + '주</th>' + (wks.length > sn ? '<th colspan="' + (wks.length - sn) + '"></th>' : '') + '</tr><tr>' : '<tr><th>캠프</th><th>라우트</th><th>최신 등급</th><th>추세 (8주)</th><th>개선 요청 · 위탁조정</th>') +
-        wks.map((w) => '<th title="' + esc(w) + '" class="' + (w >= sf && w <= lw ? 'spn' : '') + (w === sf ? ' spn-end' : '') + '">' + esc(rpWkLabel(w)) + '</th>').join('') + '</tr></thead><tbody id="rpRows"></tbody></table><div class="empty hidden" id="rpEmpty"></div></div>' +
-      '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">등급: <span class="gr g1">1</span> <span class="gr g2">2</span> 95% 초과 · <span class="gr g3">3</span> <span class="gr g4">4</span> 95% 미만(위탁 조정 대상). 칸의 작은 숫자는 배송 수행률(%). 라우트를 누르면 전체 이력. 매주 쿠팡 파일을 [쿠팡 파일 올리기]로 올리면 이력이 쌓입니다 (같은 주차는 덮어씀 · 한 주 시작은 일요일).</p></div>');
+      '<div class="table-wrap rt-table rp-table"><table><thead>' + (sn ? '<tr class="grp"><th rowspan="2">캠프</th><th rowspan="2">라우트</th><th rowspan="2">최신 등급</th><th rowspan="2">추세 (8주)</th><th rowspan="2">개선 요청 · 위탁조정</th><th colspan="' + sn + '" class="spn' + (sf ? ' spn-end' : '') + '">최근 ' + N + '주</th>' + (wks.length > sn ? '<th colspan="' + (wks.length - sn) + '"></th>' : '') + '</tr><tr>' : '<tr><th>캠프</th><th>라우트</th><th>최신 등급</th><th>추세 (8주)</th><th>개선 요청 · 위탁조정</th>') +
+        wks.map((w) => '<th title="' + esc(w) + '" class="' + (inSp.has(w) ? 'spn' : '') + (w === sf ? ' spn-end' : '') + '">' + esc(rpWkLabel(w)) + '</th>').join('') + '</tr></thead><tbody id="rpRows"></tbody></table><div class="empty hidden" id="rpEmpty"></div></div>' +
+      '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">등급: <span class="gr g1">1</span> <span class="gr g2">2</span> 95% 초과 · <span class="gr g3">3</span> <span class="gr g4">4</span> 95% 미만. 칸의 작은 숫자는 배송 수행률(%). 라우트를 누르면 전체 이력. 매주 쿠팡 파일을 [쿠팡 파일 올리기]로 올리면 이력이 쌓입니다 (같은 주차는 덮어씀 · 한 주 시작은 일요일).</p></div>');
     rpRenderRows();
   }
   function rpRenderRows() {
     const tb = $('#rpRows'); if (!tb) return;
-    const wks = RP.weeks.slice(-8).reverse(), list = rpList(), sf = rpSpanFrom();
+    const wks = RP.weeks.slice(-8).reverse(), list = rpList(), inSp = new Set(rpLastWks(rpSpanN())), shown = wks.filter((w) => inSp.has(w)), sf = shown.length && shown.length < wks.length ? shown[shown.length - 1] : '';
     tb.innerHTML = list.map((x) => {
       const l = x.latest, an = rpAdjN(x);
       const hk = rpKey(x.camp, x.code);
@@ -10760,7 +10762,7 @@
     if (U.kind === 'fk') { const P = U.P; const r = await api('adm_fakeSave', { year: P.year, wk: P.wk, file: U.file, rows: P.rows.map((x) => ({ wk: rpWkBack(P.year, P.wk, x.ago).wk, year: rpWkBack(P.year, P.wk, x.ago).year, wave: x.wave, camp: x.camp, code: x.code, rate: x.perf === '' ? '' : String(x.perf), grade: x.grade })) }); if (!r.ok) throw new Error(r.msg); FK.loaded = false; return cnt(r) + (r.bad ? ' · 3~4등급 ' + r.bad : '') + (r.pushed ? ' · 기사 알림 ' + r.pushed + '건' : ''); }
     if (U.kind === 'wk') { const P = U.P, wk = U.wkv || P.wk, year = U.year || P.year, shift = wk - P.wk;
       const rows = P.rows.map((r) => Object.assign({}, r, rpWkBack(year, wk, r.ago), { perf: r.perf === '' ? '' : String(r.perf), ret: r.ret === '' ? '' : String(r.ret) }));
-      const r = await api('adm_perfSave', { year, wk, file: U.file, rows }); if (!r.ok) throw new Error(r.msg); return cnt(r); }
+      const r = await api('adm_perfSave', { year, wk, file: U.file, rows }); if (!r.ok) throw new Error(r.msg); return cnt(r) + (r.spanErr ? ' · 평균 구간 기억 실패' : ''); }
     if (U.kind === 'sla') { const out = []; for (const B of U.blocks) { const r = await api('adm_slaSave', { from: B.from, to: B.to, file: U.file, vendor: B.vendor, rows: B.rows }); if (!r.ok) throw new Error(r.msg); out.push('~' + slaPd(r.period) + ' ' + cnt(r)); } return out.join(' / '); }
     if (U.kind === 'fb') { const r = await api('adm_fbSave', { file: U.file, blocks: U.blocks.map((x) => ({ kind: x.kind, from: x.from, to: x.to, date: x.date, rows: x.rows })) }); if (!r.ok) throw new Error(r.msg); return cnt(r) + (r.skippedOld ? ' · 더 최신 자료가 있어 건너뜀 ' + r.skippedOld : ''); }
     const P = U.P, ym = U.ym || P.ym, rows = [], push = rpMuPush(U);
@@ -10840,7 +10842,7 @@
     api('adm_perfSave', { year, wk, file: U.file, rows }).then((r) => {
       if (!r.ok) return toast(r.msg);
       rpUpClose(true);
-      toast('수행률을 저장했습니다. 새로 ' + r.added + '줄 · 바뀜 ' + r.changed + '줄 · 같음 ' + r.unchanged + '줄 (' + (r.weeks || []).map(rpWkLabel).join(', ') + ')' + (r.memo ? ' · 업무스케줄에 메모를 적었습니다' : ''));
+      toast('수행률을 저장했습니다. 새로 ' + r.added + '줄 · 바뀜 ' + r.changed + '줄 · 같음 ' + r.unchanged + '줄 (' + (r.weeks || []).map(rpWkLabel).join(', ') + ')' + (r.memo ? ' · 업무스케줄에 메모를 적었습니다' : '') + (r.spanErr ? ' · 평균 구간(최근 N주)은 기억하지 못했습니다' : ''));
       return loadPerf(true).then(() => { if (!rpViewOn()) switchView('perf'); else { RP.tab = 'wk'; rpRender(); } });
     }).catch(() => {}).finally(() => { b.disabled = false; b.textContent = '저장'; });
   });
