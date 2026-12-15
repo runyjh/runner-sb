@@ -54,6 +54,13 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
     ok(t2.open && t2.on === tds[1] && t2.title !== t1.title && t2.rows === +t2.cnt.split(',')[['mi', 'du', 'nov', 'pm', 'yc', 'is', 'nt'].indexOf(tds[1])] && t2.left === tA.left && tA.left === t1.left - 100, '9 탭을 누르면 닫지 않고 그 목록으로 (' + t2.title + ' ' + t2.rows + '줄) · 옮겨 둔 자리 그대로');
     const dz = await p.$('#sChkBox .chk-tb[disabled]'); if (dz) { await dz.click({ force: true }).catch(() => {}); await p.waitForTimeout(200); const t3 = await tabs(); ok(t3.on === tds[1] && t3.open, '10 0건 탭을 눌러도 그대로'); }
   }
+  // 탭 줄의 틈을 끌어도 창이 움직이지 않음 · 다시 그려도(창 크기 바뀜 등) 탭에 있던 초점이 남음
+  const gp = await p.evaluate(() => { const t = document.querySelector('#sChkBox .chk-tabs'), a = t.children[0].getBoundingClientRect(); return { x: a.right + 3, y: a.top + a.height / 2, left: Math.round(document.querySelector('#sChkBox').getBoundingClientRect().left) }; });
+  await p.mouse.move(gp.x, gp.y); await p.mouse.down(); await p.mouse.move(gp.x + 60, gp.y + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500);
+  const g2 = await p.evaluate(() => Math.round(document.querySelector('#sChkBox').getBoundingClientRect().left));
+  ok(g2 === gp.left, '10-2 탭 줄의 틈을 끌어도 창은 그 자리');
+  const ap = await p.evaluate(() => { const on = document.querySelector('#sChkBox .chk-tb.on'); return { pressed: on.getAttribute('aria-pressed'), role: on.getAttribute('role') }; });
+  ok(ap.pressed === 'true' && !ap.role, '10-3 켜진 묶음은 누름 단추로 읽힘');
   await p.click('#sChkBox .trw'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => document.querySelector('#sChkBox').classList.contains('hidden')), '11 줄을 누르면 예전처럼 닫히고 표로 감');
   await p.click('#sChk [data-chk]:not(.zero)').catch(() => {}); await p.waitForTimeout(300);
