@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-39c4dd4a","vat":1797334037481,"upd":"S718-4 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-64671292","vat":1797376303019,"upd":"S721 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1168,6 +1168,9 @@
   .rp-trend i.g1 { height: 18px; background: #12a150; } .rp-trend i.g2 { height: 14px; background: #2f6fed; } .rp-trend i.g3 { height: 9px; background: #f59e0b; } .rp-trend i.g4 { height: 5px; background: #e5484d; } .rp-trend i.g0 { height: 3px; }
   .rp-table td.wkc { text-align: center; white-space: nowrap; } .rp-table td.wkc small { display: block; font-size: 10px; color: var(--sub); margin-top: 1px; }
   .rp-table tr.bad td { background: #fff8f0; } .rp-table tr.imp td { background: #fff1f1; }
+  .rp-table .spn-end { border-right: 2px solid #64748b; } .rp-table th.spn { background: #eef2f7; }
+  .rp-table tr.grp th { height: 26px; padding: 3px 10px; box-sizing: border-box; text-align: center; font-weight: 700; } .rp-table tr.grp + tr th { top: 26px; } .rp-table tr.grp th.spn { color: #334155; }
+  .rp-adj { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; } .rp-adj.near { background: #fff; color: #b45309; box-shadow: inset 0 0 0 1px #f59e0b; }
   .rp-table td.rc { cursor: pointer; } .rp-table td.rc:hover b { text-decoration: underline; }
   /* 파일 올리기 상자: 끌어다 놓기 + [파일 찾기] */
   .updrop { display: flex; align-items: center; gap: 14px; border: 2px dashed #c7d2e0; border-radius: 14px; background: #f8fafc; padding: 14px 18px; margin: 0 0 14px; transition: border-color .12s, background .12s; }
@@ -10399,11 +10402,16 @@
   }
   const lnMark = (row, k) => (row && row._k && row._k !== k ? '<i class="lnm" title="' + esc(lnCodeOf(row._k) + ' 시절 기록') + '">·</i>' : '');
   // ───── 수행률 (쿠팡 주간 '수행률 안내' 파일 · route_perf) ─────
-  const RP = { rows: [], weeks: [], map: new Map(), latest: '', loaded: false, loading: null, drvOn: true, memoOn: true, tab: 'wk', f: { camp: '', mode: '', q: '' } };
+  const RP = { rows: [], weeks: [], map: new Map(), latest: '', span: null, loaded: false, loading: null, drvOn: true, memoOn: true, tab: 'wk', f: { camp: '', mode: '', q: '' } };
   const rpKey = (camp, code) => camp + '|' + code;
   const rpCamp = (name) => shortCamp(name).replace(/\s/g, '');
   const rpWkLabel = (w) => 'WK' + Number(String(w).slice(6));
   const rpMd = (d) => d ? Number(String(d).slice(5, 7)) + '/' + Number(String(d).slice(8, 10)) : '';
+  /** (S721) 평균 구간의 첫 주차 — 가장 최근 쿠팡 파일에 든 주차 (모르면 최근 4주) */
+  const rpSpanFrom = () => RP.span && RP.span.to === RP.latest ? RP.span.from : (RP.weeks.slice(-4)[0] || '');
+  /** (S721) 위탁조정: 최근 4주 중 3~4등급 횟수 → 3번 이상 대상 · 2번 임박 */
+  const rpAdjN = (x) => RP.weeks.slice(-4).filter((w) => x.byWeek[w] && x.byWeek[w].grade >= 3).length;
+  const rpAdjTag = (n) => n >= 3 ? '<span class="rp-adj">위탁조정 ' + n + '/4</span>' : n === 2 ? '<span class="rp-adj near">주의 ' + n + '/4</span>' : '';
   function rpIndex() {
     RP.map = new Map();
     RP.rows.forEach((r) => { const k0 = rpKey(r.camp, r.code), k = lnHead(k0); r._k = k0; if (!RP.map.has(k)) RP.map.set(k, { camp: lnCampOf(k), code: lnCodeOf(k), wave: r.wave, byWeek: {} }); const e = RP.map.get(k); if (!e.byWeek[r.week] || k0 === k) e.byWeek[r.week] = r; });
@@ -10414,7 +10422,7 @@
     if (RP.loaded && !force) return Promise.resolve(RP);
     RP.loading = api('adm_perfList', 16).then((r) => {
       if (!r.ok) { toast(r.msg); return RP; }
-      RP.rows = r.rows || []; RP.weeks = r.weeks || []; RP.drvOn = !!r.drvOn; RP.memoOn = !!r.memoOn; RP.totalWeeks = r.totalWeeks || 0; RP.loaded = true;
+      RP.rows = r.rows || []; RP.weeks = r.weeks || []; RP.drvOn = !!r.drvOn; RP.memoOn = !!r.memoOn; RP.totalWeeks = r.totalWeeks || 0; RP.span = r.span || null; RP.loaded = true;
       if (r.lineage) lnSet(r.lineage);
       rpIndex();
       if ($('#rRows')) { renderRoutes(); renderLnTab(); }
@@ -10460,7 +10468,7 @@
       return Object.assign({ e, latest, prev }, e);
     }).filter((x) => (f.ended || !LN.ended.has(rpKey(x.camp, x.code))) && (!f.camp || x.camp === f.camp) && (!q || (x.camp + x.code).toUpperCase().includes(q)) &&
       (!f.mode || (f.mode === 'bad' && x.latest && x.latest.grade >= 3) || (f.mode === 'imp' && x.latest && x.latest.improve) ||
-        (f.mode === 'chg' && x.latest && x.prev && x.latest.grade !== x.prev.grade)))
+        (f.mode === 'chg' && x.latest && x.prev && x.latest.grade !== x.prev.grade) || (f.mode === 'adj' && rpAdjN(x) >= 3) || (f.mode === 'near' && rpAdjN(x) >= 2)))
       .sort((a, b) => koSort(a.camp, b.camp) || koSort(a.code, b.code));
   }
   function rpRender() {
@@ -10481,29 +10489,31 @@
     const opt = (v, t, cur) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
     const cnt = (g) => lrows.filter((r) => r.grade === g).length;
     const bad = lrows.filter((r) => r.grade >= 3).length, imp = lrows.filter((r) => r.improve).length;
+    const live = [...RP.map.values()].filter((x) => !LN.ended.has(rpKey(x.camp, x.code))), adj = live.filter((x) => rpAdjN(x) >= 3).length, near = live.filter((x) => rpAdjN(x) === 2).length, sf = rpSpanFrom();
+    const sn = wks.filter((w) => w >= sf && w <= lw).length; // 평균 구간 주차 수 (보이는 8주 안)
     box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="xp-head"><h4 style="margin:0">주간 수행률</h4><span class="xp-sum">' + (lw ? esc(rpWkLabel(lw)) + ' (' + rpMd(lrows[0].from) + '~' + rpMd(lrows[0].to) + ') · 이력 ' + RP.totalWeeks + '주' : '아직 올린 자료가 없습니다') + '</span></div>' +
-      (lw ? '<div class="rp-sum"><span>라우트<b>' + lrows.length + '</b></span><span>1등급<b>' + cnt(1) + '</b></span><span>2등급<b>' + cnt(2) + '</b></span><span class="' + (bad ? 'bad' : '') + '">3~4등급<b>' + bad + '</b></span><span class="' + (imp ? 'bad' : '') + '">개선 요청<b>' + imp + '</b></span>' +
+      (lw ? '<div class="rp-sum"><span>라우트<b>' + lrows.length + '</b></span><span>1등급<b>' + cnt(1) + '</b></span><span>2등급<b>' + cnt(2) + '</b></span><span class="' + (bad ? 'bad' : '') + '">3~4등급<b>' + bad + '</b></span><span class="' + (imp ? 'bad' : '') + '">개선 요청<b>' + imp + '</b></span><span class="' + (adj ? 'bad' : '') + '">위탁조정<b>' + adj + '</b></span><span class="' + (near ? 'warn' : '') + '">주의<b>' + near + '</b></span>' +
         '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' : '') +
       '<div class="ptools">' +
         '<select class="inp" id="rpCamp" aria-label="캠프">' + opt('', '캠프 전체', RP.f.camp) + camps.map((c) => opt(c, c, RP.f.camp)).join('') + '</select>' +
-        '<select class="inp" id="rpMode" aria-label="보기">' + opt('', '전체', RP.f.mode) + opt('bad', '3~4등급만', RP.f.mode) + opt('imp', '개선 요청만', RP.f.mode) + opt('chg', '등급 바뀐 라우트', RP.f.mode) + '</select>' +
+        '<select class="inp" id="rpMode" aria-label="보기">' + opt('', '전체', RP.f.mode) + opt('bad', '3~4등급만', RP.f.mode) + opt('imp', '개선 요청만', RP.f.mode) + opt('chg', '등급 바뀐 라우트', RP.f.mode) + opt('adj', '위탁조정 대상만', RP.f.mode) + opt('near', '위탁조정 대상 · 주의', RP.f.mode) + '</select>' +
         '<input class="inp" id="rpQ" placeholder="캠프·라우트 검색" value="' + esc(RP.f.q) + '" autocomplete="off" style="width:150px">' + '<label class="check" style="align-self:center"><input type="checkbox" id="rpEnded"' + (RP.f.ended ? ' checked' : '') + '> 종료 포함</label>' +
         '</div>' +
-      '<div class="table-wrap rt-table rp-table"><table><thead><tr><th>캠프</th><th>라우트</th><th>최신 등급</th><th>추세 (8주)</th><th>개선 요청</th>' +
-        wks.map((w) => '<th title="' + esc(w) + '">' + esc(rpWkLabel(w)) + '</th>').join('') + '</tr></thead><tbody id="rpRows"></tbody></table><div class="empty hidden" id="rpEmpty"></div></div>' +
+      '<div class="table-wrap rt-table rp-table"><table><thead>' + (sn ? '<tr class="grp"><th rowspan="2">캠프</th><th rowspan="2">라우트</th><th rowspan="2">최신 등급</th><th rowspan="2">추세 (8주)</th><th rowspan="2">개선 요청 · 위탁조정</th><th colspan="' + sn + '" class="spn spn-end">최근 ' + sn + '주</th>' + (wks.length > sn ? '<th colspan="' + (wks.length - sn) + '"></th>' : '') + '</tr><tr>' : '<tr><th>캠프</th><th>라우트</th><th>최신 등급</th><th>추세 (8주)</th><th>개선 요청 · 위탁조정</th>') +
+        wks.map((w) => '<th title="' + esc(w) + '" class="' + (w >= sf && w <= lw ? 'spn' : '') + (w === sf ? ' spn-end' : '') + '">' + esc(rpWkLabel(w)) + '</th>').join('') + '</tr></thead><tbody id="rpRows"></tbody></table><div class="empty hidden" id="rpEmpty"></div></div>' +
       '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">등급: <span class="gr g1">1</span> <span class="gr g2">2</span> 95% 초과 · <span class="gr g3">3</span> <span class="gr g4">4</span> 95% 미만(위탁 조정 대상). 칸의 작은 숫자는 배송 수행률(%). 라우트를 누르면 전체 이력. 매주 쿠팡 파일을 [쿠팡 파일 올리기]로 올리면 이력이 쌓입니다 (같은 주차는 덮어씀 · 한 주 시작은 일요일).</p></div>');
     rpRenderRows();
   }
   function rpRenderRows() {
     const tb = $('#rpRows'); if (!tb) return;
-    const wks = RP.weeks.slice(-8).reverse(), list = rpList();
+    const wks = RP.weeks.slice(-8).reverse(), list = rpList(), sf = rpSpanFrom();
     tb.innerHTML = list.map((x) => {
-      const l = x.latest;
+      const l = x.latest, an = rpAdjN(x);
       const hk = rpKey(x.camp, x.code);
-      return '<tr class="' + (l && l.improve ? 'imp' : l && l.grade >= 3 ? 'bad' : '') + '"><td>' + esc(x.camp) + '</td><td class="rc" data-rpc="' + esc(hk) + '"><b class="code">' + esc(x.code) + '</b>' + lnTail(hk) + lnEndTag(hk) + '</td>' +
+      return '<tr class="' + ((l && l.improve) || an >= 3 ? 'imp' : l && l.grade >= 3 ? 'bad' : '') + '"><td>' + esc(x.camp) + '</td><td class="rc" data-rpc="' + esc(hk) + '"><b class="code">' + esc(x.code) + '</b>' + lnTail(hk) + lnEndTag(hk) + '</td>' +
         '<td>' + (l ? grBadge(l.grade) + (l.perf != null ? ' <small>' + l.perf + '%</small>' : '') + (l.stale ? ' <small class="sub" title="최신 주차 파일에 없는 라우트">(' + esc(l.wk) + ')</small>' : '') : '-') + '</td>' +
-        '<td>' + rpTrend(x.camp, x.code, 8) + '</td><td>' + (l && l.improve ? '<span class="gr-imp">개선 요청</span>' : '') + '</td>' +
-        wks.map((w) => { const r = x.byWeek[w]; return '<td class="wkc">' + (r ? lnMark(r, hk) + grBadge(r.grade) + (r.perf != null ? '<small>' + r.perf + '%</small>' : '') : '<span class="sub">-</span>') + '</td>'; }).join('') + '</tr>';
+        '<td>' + rpTrend(x.camp, x.code, 8) + '</td><td>' + (l && l.improve ? '<span class="gr-imp">개선 요청</span> ' : '') + rpAdjTag(an) + '</td>' +
+        wks.map((w) => { const r = x.byWeek[w]; return '<td class="wkc' + (w === sf ? ' spn-end' : '') + '">' + (r ? lnMark(r, hk) + grBadge(r.grade) + (r.perf != null ? '<small>' + r.perf + '%</small>' : '') : '<span class="sub">-</span>') + '</td>'; }).join('') + '</tr>';
     }).join('');
     const em = $('#rpEmpty'); em.classList.toggle('hidden', !!list.length);
     em.textContent = RP.rows.length ? '조건에 맞는 라우트가 없습니다.' : '올린 수행률 자료가 없습니다. [쿠팡 파일 올리기]로 쿠팡 파일을 올려 주세요.';
