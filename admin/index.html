@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4b827f02","vat":1797307234278,"upd":"S714 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d6b53554","vat":1797307599328,"upd":"S714 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7085,6 +7085,7 @@
       if (x.status === '승인') return x.issueGone ? '<span class="eo-bd no" title="이슈 관리에서 지워졌습니다">이슈 지워짐</span>' + b('ok', '다시 이슈 만들기', 'pri') + b('undo', '되돌리기')
         : '<span class="eo-bd ok">이슈 등록됨</span>' + who + b('undo', '되돌리기');
       if (x.status === '제외') return '<span class="eo-bd">제외</span>' + who + b('undo', '되돌리기');
+      if (x.status && x.status !== '대기') return '<span class="eo-bd">' + esc(x.status) + '</span>';
       if (!closedOf[x.date]) return '<span class="eo-bd" title="근무일 20:00 마감 뒤 처리 (그 전엔 기사가 고칠 수 있음)">마감 전</span>';
       return '<span class="eo-bd wait">처리 대기</span>' + b('ok', '이슈 만들기', 'pri') + b('no', '제외');
     };
@@ -7125,7 +7126,7 @@
     $('#eoRows').innerHTML = html || '<tr><td colspan="8" class="sub">' + (all.length ? '조건에 맞는 기사가 없습니다.' : '이 기간 기사스케줄에 근무자가 없습니다.') + '</td></tr>';
     // 위 칸 (누르면 그 기사만 · 다시 누르면 전체)
     const cnt = (k) => all.filter(EO_CHIP[k]), items = [].concat(...EOA.days.map((d) => d.items));
-    const adjW = items.filter((x) => x.kind === '물량조율' && (x.status === '대기' || !x.status) && closedOf[x.date]).length;
+    const adjW = items.filter((x) => x.kind === '물량조율' && (x.status === '대기' || (x.status === '승인' && x.issueGone)) && closedOf[x.date]).length;
     const L = cnt('work'), D = cnt('done'), M = cnt('miss'), C = cnt('co'), A = cnt('adj'), X = cnt('ex');
     const sumDays = (arr, f) => arr.reduce((a, o) => a + f(o), 0);
     const chipB = (k, label, inner) => '<button type="button" class="eo-chip k-' + k + (chip === k && k !== 'all' ? ' on' : '') + '" data-eoc="' + k + '">' + label + inner + '</button>';
@@ -7432,7 +7433,8 @@
     const done = () => {
       $('#isMTitle').textContent = x ? (isUnsetOf(x) ? '사유 입력' : '이슈 수정') : IS.eod ? '마감보고 물량조율 → 이슈 등록 (승인)' : '이슈 등록';
       $('#isMDrv').innerHTML = '<option value="">기사 선택</option>' + IS.drivers.map((d) => '<option value="' + esc(d.id) + '">' + esc(d.name) + (d.camp ? ' · ' + esc(shortCampSafe(d.camp)) : '') + '</option>').join('') +
-        (x && !IS.drivers.some((d) => d.id === x.driverId) ? '<option value="' + esc(x.driverId) + '">' + esc(x.name) + '</option>' : '');
+        (x && !IS.drivers.some((d) => d.id === x.driverId) ? '<option value="' + esc(x.driverId) + '">' + esc(x.name) + '</option>' : '') +
+        (IS.eod && !IS.drivers.some((d) => d.id === IS.eod.driverId) ? '<option value="' + esc(IS.eod.driverId) + '">' + esc(IS.eod.name) + '</option>' : ''); // (S714 검토) 목록에 없는 기사(퇴사 등)도
       $('#isMDrv').value = x ? x.driverId : (preset && preset.driverId) || IS.drv || '';
       // (S328) 고칠 때는 기사를 못 바꿈 — 바꿔 저장하면 새 기사 칸만 바뀌고 예전 기사 칸은 이슈 값(미입차 등)으로 남아 되돌릴 길이 없었음 (지우고 새로 등록)
       $('#isMDrv').disabled = !!x; $('#isMDrv').title = x ? '기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요' : '';

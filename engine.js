@@ -9476,6 +9476,7 @@ function adm_schIssueSave(token, o) {
       schIssueHeadFix_(sh);
       const eodIt = o.eodItem ? eodAdjCheck_(o.eodItem, drv.id, date) : null; // (S714) 마감보고 물량조율 승인 = 이 이슈 저장과 한 번에
       if (eodIt && result !== '물량조율') fail_('마감보고 물량조율은 결과를 물량조율로 저장해 주세요.');
+      if (eodIt && parseYmd_(o.end) && ymd_(parseYmd_(o.end)) !== date) fail_('마감보고 물량조율은 그 근무일 하루만 이슈로 만들 수 있습니다.');
       const list = schIssues_();
       let hit = o.id ? list.filter(function (x) { return x.id === str_(o.id); })[0] : null;
       if (o.id && !hit) fail_('이미 지워진 이슈입니다. 새로고침해 주세요.');
@@ -9531,11 +9532,12 @@ function adm_schIssueSave(token, o) {
         });
       }
       issWriteRow_(sh, next);
-      if (eodIt) eodAdjLink_(eodIt, a, next.id);
       delRows.sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
       // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
       if (re.issues.length) { trim.changed = trim.changed.concat(re.issues); sync.cells = (sync.cells || []).concat(re.cells); }
+      // (S714) 마감보고 물량조율 승인 연결은 이슈 · 칸 쓰기를 다 마친 맨 끝에 (같은 날 앞서 승인한 줄의 이슈가 바뀌거나 지워졌으면 그 줄도 이 이슈로)
+      if (eodIt) eodAdjLink_(eodIt, a, next.id, trim.removed);
       if (trim.changed.length || trim.removed.length) logAdmin_(a, '스케줄 이슈 겹침 정리', drv.name + ' ' + date + (end !== date ? '~' + end : ''), '줄임 ' + trim.changed.length + ' · 지움 ' + trim.removed.length);
       logAdmin_(a, hit ? '스케줄 이슈 수정' : '스케줄 이슈 기록', drv.name + ' ' + date + (end !== date ? '~' + end : ''), (result ? result + (cut ? '(' + cut + ')' : '') + ' · ' : '') + kind + (reason ? ' · ' + reason : '') + (sync.cells.length ? ' · 스케줄 ' + sync.cells.length + '칸' : ''));
       return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a) }; /* (S511) */
@@ -12984,11 +12986,23 @@ function eodAdjCheck_(itemId, drvId, date) {
   if (x.kind !== EOD_KIND.ADJ) fail_('물량조율 줄만 이슈로 승인할 수 있습니다.');
   if (x.driverId !== str_(drvId) || x.date !== date) fail_('마감보고 줄과 기사 · 날짜가 다릅니다. 기사와 시작일을 바꾸지 말고 저장해 주세요.');
   if (x.status === EOD_ST.NO) fail_('제외한 줄입니다. 먼저 되돌려 주세요.');
+  // (S714 검토) 이미 승인된 줄은 연결된 이슈가 지워졌을 때만 다시 승인 (두 사람이 같은 줄을 열어 덮어쓰지 않게)
+  if (x.status === EOD_ST.OK && x.issueId && schIssues_().some(function (i) { return i.id === x.issueId; })) fail_('이미 승인된 줄입니다. 마감보고를 새로고침해 주세요.');
+  if (x.status !== EOD_ST.WAIT && x.status !== EOD_ST.OK) fail_('처리할 수 없는 상태(' + x.status + ')입니다. 새로고침해 주세요.');
   if (!eodClosed_(x.date)) fail_('근무일 20:00 마감 뒤에 승인할 수 있습니다 (기사가 아직 고칠 수 있음).');
   return x;
 }
-function eodAdjLink_(x, a, issueId) {
-  writeFields_(SH.EODI, x._row, { status: EOD_ST.OK, issueId: str_(issueId), doneBy: str_(a.name), doneAt: nowText_() });
+/** 승인 연결 — 이 줄 + (같은 기사 · 같은 날) 승인된 다른 물량조율 줄 중 이번 저장으로 바뀌거나 지워진 이슈를 가리키던 줄은 새 이슈로 옮김
+ *  (같은 날 물량조율이 두 줄이면 이슈는 하나: 겹치는 이슈는 이슈 저장이 합치거나 지우므로 연결도 따라감 · 예전 이슈가 지워져 「이슈 지워짐」이 번갈아 생기지 않게) */
+function eodAdjLink_(x, a, issueId, goneIds) {
+  const now = nowText_(), gone = {}; (goneIds || []).forEach(function (id) { if (id) gone[id] = 1; });
+  writeFields_(SH.EODI, x._row, { status: EOD_ST.OK, issueId: str_(issueId), doneBy: str_(a.name), doneAt: now });
+  let moved = 0;
+  readAll_(SH.EODI).forEach(function (o) {
+    if (o.id === x.id || o.kind !== EOD_KIND.ADJ || o.status !== EOD_ST.OK || o.driverId !== x.driverId || o.date !== x.date || !o.issueId || !gone[o.issueId] || o.issueId === str_(issueId)) return;
+    writeFields_(SH.EODI, o._row, { issueId: str_(issueId), doneBy: str_(a.name), doneAt: now }); moved++;
+  });
+  return moved;
 }
 /**
  * (S714) 관리자: 물량조율 줄 제외 · 되돌리기 — act = 'no' (제외) | 'undo' (승인 · 제외를 대기로)
@@ -13009,7 +13023,7 @@ function adm_eodAdjSet(token, itemId, act) {
         if (!eodClosed_(x.date)) fail_('근무일 20:00 마감 뒤에 처리할 수 있습니다 (기사가 아직 고칠 수 있음).');
         writeFields_(SH.EODI, x._row, { status: EOD_ST.NO, issueId: '', doneBy: str_(a.name), doneAt: nowText_() });
       } else {
-        if (x.status === EOD_ST.WAIT) fail_('이미 대기 중인 줄입니다. 새로고침해 주세요.');
+        if (x.status !== EOD_ST.OK && x.status !== EOD_ST.NO) fail_('승인 · 제외한 줄만 되돌릴 수 있습니다. 새로고침해 주세요.');
         writeFields_(SH.EODI, x._row, { status: EOD_ST.WAIT, issueId: '', doneBy: '', doneAt: '' });
       }
       logAdmin_(a, act === 'no' ? '마감보고 물량조율 제외' : '마감보고 물량조율 되돌림', x.name + ' ' + x.date, x.route + (x.issueId && act === 'undo' ? ' · 이슈 ' + x.issueId + ' 는 그대로' : ''));

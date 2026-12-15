@@ -64,4 +64,17 @@ t(!call('adm_eodAdjSet', [tok, A.id, 'no']).ok, '15 승인된 줄은 바로 제�
 t(!call('adm_eodAdjSet', ['bad', A.id, 'undo']).ok, '16 관리자만');
 const plain = call('adm_schIssueSave', [tok, { driverId: D['박하늘'], date: '2026-12-09', result: '미입차', kind: '질병', reason: 'x', force: true }]);
 t(plain.ok, '17 마감보고와 무관한 이슈 저장은 그대로 ' + (plain.msg || ''));
+// (S714 검토) 이미 승인(이슈 살아 있음)된 줄 다시 승인 막음 · 하루만
+t(!call('adm_schIssueSave', [tok, { driverId: D['김러너'], date: '2026-12-08', result: '물량조율', cut: 'D2', kind: '캠프요청', reason: 'x', eodItem: A.id, force: true }]).ok, '18 승인된 줄(이슈 있음) 다시 승인 막음');
+t(!call('adm_schIssueSave', [tok, { driverId: D['박하늘'], date: '2026-12-08', end: '2026-12-09', result: '물량조율', cut: 'D1', kind: '캠프요청', reason: 'x', eodItem: B.id, force: true }]).ok, '19 여러 날로는 승인 못 함');
+// 같은 기사 · 같은 날 물량조율 두 줄: 두 번째 승인이 첫 이슈를 대신하면 첫 줄도 새 이슈로 따라감 (이슈 지워짐 번갈아 생기지 않음)
+t(call('adm_schIssueDel', [tok, plain.issue.id]).ok, '19b 미입차 이슈 지움 (칸 되돌림)');
+clock('2026-12-09T08:00:00');
+t(call('api_eodSave', [TB, { date: '2026-12-09', qty: 100, items: [{ kind: '물량조율', route: '405A' }, { kind: '물량조율', route: '405B' }] }]).ok, '20 박하늘 12/9 물량조율 두 줄');
+clock('2026-12-10T10:00:00');
+const two = call('adm_eodDay', [tok, '2026-12-09']).items.filter((x) => x.name === '박하늘');
+const i1 = call('adm_schIssueSave', [tok, { driverId: D['박하늘'], date: '2026-12-09', result: '물량조율', cut: '405A (D1)', kind: '캠프요청', reason: 'a', eodItem: two[0].id, force: true }]);
+const i2 = call('adm_schIssueSave', [tok, { driverId: D['박하늘'], date: '2026-12-09', result: '물량조율', cut: '405AB (D1)', kind: '캠프요청', reason: 'b', eodItem: two[1].id, force: true }]);
+const two2 = call('adm_eodDay', [tok, '2026-12-09']).items.filter((x) => x.name === '박하늘');
+t(i1.ok && i2.ok && two2.every((x) => x.status === '승인' && x.issueId === i2.issue.id && !x.issueGone), '21 두 줄 모두 새 이슈 하나에 연결 ' + JSON.stringify(two2.map((x) => [x.issueId, x.issueGone])) + ' ' + (i1.msg || '') + (i2.msg || ''));
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
