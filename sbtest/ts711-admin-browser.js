@@ -1,0 +1,60 @@
+// (S711) 관리자 마감보고: 칸을 누르면 그 기사만 · 2주 기간 보기 (기사별 한 줄 · 펼치기) · 「미제출만」 체크 없음
+//  사용: SB_OUT=<SB_URL 로 만든 폴더> node sbtest/_uisrv.js 를 켠 뒤 node sbtest/ts711-admin-browser.js
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1500, height: 1000 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200))); p.on('dialog', (d) => d.accept());
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
+  const setup = await ev(p, `var oa = requireAdmin_; requireAdmin_ = function () { return { name: '시험', id: 'a1' }; }; var out = {};
+    try { if (!adminByLogin_('boss')) appendObj_(SH.ADMINS, { id: 'A9', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() });
+      adm_appCfgSet('x', { menu: { eod: true } });
+      var D = readAll_(SH.DRIVERS).filter(function (o) { return o.status === '승인'; }).slice(0, 3), t = todayText_(), ds = [addDaysText_(t, -3), addDaysText_(t, -2), addDaysText_(t, -1)], cells = [];
+      ds.forEach(function (d) { cells.push({ row: D[0].id, date: d, value: '200AB', old: '' }); cells.push({ row: D[1].id, date: d, value: '201AB', old: '' }); cells.push({ row: D[2].id, date: d, value: '휴무', old: '' }); });
+      adm_schSave('x', cells);
+      ds.forEach(function (d, i) { appendObj_(SH.EOD, { id: 'ER' + i, date: d, driverId: D[0].id, name: D[0].name, login: D[0].loginId, campId: '', camp: '', routes: '200AB', qty: String(200 + i), memo: '', routeDiff: '', at: d + ' 07:10:00', upAt: '', edits: '0' }); });
+      appendObj_(SH.EOD, { id: 'ERB', date: ds[0], driverId: D[1].id, name: D[1].name, login: D[1].loginId, campId: '', camp: '', routes: '201AB', qty: '150', memo: '', routeDiff: '', at: ds[0] + ' 07:20:00', upAt: '', edits: '0' });
+      appendObj_(SH.EODI, { id: 'EI1', reportId: 'ER1', date: ds[1], kind: '물량조율', driverId: D[0].id, name: D[0].name, login: '', ownerId: '', owner: '', manual: '', route: '200A', qty: '', ack: '', ackAt: '', status: '대기', at: ds[1] + ' 07:10:00', upAt: '' });
+      out = { a: D[0].name, b: D[1].name, ds: ds }; } catch (e) { out.err = String(e.stack || e).slice(0, 300); } finally { requireAdmin_ = oa; } JSON.stringify(out);`);
+  console.log('setup:', String(setup).slice(0, 300)); let S = JSON.parse(setup); if (typeof S === 'string') S = JSON.parse(S); if (S.err) console.log('setup', S.err);
+  await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(6000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  await p.evaluate(() => document.querySelector('.nav a[data-view="eod"]').click()); await p.waitForTimeout(2500);
+  ok(!(await p.$('#eoMissOnly')), '1 「미제출만」 체크 없음');
+  // 하루 보기: 어제 (A 제출 · B 미제출)
+  await p.evaluate((d) => { const i = document.querySelector('#eoDate'); i.value = d; i.dispatchEvent(new Event('change')); }, S.ds[2]); await p.waitForTimeout(2500);
+  let s = await p.$eval('#eoSum', (x) => x.innerText.replace(/\s+/g, ' '));
+  ok(/근무\s*2명/.test(s) && /제출\s*1명/.test(s) && /미제출\s*1명/.test(s), '2 하루: 근무 2 · 제출 1 · 미제출 1 (' + s + ')');
+  await p.click('#eoSum button[data-eoc="miss"]'); await p.waitForTimeout(300);
+  let names = await p.$$eval('#eoRows tr td:nth-child(2) b', (L) => L.map((x) => x.textContent).join(','));
+  ok(names === S.b && await p.$eval('#eoSum button[data-eoc="miss"]', (x) => x.classList.contains('on')), '3 「미제출」 칸을 누르면 그 기사만 (색 채움) ' + names);
+  await p.click('#eoSum button[data-eoc="miss"]'); await p.waitForTimeout(300);
+  names = await p.$$eval('#eoRows tr td:nth-child(2) b', (L) => L.map((x) => x.textContent).join(','));
+  ok(names.split(',').length === 2, '4 다시 누르면 전체 ' + names);
+  // 2주 보기
+  await p.click('#eoMode button[data-m="2w"]'); await p.waitForTimeout(3000);
+  s = await p.$eval('#eoSum', (x) => x.innerText.replace(/\s+/g, ' '));
+  const rng = await p.$eval('#eoRange', (x) => x.textContent);
+  ok(/~/.test(rng), '5 2주: 기간 표시 ' + rng);
+  ok(/미제출\s*1명\s*\(2건\)/.test(s) && /물량조율 －\s*1명\s*\(1건\)/.test(s), '6 2주 칸: 미제출 1명(2건) · 물량조율 1명(1건) (' + s + ')');
+  const g = await p.$$eval('#eoRows tr.eo-grp', (L) => L.map((x) => x.innerText.replace(/\s+/g, ' ')));
+  ok(g.length === 2 && g.some((x) => x.includes(S.a) && /3일 · 3 · 0/.test(x) && /603건/.test(x)), '7 기사별 한 줄: 근무 3 · 제출 3 · 미제출 0 · 합계 603건 ' + JSON.stringify(g));
+  await p.click('#eoRows tr.eo-grp >> nth=0'); await p.waitForTimeout(300);
+  const subs = await p.$$eval('#eoRows tr.eo-sub', (L) => L.length);
+  ok(subs >= 4, '8 줄을 누르면 날짜별로 펼침 (' + subs + '줄)');
+  await p.click('#eoSum button[data-eoc="adj"]'); await p.waitForTimeout(300);
+  names = await p.$$eval('#eoRows tr.eo-grp td:nth-child(2) b', (L) => L.map((x) => x.textContent).join(','));
+  ok(names === S.a, '9 「물량조율」 칸 → 그 기사만 ' + names);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/eod_2w.png' });
+  await p.click('#eoMode button[data-m="stl"]'); await p.waitForTimeout(3000);
+  const r2 = await p.$eval('#eoRange', (x) => x.textContent);
+  ok(/26\(.\) ~ .*25\(.\)/.test(r2), '10 정산 기간 26일~25일 ' + r2);
+  await p.click('#eoMode button[data-m="month"]'); await p.waitForTimeout(3000);
+  ok(/\/1\(.\) ~/.test(await p.$eval('#eoRange', (x) => x.textContent)), '11 한 달 = 1일부터');
+  ok(!errs.length, '12 화면 오류 없음 ' + errs.join(' | '));
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
