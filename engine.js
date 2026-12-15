@@ -1453,7 +1453,7 @@ function adm_bankSave(token, p) {
             if (i >= 0) { if (!stlYes_(pay[i].checked)) { pay[i].checked = 'Y'; pay[i].date = x.date; pay[i].memo = str_(pay[i].memo) || '통장 내역 자동'; touched = true; res.pay++; } }
             else { pay.push({ month: m, acct: x.id, name: '', checked: 'Y', date: x.date, memo: '통장 내역 자동' }); touched = true; res.pay++; }
           });
-          if (touched) stlWriteAll_('stl_pay', pay.map(function (x) { return { month: x.month, acct: x.acct, name: x.name, checked: x.checked, date: x.date, memo: x.memo, inv: x.inv, invAmt: x.invAmt, invDate: x.invDate, invNo: x.invNo }; })); /* (S463) 계산서 대조 칸도 그대로 넘김 — 예전: 6칸만 넘겨 표 전체의 계산서 발행 · 홈택스 합계 · 작성일자 · 승인번호가 빈칸이 됨 */
+          if (touched) stlWriteAll_('stl_pay', pay.map(function (x) { return { month: x.month, acct: x.acct, name: x.name, checked: x.checked, date: x.date, memo: x.memo, inv: x.inv, invAmt: x.invAmt, invDate: x.invDate, invNo: x.invNo, pre: x.pre }; })); /* (S718) 15일 선지급 표시도 그대로 */ /* (S463) 계산서 대조 칸도 그대로 넘김 — 예전: 6칸만 넘겨 표 전체의 계산서 발행 · 홈택스 합계 · 작성일자 · 승인번호가 빈칸이 됨 */
         });
       }
       // 4) 쿠팡 입금 확인 (stl_fund '쿠팡 입금' 줄: 금액·날짜·완료)
@@ -22971,7 +22971,7 @@ const STL_TABS = {
   stl_camps: { kind: '구분', camp: '캠프명', name: '기사', acct: '정산 아이디', basis: '보험 기준', expense: '경비공제율', san: '산재율', goy: '고용율', runner: '러너 부담률', sanOn: '산재 ON/OFF', goyOn: '고용 ON/OFF', memo: '메모' },
   stl_kinds: { raw: '쿠팡 구분 값', std: '표준 분류' },
   stl_config: { label: '항목', value: '값', desc: '설명' },
-  stl_pay: { month: '정산월', acct: '정산 아이디', name: '명의자', checked: '입금체크', date: '입금일', memo: '메모', inv: '계산서 발행', invAmt: '홈택스 합계', invDate: '작성일자', invNo: '승인번호' },
+  stl_pay: { month: '정산월', acct: '정산 아이디', name: '명의자', checked: '입금체크', date: '입금일', memo: '메모', inv: '계산서 발행', invAmt: '홈택스 합계', invDate: '작성일자', invNo: '승인번호', pre: '15일 선지급' }, // (S718) pre = 체크할 때 15일 선지급(쿠팡정산 통장)이었으면 Y · 20일(기사정산 통장)이면 N · 빈칸 = 예전 기록 (지금 설정으로 판단)
   stl_close: { month: '정산월', at: '마감일시', admin: '관리자' },
   // 정산서 탭 확인 필요에서 [확인함]으로 그 달만 숨긴 항목
   stl_ack: { month: '정산월', kind: '구분', key: '대상', memo: '내용', at: '처리일시', admin: '관리자' },
@@ -26159,14 +26159,17 @@ function stlYongIds_(sum, month, early) {
 }
 /** (S718) 인건비 줄 아래 직원별 계좌 · 금액 = 이 달 실지급 (급여대장 → 없으면 직원 탭 월 급여 − 원천세) */
 function stlStaffAccts_(month, pnl) {
-  const payBy = {}; payRowsOf_(month).forEach(function (x) { payBy[x.name] = x; });
+  const payBy = {}; payRowsOf_(month).forEach(function (x) { payBy[str_(x.name)] = x; });
   const out = [], seen = {};
-  stlRead_('stl_staff').forEach(function (r) {
+  const rows = stlRead_('stl_staff').map(function (r) { return Object.assign({}, r, { name: str_(r.name) }); });
+  // 같은 이름이 여러 줄(계좌 · 급여 변경 이력)이면 그 달에 해당하는 줄을 먼저 (지난 계좌로 보내지 않게)
+  rows.filter(function (r) { return stlActiveIn_(r, month); }).concat(rows.filter(function (r) { return !stlActiveIn_(r, month); })).forEach(function (r) {
     if (!r.name || seen[r.name]) return;
     const p = payBy[r.name];
+    if (!p && !stlActiveIn_(r, month)) return;
     let net = 0;
     if (p) { if (payEmpty_(p)) return; net = p.net; }
-    else { const pay = stlR0_(stlNum_(r.pay)); if (!pay || !stlActiveIn_(r, month)) return; net = pay - stlWht_(pay, r.taxRate); }
+    else { const pay = stlR0_(stlNum_(r.pay)); if (!pay) return; net = pay - stlWht_(pay, r.taxRate); }
     seen[r.name] = 1;
     out.push({ name: r.name, net: net, acct: { bank: str_(r.bank), account: r.account ? fmtAccount_(r.account, r.bank) : '', holder: str_(r.holder || r.name) } });
   });
@@ -26207,9 +26210,15 @@ function stlFund_(month) {
   };
   const items = [];
   let used = 0;
+  // (S718) 용차업체 선입금 줄: 쿠팡정산 통장에서 업체로 바로 · 완료 = 업체 모두 입금확인 체크 (날짜는 마지막 지급일)
+  const pushYong = function () {
+    const yk = Object.keys(yong), yd = yk.length > 0 && yk.every(function (k) { return !!yong[k].checked; });
+    used += yongNet;
+    items.push({ key: 'yong', label: '용차업체 선입금', bank: source, plan: yongNet, amt: yongNet, adj: false, done: yd, date: yd ? yk.map(function (k) { return yong[k].payDate || ''; }).sort().pop() : '', memo: '', desc: '용차업체 정산금 · 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 업체로 바로 (입금확인에서 체크하면 같이 체크됨)', rule: '' });
+  };
   STL_FUND_ITEMS.forEach(function (f) {
     if (f[0] === 'rest') return;
-    if (f[0] === 'early' && !earlyNet) return; // 선지급 기사가 없으면 줄 없음
+    if (f[0] === 'early' && !earlyNet) { if (yongNet) pushYong(); return; } // 선지급 기사가 없으면 줄 없음 (용차업체 선입금은 그 자리에)
     const a = alloc[f[1]] || {}, r = rows[f[1]] || {};
     // (S657) 인건비를 쿠팡정산 통장에서 바로 지급하면 실제로 나가는 돈 = 실지급 (원천세 · 직원 4대보험은 다음 달 10일 세금 일정에서) · 인건비 통장으로 옮기면 세전 그대로 (그 통장에서 실지급 + 10일 납부)
     const bk = a.bank || roleBank(f[2]), staffDirect = f[0] === 'staff' && (!bk || bk === source);
@@ -26227,17 +26236,8 @@ function stlFund_(month) {
     if (f[0] === 'owner' && bk === source) it.acct = stlAcctOfBank_(banks, roleBank('대표'));
     if (f[0] === 'early' || (f[0] === 'staff' && staffDirect)) it.acct = null;
     items.push(it);
-    if (f[0] === 'early' && yongNet) { // (S718) 용차업체 선입금: 운영자 선지급 바로 아래 · 쿠팡정산 통장에서 업체로 바로
-      const yk = Object.keys(yong), yd = yk.length > 0 && yk.every(function (k) { return !!yong[k].checked; });
-      used += yongNet;
-      items.push({ key: 'yong', label: '용차업체 선입금', bank: source, plan: yongNet, amt: yongNet, adj: false, done: yd, date: yd ? (yong[yk[0]].payDate || '') : '', memo: '', desc: '용차업체 정산금 · 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 업체로 바로 (입금확인에서 체크하면 같이 체크됨)', rule: '' });
-    }
+    if (f[0] === 'early' && yongNet) pushYong(); // (S718) 용차업체 선입금: 운영자 선지급 바로 아래
   });
-  if (yongNet && !earlyNet) { // 운영자 선지급 줄이 없으면 맨 앞에
-    const yk = Object.keys(yong), yd = yk.length > 0 && yk.every(function (k) { return !!yong[k].checked; });
-    used += yongNet;
-    items.unshift({ key: 'yong', label: '용차업체 선입금', bank: source, plan: yongNet, amt: yongNet, adj: false, done: yd, date: yd ? (yong[yk[0]].payDate || '') : '', memo: '', desc: '용차업체 정산금 · 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 업체로 바로 (입금확인에서 체크하면 같이 체크됨)', rule: '' });
-  }
   // 가불금 상환: 이 달 정산에서 공제된 상환금은 원래 가불을 내준 통장으로 되돌려 넣기 (지급 통장별 한 줄)
   const advBy = {}; stlRead_('stl_advance').forEach(function (a) { advBy[a._row] = a; });
   const advAmt = {};
@@ -26261,7 +26261,7 @@ function stlFund_(month) {
   items.push({ key: 'rest', label: '유보금 (나머지)', bank: ra.bank || roleBank('유보금'), acct: stlAcctOfBank_(banks, ra.bank || roleBank('유보금')), plan: restPlan, amt: str_(rr.amt) !== '' ? stlNum_(rr.amt) : restPlan, adj: str_(rr.amt) !== '', done: stlYes_(rr.done), date: rr.date || '', memo: rr.memo || '', desc: STL_FUND_ITEMS[STL_FUND_ITEMS.length - 1][3], rule: '' });
   return { month: month, closed: !!sum.closed, source: source, deposit: deposit, items: items, used: used, base: base, pnlNet: pnl.net, dates: sum.dates || {}, earlyPay: stlCfg_().earlyPay, early: Object.keys(early).map(function (k) { return { id: k, name: early[k].name, net: early[k].net, checked: !!early[k].checked, payDate: early[k].payDate || '', acct: stlAcctOfGroup_(early[k], D, V) }; }),
     yong: Object.keys(yong).map(function (k) { return { id: k, name: yong[k].name, net: yong[k].net, checked: !!yong[k].checked, payDate: yong[k].payDate || '', acct: stlAcctOfGroup_(yong[k], D, V) }; }), // (S718)
-    srcAcct: stlAcctOfBank_(banks, source), depAcct: stlAcctOfBank_(banks, source), staffList: stlStaffAccts_(month, pnl) };
+    depAcct: stlAcctOfBank_(banks, source), staffList: stlStaffAccts_(month, pnl) };
 }
 /** 통장별 움직임: 기초잔액 · 직접 입출금 · 자금배분 완료 · 입금확인(기사 지급) */
 function stlBankMoves_() {
@@ -26304,7 +26304,7 @@ function stlBankMoves_() {
     const net = {}, early = stlPrepayIds_(res.summary, m); // (S718) 용차업체 선입금도 쿠팡정산 통장에서
     (res.summary.drivers || []).forEach(function (d) { net[d.id] = d.net; });
     const byDate = {}, byDateE = {};
-    payByMonth[m].forEach(function (p) { const id = stlLogin_(p.acct), k = stlYmd_(p.date) || (early[id] ? (res.summary.dates || {}).coupang : (res.summary.dates || {}).pay) || ''; const v = net[id] || 0; if (!v) return; const B = early[id] ? byDateE : byDate; const o = B[k] || (B[k] = { n: 0, amt: 0 }); o.n++; o.amt += v; });
+    payByMonth[m].forEach(function (p) { const id = stlLogin_(p.acct), isPre = p.pre === 'Y' ? true : p.pre === 'N' ? false : !!early[id]; /* (S718) 체크할 때 남긴 통장이 먼저 */ const k = stlYmd_(p.date) || (isPre ? (res.summary.dates || {}).coupang : (res.summary.dates || {}).pay) || ''; const v = net[id] || 0; if (!v) return; const B = isPre ? byDateE : byDate; const o = B[k] || (B[k] = { n: 0, amt: 0 }); o.n++; o.amt += v; });
     Object.keys(byDate).forEach(function (k) { add(k, drvBank, -byDate[k].amt, Number(m.slice(5)) + '월 기사 정산금 입금 ' + byDate[k].n + '명', '기사 지급', m); });
     Object.keys(byDateE).forEach(function (k) { add(k, src, -byDateE[k].amt, Number(m.slice(5)) + '월 15일 선지급 (운영자 · 용차업체) ' + byDateE[k].n + '건', '기사 지급', m); });
   });
@@ -26470,7 +26470,8 @@ function adm_stlFund(token, month) {
     try { bankRenameFixS99_(); } catch (e) { softFail_('통장 이름 따라 고치기', e); }
     const f = stlFund_(month), b = stlBankMoves_();
     f.banks = b.banks;
-    if ((f.early || []).concat(f.yong || []).some(function (x) { return x.acct && x.acct.account; })) logAdmin_(a, '자금배분 조회 (계좌번호 표시)', month, (f.early || []).concat(f.yong || []).length + '건'); // (S718) 기사 계좌를 풀어 보여 줌 → 입금확인처럼 기록
+    const shown = (f.early || []).concat(f.yong || [], f.staffList || []).filter(function (x) { return x.acct && x.acct.account; }).length;
+    if (shown) logAdmin_(a, '자금배분 조회 (계좌번호 표시)', month, shown + '명 (기사 · 용차업체 · 직원)'); // (S718) 기사 계좌를 풀어 보여 줌 → 입금확인처럼 기록
     return Object.assign({ ok: true }, f);
   });
 }
@@ -26966,6 +26967,8 @@ function adm_stlPaySet(token, month, list) {
   return run_(function () {
     const a = requireAdmin_(token);
     if (!stlMonthOk_(month) || !Array.isArray(list) || !list.length || list.length > 500) fail_('입금 정보를 확인해 주세요.');
+    let pre = null; // (S718) 체크하는 순간 어느 통장에서 나갔는지 남김 → 나중에 선지급 기사 · 용차업체 설정을 바꿔도 지난 잔액이 안 바뀜
+    try { pre = stlPrepayIds_(stlResult_(month, false).summary, month); } catch (e) { pre = null; }
     const lock = scriptLock_();
     lock.waitLock(20000);
     try {
@@ -26979,7 +26982,7 @@ function adm_stlPaySet(token, month, list) {
         if (!X.groups[id]) fail_('정산 아이디를 찾을 수 없습니다. 새로고침해 주세요.');
         const cur = by[id], r = cur ? Object.assign({}, cur) : { month: month, acct: id };
         r.name = stlAcctLabel_(X, D, id);
-        if (x.checked !== undefined) { r.checked = x.checked ? 'TRUE' : 'FALSE'; if (x.checked && !r.date) r.date = today; if (!x.checked) r.date = ''; }
+        if (x.checked !== undefined) { r.checked = x.checked ? 'TRUE' : 'FALSE'; if (x.checked && !r.date) r.date = today; if (!x.checked) r.date = ''; r.pre = x.checked && pre ? (pre[id] ? 'Y' : 'N') : ''; }
         if (x.date !== undefined) r.date = x.date ? stlYmd_(x.date) : '';
         if (x.memo !== undefined) r.memo = str_(x.memo).slice(0, 200);
         if (cur) stlSetRow_('stl_pay', cur._row, r); else add.push(r);
