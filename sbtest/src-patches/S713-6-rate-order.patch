@@ -1,0 +1,54 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 38f27fa..8057dd1 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -181,7 +181,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외
+ let _stlSS = null, _stlTv = null, _stlFresh = false;
+ const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
+ // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
+-const STL_CALC_VER = '20261215f'; // (S705) 품앗이 나누기 건수 ·  // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
++const STL_CALC_VER = '20261215g'; // (S705) 품앗이 나누기 건수 ·  // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+ const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
+ const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_pmsplit', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules', 'stl_payroll'];
+ // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
+@@ -1408,7 +1408,7 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+   keys.forEach(function (k) { const e = M.byKey[k], ld = k.split('|').slice(0, 2).join('|'), m = M.lossDay[ld] || (M.lossDay[ld] = {}); e.list.forEach(function (x) { if (!(e.multi && e.ok) || x.qty > 0) m[x.driverId] = 1; }); });
+   // (S705-2) 기사별 배송 건수(qty+ret)가 넣은 건수와 정확히 같게: 그날 배송 줄을 차례로 기사 몫만큼 채움 (줄 하나가 두 기사에 걸치면 그 줄만 나눔)
+   //  금액(base · incAmt · total · fresh)은 그 줄 안에서 건수 비율 · 끝자리는 마지막 몫에 → 줄 합계 그대로
+-  const MF = ['base', 'incAmt', 'total', 'fresh'], left = {}, out = [];
++  const MF = ['base', 'incAmt', 'total', 'fresh'], out = [];
+   const pieceOf = function (r, shares) { // shares = [{ id, q, rt, u }] → 줄 복사본들
+     const tu = shares.reduce(function (n, x) { return n + x.u; }, 0), wt = tu ? shares.map(function (x) { return x.u; }) : shares.map(function (x) { return x.w || 0; }); // (S705-4) 건수 없는 줄(금액만)은 넣은 건수 비율
+     const tot = wt.reduce(function (n, x) { return n + x; }, 0);
+@@ -1468,7 +1468,7 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+   Object.keys(posRows).forEach(function (k) {
+     const e = M.byKey[k], live = e.list.filter(function (x) { return x.qty > 0; }), Q = quota[k] || {};
+     if (!live.length) return;
+-    const T = live.map(function (x) { return x.qty + (Q[x.driverId] || 0); }), got = T.map(function () { return 0; }), rows = posRows[k];
++    const T = live.map(function (x) { return x.qty + (Q[x.driverId] || 0); }), got = T.map(function () { return 0; }), rows = posRows[k].slice().sort(function (x, y) { const ux = stlNum_(x.total) / (stlNum_(x.qty) + stlNum_(x.ret)), uy = stlNum_(y.total) / (stlNum_(y.qty) + stlNum_(y.ret)); return uy - ux; }); // (S713-6) 건당 금액이 높은 줄부터 → 인센티브 붙은 줄이 기사들에게 고르게 (같으면 원래 순서)
+     const al = rows.map(function (r) { const nn = fair(k + '|p', stlNum_(r.qty) + stlNum_(r.ret), T); nn.forEach(function (x, i) { got[i] += x; }); return nn; });
+     for (let guard = 0; guard < 1000; guard++) { // 반올림으로 1건씩 어긋나면 뒤 줄부터 옮김
+       const d = got.findIndex(function (x, i) { return x < T[i]; }), sp = got.findIndex(function (x, i) { return x > T[i]; });
+@@ -1486,22 +1486,12 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+     if (!e.ok) { e.rows = (e.rows || 0) + 1; out.push(e.ownerId ? Object.assign({}, r, { _pmw: e.ownerId }) : r); return; } // 건수 입력 전 · 합계가 다름 · 합계 0 이하 → 명의자 정산 그대로 (S713: 하루 사용 기록 기사가 아니라 명의자)
+     const live = e.list.filter(function (x) { return x.qty > 0; });
+     if (!live.length) { out.push(r); return; }
+-    const Q = quota[e.key] || {};
+-    const L = left[e.key] || (left[e.key] = live.map(function (x) { return { id: x.driverId, n: x.qty + (Q[x.driverId] || 0) }; }));
+     const q = stlNum_(r.qty), rt = stlNum_(r.ret);
+     if (kind === '배송' && posOf.has(r)) {
+       const P = posOf.get(r), keep = P.nn.map(function (x, i) { return i; }).filter(function (i) { return P.nn[i] > 0; }), nn = keep.map(function (i) { return P.nn[i]; }), cs = colsOf(q, rt, nn, nn);
+       pieceOf(r, keep.map(function (i, j) { return { id: P.ids[i], q: cs[j].q, rt: cs[j].rt, u: nn[j] }; })).forEach(function (p) { out.push(p); });
+       return;
+     }
+-    if (kind === '배송' && isPos(r)) {
+-      let rn = q + rt; const ids = [], nn = [];
+-      L.forEach(function (x) { if (rn <= 0 || x.n <= 0) return; const take = Math.min(x.n, rn); rn -= take; x.n -= take; ids.push(x.id); nn.push(take); });
+-      if (rn > 0) { if (!ids.length) { ids.push(L[L.length - 1].id); nn.push(0); } nn[nn.length - 1] += rn; } // 합계가 맞으면 생기지 않음 · 남으면 건수 넣은 마지막 기사
+-      const cs = colsOf(q, rt, nn, nn);
+-      pieceOf(r, ids.map(function (id, i) { return { id: id, q: cs[i].q, rt: cs[i].rt, u: nn[i] }; })).forEach(function (p) { out.push(p); });
+-      return;
+-    }
+     if (kind === '배송' && negOf.has(r)) { pieceOf(r, negOf.get(r)).forEach(function (p) { out.push(p); }); return; }
+     // 배송이 아닌 줄(프레시백 등): 넣은 건수 비율로 (정수 몫 · 합계 그대로)
+     const w = live.map(function (x) { return x.qty; }), aq = apport(q, w), ar = apport(rt, w);
