@@ -146,6 +146,22 @@ const oA = R3([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 1 }], [[-1, 0, -
 const sA = {}; oA.forEach((x) => { sA[x[0]] = (sA[x[0]] || 0) + x[1] + x[2]; });
 rep(oA.filter((x) => x[3] < 0).every((x) => x[1] <= 0 && (x[3] === -1000 || x[3] === 0)) && sA.a === 1 && sA.b === 1 && oA.filter((x) => x[3] === -1000).length === 4, '4t', '(S713-2) 취소 4줄 + 6건 · 1:1 → 취소 줄은 한 기사에게 통째로 · 부호 그대로 · 합계 1/1 ' + JSON.stringify(sA));
 
+// (S713-3) 순건수로 나누기: 입력 건수 정확 · 칸마다 부호 그대로 · 금액은 순몫 비율
+const RX = (list, rows) => J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, ownerId: 'own', list: " + JSON.stringify(list) + ", qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, " + JSON.stringify(rows) + ".map(function (r) { return { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: r[0], ret: r[1], base: r[2], incAmt: 0, total: r[2], fresh: 0, oq: r[0], orr: r[1] }; }), stlKinds_()); return out.map(function (r) { return [r._pmw, r.qty, r.ret, r.total, r.oq, r.orr]; }); })()");
+const sg = (a, b) => a === 0 || Math.sign(a) === Math.sign(b);
+const chk = (o) => { const s = {}; o.forEach((x) => { s[x[0]] = (s[x[0]] || 0) + x[1] + x[2]; }); return { s, flip: o.some((x) => !sg(x[1], x[4]) || !sg(x[2], x[5])) }; };
+const oU = chk(RX([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 1 }], [[-1, 0, -1000], [4, -1, 3000]]));
+rep(oU.s.a === 1 && oU.s.b === 1 && !oU.flip, '4u', '(S713-3) (-1,0)·(4,-1) 에 1:1 → 1/1 · 부호 그대로 ' + JSON.stringify(oU));
+const oV = chk(RX([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 2 }], [[1, -2, -1000], [1, -2, -1000], [5, 0, 5000]]));
+rep(oV.s.a === 1 && oV.s.b === 2 && !oV.flip, '4v', '(S713-3) (1,-2)×2·(5,0) 에 1:2 → 1/2 · 부호 그대로 ' + JSON.stringify(oV));
+const oW = RX([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 1 }], [[3, -1, 100]]);
+const mW = {}; oW.forEach((x) => { mW[x[0]] = (mW[x[0]] || 0) + x[3]; });
+rep(mW.a === 50 && mW.b === 50 && !chk(oW).flip, '4w', '(S713-3) (3,-1) 100원 1:1 → 50·50원 ' + JSON.stringify(oW));
+const lw = J("(function () { var c = { pms: { byDay: { 'zz|2026-11-24': { a: 1, b: 1 }, 'zz|2026-11-25': { a: 1 } }, ownerDay: { 'zz|2026-11-24': 'own', 'zz|2026-11-25': 'own' }, otherDay: {} } }; var r1 = stlPmSplitLossWho_(c, 'zz', '2026-11-24'), r2 = stlPmSplitLossWho_(c, 'zz', '2026-11-25'); c.pms.otherDay['zz|2026-11-24'] = 1; return [r1, r2, stlPmSplitLossWho_(c, 'zz', '2026-11-24')]; })()");
+rep(lw[0] === 'own' && lw[1] === 'a' && lw[2] === '', '4x', '(S713-3) 분실파손: 둘이 쓴 날 명의자 · 한 명 = 그 기사 · 다른 노선도 탄 날 = 사용 기록 ' + JSON.stringify(lw));
+const od = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: false, total: 0, ownerId: 'own', list: [{ driverId: 'a', qty: '' }], qtyOf: {} } }, byDay: { 'zz|2026-11-24': { a: 1 } } } }; var b = function (k, rt, q) { return { kind: k, cid: 'zz', route: rt, date: '2026-11-24', qty: q, ret: 0, base: 0, incAmt: 0, total: 0, fresh: 0 }; }; stlPmSplitRaw_(ctx, [b('수기반영', '601A', 1), b('배송', '601-A', -1)], stlKinds_()); var o1 = Object.keys(ctx.pms.otherDay).length; stlPmSplitRaw_(ctx, [b('배송', '601A', 3)], stlKinds_()); return [o1, Object.keys(ctx.pms.otherDay).length]; })()");
+rep(od[0] === 0 && od[1] === 1, '4y', '(S713-3) 다른 노선 수기반영 · 취소 줄로는 otherDay 안 켜짐 · 실제 배송이면 켜짐 ' + JSON.stringify(od));
+
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
 if (cl && cl.ok) {
