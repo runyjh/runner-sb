@@ -21,7 +21,8 @@ JSON.stringify(out);`);
   await q.fill('#lgId', S.u.loginId); await q.fill('#lgPw', 'Test12345'); await q.click('#lgBtn');
   await q.waitForSelector('#mSched', { state: 'visible', timeout: 30000 });
   await q.addStyleTag({ content: '#instPop,#pushPop,#ntPop,#dirPop,#bibM,.pmbanner,#pmBanner{display:none!important}' });
-  await q.waitForTimeout(6000); // 첫 알림 확인 · 홈 불러오기 끝
+  for (let i = 0; i < 60 && !(calls.includes('api_docMine') && calls.includes('api_pmAlerts')); i++) await q.waitForTimeout(250); // 첫 알림 확인 · 홈 불러오기(서류 배너 포함) 끝
+  await q.waitForTimeout(1500);
   const vis = (sel) => q.evaluate((s) => { const x = document.querySelector(s); return !!x && !x.classList.contains('hidden') && x.offsetHeight > 0; }, sel);
   ok(!(await vis('#docBan')), '1 처음엔 서류 요청 배너 없음');
   // 앱을 켜 둔 채 사무실이 서류 요청 (휴대폰 알림 · 알림함) → 앱이 알림을 확인하면 홈 배너가 바로

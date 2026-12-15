@@ -1,0 +1,63 @@
+diff --git a/src/Index.html b/src/Index.html
+index eee074e..b9b681a 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5748,12 +5748,12 @@
+   //  - 서류 요청(doc) → 주황 배너 · 스케줄 변경(seen) → 「내 스케줄이 바뀌었습니다」 상자 + 내일 카드 · 품앗이 확정/취소 → 내일 카드 + 지원 가능 수
+   //  - 화면 이동 없음 · 입력 중인 화면(서류 올리기 등)은 건드리지 않음 · [확인했습니다]는 기사가 직접
+   //  - 한꺼번에 많은 기사에게 갈 때 서버 호출이 몰리지 않게 0~2초 흩어서 · 같은 순간 여러 알림은 한 번으로
+-  const LVH = { t: 0, k: {}, hidAt: 0, resAt: 0 };
++  const LVH = { t: 0, k: {}, hidAt: 0, resAt: 0, ds: 0 }; // (S709-2) ds: 서류 다시 받기 순번 (늦게 온 앞 응답은 버림)
+   const LVH_PM = ['accept', 'picked', 'unaccept', 'canceled', 'offerOk', 'cancelOk', 'offerCancel', 'lost', 'reject', 'withdrawn'];
+   function lvFlash(el) {
+     if (!el || el.classList.contains('hidden')) return;
+-    el.classList.remove('lv-new'); void el.offsetWidth; el.classList.add('lv-new');
+-    setTimeout(() => el.classList.remove('lv-new'), 2600);
++    clearTimeout(el._lvT); el.classList.remove('lv-new'); void el.offsetWidth; el.classList.add('lv-new');
++    el._lvT = setTimeout(() => el.classList.remove('lv-new'), 2600); // (S709-2) 다시 깜빡일 때 앞 타이머가 새 깜빡임을 일찍 끄지 않게
+   }
+   function liveHome(list) {
+     (list || []).forEach((a) => {
+@@ -5770,18 +5770,20 @@
+     LVH.t = 0; const k = LVH.k; LVH.k = {};
+     const token = store.get(TOKEN); if (!token || PVT) return;
+     const home = curView === 'home';
+-    if (k.doc) { const n0 = DOCA.todo.length, f0 = JSON.stringify(DOCA.todo.map((x) => x.id + x.status)); try { lvDoc(token, n0, f0); } catch (e) { /* 무시 */ } }
++    if (k.doc) { try { lvDoc(token, JSON.stringify((DOCA.todo || []).map((x) => [x.id, x.status, x.due]))); } catch (e) { /* 무시 */ } }
+     if (k.chg) { try { const c0 = JSON.stringify(SEEN.chg || []); seenFlush(true); lvWait(() => JSON.stringify(SEEN.chg || []) !== c0, () => { if (curView === 'home') lvFlash($('#chgBox')); }); } catch (e) { /* 무시 */ } }
+     if (k.day && home) { try { const d0 = ($('#hmDay') || {}).textContent || ''; hmLoad(); lvWait(() => (($('#hmDay') || {}).textContent || '') !== d0, () => { if (curView === 'home') lvFlash($('#hmDay')); }); } catch (e) { /* 무시 */ } }
+     if (k.pm && home) { try { hmAble(true); } catch (e) { /* 무시 */ } }
+   }
+-  function lvDoc(token, n0, f0) {
++  function lvDoc(token, f0) {
++    const seq = ++LVH.ds;
+     api('api_docMine', token).then((r) => {
+-      if (!r || !r.ok || store.get(TOKEN) !== token) return;
++      if (seq !== LVH.ds || store.get(TOKEN) !== token) return;
++      if (!r || !r.ok) { if (!r || r.code !== 'EXPIRED') LVH.k.doc = 1; return; } // (S709-2) 실패하면 다음 알림 확인 때 다시 (그 알림은 이미 「본 것」이라 다시 안 옴)
+       DOCA.todo = r.todo || []; DOCA.done = r.done || []; docBanPaint();
+       if (curView === 'docs') docListPaint(); // 서류 올리기(docup) 화면은 고르던 사진 · 입력을 지키려고 그대로
+-      if (curView === 'home' && JSON.stringify(DOCA.todo.map((x) => x.id + x.status)) !== f0) lvFlash($('#docBan'));
+-    }).catch(() => { /* 다음 확인 때 */ });
++      if (curView === 'home' && JSON.stringify(DOCA.todo.map((x) => [x.id, x.status, x.due])) !== f0) lvFlash($('#docBan'));
++    }).catch(() => { if (seq === LVH.ds) LVH.k.doc = 1; /* 다음 확인 때 다시 */ });
+   }
+   /** 다시 받은 결과가 그려지면(최대 8초) 한 번 깜빡임 */
+   function lvWait(changed, done) { let n = 0; const iv = setInterval(() => { n++; if (changed()) { clearInterval(iv); done(); } else if (n >= 32) clearInterval(iv); }, 250); }
+@@ -5793,6 +5795,7 @@
+     if (curView !== 'home' || !store.get(TOKEN) || PVT) return;
+     try { docBoot(); } catch (e) { /* 무시 */ }
+     try { hmLoad(); } catch (e) { /* 무시 */ }
++    try { hmAble(true); } catch (e) { /* (S709-2) 품앗이 지원 가능 수도 */ }
+   });
+   function onNewAlerts(fresh) {
+     if (!fresh.length) return;
+@@ -5819,7 +5822,7 @@
+       if (r.pa && !pushBusy) { let old = ''; try { old = ((JSON.parse(lsGet(PUSH_CFG) || 'null') || {}).web || {}).appId || ''; } catch (e) { old = ''; } if (old && old !== r.pa) { lsSet(PUSH_CFG, null); lsSet(PUSH_AT, null); pushCfg = null; fbMsg = null; pushDone = false; pushShown = false; setTimeout(pushAuto, 500); } }
+       if (r.ptGone && !pushBusy) { lsSet(PUSH_AT, null); pushDone = false; pushShown = false; setTimeout(pushAuto, 500); } // (S110) 서버에서 이 폰 등록이 없어짐 → 바로 다시 등록 (예전엔 3일 기다림)
+       paVer = r.ver;
+-      if (r.same) return;
++      if (r.same) { if (!paFirst) liveHome([]); return; } // (S709-2) 지난번에 실패한 홈 다시 받기가 남아 있으면 다시
+       paList = r.alerts || []; paUnread = r.unread || 0; paintAlertBadges();
+       if ($('#v-pmalerts').classList.contains('on')) renderPmAlerts(); // 알림 목록을 보고 있으면 새 알림이 없어도(읽음 상태만 바뀌어도) 다시 그린다
+       // 배너는 아직 안 띄운 '안 읽은' 알림만 (처음 열 때는 최근 하루 것만)
