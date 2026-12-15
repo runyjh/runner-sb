@@ -1,4 +1,4 @@
-// (S717) 모든 팝업을 같은 방식으로 끌어 옮기기: 제목 줄이 h3 가 아닌 창(.m-top · .gs-top) · 제목 줄이 없는 창도 맨 위 띠로 · 닫으면 제자리
+// (S717 · S717-3) 모든 팝업을 같은 방식으로 끌어 옮기기 (모달 50개 + 옆 창 · 직원 설정/고르기 · 문구 고치기): 제목 줄이 h3 가 아닌 창(.m-top · .gs-top) · 제목 줄이 없는 창도 맨 위 띠로 · 닫으면 제자리
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄운 뒤 실행
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
@@ -41,6 +41,44 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(Math.round(s1 - safe.l) === 0, '3 창 본문을 끌면 움직이지 않음 (글자 고르기 등 그대로)');
   await p.waitForTimeout(400); await p.mouse.click(safe.cx, safe.cy); await p.waitForTimeout(200);
   ok(await p.$eval('#docModal', (m) => m.classList.contains('hidden')), '4 제목 줄의 단추는 그대로 눌림 (닫기)');
+  // (S717-3) 모달이 아닌 떠 있는 창도 같은 방식: 기사 상세 · 신청서 상세 · 노선 한 창 · 직원 설정 · 직원 고르기 · 문구 고치기
+  const dragAt = async (sel, hsel) => {
+    const pt = await p.evaluate(([sel, hsel]) => { const bx = document.querySelector(sel); if (!bx) return null; const r = bx.getBoundingClientRect(), h = hsel ? bx.querySelector(hsel) : null, hr = h ? h.getBoundingClientRect() : { top: r.top, bottom: r.top + 40, left: r.left, right: r.right };
+      const bad = 'button, a, input, select, textarea, label, summary, table, img';
+      for (let y = hr.top + 4; y < hr.bottom - 2; y += 5) for (let x = hr.left + 8; x < hr.right - 8; x += 12) { const e = document.elementFromPoint(x, y); if (e && bx.contains(e) && !e.closest(bad) && getComputedStyle(e).cursor !== 'pointer') return { x, y, l: r.left, t: r.top }; }
+      return { nopoint: 1 }; }, [sel, hsel]);
+    if (!pt || pt.nopoint) return pt ? '잡을 자리 없음' : '창 없음';
+    await p.mouse.move(pt.x, pt.y); await p.mouse.down(); await p.mouse.move(pt.x - 40, pt.y + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(80);
+    const a = await p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top }; });
+    await p.waitForTimeout(380);
+    return Math.round(a.l - pt.l) + ',' + Math.round(a.t - pt.t);
+  };
+  const side = [];
+  for (const id of ['drawer', 'bdrawer']) {
+    await p.evaluate((id) => { document.getElementById('shade').classList.remove('hidden'); document.getElementById(id).classList.remove('hidden'); }, id); await p.waitForTimeout(80);
+    const d = await dragAt('#' + id, '.d-head');
+    const back = await p.evaluate(async (id) => { const m = document.getElementById(id); m.classList.add('hidden'); document.getElementById('shade').classList.add('hidden'); await new Promise((r) => setTimeout(r, 40)); return m.style.transform; }, id);
+    side.push(id + ' ' + d + (back ? ' 제자리로 안 돌아옴' : ''));
+  }
+  ok(side.every((x) => / -40,30$/.test(x)), '7 기사 상세 · 신청서 상세 창: 제목 줄을 잡고 끌어 옮겨짐 · 닫으면 제자리 (' + side.join(' / ') + ')');
+  // 노선 한 창: 실제로 노선 줄을 눌러 연다
+  await p.evaluate(() => { const a = document.querySelector('a[data-view="route"]'); if (a) a.click(); }); await p.waitForTimeout(1500);
+  const rtOpen = await p.evaluate(async () => { const t = document.querySelector('#rRows tr[data-rid] td'); if (t) t.click(); await new Promise((r) => setTimeout(r, 300)); const d = document.getElementById('rtDet'); if (d.classList.contains('hidden')) { d.innerHTML = '<div class="rtd-h"><div><b class="code">X</b><small>시험</small></div><span><button type="button" class="btn sm ghost" data-rtd="close">닫기</button></span></div>'; d.classList.remove('hidden'); return 'made'; } return 'real'; });
+  const rd = await dragAt('#rtDet', '.rtd-h');
+  const rback = await p.evaluate(async () => { const d = document.getElementById('rtDet'); const b = d.querySelector('[data-rtd="close"]'); b.click(); await new Promise((r) => setTimeout(r, 60)); if (!d.classList.contains('hidden')) d.classList.add('hidden'); await new Promise((r) => setTimeout(r, 40)); return d.style.transform; });
+  ok(rd === '-40,30' && !rback, '8 노선 한 창: 제목 줄을 잡고 끌어 옮겨짐 · 닫으면 제자리 (' + rd + ' · ' + rtOpen + ')');
+  // 직원 설정 창: 실제로 열어 끌고, 줄을 더해 다시 그려져도 자리 유지
+  await p.evaluate(() => { const a = document.querySelector('a[data-view="payroll"]'); if (a) a.click(); }); await p.waitForTimeout(1500);
+  await p.evaluate(() => document.getElementById('prStaff').click()); await p.waitForSelector('#prStaffOv > div', { timeout: 8000 }).catch(() => {});
+  const sd = await dragAt('#prStaffOv > div', 'h3');
+  const keep = await p.evaluate(async () => { const ov = document.getElementById('prStaffOv'); if (!ov) return 'x'; const a = ov.firstElementChild.style.transform; ov.querySelector('[data-psadd]').click(); await new Promise((r) => setTimeout(r, 80)); const b = ov.firstElementChild.style.transform; ov.querySelector('[data-psx]').click(); return a && a === b ? 'keep' : a + ' → ' + b; });
+  ok(sd === '-40,30' && keep === 'keep', '9 직원 설정 창: 제목을 잡고 끌어 옮겨짐 · 줄을 더해도 그 자리 (' + sd + ' · ' + keep + ')');
+  // 직원 고르기 창 · 문구 고치기 창 (같은 틀을 만들어 확인)
+  await p.evaluate(() => { const ov = document.createElement('div'); ov.id = 'prPickOv'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px'; ov.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:620px;width:100%;max-height:90vh;overflow:auto;padding:18px"><h3 style="margin:0 0 6px">지급 완료로 체크할 직원</h3><table style="width:100%"><tr><td><input type="checkbox"></td><td>기사1</td></tr></table><button type="button" class="btn ghost sm" data-pkx>취소</button></div>'; document.body.appendChild(ov); });
+  const pd = await dragAt('#prPickOv > div', 'h3'); await p.evaluate(() => document.getElementById('prPickOv').remove());
+  await p.evaluate(() => { const u = document.createElement('div'); u.id = 'uiPop'; u.style.left = '400px'; u.style.top = '300px'; u.innerHTML = '<div class="sub" style="font-size:12px">문구 · 기본: 시험</div><input class="inp" id="uiPopIn" value="시험"><div class="r"><span style="flex:1"></span><button class="btn ghost" type="button">취소</button><button class="btn" type="button">저장</button></div>'; document.body.appendChild(u); });
+  const ud = await dragAt('#uiPop', ''); await p.evaluate(() => document.getElementById('uiPop').remove());
+  ok(pd === '-40,30' && ud === '-40,30', '10 직원 고르기 창 · 문구 고치기 창도 맨 위를 잡고 끌어 옮겨짐 (' + pd + ' / ' + ud + ')');
   // 휴대폰 화면 모드에서는 끌기 없음
   const mob = await p.evaluate(async () => { document.documentElement.classList.add('m'); const m = document.getElementById('docModal'), bx = m.querySelector('.m-box'); m.classList.remove('hidden'); await new Promise((r) => setTimeout(r, 80)); const t = bx.querySelector('.m-top b').getBoundingClientRect(), r = bx.getBoundingClientRect(); return { x: t.left + 3, y: t.top + 3, l: r.left, t: r.top }; });
   await p.mouse.move(mob.x, mob.y); await p.mouse.down(); await p.mouse.move(mob.x + 40, mob.y + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(100);
