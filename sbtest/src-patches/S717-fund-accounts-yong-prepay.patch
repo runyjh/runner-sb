@@ -1,0 +1,308 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index edf9a0d..40b802f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -511,11 +511,11 @@
+   .cash { max-width: 1100px; } .cash h3 { margin: 0 0 4px; font-size: 18px; } .cash .d { color: var(--sub); font-size: 13.5px; margin: 0 0 10px; }
+   .cash .csec { font-size: 12px; font-weight: 800; color: var(--sub); margin: 16px 0 2px; }
+   .cash .row { display: flex; align-items: center; gap: 14px; padding: 10px 4px; border-top: 1px solid #f0f1f3; font-size: 14px; } .cash .row input[type=checkbox] { width: 18px; height: 18px; flex: 0 0 auto; }
+-  .cash .row .t { flex: 1; min-width: 0; } .cash .row .t small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; } .cash .row .b { color: var(--sub); font-size: 12.5px; min-width: 150px; } .cash .row .m { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 130px; text-align: right; }
++  .cash .row .t { flex: 1; min-width: 0; } .cash .row .t small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; } .cash .row .b { color: var(--sub); font-size: 12.5px; min-width: 150px; flex: 0 1 290px; } .cash .row .b .ac { display: block; font-size: 12px; color: #374151; margin-top: 2px; } .cash .row .b .ac.no { color: var(--danger); } .cash .cpacc { border: 1px solid var(--line, #e5e7eb); background: #fff; border-radius: 6px; font-size: 11px; padding: 0 6px; margin-left: 4px; cursor: pointer; color: var(--sub); } .cash .cacc { padding: 0 162px 8px 36px; display: grid; grid-template-columns: minmax(90px, max-content) 1fr auto; gap: 3px 14px; font-size: 12.5px; color: #374151; } .cash .cacc .n { text-align: right; font-variant-numeric: tabular-nums; } .cash .cacc .no { color: var(--danger); } /* (S717) 받는 계좌 */ .cash .row .m { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 130px; text-align: right; }
+   .cash .row .m input { width: 130px; text-align: right; } .cash .row .dt { width: 130px; }
+   /* 휴대폰: 통장 잔액 줄은 3칸씩 줄바꿈 · 배분 줄은 [체크 + 이름] 한 줄, [통장 · 금액 · 날짜] 아랫줄 (글자가 세로로 눌리지 않게) */
+   html.m .banks { flex-wrap: wrap; } html.m .banks > div { flex: 1 1 30%; border-bottom: 1px solid var(--line); padding: 8px 10px; } html.m .banks small { white-space: normal; overflow: visible; } html.m .banks .lnk { flex: 1 1 30%; justify-content: center; padding: 10px; }
+-  html.m .cash .row { flex-wrap: wrap; gap: 6px 10px; } html.m .cash .row .t { flex: 1 1 calc(100% - 40px); } html.m .cash .row .b { flex: 1 1 100%; min-width: 0; padding-left: 28px; }
++  html.m .cash .row { flex-wrap: wrap; gap: 6px 10px; } html.m .cash .row .t { flex: 1 1 calc(100% - 40px); } html.m .cash .row .b { flex: 1 1 100%; min-width: 0; padding-left: 28px; } html.m .cash .cacc { padding: 0 4px 8px 28px; grid-template-columns: 1fr auto; } html.m .cash .cacc .a { grid-column: 1 / -1; order: 0; }
+   html.m .cash .row .m { flex: 1 1 0; min-width: 0; text-align: left; padding-left: 28px; } html.m .cash .row .m input { width: 100%; max-width: 160px; } html.m .cash .row .dt { flex: 0 0 150px; width: 150px; }
+   .cash .row.done .t { color: var(--sub); } .cash .row.done .m { color: var(--sub); }
+   .cash .row.tot { font-weight: 800; border-top: 2px solid #1f2937; border-bottom: 1px solid #f0f1f3; } .cash .row.left .m { color: var(--brand); } .cash .row.left.neg .m { color: var(--danger); }
+@@ -17918,6 +17918,12 @@
+       loadTaxPlan();
+     }).catch(() => { el.disabled = false; });
+   });
++  // (S717) 받는 계좌 복사 (입금과 배분)
++  $('#stPnl').addEventListener('click', (e) => {
++    const b = e.target.closest('[data-cpacc]'); if (!b) return;
++    e.preventDefault(); const v = b.dataset.cpacc, done = () => toast('계좌번호 ' + v + ' 를 복사했습니다.');
++    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done).catch(() => upCopyFallback(v, done)); else upCopyFallback(v, done);
++  });
+   // 자금배분: 쿠팡 입금 → 통장별
+   /** 자금 일정 체크(입금 받음 · 이체 완료 · 운영자 선지급): 방금 누른 것이 아직 저장 중이면 누른 대로 보여 줌 */
+   function pqFund() {
+@@ -17943,41 +17949,49 @@
+     const tag = (t, c) => '<span class="tag' + (c ? ' ' + c : '') + '">' + t + '</span>';
+     const diffTag = (x) => x.done && x.adj && x.amt !== x.plan ? tag('계산 ' + wn(x.plan) + ' · 보냄 ' + wn(x.amt) + ' · 차이 ' + (x.amt - x.plan > 0 ? '+' : '') + wn(x.amt - x.plan), 'diff') : '';
+     const dl = ((s.drivers) || []).filter((v) => v.net), dDone = dl.filter((v) => v.checked);
++    /* (S717) 받는 계좌: 은행 번호 · 예금주 + 복사 */
++    const acTxt = (a) => a && (a.bank || a.account) ? esc([a.bank, a.account].filter(Boolean).join(' ')) + (a.holder ? ' · ' + esc(a.holder) : '') + (a.account ? '<button type="button" class="cpacc" data-cpacc="' + esc(a.account) + '" title="계좌번호 복사">복사</button>' : '') : '';
++    const acLine = (a) => { const t = acTxt(a); return t ? '<small class="ac">' + t + '</small>' : a === undefined ? '' : '<small class="ac no">계좌 없음 · 통장 목록에 은행·계좌번호</small>'; };
++    const people = (list) => list && list.length ? '<div class="cacc">' + list.map((p) => '<span>' + esc(p.name) + '</span><span class="a">' + (acTxt(p.acct) || '<span class="no">계좌 미입력</span>') + '</span><span class="n">' + wn(p.net) + '</span>').join('') + '</div>' : '';
++    const pre = (k) => k === 'early' || k === 'yong', preList = (k) => (k === 'yong' ? F.yong : F.early) || [], preDone = (k) => preList(k).length > 0 && preList(k).every((e) => e.checked);
+     const row = (x) => {
+       const direct = x.key === 'staff' ? !!x.staffDirect : x.bank === F.source && x.key === 'owner'; /* (S658) 인건비는 서버 판정 그대로 (통장 비우면 쿠팡정산에서 바로 지급) */
+       const sub = x.key === 'early' ? esc((F.early || []).map((e) => e.name + ' ' + wn(e.net)).join(' · ')) + ' · 입금확인에도 같이 체크됨'
+-        : x.key === 'driver' ? '선지급 제외 ' + dl.filter((v) => !(F.early || []).some((e) => e.id === v.id)).length + '명 · 20일 지급은 2단계에서 (' + dDone.length + '/' + dl.length + '명 완료)'
++        : x.key === 'yong' ? '기사정산금에서 따로 뗌 · 쿠팡 입금일에 업체로 바로 · 입금확인에도 같이 체크됨'
++        : x.key === 'driver' ? '선지급 · 용차 제외 ' + dl.filter((v) => !(F.early || []).concat(F.yong || []).some((e) => e.id === v.id)).length + '명 · 20일 지급은 2단계에서 (' + dDone.length + '/' + dl.length + '명 완료)'
+         : x.key === 'vat' ? '매출세액 − 기사 매입세액 − 운영비 매입세액 · 1/25 · 7/25 납부' : x.key === 'ins' ? '공단 신고액 (기사분 + 러너분) · 다음 달 10일' : x.key === 'staff' ? (x.staffDirect ? '실지급 합계 (직원 급여) · 원천세 · 직원 4대보험은 다음 달 10일 세금 일정에' : '세전 급여 + 사업주 4대보험 추정 · 인건비 통장에서 실지급 · 원천세 · 4대보험 납부') : x.key === 'owner' ? (x.rule ? '규칙 ' + esc(x.rule) : '배분 규칙에 금액 또는 %') : x.key === 'tax' ? (x.rule ? '규칙 ' + esc(x.rule) + ' · 다음 해 5월' : '배분 규칙에 20% 처럼 (비우면 0)') : x.key === 'fixed' ? '고정 운영비 · 결제일마다 운영비 통장에서 자동 출금' : x.key === 'var' ? '이 달 지출 기록' : esc(x.desc);
+-      const ck = x.key === 'early' ? '<input type="checkbox" data-fk="early" data-ff="done"' + ((F.early || []).length && (F.early || []).every((e) => e.checked) ? ' checked' : '') + '>' : '<input type="checkbox" data-fk="' + x.key + '" data-ff="done"' + (x.done ? ' checked' : '') + '>';
+-      const done = x.key === 'early' ? (F.early || []).length && (F.early || []).every((e) => e.checked) : x.done;
++      const ck = pre(x.key) ? '<input type="checkbox" data-fk="' + x.key + '" data-ff="done"' + (preDone(x.key) ? ' checked' : '') + '>' : '<input type="checkbox" data-fk="' + x.key + '" data-ff="done"' + (x.done ? ' checked' : '') + '>';
++      const done = pre(x.key) ? preDone(x.key) : x.done;
++      const plist = pre(x.key) ? preList(x.key) : x.key === 'staff' ? (F.staffList || []) : null; /* (S717) 받는 사람별 계좌 */
+       return '<div class="row' + (done ? ' done' : '') + '">' + ck + '<span class="t"><b>' + esc(x.label.replace(/\s*\(15일\)$/, '')) + '</b>' + (draft ? tag('가안', 'draft') : '') + diffTag(x) + '<small>' + sub + '</small></span>' +
+-        '<span class="b">' + (x.bank || direct ? (direct ? '쿠팡정산에서 바로 ' + (x.key === 'owner' ? '인출' : '지급') : x.key === 'early' ? '쿠팡정산에서 바로 지급' : '→ ' + esc(x.bank.replace(/^러너\s*/, ''))) : '<span style="color:var(--danger)">통장 없음</span>') + '</span>' +
+-        '<span class="m">' + (x.key === 'early' ? '<b>' + wn(x.plan) + '</b>' : amtIn(x.key, x.adj ? x.amt : '', x.plan, x.done)) + '</span>' + (x.key === 'early' ? dateIn('early', ((F.early || [])[0] || {}).payDate) : dateIn(x.key, x.date)) + '</div>';
++        '<span class="b">' + (x.bank || direct ? (direct ? '쿠팡정산에서 바로 ' + (x.key === 'owner' ? '인출' : '지급') : pre(x.key) ? '쿠팡정산에서 바로 지급' : '→ ' + esc(x.bank.replace(/^러너\s*/, ''))) : '<span style="color:var(--danger)">통장 없음</span>') + (plist ? (x.key === 'staff' && !x.staffDirect ? acLine(x.acct) : '') : acLine(x.acct)) + '</span>' +
++        '<span class="m">' + (pre(x.key) ? '<b>' + wn(x.plan) + '</b>' : amtIn(x.key, x.adj ? x.amt : '', x.plan, x.done)) + '</span>' + (pre(x.key) ? dateIn(x.key, (preList(x.key)[0] || {}).payDate) : dateIn(x.key, x.date)) + '</div>' + people(plist);
+     };
+-    const direct = F.items.filter((x) => x.key === 'early' || (x.key === 'staff' ? !!x.staffDirect : x.bank === F.source && x.key === 'owner'));
++    const direct = F.items.filter((x) => pre(x.key) || (x.key === 'staff' ? !!x.staffDirect : x.bank === F.source && x.key === 'owner'));
+     const move = F.items.filter((x) => x.key !== 'rest' && !direct.includes(x));
+     const rest = F.items.find((x) => x.key === 'rest') || {};
+     const used = F.items.filter((x) => x.key !== 'rest').reduce((a, x) => a + x.amt, 0), doneN = F.items.filter((x) => x.key !== 'rest' && x.done).length + (d.done ? 1 : 0);
+     $('#stPnl').innerHTML = '<div class="cash"><h3>' + esc(ymTitle(F.month)) + ' · 15일 입금과 배분' + (draft ? ' <span class="tag draft" style="font-size:12px">정산 마감 전 · 금액이 바뀔 수 있음</span>' : '') + '</h3>' +
+       '<p class="d">쿠팡 입금이 쿠팡정산 통장에 들어오면 위에서 아래로 체크 · 체크하면 통장 잔액이 바로 움직입니다 · 금액이 다르면 칸에 실제 금액</p>' +
+-      '<div class="row' + (d.done ? ' done' : '') + '"><input type="checkbox" data-fk="deposit" data-ff="done"' + (d.done ? ' checked' : '') + '><span class="t"><b>쿠팡 입금 받음</b>' + (d.done && d.amt && d.amt !== d.plan ? tag('계산 ' + wn(d.plan) + ' · 실제 ' + wn(d.amt), 'diff') : '') + '<small>세금계산서 합계 = 입금액 · 입금 예정 ' + esc(mdTxt(d.due)) + (d.memo ? ' · ' + esc(d.memo) : '') + '</small></span><span class="b">→ ' + esc((d.bank || '').replace(/^러너\s*/, '') || '쿠팡 입금 통장 없음') + '</span><span class="m">' + amtIn('deposit', d.amt || '', d.plan, d.done) + '</span>' + dateIn('deposit', d.date) + '</div>' +
++      '<div class="row' + (d.done ? ' done' : '') + '"><input type="checkbox" data-fk="deposit" data-ff="done"' + (d.done ? ' checked' : '') + '><span class="t"><b>쿠팡 입금 받음</b>' + (d.done && d.amt && d.amt !== d.plan ? tag('계산 ' + wn(d.plan) + ' · 실제 ' + wn(d.amt), 'diff') : '') + '<small>세금계산서 합계 = 입금액 · 입금 예정 ' + esc(mdTxt(d.due)) + (d.memo ? ' · ' + esc(d.memo) : '') + '</small></span><span class="b">→ ' + esc((d.bank || '').replace(/^러너\s*/, '') || '쿠팡 입금 통장 없음') + acLine(F.depAcct) + '</span><span class="m">' + amtIn('deposit', d.amt || '', d.plan, d.done) + '</span>' + dateIn('deposit', d.date) + '</div>' +
+       (direct.length ? '<div class="csec">쿠팡정산 통장에서 바로 나가는 돈</div>' + direct.map(row).join('') : '') +
+       '<div class="csec">다른 통장으로 옮겨 두는 돈</div>' + move.map(row).join('') +
+       '<div class="row tot"><span style="width:18px"></span><span class="t">나간 돈 합계</span><span class="b">' + doneN + ' / ' + (F.items.length) + ' 완료</span><span class="m">' + wn(used) + '</span><span class="dt"></span></div>' +
+-      '<div class="row left' + (rest.amt < 0 ? ' neg' : '') + '"><span style="width:18px"></span><span class="t"><b>남는 돈 = 유보금</b><small>' + (rest.amt < 0 ? '나간 돈이 쿠팡 입금보다 ' + wn(-rest.amt) + '원 많습니다 — 금액을 조정하거나 유보금에서 채우세요' : '쿠팡 입금 − 나간 돈 · 쿠팡정산 통장에 그대로 두거나 ' + esc((rest.bank || '잉여금').replace(/^러너\s*/, '')) + ' 통장으로') + '</small></span><span class="b">' + (rest.bank ? '→ ' + esc(rest.bank.replace(/^러너\s*/, '')) : '') + '</span><span class="m">' + wn(rest.amt) + '</span><span class="dt"></span></div></div>';
++      '<div class="row left' + (rest.amt < 0 ? ' neg' : '') + '"><span style="width:18px"></span><span class="t"><b>남는 돈 = 유보금</b><small>' + (rest.amt < 0 ? '나간 돈이 쿠팡 입금보다 ' + wn(-rest.amt) + '원 많습니다 — 금액을 조정하거나 유보금에서 채우세요' : '쿠팡 입금 − 나간 돈 · 쿠팡정산 통장에 그대로 두거나 ' + esc((rest.bank || '잉여금').replace(/^러너\s*/, '')) + ' 통장으로') + '</small></span><span class="b">' + (rest.bank ? '→ ' + esc(rest.bank.replace(/^러너\s*/, '')) + acLine(rest.acct) : '') + '</span><span class="m">' + wn(rest.amt) + '</span><span class="dt"></span></div></div>';
+   }
+   $('#stPnl').addEventListener('change', (e) => {
+     const el = e.target.closest('[data-fk]'); if (!el || !STX.fund) return;
+     const key = el.dataset.fk, ff = el.dataset.ff, f = {};
+-    if (key === 'early') { // 운영자 선지급: 입금확인의 체크와 같은 기록 (쿠팡 입금일 기준 · 쿠팡정산 통장에서 출금)
+-      const F = STX.fund, box = el.closest('tr, .row'), dt = box.querySelector('[data-ff="date"]'), ck = box.querySelector('[data-ff="done"]');
++    if (key === 'early' || key === 'yong') { // 운영자 선지급 · (S717) 용차업체 선입금: 입금확인의 체크와 같은 기록 (쿠팡 입금일 기준 · 쿠팡정산 통장에서 출금)
++      const F = STX.fund, PL = (key === 'yong' ? F.yong : F.early) || [], box = el.closest('tr, .row'), dt = box.querySelector('[data-ff="date"]'), ck = box.querySelector('[data-ff="done"]');
+       const checked = ff === 'done' ? el.checked : ck.checked, date = (dt && dt.value) || ((F.dates || {}).coupang || '').slice(0, 10) || ymdLocal(new Date());
+       if (ff === 'date' && !checked) return; // 날짜만 바꾸고 체크 전이면 저장 안 함
+       el.disabled = true;
+-      PQ.send('fund:' + STX.month + ':early', 'adm_stlPaySet', [STX.month, (F.early || []).map((x) => ({ id: x.id, checked: checked, date: checked ? date : '' }))], checked).then((r) => {
++      PQ.send('fund:' + STX.month + ':' + key, 'adm_stlPaySet', [STX.month, PL.map((x) => ({ id: x.id, checked: checked, date: checked ? date : '' }))], checked).then((r) => {
+         if (!r.ok) { el.disabled = false; return toast(r.msg); }
+-        toast(checked ? '운영자 선지급을 입금 완료로 기록했습니다 (입금확인에도 체크 · 쿠팡정산 통장에서 출금).' : '선지급 체크를 풀었습니다.');
+-        if (STX.sum) (F.early || []).forEach((x) => { const d = STX.sum.drivers.find((y) => y.id === x.id); if (d) { d.checked = checked; d.payDate = checked ? date : ''; } });
++        const nm = key === 'yong' ? '용차업체 선입금' : '운영자 선지급';
++        toast(checked ? nm + '을 입금 완료로 기록했습니다 (입금확인에도 체크 · 쿠팡정산 통장에서 출금).' : nm + ' 체크를 풀었습니다.');
++        if (STX.sum) PL.forEach((x) => { const d = STX.sum.drivers.find((y) => y.id === x.id); if (d) { d.checked = checked; d.payDate = checked ? date : ''; } });
+         STX.pay = null; loadFund();
+       }).catch(() => { el.disabled = false; });
+       return;
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 8057dd1..0179c85 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -36,7 +36,7 @@ const STL_TABS = {
+   stl_vendors: {
+     name: '업체명', price: '건당 단가', ins: '산재·고용 공제', bizNo: '사업자번호', ceo: '대표자', phone: '연락처', addr: '사업장 주소', bizType: '업태', bizItem: '종목',
+     bank: '은행', account: '계좌번호', holder: '예금주', email: '이메일', status: '상태', memo: '메모', ids: '쿠팡 아이디',
+-    routes: '맡은 노선', rFrom: '노선 시작일', rTo: '노선 종료일', perf: '수행률 보존', guarQty: '보장 건수', guarAmt: '보장 금액'
++    routes: '맡은 노선', rFrom: '노선 시작일', rTo: '노선 종료일', perf: '수행률 보존', guarQty: '보장 건수', guarAmt: '보장 금액', early: '15일 선입금' // (S717)
+   },
+   // 한 아이디로 여러 기사가 일할 때: 그 기간 그 아이디로 일한 기사 (지급은 명의자, 일시단가·근무일 판단에 씀)
+   stl_usage: { cid: '쿠팡ID', name: '일한 기사', driverId: '기사ID', from: '시작일', to: '종료일', memo: '메모', settle: '정산' },
+@@ -70,7 +70,7 @@ const STL_TABS = {
+   stl_payroll: { month: '귀속월', name: '이름', base: '과세 지급', free: '비과세', pension: '국민연금', health: '건강보험', care: '장기요양', employ: '고용보험', incTax: '소득세', locTax: '지방소득세', other: '기타 공제', net: '실지급', status: '상태', paidAt: '지급일', at: '고친 때', by: '고친 사람', memo: '메모', filed: '이체 파일' }, /* (S650) filed = 대량이체 파일에 넣은 시각 */
+   stl_expense: { month: '귀속월', date: '날짜', cat: '분류', name: '내용', vendor: '거래처', amt: '금액', proof: '증빙', bank: '통장', memo: '메모' },
+   // 통장 · 자금배분: 통장 목록 / 배분 설정(항목마다 보낼 통장·금액 규칙) / 정산월별 배분 기록(이체 체크) / 직접 입·출금 기록
+-  stl_bank: { name: '통장명', role: '용도', bankName: '은행', account: '계좌번호', opening: '기초잔액', openDate: '기초일', memo: '메모' },
++  stl_bank: { name: '통장명', role: '용도', bankName: '은행', account: '계좌번호', opening: '기초잔액', openDate: '기초일', memo: '메모', holder: '예금주' }, // (S717) 예금주: 15일 입금과 배분에서 계좌와 같이 보임
+   stl_alloc: { label: '항목', bank: '보낼 통장', rule: '금액 규칙', desc: '설명' },
+   stl_fund: { month: '정산월', item: '항목', bank: '통장', plan: '계산 금액', amt: '금액', done: '완료', date: '날짜', memo: '메모' },
+   stl_banktx: { date: '날짜', kind: '구분', from: '출금 통장', to: '입금 통장', amt: '금액', memo: '내용', month: '정산월' },
+@@ -352,7 +352,7 @@ function stlSeed_(name) {
+   if (name === 'stl_items') return STL_ITEM_DEFAULT.map(function (r) { return r.slice(); });
+   if (name === 'stl_kinds') return STL_KIND_DEFAULT.map(function (r) { return r.slice(); });
+   if (name === 'stl_config') return STL_CFG.map(function (r) { return [r[1], r[2], r[3]]; });
+-  if (name === 'stl_bank') return STL_BANK_DEFAULT.map(function (b) { return [b[0], b[1], '', '', '', '', '']; });
++  if (name === 'stl_bank') return STL_BANK_DEFAULT.map(function (b) { return [b[0], b[1], '', '', '', '', '', '']; }); // (S717) 예금주 칸까지 8칸
+   if (name === 'stl_alloc') return STL_FUND_ITEMS.map(function (f) { const b = STL_BANK_DEFAULT.filter(function (x) { return x[1] === f[2]; })[0]; return [f[1], b ? b[0] : '', '', f[3]]; });
+   if (name === 'stl_camps') {
+     try { const w = Object.keys(STL_TABS.stl_camps).length; return master_().camps.map(function (c) { const r = new Array(w).fill(''); r[0] = '캠프'; r[1] = stlShort_(c.name); return r; }); } catch (e) { return []; } // (S77) 칸 수 = 머리글 수 (메모 칸이 늘어 11칸 → 12칸)
+@@ -1152,6 +1152,7 @@ function stlVendors_() {
+       // 맡은 노선 (장기 용차): '인천7 919CD, 시흥2 708CD' · 기간 안에 그 노선을 배송한 모르는 아이디는 이 업체 정산으로 · 기사스케줄 담당 없음 줄 '업체 용차' · 쿠팡 업로드는 미입차
+       routes: stlVendorRoutes_(r.routes), rFrom: stlYmd_(r.rFrom) || '', rTo: stlYmd_(r.rTo) || '',
+       guarQty: stlNum_(r.guarQty), guarAmt: stlNum_(r.guarAmt), // (S431) 하루 보장: 아이디 하나가 하루에 보장 건수보다 적게 배송하면 그날 그 아이디 지급액을 보장 금액으로 (보장 금액을 비우면 보장 건수 × 지급 단가)
++      early: !/^n/i.test(str_(r.early)), // (S717) 15일 선입금: 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 바로 (빈칸 = Y)
+       perf: !/^n/i.test(str_(r.perf)) // 수행률 보존: 업체 아이디로 뛰어도 우리 수행률이 유지되는 업체 (빈칸 = Y) · N 이면 러너 아이디로 뛴 날만 유지
+     };
+     by[k] = v; list.push(v);
+@@ -3234,10 +3235,53 @@ function stlEarlyIds_(sum) {
+   });
+   return out;
+ }
++// (S717) 용차업체 선입금: 이 달부터 용차업체 정산금은 기사정산금에서 떼어 15일 쿠팡 입금일에 쿠팡정산 통장에서 바로 업체로 (운영자 선지급처럼 입금확인 체크가 완료 기록)
++//  이전 달은 예전처럼 20일 기사정산 통장에서 나간 것으로 둔다 (지난 통장 잔액이 바뀌지 않게)
++const STL_YONG_EARLY_FROM = '2026-11';
++function stlYongIds_(sum, month, early) {
++  const out = {};
++  if (!(month >= STL_YONG_EARLY_FROM)) return out;
++  const V = stlVendors_();
++  (sum.drivers || []).forEach(function (d) { const v = d.vendor ? V.by[stlVendorKey_(d.vendor)] : null; if (v && v.early && d.net > 0 && !(early && early[d.id])) out[d.id] = d; });
++  return out;
++}
++/** (S717) 인건비 줄 아래 직원별 계좌 · 금액 = 이 달 실지급 (급여대장 → 없으면 직원 탭 월 급여 − 원천세) */
++function stlStaffAccts_(month, pnl) {
++  const payBy = {}; payRowsOf_(month).forEach(function (x) { payBy[x.name] = x; });
++  const out = [], seen = {};
++  stlRead_('stl_staff').forEach(function (r) {
++    if (!r.name || seen[r.name]) return;
++    const p = payBy[r.name];
++    let net = 0;
++    if (p) { if (payEmpty_(p)) return; net = p.net; }
++    else { const pay = stlR0_(stlNum_(r.pay)); if (!pay || !stlActiveIn_(r, month)) return; net = pay - stlWht_(pay, r.taxRate); }
++    seen[r.name] = 1;
++    out.push({ name: r.name, net: net, acct: { bank: str_(r.bank), account: r.account ? fmtAccount_(r.account, r.bank) : '', holder: str_(r.holder || r.name) } });
++  });
++  Object.keys(payBy).forEach(function (n) { const p = payBy[n]; if (seen[n] || payEmpty_(p)) return; out.push({ name: n, net: p.net, acct: null }); }); // 대장에만 있는 직원 (직원 탭에 계좌 없음)
++  return out;
++}
++/** (S717) 15일에 쿠팡정산 통장에서 바로 나가는 기사 묶음 = 운영자 선지급 + 용차업체 선입금 */
++function stlPrepayIds_(sum, month) {
++  const early = stlEarlyIds_(sum), yong = stlYongIds_(sum, month, early), out = {};
++  Object.keys(early).forEach(function (k) { out[k] = early[k]; });
++  Object.keys(yong).forEach(function (k) { out[k] = yong[k]; });
++  return out;
++}
++/** (S717) 받는 계좌 보기 { bank, account, holder } · 통장 목록 / 직원 / 용차업체 / 기사(암호화 → 풀어서) */
++function stlAcctOfBank_(banks, name) { const b = banks.filter(function (x) { return x.name === name; })[0]; return b ? { bank: str_(b.bankName), account: str_(b.account), holder: str_(b.holder) } : null; }
++function stlAcctOfGroup_(d, D, V) {
++  const vv = d.vendor ? V.by[stlVendorKey_(d.vendor)] : null, o = vv ? null : (D.byId[d.ownerId] || {});
++  let acc = '';
++  try { acc = vv ? (vv.account ? fmtAccount_(vv.account, vv.bank) : '') : o.accountEnc ? fmtAccount_(decrypt_(o.accountEnc), o.bankName) : ''; } catch (e) { acc = ''; }
++  return vv ? { bank: str_(vv.bank), account: acc, holder: str_(vv.holder || vv.name) } : { bank: str_(o.bankName), account: acc, holder: str_(o.accountHolder || d.name) };
++}
+ function stlFund_(month) {
+   const res = stlResult_(month, false), sum = res.summary, t = sum.total || {}, c = sum.company || {};
+   const early = stlEarlyIds_(sum), earlyNet = Object.keys(early).reduce(function (a, k) { return a + (early[k].net || 0); }, 0);
++  const yong = stlYongIds_(sum, month, early), yongNet = Object.keys(yong).reduce(function (a, k) { return a + (yong[k].net || 0); }, 0); // (S717)
+   const pnl = stlPnl_(month, sum), banks = stlBanks_(), alloc = stlAllocRows_();
++  const D = stlDrivers_(), V = stlVendors_(); // (S717) 받는 계좌
+   const roleBank = function (role) { const b = banks.filter(function (x) { return x.role === role; })[0]; return b ? b.name : ''; };
+   const source = roleBank('쿠팡 입금') || (banks[0] ? banks[0].name : '');
+   const rows = {};
+@@ -3246,7 +3290,7 @@ function stlFund_(month) {
+   const depPlan = c.invTotal != null ? c.invTotal : stlInvoiceOf_(c.supplyCp, c.lossCp, stlCfg_()).total; // 쿠팡 세금계산서 합계 = 입금액 (공급가 − 분실, 세액 끝자리 버림)
+   const deposit = { plan: depPlan, amt: stlNum_(dep.amt) || 0, done: stlYes_(dep.done), date: dep.date || '', memo: dep.memo || '', due: (sum.dates || {}).coupang || '', bank: source };
+   const auto = {
+-    early: earlyNet, driver: (t.net || 0) - earlyNet, vat: Math.max(0, pnl.vatDue), ins: pnl.ins.total, staff: pnl.staff,
++    early: earlyNet, driver: (t.net || 0) - earlyNet - yongNet, vat: Math.max(0, pnl.vatDue), ins: pnl.ins.total, staff: pnl.staff,
+     fixed: pnl.fixed + pnl.fixedVat, var: pnl.varCost + pnl.varVat, tax: 0, owner: 0
+   };
+   const items = [];
+@@ -3267,8 +3311,21 @@ function stlFund_(month) {
+       it.date = it.done ? (early[ek[0]].payDate || '') : '';
+       it.amt = it.plan = earlyNet; it.adj = false;
+     }
++    it.acct = stlAcctOfBank_(banks, bk); // (S717) 받는 통장 계좌 (인건비·대표 인출을 쿠팡정산에서 바로 보내면 아래에서 받는 사람 계좌로)
++    if (f[0] === 'owner' && bk === source) it.acct = stlAcctOfBank_(banks, roleBank('대표'));
++    if (f[0] === 'early' || (f[0] === 'staff' && staffDirect)) it.acct = null;
+     items.push(it);
++    if (f[0] === 'early' && yongNet) { // (S717) 용차업체 선입금: 운영자 선지급 바로 아래 · 쿠팡정산 통장에서 업체로 바로
++      const yk = Object.keys(yong), yd = yk.length > 0 && yk.every(function (k) { return !!yong[k].checked; });
++      used += yongNet;
++      items.push({ key: 'yong', label: '용차업체 선입금', bank: source, plan: yongNet, amt: yongNet, adj: false, done: yd, date: yd ? (yong[yk[0]].payDate || '') : '', memo: '', desc: '용차업체 정산금 · 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 업체로 바로 (입금확인에서 체크하면 같이 체크됨)', rule: '' });
++    }
+   });
++  if (yongNet && !earlyNet) { // 운영자 선지급 줄이 없으면 맨 앞에
++    const yk = Object.keys(yong), yd = yk.length > 0 && yk.every(function (k) { return !!yong[k].checked; });
++    used += yongNet;
++    items.unshift({ key: 'yong', label: '용차업체 선입금', bank: source, plan: yongNet, amt: yongNet, adj: false, done: yd, date: yd ? (yong[yk[0]].payDate || '') : '', memo: '', desc: '용차업체 정산금 · 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 업체로 바로 (입금확인에서 체크하면 같이 체크됨)', rule: '' });
++  }
+   // 가불금 상환: 이 달 정산에서 공제된 상환금은 원래 가불을 내준 통장으로 되돌려 넣기 (지급 통장별 한 줄)
+   const advBy = {}; stlRead_('stl_advance').forEach(function (a) { advBy[a._row] = a; });
+   const advAmt = {};
+@@ -3285,12 +3342,14 @@ function stlFund_(month) {
+     const label = '가불금 상환 → ' + (b || '(지급 통장 미지정)'), r = rows[label] || {};
+     const amt = str_(r.amt) !== '' ? stlNum_(r.amt) : advAmt[b0]; /* (S508) 지급 통장 없는 가불 상환 + 배분 설정 통장: 금액을 통장 이름으로 찾아 비어 있던 것 */
+     used += amt;
+-    items.push({ key: 'advance|' + b, label: label, bank: b, plan: advAmt[b0], amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: '이 달 정산서에서 공제한 가불금 상환 · 원래 가불을 내준 통장으로 되돌려 넣기' + (b0 ? '' : ' · 통장은 배분 규칙 "가불금 상환"에서'), rule: '' });
++    items.push({ key: 'advance|' + b, label: label, bank: b, acct: stlAcctOfBank_(banks, b), plan: advAmt[b0], amt: amt, adj: str_(r.amt) !== '', done: stlYes_(r.done), date: r.date || '', memo: r.memo || '', desc: '이 달 정산서에서 공제한 가불금 상환 · 원래 가불을 내준 통장으로 되돌려 넣기' + (b0 ? '' : ' · 통장은 배분 규칙 "가불금 상환"에서'), rule: '' });
+   });
+   const base = deposit.amt || deposit.plan, rr = rows['유보금 (나머지)'] || {}, ra = alloc['유보금 (나머지)'] || {};
+   const restPlan = base - used;
+-  items.push({ key: 'rest', label: '유보금 (나머지)', bank: ra.bank || roleBank('유보금'), plan: restPlan, amt: str_(rr.amt) !== '' ? stlNum_(rr.amt) : restPlan, adj: str_(rr.amt) !== '', done: stlYes_(rr.done), date: rr.date || '', memo: rr.memo || '', desc: STL_FUND_ITEMS[STL_FUND_ITEMS.length - 1][3], rule: '' });
+-  return { month: month, closed: !!sum.closed, source: source, deposit: deposit, items: items, used: used, base: base, pnlNet: pnl.net, dates: sum.dates || {}, earlyPay: stlCfg_().earlyPay, early: Object.keys(early).map(function (k) { return { id: k, name: early[k].name, net: early[k].net, checked: !!early[k].checked, payDate: early[k].payDate || '' }; }) };
++  items.push({ key: 'rest', label: '유보금 (나머지)', bank: ra.bank || roleBank('유보금'), acct: stlAcctOfBank_(banks, ra.bank || roleBank('유보금')), plan: restPlan, amt: str_(rr.amt) !== '' ? stlNum_(rr.amt) : restPlan, adj: str_(rr.amt) !== '', done: stlYes_(rr.done), date: rr.date || '', memo: rr.memo || '', desc: STL_FUND_ITEMS[STL_FUND_ITEMS.length - 1][3], rule: '' });
++  return { month: month, closed: !!sum.closed, source: source, deposit: deposit, items: items, used: used, base: base, pnlNet: pnl.net, dates: sum.dates || {}, earlyPay: stlCfg_().earlyPay, early: Object.keys(early).map(function (k) { return { id: k, name: early[k].name, net: early[k].net, checked: !!early[k].checked, payDate: early[k].payDate || '', acct: stlAcctOfGroup_(early[k], D, V) }; }),
++    yong: Object.keys(yong).map(function (k) { return { id: k, name: yong[k].name, net: yong[k].net, checked: !!yong[k].checked, payDate: yong[k].payDate || '', acct: stlAcctOfGroup_(yong[k], D, V) }; }), // (S717)
++    srcAcct: stlAcctOfBank_(banks, source), depAcct: stlAcctOfBank_(banks, source), staffList: stlStaffAccts_(month, pnl) };
+ }
+ /** 통장별 움직임: 기초잔액 · 직접 입출금 · 자금배분 완료 · 입금확인(기사 지급) */
+ function stlBankMoves_() {
+@@ -3330,12 +3389,12 @@ function stlBankMoves_() {
+     let res = null;
+     try { res = stlResult_(m, false); } catch (e) { res = null; }
+     if (!res) return;
+-    const net = {}, early = stlEarlyIds_(res.summary);
++    const net = {}, early = stlPrepayIds_(res.summary, m); // (S717) 용차업체 선입금도 쿠팡정산 통장에서
+     (res.summary.drivers || []).forEach(function (d) { net[d.id] = d.net; });
+     const byDate = {}, byDateE = {};
+     payByMonth[m].forEach(function (p) { const id = stlLogin_(p.acct), k = stlYmd_(p.date) || (early[id] ? (res.summary.dates || {}).coupang : (res.summary.dates || {}).pay) || ''; const v = net[id] || 0; if (!v) return; const B = early[id] ? byDateE : byDate; const o = B[k] || (B[k] = { n: 0, amt: 0 }); o.n++; o.amt += v; });
+     Object.keys(byDate).forEach(function (k) { add(k, drvBank, -byDate[k].amt, Number(m.slice(5)) + '월 기사 정산금 입금 ' + byDate[k].n + '명', '기사 지급', m); });
+-    Object.keys(byDateE).forEach(function (k) { add(k, src, -byDateE[k].amt, Number(m.slice(5)) + '월 운영자 선지급 (15일) ' + byDateE[k].n + '명', '기사 지급', m); });
++    Object.keys(byDateE).forEach(function (k) { add(k, src, -byDateE[k].amt, Number(m.slice(5)) + '월 15일 선지급 (운영자 · 용차업체) ' + byDateE[k].n + '건', '기사 지급', m); });
+   });
+   // 가불금 지급: 지급 통장을 적은 가불은 지급일에 그 통장에서 빠짐 (상환은 자금배분 '가불금 상환 →' 줄로 되돌아옴)
+   stlRead_('stl_advance').forEach(function (a) { const amt = stlNum_(a.amt), bank = str_(a.bank); if (!amt || !bank || !a.date) return; add(a.date, bank, -amt, '가불금 지급 · ' + str_(a.name).replace(/\s*\(.*\)\s*$/, ''), '가불', ''); });
+@@ -3494,11 +3553,12 @@ function adm_stlTaxSave(token, month, key, f) {
+ }
+ function adm_stlFund(token, month) {
+   return run_(function () {
+-    requireAdmin_(token);
++    const a = requireAdmin_(token);
+     if (!stlMonthOk_(month)) fail_('정산월을 확인해 주세요.');
+     try { bankRenameFixS99_(); } catch (e) { softFail_('통장 이름 따라 고치기', e); }
+     const f = stlFund_(month), b = stlBankMoves_();
+     f.banks = b.banks;
++    if ((f.early || []).concat(f.yong || []).some(function (x) { return x.acct && x.acct.account; })) logAdmin_(a, '자금배분 조회 (계좌번호 표시)', month, (f.early || []).concat(f.yong || []).length + '건'); // (S717) 기사 계좌를 풀어 보여 줌 → 입금확인처럼 기록
+     return Object.assign({ ok: true }, f);
+   });
+ }
+@@ -3508,6 +3568,7 @@ function adm_stlFundSave(token, month, key, f) {
+     const a = requireAdmin_(token);
+     if (!stlMonthOk_(month)) fail_('정산월을 확인해 주세요.');
+     f = f || {};
++    if (key === 'early' || key === 'yong') fail_('선지급 · 선입금은 입금확인 체크로 기록합니다.'); // (S717)
+     const cur = stlFund_(month);
+     const it = key === 'deposit' ? ['deposit', '쿠팡 입금'] : STL_FUND_ITEMS.filter(function (x) { return x[0] === key; })[0] || (function () { const x = cur.items.filter(function (y) { return y.key === key; })[0]; return x ? [x.key, x.label] : null; })();
+     if (!it) fail_('알 수 없는 항목입니다.');
+@@ -4130,13 +4191,13 @@ function adm_stlPayList(token, month) {
+     if (!stlMonthOk_(month)) fail_('정산월을 확인해 주세요.');
+     try { holderFixS96_(); } catch (e) { softFail_('예금주 표기 맞추기', e); }
+     const r = stlResult_(month, false);
+-    const D = stlDrivers_(), V = stlVendors_(), early = stlEarlyIds_(r.summary);
++    const D = stlDrivers_(), V = stlVendors_(), early = stlEarlyIds_(r.summary), yong = stlYongIds_(r.summary, month, early); // (S717)
+     const list = r.summary.drivers.filter(function (d) { return d.net !== 0; }).map(function (d) {
+       const vv = d.vendor ? V.by[stlVendorKey_(d.vendor)] : null;
+       const o = vv ? { bankName: vv.bank, accountHolder: vv.holder || vv.name, bizNo: vv.bizNo, bizName: vv.name } : (D.byId[d.ownerId] || {});
+       let acc = '';
+       try { acc = vv ? (vv.account ? fmtAccount_(vv.account, vv.bank) : '') : o.accountEnc ? fmtAccount_(decrypt_(o.accountEnc), o.bankName) : ''; } catch (e) { acc = ''; }
+-      return { id: d.id, cid: d.cid, cids: d.cids, workers: d.workers, name: d.name, early: !!early[d.id], inv: d.inv || '', invAmt: d.invAmt || 0, bank: o.bankName || '', account: acc, holder: o.accountHolder || d.name, pay: d.invoice + d.depAdd, ded: d.san + d.goy + d.depDed, net: d.net, checked: d.checked, payDate: d.payDate, memo: d.payMemo, supply: d.supply, tax: d.tax, bizNo: o.bizNo || '', bizName: o.bizName || '' };
++      return { id: d.id, cid: d.cid, cids: d.cids, workers: d.workers, name: d.name, early: !!early[d.id] || !!yong[d.id], yong: !!yong[d.id] || undefined, inv: d.inv || '', invAmt: d.invAmt || 0, bank: o.bankName || '', account: acc, holder: o.accountHolder || d.name, pay: d.invoice + d.depAdd, ded: d.san + d.goy + d.depDed, net: d.net, checked: d.checked, payDate: d.payDate, memo: d.payMemo, supply: d.supply, tax: d.tax, bizNo: o.bizNo || '', bizName: o.bizName || '' };
+     });
+     logAdmin_(a, '입금목록 조회 (계좌번호 표시)', month, list.length + '명');
+     return { ok: true, month: month, list: list, dates: r.summary.dates };
+@@ -4193,7 +4254,8 @@ const STL_EDIT = {
+   vendors: { sheet: 'stl_vendors', scope: 'all', cols: [['name', '업체명', 'text'], ['ids', '쿠팡 아이디 (쉼표로 여러 개)', 'text'], ['price', '지급 단가 (러너 → 업체 · VAT포함 · 비우면 외부용차단가)', 'money'], ['guarQty', '하루 보장 건수 (아이디 하나가 하루에 이 건수 미만이면 보장 · 비우면 없음)', 'money'], ['guarAmt', '보장 금액 (VAT포함 · 비우면 보장 건수 × 지급 단가)', 'money'], ['ins', '산재·고용 공제', ['Y', 'N']], ['bizNo', '사업자번호', 'text'], ['ceo', '대표자', 'text'], ['phone', '연락처', 'text'], ['addr', '사업장 주소', 'text'], ['bizType', '업태', 'text'], ['bizItem', '종목', 'text'],
+     ['bank', '은행', 'text'], ['account', '계좌번호', 'text'], ['holder', '예금주', 'text'], ['email', '이메일 (계산서)', 'text'], ['status', '상태', STL_ID_STATUS], ['memo', '메모', 'text'],
+     ['routes', '맡은 노선 (예: 인천7 919CD · 기간 안 모르는 아이디 자동 묶음 · 스케줄 업체 용차 · 쿠팡 업로드 미입차)', 'text'], ['rFrom', '노선 시작일', 'date'], ['rTo', '노선 종료일 (비우면 계속)', 'date'],
+-    ['perf', '수행률 보존 (Y = 업체 아이디로 뛰어도 우리 수행률 유지 · N = 러너 아이디로 뛴 날만 유지 · 빈칸 = Y)', ['', 'Y', 'N']]] },
++    ['perf', '수행률 보존 (Y = 업체 아이디로 뛰어도 우리 수행률 유지 · N = 러너 아이디로 뛴 날만 유지 · 빈칸 = Y)', ['', 'Y', 'N']],
++    ['early', '15일 선입금 (Y = 기사정산금에서 떼어 쿠팡 입금일에 쿠팡정산 통장에서 바로 · N = 20일 기사와 같이 · 빈칸 = Y)', ['', 'Y', 'N']]] },
+   usage: { sheet: 'stl_usage', scope: 'all', cols: [['cid', '쿠팡ID', 'cid'], ['name', '일한 기사', 'person', 'driverId'], ['from', '시작일', 'date'], ['to', '종료일 (비우면 계속)', 'date'], ['memo', '메모', 'text'], ['settle', '정산 (비우면 일한 기사 본인 정산 · 명의자 = 서브 인원)', ['', '명의자']]] },
+   tmp: { sheet: 'stl_tmp', scope: 'all', cols: [['name', '기사', 'person', 'driverId'], ['from', '시작일', 'date'], ['to', '종료일', 'date'], ['price', '일시단가 (VAT포함)', 'money'], ['routes', '적용 노선 (비우면 전체)', 'text'], ['memo', '메모', 'text']] },
+   adjust: { sheet: 'stl_adjust', scope: 'month', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['item', '항목', 'item'], ['amt', '금액', 'money'], ['memo', '정산서 메모 (기사 정산서에 보임)', 'text'], ['note', '관리자 메모 (정산서에 안 보임)', 'text']] },
+@@ -4212,7 +4274,7 @@ const STL_EDIT = {
+   // 러너 손익·운영비
+   cost: { sheet: 'stl_cost', scope: 'all', cols: [['cat', '분류', [''].concat(STL_COST_CATS)], ['name', '항목', 'text'], ['amt', '월 금액 (실제 나가는 돈 · VAT포함)', 'money'], ['proof', '증빙 (비우면 부가세 없음)', STL_PROOFS], ['bank', '결제 통장', 'text'], ['day', '결제일', 'text'], ['from', '시작월', 'month'], ['to', '종료월 (비우면 계속)', 'month'], ['memo', '메모', 'text']] },
+   staff: { sheet: 'stl_staff', scope: 'all', cols: [['name', '이름', 'text'], ['kind', '소득 구분 (비우면 3.3%)', ['', '3.3%', '근로소득']], ['related', '특수관계자 (국민연금·고용보험 없음)', ['', 'Y']], ['holder', '예금주 (비우면 이름)', 'text'], ['pay', '월 급여 (세전)', 'money'], ['taxRate', '원천세율 (비우면 3.3%)', 'text'], ['day', '지급일', 'text'], ['bank', '은행', 'text'], ['account', '계좌번호', 'text'], ['from', '시작월', 'month'], ['to', '종료월 (비우면 계속)', 'month'], ['memo', '메모', 'text']] },
+-  banks: { sheet: 'stl_bank', scope: 'all', cols: [['name', '통장명', 'text'], ['role', '용도', [''].concat(STL_BANK_ROLES)], ['bankName', '은행', 'text'], ['account', '계좌번호', 'text'], ['opening', '기초잔액', 'money'], ['openDate', '기초일 (이 날 잔액)', 'date'], ['memo', '메모', 'text']] },
++  banks: { sheet: 'stl_bank', scope: 'all', cols: [['name', '통장명', 'text'], ['role', '용도', [''].concat(STL_BANK_ROLES)], ['bankName', '은행', 'text'], ['account', '계좌번호', 'text'], ['opening', '기초잔액', 'money'], ['openDate', '기초일 (이 날 잔액)', 'date'], ['holder', '예금주', 'text'], ['memo', '메모', 'text']] },
+   alloc: { sheet: 'stl_alloc', scope: 'all', fixed: true, cols: [['label', '항목', 'readonly'], ['bank', '보낼 통장', 'bank'], ['rule', '금액 규칙 (비우면 자동)', 'text'], ['desc', '설명', 'readonly']] },
+   banktx: { sheet: 'stl_banktx', scope: 'all', cols: [['date', '날짜', 'date'], ['kind', '구분', ['입금', '출금', '이체']], ['from', '출금 통장', 'bank'], ['to', '입금 통장', 'bank'], ['amt', '금액', 'money'], ['memo', '내용', 'text'], ['month', '정산월 (선택)', 'month']] },
+   expense: { sheet: 'stl_expense', scope: 'month', cols: [['date', '날짜', 'date'], ['cat', '분류', [''].concat(STL_COST_CATS)], ['name', '내용', 'text'], ['vendor', '거래처', 'text'], ['amt', '금액 (VAT포함)', 'money'], ['proof', '증빙 (비우면 부가세 없음)', STL_PROOFS], ['bank', '통장', 'text'], ['memo', '메모', 'text']] }
