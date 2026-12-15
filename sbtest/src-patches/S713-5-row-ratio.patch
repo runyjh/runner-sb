@@ -1,0 +1,76 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index d06fb9f..38f27fa 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -181,7 +181,7 @@ const STL_TYPE_KEY = { '고정': 'p2', '백업': 'p3', '품앗이': 'p4', '외
+ let _stlSS = null, _stlTv = null, _stlFresh = false;
+ const _stlSh = {}, _stlCols = {}, _stlTab = {}, _stlMon = {};
+ // 계산 방식·표시가 바뀌면 올린다 → 배포하자마자 예전 계산 결과(10분 캐시) 대신 새로 계산
+-const STL_CALC_VER = '20261215e'; // (S705) 품앗이 나누기 건수 ·  // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
++const STL_CALC_VER = '20261215f'; // (S705) 품앗이 나누기 건수 ·  // 쿠팡 분실 차감 = 공급가에서 그대로 (계산서 방식) · 매출세액 끝자리 버림
+ const STL_BIG = ['stl_raw', 'stl_loss', 'stl_closed', 'stl_bankrows']; // 정산월 묶음으로만 읽는 큰 탭
+ const STL_SMALL = ['stl_ids', 'stl_vendors', 'stl_usage', 'stl_pmsplit', 'stl_tmp', 'stl_config', 'stl_items', 'stl_kinds', 'stl_camps', 'stl_adjust', 'stl_advance', 'stl_yongcha', 'stl_regular', 'stl_fbcut', 'stl_target', 'stl_split', 'stl_leave', 'stl_pay', 'stl_rounds', 'stl_close', 'stl_ack', 'stl_cost', 'stl_staff', 'stl_expense', 'stl_bank', 'stl_alloc', 'stl_fund', 'stl_banktx', 'stl_taxpay', 'stl_bankrules', 'stl_payroll'];
+ // 손익·운영비 탭: 고쳐도 기사 정산(계산 결과)은 다시 계산하지 않는다 (손익만 바로 다시 셈)
+@@ -1380,7 +1380,7 @@ function stlPmSplitMap_(D, month) {
+     const e = byKey[k];
+     e.multi = e.list.length > 1; e.total = 0; e.sum = null; e.ok = false; e.qtyOf = {};
+     ownerDay[e.key.split('|').slice(0, 2).join('|')] = e.ownerId;
+-    e.list.forEach(function (x) { const g = got[k + '|' + x.driverId]; x.qty = !g || g.blank ? '' : g.n; if (x.qty !== 0) (byDay[e.key.split('|').slice(0, 2).join('|')] = byDay[e.key.split('|').slice(0, 2).join('|')] || {})[x.driverId] = 1; });
++    e.list.forEach(function (x) { const g = got[k + '|' + x.driverId]; x.qty = !g || g.blank ? '' : g.n; (byDay[e.key.split('|').slice(0, 2).join('|')] = byDay[e.key.split('|').slice(0, 2).join('|')] || {})[x.driverId] = 1; });
+     e.list.sort(function (a, b) { return (a.owner ? 1 : 0) - (b.owner ? 1 : 0) || koCmp_(a.name, b.name); });
+   });
+   return { byKey: byKey, byDay: byDay, ownerDay: ownerDay };
+@@ -1404,6 +1404,8 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+     e.ok = filled && e.total > 0 && e.sum === e.total;
+     if (e.ok) e.list.forEach(function (x) { e.qtyOf[x.driverId] = x.qty; });
+   });
++  M.lossDay = {}; // (S713-5) 분실파손 판정용 그날 사용 기사: 건수가 맞게 들어간 노선은 몫이 있는 기사만 · 아니면 배정된 기사 모두
++  keys.forEach(function (k) { const e = M.byKey[k], ld = k.split('|').slice(0, 2).join('|'), m = M.lossDay[ld] || (M.lossDay[ld] = {}); e.list.forEach(function (x) { if (!(e.multi && e.ok) || x.qty > 0) m[x.driverId] = 1; }); });
+   // (S705-2) 기사별 배송 건수(qty+ret)가 넣은 건수와 정확히 같게: 그날 배송 줄을 차례로 기사 몫만큼 채움 (줄 하나가 두 기사에 걸치면 그 줄만 나눔)
+   //  금액(base · incAmt · total · fresh)은 그 줄 안에서 건수 비율 · 끝자리는 마지막 몫에 → 줄 합계 그대로
+   const MF = ['base', 'incAmt', 'total', 'fresh'], left = {}, out = [];
+@@ -1460,6 +1462,23 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+     const Q = quota[e.key] || (quota[e.key] = {});
+     live.forEach(function (x, i) { Q[x.driverId] = (Q[x.driverId] || 0) - nn[i]; });
+   });
++  // (S713-5) 순건수 양수 줄: 줄마다 기사별 남은 몫(넣은 건수 + 취소 몫) 비율로 나눔 (줄 순서 · 줄마다 다른 인센티브에 덜 흔들림) → 끝에 기사별 합계를 정확히 맞춤
++  const posOf = new Map(), posRows = {};
++  raw.forEach(function (r) { const e = M.byKey[kOf(r)], kind = stlKindOf_(kinds, r.kind); if (e && e.multi && e.ok && !skip[kind] && kind === '배송' && isPos(r)) (posRows[e.key] = posRows[e.key] || []).push(r); });
++  Object.keys(posRows).forEach(function (k) {
++    const e = M.byKey[k], live = e.list.filter(function (x) { return x.qty > 0; }), Q = quota[k] || {};
++    if (!live.length) return;
++    const T = live.map(function (x) { return x.qty + (Q[x.driverId] || 0); }), got = T.map(function () { return 0; }), rows = posRows[k];
++    const al = rows.map(function (r) { const nn = fair(k + '|p', stlNum_(r.qty) + stlNum_(r.ret), T); nn.forEach(function (x, i) { got[i] += x; }); return nn; });
++    for (let guard = 0; guard < 1000; guard++) { // 반올림으로 1건씩 어긋나면 뒤 줄부터 옮김
++      const d = got.findIndex(function (x, i) { return x < T[i]; }), sp = got.findIndex(function (x, i) { return x > T[i]; });
++      if (d < 0 || sp < 0) break;
++      let moved = false;
++      for (let j = al.length - 1; j >= 0 && !moved; j--) if (al[j][sp] > 0) { al[j][sp]--; al[j][d]++; got[sp]--; got[d]++; moved = true; }
++      if (!moved) break;
++    }
++    rows.forEach(function (r, j) { posOf.set(r, { ids: live.map(function (x) { return x.driverId; }), nn: al[j] }); });
++  });
+   raw.forEach(function (r) {
+     const e = M.byKey[kOf(r)], kind = stlKindOf_(kinds, r.kind);
+     if (!e || skip[kind]) { out.push(r); return; }
+@@ -1470,6 +1489,11 @@ function stlPmSplitRaw_(ctx, raw, kinds) {
+     const Q = quota[e.key] || {};
+     const L = left[e.key] || (left[e.key] = live.map(function (x) { return { id: x.driverId, n: x.qty + (Q[x.driverId] || 0) }; }));
+     const q = stlNum_(r.qty), rt = stlNum_(r.ret);
++    if (kind === '배송' && posOf.has(r)) {
++      const P = posOf.get(r), keep = P.nn.map(function (x, i) { return i; }).filter(function (i) { return P.nn[i] > 0; }), nn = keep.map(function (i) { return P.nn[i]; }), cs = colsOf(q, rt, nn, nn);
++      pieceOf(r, keep.map(function (i, j) { return { id: P.ids[i], q: cs[j].q, rt: cs[j].rt, u: nn[j] }; })).forEach(function (p) { out.push(p); });
++      return;
++    }
+     if (kind === '배송' && isPos(r)) {
+       let rn = q + rt; const ids = [], nn = [];
+       L.forEach(function (x) { if (rn <= 0 || x.n <= 0) return; const take = Math.min(x.n, rn); rn -= take; x.n -= take; ids.push(x.id); nn.push(take); });
+@@ -1491,7 +1515,7 @@ function stlPmVer_(e) {
+ }
+ /** 분실파손 (노선이 없음): 그날 그 아이디를 품앗이로 쓴 기사가 한 명뿐이면 그 기사 · 아니면 '' (지금처럼 사용 기록 → 명의자) */
+ function stlPmSplitLossWho_(ctx, login, date) {
+-  const m = ctx.pms && ctx.pms.byDay[login + '|' + date], ks = m ? Object.keys(m) : [];
++  const m = ctx.pms && (ctx.pms.lossDay || ctx.pms.byDay)[login + '|' + date], ks = m ? Object.keys(m) : [];
+   if (!ks.length || (ctx.pms.otherDay && ctx.pms.otherDay[login + '|' + date])) return ''; // (S713-2) 조각 밖 노선도 그 아이디로 배송됨 → 지금처럼 사용 기록 → 명의자
+   if (ks.length > 1) return str_(ctx.pms.ownerDay && ctx.pms.ownerDay[login + '|' + date]); // (S713-3) 여럿이 나눠 쓴 날 = 명의자 (S713과 같게)
+   return ks[0];

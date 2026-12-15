@@ -168,6 +168,25 @@ rep(oZ.filter((x) => x[3] < 0 || x[4] === -1).every((x) => x[1] + x[2] !== 0 || 
 const od2 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: false, total: 0, ownerId: 'own', list: [{ driverId: 'a', qty: '' }], qtyOf: {} } }, byDay: { 'zz|2026-11-24': { a: 1 } } } }; var b = function (q) { return { kind: '배송', cid: 'zz', route: '601A', date: '2026-11-24', qty: q, ret: 0, base: 0, incAmt: 0, total: 0, fresh: 0 }; }; stlPmSplitRaw_(ctx, [b(3), b(-3)], stlKinds_()); return Object.keys(ctx.pms.otherDay).length; })()");
 rep(od2 === 0, '4z2', '(S713-4) 다른 노선 +3 · -3 (전량 취소) → otherDay 안 켜짐 ' + od2);
 
+// (S713-5) 양수 줄도 줄마다 비율 → 줄 순서를 바꿔도 금액 같음 · 건수 안 맞는 노선은 0건 기사도 분실파손 사용자로 셈
+const mOf = (o) => { const m = {}; o.forEach((x) => { m[x[0]] = (m[x[0]] || 0) + x[3]; }); return m; };
+const p1 = mOf(RX([{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 2 }], [[4, -2, 2000], [4, -2, 2600]])), p2 = mOf(RX([{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 2 }], [[4, -2, 2600], [4, -2, 2000]]));
+rep(p1.a === p2.a && p1.b === p2.b && p1.a === 2300, '4z3', '(S713-5) 줄 순서 바꿔도 금액 같음 ' + JSON.stringify([p1, p2]));
+const ex = chk(RX([{ driverId: 'a', qty: 7 }, { driverId: 'b', qty: 3 }, { driverId: 'c', qty: 1 }], [[1, 0, 1], [1, 0, 1], [3, 0, 3], [2, -1, 1], [6, 0, 6], [-1, 0, -1]]));
+rep(ex.s.a === 7 && ex.s.b === 3 && ex.s.c === 1 && !ex.flip, '4z4', '(S713-5) 작은 줄 여럿 7:3:1 → 합계 정확 ' + JSON.stringify(ex));
+const ld5 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, ownerId: 'own', list: [{ driverId: 'a', qty: 10 }, { driverId: 'b', qty: 0 }], qtyOf: {} } }, byDay: { 'zz|2026-11-24': { a: 1, b: 1 } }, ownerDay: { 'zz|2026-11-24': 'own' } } }; var b = function (q) { return { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: q, ret: 0, base: 0, incAmt: 0, total: 0, fresh: 0 }; }; stlPmSplitRaw_(ctx, [b(11)], stlKinds_()); var x = stlPmSplitLossWho_(ctx, 'zz', '2026-11-24'); ctx.pms.byKey['zz|2026-11-24|527B'].total = 0; stlPmSplitRaw_(ctx, [b(10)], stlKinds_()); return [x, stlPmSplitLossWho_(ctx, 'zz', '2026-11-24')]; })()");
+rep(ld5[0] === 'own' && ld5[1] === 'a', '4z5', '(S713-5) 10·0건 + 합계 안 맞음 → 명의자 · 맞음 → A ' + JSON.stringify(ld5));
+
+{ let seed = 7, bad = ''; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let t = 0; t < 150 && !bad; t++) {
+    const rows = []; const nr = 1 + rnd(6); for (let i = 0; i < nr; i++) { const k = rnd(4); rows.push(k === 0 ? [-(1 + rnd(2)), 0, -100] : k === 1 ? [1 + rnd(5), -rnd(2), 100 + rnd(900)] : [1 + rnd(8), 0, 100 + rnd(900)]); }
+    const tot = rows.reduce((n, r) => n + r[0] + r[1], 0); if (tot <= 0) continue;
+    const nd = 2 + rnd(2), q = []; let left = tot; for (let i = 0; i < nd - 1; i++) { const v = rnd(left + 1); q.push(v); left -= v; } q.push(left);
+    const o = RX(q.map((v, i) => ({ driverId: 'd' + i, qty: v })), rows), c = chk(o), money = o.reduce((n, x) => n + x[3], 0), want = rows.reduce((n, r) => n + r[2], 0);
+    if (c.flip || money !== want || q.some((v, i) => (c.s['d' + i] || 0) !== v)) bad = JSON.stringify({ q, rows, c });
+  }
+  rep(!bad, '4z6', '(S713-5) 무작위 150가지: 기사별 합계 = 넣은 건수 · 부호 그대로 · 금액 합계 그대로 ' + bad); }
+
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
 if (cl && cl.ok) {
