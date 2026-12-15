@@ -162,6 +162,12 @@ rep(lw[0] === 'own' && lw[1] === 'a' && lw[2] === '', '4x', '(S713-3) 분실파�
 const od = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: false, total: 0, ownerId: 'own', list: [{ driverId: 'a', qty: '' }], qtyOf: {} } }, byDay: { 'zz|2026-11-24': { a: 1 } } } }; var b = function (k, rt, q) { return { kind: k, cid: 'zz', route: rt, date: '2026-11-24', qty: q, ret: 0, base: 0, incAmt: 0, total: 0, fresh: 0 }; }; stlPmSplitRaw_(ctx, [b('수기반영', '601A', 1), b('배송', '601-A', -1)], stlKinds_()); var o1 = Object.keys(ctx.pms.otherDay).length; stlPmSplitRaw_(ctx, [b('배송', '601A', 3)], stlKinds_()); return [o1, Object.keys(ctx.pms.otherDay).length]; })()");
 rep(od[0] === 0 && od[1] === 1, '4y', '(S713-3) 다른 노선 수기반영 · 취소 줄로는 otherDay 안 켜짐 · 실제 배송이면 켜짐 ' + JSON.stringify(od));
 
+// (S713-4) 몫 0 기사는 0원 · 0건 넣은 기사는 그날 사용자 아님 · 다른 노선 전량 취소는 otherDay 아님
+const oZ = RX([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 1 }, { driverId: 'c', qty: 1 }], [[-1, -1, -101], [5, 0, 5000]]);
+rep(oZ.filter((x) => x[3] < 0 || x[4] === -1).every((x) => x[1] + x[2] !== 0 || x[3] === 0), '4z', '(S713-4) 취소 줄에서 몫 0 기사는 0원 ' + JSON.stringify(oZ));
+const od2 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: false, total: 0, ownerId: 'own', list: [{ driverId: 'a', qty: '' }], qtyOf: {} } }, byDay: { 'zz|2026-11-24': { a: 1 } } } }; var b = function (q) { return { kind: '배송', cid: 'zz', route: '601A', date: '2026-11-24', qty: q, ret: 0, base: 0, incAmt: 0, total: 0, fresh: 0 }; }; stlPmSplitRaw_(ctx, [b(3), b(-3)], stlKinds_()); return Object.keys(ctx.pms.otherDay).length; })()");
+rep(od2 === 0, '4z2', '(S713-4) 다른 노선 +3 · -3 (전량 취소) → otherDay 안 켜짐 ' + od2);
+
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
 if (cl && cl.ok) {
