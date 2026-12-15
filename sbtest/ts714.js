@@ -57,11 +57,13 @@ t(!call('adm_eodAdjSet', [tok, B.id, 'undo']).ok, '12 대기 줄은 되돌리기
 // 이슈 관리에서 지우면 화면에 표시
 const del = call('adm_schIssueDel', [tok, ok1.issue.id]);
 t(del.ok && itemOf('김러너').issueGone === true, '13 이슈를 지우면 「이슈 지워짐」 ' + (del.msg || ''));
+t(call('adm_eodOn', [tok]).adjWait === 2, '13b 메뉴 숫자에 「이슈 지워짐」 줄도 (대기 1 + 지워짐 1) ' + call('adm_eodOn', [tok]).adjWait);
 const ok2 = call('adm_schIssueSave', [tok, { driverId: D['김러너'], date: '2026-12-08', result: '물량조율', cut: 'D1', kind: '캠프요청', reason: '다시', eodItem: A.id, force: true }]);
 const A3 = itemOf('김러너');
 t(ok2.ok && A3.issueId === ok2.issue.id && !A3.issueGone, '14 다시 이슈 만들기 → 새 이슈로 연결');
 t(!call('adm_eodAdjSet', [tok, A.id, 'no']).ok, '15 승인된 줄은 바로 제외 못 함 (되돌린 뒤)');
 t(!call('adm_eodAdjSet', ['bad', A.id, 'undo']).ok, '16 관리자만');
+// (S714-3) 메뉴 숫자: 승인했는데 이슈가 지워진 줄도 셈
 const plain = call('adm_schIssueSave', [tok, { driverId: D['박하늘'], date: '2026-12-09', result: '미입차', kind: '질병', reason: 'x', force: true }]);
 t(plain.ok, '17 마감보고와 무관한 이슈 저장은 그대로 ' + (plain.msg || ''));
 // (S714 검토) 이미 승인(이슈 살아 있음)된 줄 다시 승인 막음 · 하루만

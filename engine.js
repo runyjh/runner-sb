@@ -9476,7 +9476,7 @@ function adm_schIssueSave(token, o) {
       schIssueHeadFix_(sh);
       const eodIt = o.eodItem ? eodAdjCheck_(o.eodItem, drv.id, date) : null; // (S714) 마감보고 물량조율 승인 = 이 이슈 저장과 한 번에
       if (eodIt && result !== '물량조율') fail_('마감보고 물량조율은 결과를 물량조율로 저장해 주세요.');
-      if (eodIt && parseYmd_(o.end) && ymd_(parseYmd_(o.end)) !== date) fail_('마감보고 물량조율은 그 근무일 하루만 이슈로 만들 수 있습니다.');
+      if (eodIt && str_(o.end) && (!parseYmd_(o.end) || ymd_(parseYmd_(o.end)) !== date)) fail_('마감보고 물량조율은 그 근무일 하루만 이슈로 만들 수 있습니다.');
       const list = schIssues_();
       let hit = o.id ? list.filter(function (x) { return x.id === str_(o.id); })[0] : null;
       if (o.id && !hit) fail_('이미 지워진 이슈입니다. 새로고침해 주세요.');
@@ -9537,7 +9537,7 @@ function adm_schIssueSave(token, o) {
       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
       if (re.issues.length) { trim.changed = trim.changed.concat(re.issues); sync.cells = (sync.cells || []).concat(re.cells); }
       // (S714) 마감보고 물량조율 승인 연결은 이슈 · 칸 쓰기를 다 마친 맨 끝에 (같은 날 앞서 승인한 줄의 이슈가 바뀌거나 지워졌으면 그 줄도 이 이슈로)
-      if (eodIt) eodAdjLink_(eodIt, a, next.id, trim.removed);
+      if (eodIt) eodAdjLink_(eodIt, a, next.id, trim.removed.concat(trim.changed.filter(function (c) { return !(c.date <= date && date <= (c.end || c.date)); }).map(function (c) { return c.id; }))); // (S714-3) 기간만 줄어 이 날이 빠진 이슈도
       if (trim.changed.length || trim.removed.length) logAdmin_(a, '스케줄 이슈 겹침 정리', drv.name + ' ' + date + (end !== date ? '~' + end : ''), '줄임 ' + trim.changed.length + ' · 지움 ' + trim.removed.length);
       logAdmin_(a, hit ? '스케줄 이슈 수정' : '스케줄 이슈 기록', drv.name + ' ' + date + (end !== date ? '~' + end : ''), (result ? result + (cut ? '(' + cut + ')' : '') + ' · ' : '') + kind + (reason ? ' · ' + reason : '') + (sync.cells.length ? ' · 스케줄 ' + sync.cells.length + '칸' : ''));
       return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a) }; /* (S511) */
@@ -12977,7 +12977,10 @@ function adm_eodOn(token) { return run_(function () { requireAdmin_(token); cons
 /** (S714) 처리 안 한 물량조율 줄 수 (최근 62일 · 마감된 근무일만 · 메뉴 옆 숫자) */
 function eodAdjWait_() {
   const from = addDaysText_(todayText_(), -62);
-  return readAll_(SH.EODI).filter(function (x) { return x.kind === EOD_KIND.ADJ && x.status === EOD_ST.WAIT && x.date >= from && eodClosed_(x.date); }).length;
+  const L = readAll_(SH.EODI).filter(function (x) { return x.kind === EOD_KIND.ADJ && (x.status === EOD_ST.WAIT || (x.status === EOD_ST.OK && x.issueId)) && x.date > from && eodClosed_(x.date); });
+  // (S714-3) 승인했는데 이슈가 지워진 줄도 처리 대기 (화면 숫자와 같게)
+  let ids = null; if (L.some(function (x) { return x.status === EOD_ST.OK; }) && props_().SCH_DB_ID) { ids = {}; schIssues_().forEach(function (i) { ids[i.id] = 1; }); }
+  return L.filter(function (x) { return x.status === EOD_ST.WAIT || (ids && !ids[x.issueId]); }).length;
 }
 /** (S714) 이슈 저장(adm_schIssueSave)과 같이 승인할 물량조율 줄 확인 — 잠금 안에서 부름. 맞지 않으면 아무것도 쓰지 않고 멈춤 */
 function eodAdjCheck_(itemId, drvId, date) {
@@ -12987,7 +12990,7 @@ function eodAdjCheck_(itemId, drvId, date) {
   if (x.driverId !== str_(drvId) || x.date !== date) fail_('마감보고 줄과 기사 · 날짜가 다릅니다. 기사와 시작일을 바꾸지 말고 저장해 주세요.');
   if (x.status === EOD_ST.NO) fail_('제외한 줄입니다. 먼저 되돌려 주세요.');
   // (S714 검토) 이미 승인된 줄은 연결된 이슈가 지워졌을 때만 다시 승인 (두 사람이 같은 줄을 열어 덮어쓰지 않게)
-  if (x.status === EOD_ST.OK && x.issueId && schIssues_().some(function (i) { return i.id === x.issueId; })) fail_('이미 승인된 줄입니다. 마감보고를 새로고침해 주세요.');
+  if (x.status === EOD_ST.OK && (!x.issueId || schIssues_().some(function (i) { return i.id === x.issueId; }))) fail_('이미 승인된 줄입니다. 마감보고를 새로고침해 주세요.');
   if (x.status !== EOD_ST.WAIT && x.status !== EOD_ST.OK) fail_('처리할 수 없는 상태(' + x.status + ')입니다. 새로고침해 주세요.');
   if (!eodClosed_(x.date)) fail_('근무일 20:00 마감 뒤에 승인할 수 있습니다 (기사가 아직 고칠 수 있음).');
   return x;
@@ -13000,7 +13003,7 @@ function eodAdjLink_(x, a, issueId, goneIds) {
   let moved = 0;
   readAll_(SH.EODI).forEach(function (o) {
     if (o.id === x.id || o.kind !== EOD_KIND.ADJ || o.status !== EOD_ST.OK || o.driverId !== x.driverId || o.date !== x.date || !o.issueId || !gone[o.issueId] || o.issueId === str_(issueId)) return;
-    writeFields_(SH.EODI, o._row, { issueId: str_(issueId), doneBy: str_(a.name), doneAt: now }); moved++;
+    writeFields_(SH.EODI, o._row, { issueId: str_(issueId) }); moved++; // (S714-3) 처음 승인한 사람 · 시각은 그대로
   });
   return moved;
 }
