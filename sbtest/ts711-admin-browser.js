@@ -40,7 +40,7 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   s = await p.$eval('#eoSum', (x) => x.innerText.replace(/\s+/g, ' '));
   const rng = await p.$eval('#eoRange', (x) => x.textContent);
   ok(/~/.test(rng), '5 2주: 기간 표시 ' + rng);
-  ok(/미제출\s*1명\s*\(2건\)/.test(s) && /물량조율 －\s*1명\s*\(1건\)/.test(s), '6 2주 칸: 미제출 1명(2건) · 물량조율 1명(1건) (' + s + ')');
+  ok(/미제출\s*1명\s*\(2건\)/.test(s) && /물량조율 －\s*1명\s*\(1건[ ·)]/.test(s), '6 2주 칸: 미제출 1명(2건) · 물량조율 1명(1건) (' + s + ')');
   const g = await p.$$eval('#eoRows tr.eo-grp', (L) => L.map((x) => x.innerText.replace(/\s+/g, ' ')));
   ok(g.length === 2 && g.some((x) => x.includes(S.a) && /3일 · 3 · 0/.test(x) && /603건/.test(x)), '7 기사별 한 줄: 근무 3 · 제출 3 · 미제출 0 · 합계 603건 ' + JSON.stringify(g));
   await p.click('#eoRows tr.eo-grp >> nth=0'); await p.waitForTimeout(300);
