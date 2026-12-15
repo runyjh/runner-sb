@@ -30,6 +30,10 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const d1 = (await q.textContent('#pmUrgDlg')).replace(/\s+/g, ' ');
   ok(/⚡ 내일 일감입니다/.test(d1) && /배차가 어려울 수 있어요/.test(d1) && /1,100원 \+ 400원 =/.test(d1) && /건당 1,500원/.test(d1) && /1,500원으로 맡기기/.test(d1), '4 [맡기기] → 확인창 (' + d1 + ')');
   if (shots) await q.screenshot({ path: shots + '/S719_2_확인창.png' });
+  const fc = await q.evaluate(() => ({ no: document.activeElement && document.activeElement.classList.contains('no'), bg: getComputedStyle(document.querySelector('#pmUrgDlg .ok')).backgroundColor, lb: document.getElementById('pmUrgDlg').getAttribute('aria-labelledby') }));
+  await q.keyboard.press('Tab'); await q.keyboard.press('Tab');
+  const fc2 = await q.evaluate(() => !!document.activeElement.closest('#pmUrgDlg'));
+  ok(fc.no && /194, 65, 12/.test(fc.bg) && fc.lb === 'pmUrgH' && fc2, '4b 처음 초점은 취소 · 진한 주황(대비) · 제목 연결 · Tab 은 창 안에서만 ' + JSON.stringify(fc));
   await q.click('#pmUrgDlg .no'); await q.waitForTimeout(800);
   const n0 = await evq("JSON.stringify(readAll_(SH.PJOB).filter(function (j) { return j.posterId === '" + S.u.id + "'; }).length)");
   ok(n0 === 0 && !(await q.$('#pmUrgDlg')) && await q.evaluate(() => document.getElementById('v-pmform') ? document.getElementById('v-pmform').classList.contains('on') : true), '5 취소하면 안 올라가고 화면 그대로 (' + n0 + '건)');

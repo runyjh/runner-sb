@@ -17092,17 +17092,18 @@ function pmUrgDay_(date, today) {
   return n <= 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : n + '일 뒤';
 }
 /** (S719) 기사가 할증 구간에 처음 올릴 때 먼저 확인 → { ok: false, code: 'URG', … } · 아니면 null (okUrg = 확인한 할증 금액과 같으면 통과) */
-function pmUrgAsk_(date, price, okUrg) {
-  const ug = pmUrgOf_(date);
-  if (!ug || Number(okUrg) === ug.add) return null;
-  const day = pmUrgDay_(date), runner = ug.by === '러너', tot = Number(price) + ug.add;
-  return { ok: false, code: 'URG', add: ug.add, by: ug.by, price: Number(price), total: tot, day: day,
-    msg: '⚡ ' + day + ' 일감입니다.\n배차가 어려울 수 있어요.\n건당 ' + pmWon_(ug.add) + '원이 더해져 ' + pmWon_(tot) + '원으로 올라갑니다.' + (runner ? ' (할증은 러너 부담)' : ' (맡긴 분 부담)') };
+function pmUrgAsk_(date, price, okUrg, ug0) {
+  const ug = arguments.length > 3 ? ug0 : pmUrgOf_(date); // (S719-2) 잠금 안에서 저장에 쓸 판정을 그대로 넘겨받음 (확인과 저장 사이 12:00 · 07:00 경계)
+  const add = ug ? Number(ug.add) || 0 : 0;
+  if (!add || Number(okUrg) === add) return null;
+  const day = pmUrgDay_(date), runner = ug.by === '러너', tot = Number(price) + add;
+  return { ok: false, code: 'URG', add: add, by: ug.by, date: pmDate_(date), price: Number(price), total: tot, day: day,
+    msg: '⚡ ' + day + ' 일감입니다.\n배차가 어려울 수 있어요.\n건당 ' + pmWon_(ug.add) + '원이 더해져 ' + pmWon_(tot) + '원으로 올라갑니다.' + (runner ? '\n(할증 ' + pmWon_(add) + '원은 러너가 부담 · 내 부담은 ' + pmWon_(price) + '원 그대로)' : ' (맡긴 분 부담)') };
 }
 /** (S719) 기사앱 미리 보기: 오늘부터 며칠 동안 날짜마다 지금 올리면 붙을 할증 { 'YYYY-MM-DD': 400 } (화면 띠용 · 올릴 때는 서버가 다시 봄) */
 function pmUrgMap_(days) {
-  const out = {}, t = todayText_(), p = t.split('-');
-  for (let i = 0; i <= (days || 9); i++) { const d = addDays_(new Date(+p[0], +p[1] - 1, +p[2]), i), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const ug = pmUrgOf_(k); if (ug) out[k] = ug.add; }
+  const out = {}, t = todayText_(), p = t.split('-'), now = nowText_(); // (S719-2) 한 시각으로
+  for (let i = 0; i <= (days || 9); i++) { const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + i)), k = d.toISOString().slice(0, 10); const ug = pmUrgOf_(k, now); if (ug) out[k] = Number(ug.add) || 0; }
   return out;
 }
 function pmOfferOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().pmOfferOn)); }
@@ -17689,6 +17690,7 @@ function api_pmSave(token, job) {
         f.offerToId = tgt.id; f.offerTo = tgt.name;
       }
       const ug = pmUrgOf_(f.date, now); // (S681) 당일 요청 할증 (처음 올릴 때만)
+      { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, ug); if (ua) return ua; } // (S719-2) 잠금 안 저장 직전에 한 번 더: 확인 뒤 할증이 새로 붙었거나 금액이 바뀌면 다시 물음 (아직 아무것도 안 씀)
       const row = Object.assign({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, attach: attachUrl || '', createdAt: now, updatedAt: now, urg: ug ? ug.add : '', urgBy: ug ? ug.by : '' }, f);
       appendObj_(SH.PJOB, row);
       if (tgt) {
@@ -17837,6 +17839,7 @@ function api_pmGive(token, g) {
       const jobs = readAll_(SH.PJOB);
       want.forEach(function (x) { if (jobs.some(function (j) { return j.posterId === u.id && pmDate_(j.date) === dt && j.campId === c.id && j.status !== PST.CANCEL && (j.status !== PST.CLOSED || !!str_(j.split)) && pmUnits_(j.route).indexOf(x) >= 0; })) fail_(josa_(x, '은', '는') + ' 이미 맡긴 코드입니다.'); });
       const now = nowText_(), top = pmTopOf_(me), rows = [], route = pmCodesJoin_(want), ug = pmUrgOf_(dt, now);
+      { const ua = pmUrgAsk_(dt, price, g.okUrg, ug); if (ua) return ua; } // (S719-2) 저장 직전에 한 번 더 (같은 판정으로 확인 · 저장)
       let qty = ''; try { qty = pmQtyOf_(c.name, route, dt); } catch (e) { qty = ''; }
       const id = uniqId_('J'); ids.push(id);
       rows.push({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, kind: '야간', date: dt, time: time, area: c.name, campId: c.id, camp: c.name, route: route, qty: qty, top: top,

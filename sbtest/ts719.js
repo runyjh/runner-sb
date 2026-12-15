@@ -29,11 +29,17 @@ ok(J("pmUrgAsk_('2026-12-17', 1100)") === null, '6 할증 구간 밖(3일 뒤)�
 const m = J('pmUrgMap_()'); ok(m['2026-12-14'] === 400 && m['2026-12-15'] === 400 && m['2026-12-16'] === 400 && !m['2026-12-17'], '7 날짜별 미리 보기 (' + JSON.stringify(m) + ')');
 at('11:59'); ok(!J('pmUrgMap_()')['2026-12-16'] && J("pmUrgAsk_('2026-12-16', 1100)") === null, '8 11:59 에는 모레 일감 할증 없음');
 at('12:00'); ok(J("pmUrgAsk_('2026-12-16', 1100)") !== null, '9 12:00 이 되면 서버가 다시 물음 (화면을 열어 둔 사이 바뀐 경우)');
-put({ pmUrgBy: '러너' }); ok(/러너 부담/.test(J("pmUrgAsk_('2026-12-15', 1100)").msg), '10 부담이 러너면 문구도 러너');
+put({ pmUrgBy: '러너' }); ok(/러너가 부담/.test(J("pmUrgAsk_('2026-12-15', 1100)").msg), '10 부담이 러너면 문구도 러너');
 put({ pmUrgOn: 'OFF' }); ok(J("pmUrgAsk_('2026-12-15', 1100)") === null && Object.keys(J('pmUrgMap_()')).length === 0, '11 할증을 끄면 묻지도 보이지도 않음');
+// (S719-2) 검토 반영
+put({ pmUrgOn: 'ON', pmUrgBy: '맡긴 쪽' }); at('13:00');
+ok(J("pmUrgAsk_('2026-12-15', 1100, '', null)") === null, '14 잠금 안 판정이 할증 없음이면 묻지 않음 (넘겨받은 판정 그대로)');
+const s2 = J("pmUrgAsk_('2026-12-17', 1100, '', { add: '400', by: '맡긴 쪽' })");
+ok(s2 && s2.add === 400 && s2.total === 1500 && s2.date === '2026-12-17' && J("pmUrgAsk_('2026-12-17', 1100, 400, { add: '400', by: '맡긴 쪽' })") === null, '15 할증 금액이 글자여도 숫자로 비교 · 합계 (끝없이 묻지 않음)');
+put({ pmUrgBy: '러너' }); ok(/내 부담은 1,100원 그대로/.test(J("pmUrgAsk_('2026-12-15', 1100)").msg), '16 러너 부담이면 「내 부담은 1,100원 그대로」'); put({ pmUrgBy: '맡긴 쪽' });
 // 서버 함수에서 잠금 전에 묻는지 (올리기 · 맡기기 · 고칠 때는 안 물음)
 const fs = require('fs'), P = fs.readFileSync(path.join(SRC, 'Pumasi.gs'), 'utf8');
 const sv = P.slice(P.indexOf('function api_pmSave('), P.indexOf('function api_pmSave(') + 9000), gv = P.slice(P.indexOf('function api_pmGive('), P.indexOf('function api_pmGive(') + 6000);
-ok(/if \(!job\.id\) \{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg\)/.test(sv) && sv.indexOf('pmUrgAsk_') < sv.indexOf('scriptLock_()'), '12 api_pmSave: 새 일감만 · 잠금 전에 확인');
-ok(/pmUrgAsk_\(dt, price, g\.okUrg\)/.test(gv) && gv.indexOf('pmUrgAsk_') < gv.indexOf('scriptLock_()'), '13 api_pmGive: 잠금 전에 확인');
+ok(/if \(!job\.id\) \{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg\)/.test(sv) && sv.indexOf('pmUrgAsk_') < sv.indexOf('scriptLock_()') && /const ug = pmUrgOf_\(f\.date, now\);[^\n]*\n\s*\{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg, ug\); if \(ua\) return ua; \}/.test(sv), '12 api_pmSave: 새 일감만 · 잠금 전 + 저장 직전 같은 판정으로 한 번 더');
+ok(/pmUrgAsk_\(dt, price, g\.okUrg\)/.test(gv) && gv.indexOf('pmUrgAsk_') < gv.indexOf('scriptLock_()') && /pmUrgAsk_\(dt, price, g\.okUrg, ug\)/.test(gv), '13 api_pmGive: 잠금 전 + 저장 직전 한 번 더');
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
