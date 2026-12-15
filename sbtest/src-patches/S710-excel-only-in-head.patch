@@ -1,0 +1,143 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e0f3712..46ffec3 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2378,6 +2378,9 @@
+   html:not(.m) .tkbar .tk-rs { display: inline-block; order: 11; margin-left: auto; border: 0; background: none; color: var(--rn-faint); font-size: 13px; font-weight: 600; text-decoration: underline; padding: 0 2px; }
+   html:not(.m) .tkbar .tk-rs:hover { color: var(--rn-ink); }
+   html:not(.m) .tkbar .tk-card-b { display: none; }
++  /* (S710) 엑셀 단추는 제목 줄 오른쪽 끝 한 곳 — 그 표의 막대에서는 숨김 */
++  .tk-hx[hidden] { display: none !important; } .head .tools .tk-hx { white-space: nowrap; flex: none; }
++  @media (min-width: 821px) { html:not(.m) .tkbar.tk-main .tk-csv { display: none; } }
+   html:not(.m) main > section > p.sub:not([id]), html:not(.m) .st-helpg { display: none !important; } /* 화면 맨 위 설명 문장 (휴대폰에서 이미 숨김) */
+   }
+   /* (S695) 자료 제출 */
+@@ -21946,7 +21949,7 @@
+       const names = tkNames([...hs].sort((a, b) => a.dataset.tkc - b.dataset.tkc).map(txt));
+       const order = (p.order || []).map((t) => names.indexOf(t)).filter((i) => i >= 0);
+       names.forEach((t, i) => { if (!order.includes(i)) order.push(i); });
+-      const hide = new Set((p.hide || []).map((t) => names.indexOf(t)).filter((i) => i >= 0));
++      const hide = new Set(); // (S710) 열 숨기기 입구(☰ 열)를 없앴으므로 예전에 숨겨 둔 열도 모두 보임
+       const fix = (row) => {
+         const cells = [...row.cells]; if (cells.length !== n) return;
+         cells.forEach((c, i) => { if (c.dataset.tkc == null) c.dataset.tkc = i; });
+@@ -22017,9 +22020,9 @@
+       if (!(b && b.classList.contains('tkbar'))) {
+         b = document.createElement('div'); b.className = 'tkbar';
+         b.innerHTML = '<input class="tk-q" type="search" placeholder="표 안에서 찾기" aria-label="표 안에서 찾기"><span class="tk-n"></span>' +
+-          '<span class="tk-sp"></span><div class="tk-cw"><button type="button" class="tk-b tk-cols" title="열 숨기기 · 좌우 순서">☰ 열</button><div class="tk-panel hidden"></div></div>' +
++          '<span class="tk-sp"></span>' +
+           '<button type="button" class="tk-b tk-card-b" title="휴대폰: 카드로 보기 ↔ 표로 보기">▦ 표로</button>' +
+-          '<button type="button" class="tk-b tk-copy" title="보이는 줄을 엑셀에 붙여넣을 수 있게 복사">⧉ 복사</button><button type="button" class="tk-b tk-csv" title="보이는 줄을 엑셀 파일(.xlsx)로">⬇ 엑셀</button>';
++          '<button type="button" class="tk-b tk-csv" title="보이는 줄을 엑셀 파일(.xlsx)로">⬇ 엑셀</button>'; // (S710) 「☰ 열」 · 「⧉ 복사」 없앰 — 내려받기만
+         box.parentNode.insertBefore(b, box);
+         b.insertAdjacentHTML('beforeend', '<i class="tk-br"></i><button type="button" class="tk-rs">초기화</button>'); // (S673) 2단 검색 막대: 아래 줄 = 결과 N줄 · 초기화
+       }
+@@ -22044,20 +22047,6 @@
+     }
+     /** (S673) PC 넓은 화면(821px 이상 · 휴대폰 화면 아님)에서만 검색칸 옮기기 · 머리글 끌기 — CSS 와 같은 기준 */
+     const tkWide = () => !document.documentElement.classList.contains('m') && !!(window.matchMedia && matchMedia('(min-width: 821px)').matches);
+-    function panel(b) {
+-      const tb = b._tb, k = b._k, hs = headOf(tb); if (!hs) return;
+-      const p = pref(k), names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt));
+-      const cur = [...hs].map((c) => names[+c.dataset.tkc]);
+-      const hide = new Set(p.hide || []);
+-      b.querySelector('.tk-panel').innerHTML = '<div class="tk-ph"><b>열</b><button type="button" data-tka="all">모두 보기</button><button type="button" data-tka="reset">처음대로</button></div>' +
+-        cur.map((t, i) => {
+-          const isCk = (c) => !!(c && c.querySelector('input[type=checkbox]'));
+-          if (isCk(hs[i])) return ''; // 선택 칸은 늘 맨 앞
+-          const first = i === 0 || isCk(hs[i - 1]);
+-          return '<div class="tk-row" draggable="true" data-tki="' + i + '"><span class="tk-grip" aria-hidden="true">⠿</span><label><input type="checkbox" data-tkh="' + esc(t) + '"' + (hide.has(t) ? '' : ' checked') + '> ' + esc(t.split('\u0001')[0] || '(제목 없음)') + '</label>' +
+-            '<button type="button" data-tkm="' + i + '" data-d="-1" title="왼쪽으로"' + (first ? ' disabled' : '') + '>◀</button><button type="button" data-tkm="' + i + '" data-d="1" title="오른쪽으로"' + (i < cur.length - 1 ? '' : ' disabled') + '>▶</button></div>';
+-        }).join('');
+-    }
+     // 휴대폰(폭 640 이하): 줄 = 카드 (제목 칸 크게 + 나머지 '열 이름: 값'). 표마다 [▦ 표로] / [▤ 카드로] 로 바꿈 (기억)
+     const MOB = { get matches() { return document.documentElement.classList.contains('m'); } };
+     const cardable = (tb) => !!tb.closest('.table-wrap') && !tb.closest('.modal') && !tb.classList.contains('up') && tb.dataset.tkNocard == null;
+@@ -22173,6 +22162,7 @@
+       const list = scanAll ? document.querySelectorAll(SEL) : [...touched].filter((tb) => tb.isConnected && tb.matches(SEL));
+       scanAll = false; touched = new Set();
+       list.forEach((tb) => { if (ok(tb)) enhance(tb); });
++      hxSoon();
+     }
+     const skipNode = (n) => n.nodeType !== 1 || (n.classList && (n.classList.contains('tkbar') || n.classList.contains('tk-row')));
+     new MutationObserver((ms) => {
+@@ -22196,7 +22186,6 @@
+       const cur = [...hs].map((c) => names[+c.dataset.tkc]);
+       const [x] = cur.splice(from, 1); cur.splice(to, 0, x); p.order = cur;
+       savePref(k, p); applyCols(tb, k);
+-      const b = tb._tkBar; if (b && !b.querySelector('.tk-panel').classList.contains('hidden')) panel(b);
+     }
+     const DRG = { tb: null, from: -1, el: null };
+     const dragHost = (t) => { const th = t.closest && t.closest('table.tk > thead > tr > th'); if (th && tkWide()) return th; return t.closest && t.closest('.tk-row[data-tki]'); };
+@@ -22231,32 +22220,19 @@
+     });
+     document.addEventListener('click', (e) => {
+       const b = e.target.closest && e.target.closest('.tkbar');
+-      document.querySelectorAll('.tk-panel:not(.hidden)').forEach((p) => { if (!b || !p.closest('.tkbar').contains(e.target) || (!e.target.closest('.tk-panel') && !e.target.closest('.tk-cols'))) p.classList.add('hidden'); });
++      const hx = e.target.closest && e.target.closest('.tk-hx'); // (S710) 제목 줄의 엑셀 단추 = 이 화면에서 지금 보이는 첫 표
++      if (hx) { const t0 = hxTbs(hx.closest('section'))[0]; if (t0) xlsDl(t0); return; }
++      hxSoon();
+       if (!b) return;
+       const tb = b._tb, k = b._k;
+-      if (e.target.closest('.tk-cols')) { const pn = b.querySelector('.tk-panel'); panel(b); pn.classList.toggle('hidden'); return; }
+       if (e.target.closest('.tk-card-b')) { const p = pref(k); p.card = p.card === false; savePref(k, p); applyCard(tb, k); return; }
+-      const mv = e.target.closest('[data-tkm]'), act = e.target.closest('[data-tka]');
+-      if (mv || act) {
+-        const hs = headOf(tb), names = tkNames([...hs].sort((a, c) => a.dataset.tkc - c.dataset.tkc).map(txt)), p = pref(k);
+-        let cur = [...hs].map((c) => names[+c.dataset.tkc]);
+-        if (mv) { const i = +mv.dataset.tkm, j = i + +mv.dataset.d; if (j >= 0 && j < cur.length) { [cur[i], cur[j]] = [cur[j], cur[i]]; p.order = cur; } }
+-        else if (act.dataset.tka === 'all') p.hide = [];
+-        else { delete p.order; p.hide = []; }
+-        savePref(k, p); applyCols(tb, k); panel(b);
+-        return;
+-      }
+       if (e.target.closest('.tk-rs')) { // (S673) 초기화: 이 막대의 검색칸을 비우고 다시 보여 줌
+         b.querySelectorAll('input.tk-own, input.tk-q').forEach((x) => { if (x.value) { x.value = ''; x.dispatchEvent(new Event('input', { bubbles: true })); } });
+         Q[k] = ''; applyQ(tb, k, b); return;
+       }
+-      if (e.target.closest('.tk-copy')) {
+-        const rows = rowsFor(tb), tsv = rows.map((r) => r.map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+-        const done = () => toast((rows.length - 1) + '줄을 복사했습니다. 엑셀·구글시트에 붙여넣으세요.');
+-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(done).catch(() => toast('복사하지 못했습니다.')); else toast('이 브라우저는 복사를 지원하지 않습니다.');
+-        return;
+-      }
+-      if (e.target.closest('.tk-csv')) {
++      if (e.target.closest('.tk-csv')) xlsDl(tb);
++    });
++    function xlsDl(tb) {
+         if (tb.closest('#irBox') && window.irExportShown) return window.irExportShown(); // 산재/고용 월별 = 공단 신고 양식 그대로
+         const rows = rowsFor(tb), t = titleOf(tb), sec = tb.closest('section[id^="view-"]');
+         const sub = sec && sec.querySelector('.head h2 small'); // 예: 2026년 10월 · 0/41명 신고 → 파일 이름에 달 붙이기
+@@ -22265,14 +22241,24 @@
+         const a = document.createElement('a'); a.href = URL.createObjectURL(xlsxOf(rows, t || 'Sheet1'));
+         a.download = t + tag + '_' + ymdLocal(new Date()) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
+         toast((rows.length - 1) + '줄을 엑셀(.xlsx) 파일로 내려받았습니다.');
++    }
++    /** (S710) PC: 엑셀 단추는 화면 제목 줄 오른쪽 끝 한 곳 (모든 메뉴 같은 자리) — 지금 보이는 첫 표를 내려받음.
++     *  한 화면에 같이 보이는 둘째 표부터 · 창 안의 표는 그 표 위 단추 그대로. 휴대폰 화면은 예전 그대로(막대 숨김). */
++    const hxTbs = (sec) => sec ? [...sec.querySelectorAll('table.tk')].filter((t) => t._tkBar && t._tkBar.isConnected && !t.closest('.modal') && t.getClientRects().length > 0) : [];
++    function hxMark(sec) {
++      const head = sec && sec.querySelector(':scope > .head'); if (!head) return;
++      const tbs = tkWide() ? hxTbs(sec) : [];
++      let x = head.querySelector('.tk-hx');
++      if (!x && tbs.length) {
++        let tl = head.querySelector(':scope > .tools'); if (!tl) { tl = document.createElement('div'); tl.className = 'tools'; head.appendChild(tl); }
++        x = document.createElement('button'); x.type = 'button'; x.className = 'btn ghost tk-hx'; x.textContent = '⬇ 엑셀'; x.title = '엑셀 파일(.xlsx)로 내려받기'; tl.appendChild(x);
+       }
+-    });
+-    document.addEventListener('change', (e) => {
+-      const c = e.target.closest && e.target.closest('[data-tkh]'); if (!c) return;
+-      const b = c.closest('.tkbar'), p = pref(b._k), h = new Set(p.hide || []);
+-      if (c.checked) h.delete(c.dataset.tkh); else h.add(c.dataset.tkh);
+-      p.hide = [...h]; savePref(b._k, p); applyCols(b._tb, b._k);
+-    });
++      if (x) { if (x.hidden !== !tbs.length) x.hidden = !tbs.length; if (tbs.length && x.parentNode.lastElementChild !== x) x.parentNode.appendChild(x); }
++      sec.querySelectorAll('.tkbar').forEach((b) => { if (b.closest('.modal')) return; const main = !!tbs.length && b === tbs[0]._tkBar; if (b.classList.contains('tk-main') !== main) b.classList.toggle('tk-main', main); });
++    }
++    let hxT = 0;
++    function hxSoon() { if (hxT) return; hxT = setTimeout(() => { hxT = 0; document.querySelectorAll('section[id^="view-"]:not(.hidden)').forEach(hxMark); }, 120); }
++    window.addEventListener('resize', hxSoon); window.addEventListener('hashchange', hxSoon); window.addEventListener('popstate', hxSoon);
+   })();
+   // ───── 시작 (스크립트 맨 끝 — 모든 선언 뒤에 실행) ─────
+   (function boot() {
