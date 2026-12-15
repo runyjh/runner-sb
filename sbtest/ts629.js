@@ -75,4 +75,4 @@ ok(call('api_bibMine', [ev("createSession_('D1', true).token")]).prog.length ===
 const adm = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), idx = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8');
 ok(/data-bact="cpmail"/.test(adm) && /id="bmModal"/.test(adm) && /fn: 'api_mailOut'/.test(adm) && /fn: 'api_mailSent'/.test(adm) && /th\.reply\(o\.mail\.body/.test(adm), '24 관리자: 메일 보내기 단추 · 미리보기 창 · 수집기 코드에 보내기');
 ok(/id="myBib"/.test(idx) && /function bibProgPaint/.test(idx) && /data-bibgo/.test(idx), '25 기사앱: 마이페이지 진행현황');
-['index.ts', 'api-handler.js'].forEach((f) => ok(/'api_mailBody', 'api_mailOut', 'api_mailSent'\]/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')), '26 서버 함수(' + f + '): 수집기가 보내기 함수를 부를 수 있음'));
+['index.ts', 'api-handler.js'].forEach((f) => ok(/'api_mailBody', 'api_mailOut', 'api_mailSent'(, 'api_[A-Za-z]+')*\]/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')), '26 서버 함수(' + f + '): 수집기가 보내기 함수를 부를 수 있음'));

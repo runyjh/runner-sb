@@ -6,8 +6,8 @@
 import postgres from 'npm:postgres@3.4.7';
 
 const ENGINE_URL = 'https://runyjh.github.io/runner-sb/engine.js';
-const ENGINE_SHA256 = 'ba322b7079deff9d2fd61d5f05369fda270ddb1e998b23afb9075609e4451494';
-const ENGINE_OLD: string[] = ["dbb351a2fab64a07268453fc1b0fc69f6ec4aaa6b654d452df5d01589d0cbb95"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
+const ENGINE_SHA256 = '48507ef193a178edc0e439588a030d15dfbaf60fa841744b51b93c3124daf2bb';
+const ENGINE_OLD: string[] = ["ba322b7079deff9d2fd61d5f05369fda270ddb1e998b23afb9075609e4451494"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
 const ORIGINS = ['https://runyjh.github.io'];
 const SB_URL = Deno.env.get('SUPABASE_URL')!, ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 3, prepare: false, idle_timeout: 30, connect_timeout: 10 });
@@ -163,7 +163,7 @@ async function allowed(uid: string) { if (uid === 'test') return true; return (a
 // 암호화 키 점검: 기사 정보의 암호화된 칸을 실제로 풀어 보고 개수만 돌려준다 (값은 돌려주지 않음)
 var SB_KEYCHECK = "(function () { var n = 0, ok = 0, bad = 0; readAll_(SH.DRIVERS).slice(0, 60).forEach(function (d) { Object.keys(d).forEach(function (k) { var v = d[k]; if (typeof v === 'string' && v.indexOf('v1:') === 0) { n++; try { decrypt_(v); ok++; } catch (e) { bad++; } } }); }); return { n: n, ok: ok, bad: bad }; })()";
 var CRON_FNS = ['cleanupSessions', 'firstRunNotify', 'pushQuietFlush', 'cafeAdTick']; /* (S622) cafeAdTick = 카페 모집광고 자동 올리기 (5분마다) */ // 원래 서버의 시간 트리거 (세션 정리 매일 4시 · 처음 가는 노선 알림 매일 18시)
-var MAIL_FNS = ['api_mailFile', 'api_mailPing', 'api_mailBody', 'api_mailOut', 'api_mailSent']; // api_mailBody: 쿠팡 정산 일정 메일 본문 (S24)
+var MAIL_FNS = ['api_mailFile', 'api_mailPing', 'api_mailBody', 'api_mailOut', 'api_mailSent', 'api_mailNote']; // api_mailNote: (S720) 본사 메일 // api_mailBody: 쿠팡 정산 일정 메일 본문 (S24)
 // 기사앱 요청 제한: 같은 인터넷 주소에서 1분에 이만큼 넘게 오면 잠깐 막는다 (통신사 공용 주소로 여러 기사가 함께 써도 넉넉하게)
 var RATE_MAX = 300;
 function sbMakeHandler(deps) {
