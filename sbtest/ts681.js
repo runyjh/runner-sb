@@ -59,7 +59,7 @@ rep(o4.ok && +job(o4.id).urg === 500 && job(o4.id).urgBy === '러너', '8', '러
 clock('2026-11-25T08:00:00');
 const g0 = call('api_pmGive', [T.A, { date: '2026-11-26', codes: ['212A'], price: 1100 }]); // (S719) 먼저 할증 확인(URG) → 확인한 금액으로 다시 보냄
 rep(g0.code === 'URG' && g0.add === 300 && g0.total === 1400, '9a', '기사앱 맡기기: 당일이면 올리기 전에 확인 ' + (g0.msg || ''));
-const g = call('api_pmGive', [T.A, { date: '2026-11-26', codes: ['212A'], price: 1100, okUrg: 300 }]);
+const g = call('api_pmGive', [T.A, { date: '2026-11-26', codes: ['212A'], price: 1100, okUrg: 300, okUrgBy: '맡긴 쪽' }]);
 const gj = g.ok ? J("readAll_(SH.PJOB).filter(function (j) { return j.posterId === '" + D.A + "'; }).map(function (j) { return { urg: j.urg, urgBy: j.urgBy }; })[0]") : {};
 rep(g.ok && +gj.urg === 300 && gj.urgBy === '맡긴 쪽', '9', '기사앱 맡기기도 당일이면 +300 저장 ' + JSON.stringify(gj) + (g.msg || ''));
 const q = call('api_pmQuick', [T.A]);

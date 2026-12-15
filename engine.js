@@ -17092,10 +17092,10 @@ function pmUrgDay_(date, today) {
   return n <= 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : n + '일 뒤';
 }
 /** (S719) 기사가 할증 구간에 처음 올릴 때 먼저 확인 → { ok: false, code: 'URG', … } · 아니면 null (okUrg = 확인한 할증 금액과 같으면 통과) */
-function pmUrgAsk_(date, price, okUrg, ug0) {
+function pmUrgAsk_(date, price, okUrg, ug0, okBy) {
   const ug = arguments.length > 3 ? ug0 : pmUrgOf_(date); // (S719-2) 잠금 안에서 저장에 쓸 판정을 그대로 넘겨받음 (확인과 저장 사이 12:00 · 07:00 경계)
   const add = ug ? Number(ug.add) || 0 : 0;
-  if (!add || Number(okUrg) === add) return null;
+  if (!add || (Number(okUrg) === add && (okBy === undefined || String(okBy) === String(ug.by)))) return null; // (S719-3) 부담 주체가 바뀌어도 다시 물음
   const day = pmUrgDay_(date), runner = ug.by === '러너', tot = Number(price) + add;
   return { ok: false, code: 'URG', add: add, by: ug.by, date: pmDate_(date), price: Number(price), total: tot, day: day,
     msg: '⚡ ' + day + ' 일감입니다.\n배차가 어려울 수 있어요.\n건당 ' + pmWon_(ug.add) + '원이 더해져 ' + pmWon_(tot) + '원으로 올라갑니다.' + (runner ? '\n(할증 ' + pmWon_(add) + '원은 러너가 부담 · 내 부담은 ' + pmWon_(price) + '원 그대로)' : ' (맡긴 분 부담)') };
@@ -17635,7 +17635,7 @@ function api_pmSave(token, job) {
     f.secret = t(job.secret, 1500, '비공개 정보');
     // 단가가 평소 단가보다 낮으면 먼저 확인받는다 (okLow 로 다시 보내면 그대로 등록)
     if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (!ext && f.price < pmBase_()) low = '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(f.price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : ''); if (low) return { ok: false, code: 'LOW', msg: low }; } // (S169) 내부용은 1,100원 아래도 확인
-    if (!job.id) { const ua = pmUrgAsk_(f.date, f.price, job.okUrg); if (ua) return ua; } // (S719) 당일 할증 구간이면 올리기 전에 확인 (처음 올릴 때만)
+    if (!job.id) { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, pmUrgOf_(f.date), job.okUrgBy || ''); if (ua) return ua; } // (S719) 당일 할증 구간이면 올리기 전에 확인 (처음 올릴 때만)
     // 첨부 (이미지 1장) — 잠금 밖에서 올린다
     let attachUrl = null;
     if (job.attach && job.attach.data && ext) {
@@ -17690,7 +17690,7 @@ function api_pmSave(token, job) {
         f.offerToId = tgt.id; f.offerTo = tgt.name;
       }
       const ug = pmUrgOf_(f.date, now); // (S681) 당일 요청 할증 (처음 올릴 때만)
-      { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, ug); if (ua) return ua; } // (S719-2) 잠금 안 저장 직전에 한 번 더: 확인 뒤 할증이 새로 붙었거나 금액이 바뀌면 다시 물음 (아직 아무것도 안 씀)
+      { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, ug, job.okUrgBy || ''); if (ua) return ua; } // (S719-2) 잠금 안 저장 직전에 한 번 더: 확인 뒤 할증이 새로 붙었거나 금액이 바뀌면 다시 물음 (아직 아무것도 안 씀)
       const row = Object.assign({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, attach: attachUrl || '', createdAt: now, updatedAt: now, urg: ug ? ug.add : '', urgBy: ug ? ug.by : '' }, f);
       appendObj_(SH.PJOB, row);
       if (tgt) {
@@ -17832,14 +17832,14 @@ function api_pmGive(token, g) {
     if (price === null || !(price > 0)) fail_('건당 단가를 숫자로 입력해 주세요.');
     // (S168) 기본 단가(1,100원)보다 낮으면 먼저 확인 (노선관리 평소 단가보다 낮을 때 안내도 같이)
     if (!g.okLow && price < pmBase_()) { const low = pmLowPriceNote_(c.id, want.join(','), price); return { ok: false, code: 'LOW', msg: '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : '') }; }
-    { const ua = pmUrgAsk_(dt, price, g.okUrg); if (ua) return ua; } // (S719) 당일 할증 구간이면 맡기기 전에 확인
+    { const ua = pmUrgAsk_(dt, price, g.okUrg, pmUrgOf_(dt), g.okUrgBy || ''); if (ua) return ua; } // (S719) 당일 할증 구간이면 맡기기 전에 확인
     const lock = scriptLock_(), out = [], ids = [];
     lock.waitLock(20000);
     try {
       const jobs = readAll_(SH.PJOB);
       want.forEach(function (x) { if (jobs.some(function (j) { return j.posterId === u.id && pmDate_(j.date) === dt && j.campId === c.id && j.status !== PST.CANCEL && (j.status !== PST.CLOSED || !!str_(j.split)) && pmUnits_(j.route).indexOf(x) >= 0; })) fail_(josa_(x, '은', '는') + ' 이미 맡긴 코드입니다.'); });
       const now = nowText_(), top = pmTopOf_(me), rows = [], route = pmCodesJoin_(want), ug = pmUrgOf_(dt, now);
-      { const ua = pmUrgAsk_(dt, price, g.okUrg, ug); if (ua) return ua; } // (S719-2) 저장 직전에 한 번 더 (같은 판정으로 확인 · 저장)
+      { const ua = pmUrgAsk_(dt, price, g.okUrg, ug, g.okUrgBy || ''); if (ua) return ua; } // (S719-2) 저장 직전에 한 번 더 (같은 판정으로 확인 · 저장)
       let qty = ''; try { qty = pmQtyOf_(c.name, route, dt); } catch (e) { qty = ''; }
       const id = uniqId_('J'); ids.push(id);
       rows.push({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, kind: '야간', date: dt, time: time, area: c.name, campId: c.id, camp: c.name, route: route, qty: qty, top: top,

@@ -37,9 +37,10 @@ ok(J("pmUrgAsk_('2026-12-15', 1100, '', null)") === null, '14 잠금 안 판정�
 const s2 = J("pmUrgAsk_('2026-12-17', 1100, '', { add: '400', by: '맡긴 쪽' })");
 ok(s2 && s2.add === 400 && s2.total === 1500 && s2.date === '2026-12-17' && J("pmUrgAsk_('2026-12-17', 1100, 400, { add: '400', by: '맡긴 쪽' })") === null, '15 할증 금액이 글자여도 숫자로 비교 · 합계 (끝없이 묻지 않음)');
 put({ pmUrgBy: '러너' }); ok(/내 부담은 1,100원 그대로/.test(J("pmUrgAsk_('2026-12-15', 1100)").msg), '16 러너 부담이면 「내 부담은 1,100원 그대로」'); put({ pmUrgBy: '맡긴 쪽' });
+ok(J("pmUrgAsk_('2026-12-15', 1100, 400, pmUrgOf_('2026-12-15'), '맡긴 쪽')") === null && J("pmUrgAsk_('2026-12-15', 1100, 400, pmUrgOf_('2026-12-15'), '러너')") !== null, '17 (S719-3) 금액이 같아도 부담 주체가 바뀌면 다시 물음');
 // 서버 함수에서 잠금 전에 묻는지 (올리기 · 맡기기 · 고칠 때는 안 물음)
 const fs = require('fs'), P = fs.readFileSync(path.join(SRC, 'Pumasi.gs'), 'utf8');
 const sv = P.slice(P.indexOf('function api_pmSave('), P.indexOf('function api_pmSave(') + 9000), gv = P.slice(P.indexOf('function api_pmGive('), P.indexOf('function api_pmGive(') + 6000);
-ok(/if \(!job\.id\) \{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg\)/.test(sv) && sv.indexOf('pmUrgAsk_') < sv.indexOf('scriptLock_()') && /const ug = pmUrgOf_\(f\.date, now\);[^\n]*\n\s*\{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg, ug\); if \(ua\) return ua; \}/.test(sv), '12 api_pmSave: 새 일감만 · 잠금 전 + 저장 직전 같은 판정으로 한 번 더');
-ok(/pmUrgAsk_\(dt, price, g\.okUrg\)/.test(gv) && gv.indexOf('pmUrgAsk_') < gv.indexOf('scriptLock_()') && /pmUrgAsk_\(dt, price, g\.okUrg, ug\)/.test(gv), '13 api_pmGive: 잠금 전 + 저장 직전 한 번 더');
+ok(/if \(!job\.id\) \{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg, pmUrgOf_\(f\.date\), job\.okUrgBy/.test(sv) && sv.indexOf('pmUrgAsk_') < sv.indexOf('scriptLock_()') && /const ug = pmUrgOf_\(f\.date, now\);[^\n]*\n\s*\{ const ua = pmUrgAsk_\(f\.date, f\.price, job\.okUrg, ug, job\.okUrgBy/.test(sv), '12 api_pmSave: 새 일감만 · 잠금 전 + 저장 직전 같은 판정으로 한 번 더');
+ok(/pmUrgAsk_\(dt, price, g\.okUrg, pmUrgOf_\(dt\), g\.okUrgBy/.test(gv) && gv.indexOf('pmUrgAsk_') < gv.indexOf('scriptLock_()') && /pmUrgAsk_\(dt, price, g\.okUrg, ug, g\.okUrgBy/.test(gv), '13 api_pmGive: 잠금 전 + 저장 직전 한 번 더');
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
