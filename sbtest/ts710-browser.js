@@ -55,6 +55,12 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(500);
   const back = await p.evaluate(() => Array.from(document.querySelectorAll('#view-drivers .tk-hx')).filter((e) => e.getClientRects().length > 0).length);
   ok(nar === 0 && back === 1, '7 좁은 화면에서는 숨고 넓히면 다시 나옴');
-  ok(!errs.length, '8 화면 오류 없음 ' + errs.join(' / '));
+  // 제목 줄이 통째로 다시 그려져 단추가 지워져도: 곧바로 표 위 단추가 보이고, 조금 뒤 제목 줄 단추가 돌아옴
+  const rd = await p.evaluate(async () => { const s = document.getElementById('view-drivers'), tl = s.querySelector(':scope > .head .tools'), vis = (e) => !!e && e.getClientRects().length > 0; tl.querySelector('.tk-hx').remove(); const a = vis(s.querySelector('.tkbar .tk-csv')); await new Promise((r) => setTimeout(r, 2000)); return { a, hx: vis(tl.querySelector('.tk-hx')), csv: vis(s.querySelector('.tkbar .tk-csv')), last: tl.lastElementChild.classList.contains('tk-hx') }; });
+  ok(rd.a && rd.hx && !rd.csv && rd.last, '8 제목 줄 단추가 지워지면 표 위 단추가 바로 보이고, 곧 제목 줄 맨 끝에 다시 생김');
+  // visibility 로 숨긴 표는 대상에서 빠짐
+  const vh = await p.evaluate(async () => { const s = document.getElementById('view-drivers'), tb = s.querySelector('table.tk'); tb.style.visibility = 'hidden'; await new Promise((r) => setTimeout(r, 1800)); const x = s.querySelector('.head .tk-hx'); const r = x.getClientRects().length; tb.style.visibility = ''; await new Promise((r) => setTimeout(r, 1800)); return { r, back: x.getClientRects().length }; });
+  ok(vh.r === 0 && vh.back > 0, '9 안 보이게 한 표(visibility)는 내려받기 대상이 아님 · 다시 보이면 단추도 돌아옴');
+  ok(!errs.length, '10 화면 오류 없음 ' + errs.join(' / '));
   await b.close();
 })();
