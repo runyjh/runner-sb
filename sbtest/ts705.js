@@ -106,6 +106,10 @@ rep(w4 && w4.acts[0].pms.list.length === 2 && W('pmSplitWait') && !W('pmAuto') &
 r = call('adm_stlPmSplitQty', [tok, '2026-11', key, [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '100' }]]);
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(r.ok && split().length === 2 && dv('기사X').qty === 300 && dv('기사Y').qty === 100, '4j', '(S705-2) 줄이 없어도 건수 넣기로 다시 만들어짐 ' + JSON.stringify(split().map((u) => u.name + ':' + u.qty)));
+{ const w9 = call('adm_stlMonth', [tok, '2026-11', true]).summary.warnings.find((w) => w.key === 'pmSplitDone'); const sg = w9 && w9.acts[0].pms.sig;
+  const bad = call('adm_stlPmSplitQty', [tok, '2026-11', Object.assign({ sig: 'x' }, key), [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '100' }]]);
+  const good = call('adm_stlPmSplitQty', [tok, '2026-11', Object.assign({ sig: sg }, key), [{ driverId: D.X, qty: '200' }, { driverId: D.Y, qty: '100' }]]);
+  rep(sg && bad.ok === false && /회전/.test(bad.msg) && good.ok, '4j2', '(S713) 창을 연 뒤 배정(회전)이 바뀌면 저장 막힘 · 같으면 저장 ' + (bad.msg || '')); }
 // 4k 반올림: 1건 줄 3개를 2:1 → 기사별 건수 정확히 2 · 1 · 금액 합계 그대로
 const rs = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, list: [{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 1 }], qtyOf: {} } } } }; var row = function (q, rt, t) { return { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: q, ret: rt, base: t, incAmt: 0, total: t, fresh: 0 }; }; var out = stlPmSplitRaw_(ctx, [row(1, 0, 1000), row(0, 1, 990), row(1, 0, 1010)], stlKinds_()); var s = {}; out.forEach(function (r) { var x = s[r._pmw] || (s[r._pmw] = { u: 0, t: 0 }); x.u += r.qty + r.ret; x.t += r.total; }); return s; })()");
 rep(rs.a && rs.a.u === 2 && rs.b && rs.b.u === 1 && rs.a.t + rs.b.t === 3000, '4k', '(S705-2) 1건 줄 3개 2:1 → ' + JSON.stringify(rs));
@@ -122,6 +126,16 @@ const rs5 = RW([{ driverId: 'a', qty: 1 }, { driverId: 'b', qty: 19 }], [[12, -2
 rep(rs5.a.u === 1 && rs5.b.u === 19, '4o', '(S705-4) (12,-2)×2 에 1:19 → ' + JSON.stringify(rs5));
 const rs6 = RW([{ driverId: 'a', qty: 3 }, { driverId: 'b', qty: 1 }], [[4, 0, 4000], [1, -1, 800], [0, 0, 400]]);
 rep(rs6.a.u === 3 && rs6.b.u === 1 && rs6.a.t === 3000 + 600 + 300 && rs6.b.t === 1000 + 200 + 100, '4p', '(S705-4) 건수 0 줄 금액은 3:1 비율 → ' + JSON.stringify(rs6));
+
+// (S713) 3명 · 취소 줄: 줄마다 모든 기사 몫이 0 이하 · 합계는 비율대로 정확히
+const R3 = (list, rows) => J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, total: 0, ownerId: 'own', list: " + JSON.stringify(list) + ", qtyOf: {} } } } }; var out = stlPmSplitRaw_(ctx, " + JSON.stringify(rows) + ".map(function (r) { return { kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: r[0], ret: r[1], base: r[2], incAmt: 0, total: r[2], fresh: 0 }; }), stlKinds_()); return out.map(function (r) { return [r._pmw, r.qty, r.ret, r.total]; }); })()");
+const o7 = R3([{ driverId: 'a', qty: 3 }, { driverId: 'b', qty: 3 }, { driverId: 'c', qty: 1 }], [[10, 0, 10000], [-1, 0, -1000], [-2, 0, -2000]]);
+const neg7 = o7.filter((x) => x[3] < 0 || x[1] < 0), sum7 = {}; o7.forEach((x) => { sum7[x[0]] = (sum7[x[0]] || 0) + x[1] + x[2]; });
+rep(neg7.every((x) => x[1] <= 0 && x[2] === 0) && sum7.a === 3 && sum7.b === 3 && sum7.c === 1 && !o7.some((x) => x[2] !== 0), '4q', '(S713) 3명 · 취소 줄 2개: 부호 안 뒤집힘 · 반품 안 생김 · 합계 3/3/1 ' + JSON.stringify(sum7));
+const o8 = R3([{ driverId: 'a', qty: 2 }, { driverId: 'b', qty: 1 }], [[4, 0, 4000], [-1, 0, -1000]]);
+rep(!o8.some((x) => x[2] !== 0), '4r', '(S713) (-1,0) 줄에서 반품 칸이 안 생김 ' + JSON.stringify(o8));
+const o9 = J("(function () { var ctx = { pms: { byKey: { 'zz|2026-11-24|527B': { key: 'zz|2026-11-24|527B', multi: true, ok: false, total: 0, ownerId: 'own', list: [{ driverId: 'a', qty: '' }, { driverId: 'b', qty: '' }], qtyOf: {} } } } }; return stlPmSplitRaw_(ctx, [{ kind: '배송', cid: 'zz', route: '527B', date: '2026-11-24', qty: 5, ret: 0, base: 5000, incAmt: 0, total: 5000, fresh: 0 }], stlKinds_()).map(function (r) { return r._pmw; }); })()");
+rep(o9.join() === 'own', '4s', '(S713) 건수 넣기 전 줄은 명의자에게 (하루 사용 기록 기사 아님) ' + JSON.stringify(o9));
 
 // 5 마감한 달은 못 고침
 const cl = call('adm_stlClose', [tok, '2026-11', true]);
