@@ -1453,7 +1453,7 @@ function adm_bankSave(token, p) {
           byMonth[m].forEach(function (x) {
             const i = idx[stlLogin_(x.id)];
             if (i >= 0) { if (!stlYes_(pay[i].checked)) { pay[i].checked = 'Y'; pay[i].date = x.date; if (!stlPreOf_(pay[i])) pay[i].pre = preOf(x.id); pay[i].memo = str_(pay[i].memo) || '통장 내역 자동'; touched = true; res.pay++; } }
-            else { pay.push({ month: m, acct: x.id, name: '', checked: 'Y', date: x.date, memo: '통장 내역 자동', pre: preOf(x.id) }); touched = true; res.pay++; }
+            else { idx[stlLogin_(x.id)] = pay.length; pay.push({ month: m, acct: x.id, name: '', checked: 'Y', date: x.date, memo: '통장 내역 자동', pre: preOf(x.id) }); touched = true; res.pay++; } /* (S718-4) 같은 사람 거래가 한 번에 둘 이상 맞아도 입금확인 줄은 하나 (예전: 줄이 둘 생겨 통장 잔액이 두 번 빠짐) */
           });
           if (touched) stlWriteAll_('stl_pay', pay.map(function (x) { return { month: x.month, acct: x.acct, name: x.name, checked: x.checked, date: x.date, memo: x.memo, inv: x.inv, invAmt: x.invAmt, invDate: x.invDate, invNo: x.invNo, pre: x.pre }; })); /* (S718) 15일 선지급 표시도 그대로 */ /* (S463) 계산서 대조 칸도 그대로 넘김 — 예전: 6칸만 넘겨 표 전체의 계산서 발행 · 홈택스 합계 · 작성일자 · 승인번호가 빈칸이 됨 */
         });
