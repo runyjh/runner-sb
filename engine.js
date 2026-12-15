@@ -12934,10 +12934,14 @@ function eodDays_(dates) {
   const repsAll = readAll_(SH.EOD).filter(function (x) { return dset[x.date]; });
   const itemsAll = readAll_(SH.EODI).filter(function (x) { return dset[x.date] && x.status !== EOD_ST.DEL; });
   const base = eodBase_();
-  let ids = null, by = null, h = null, sh = null, last = 0;
+  let ids = null, by = null, h = null, block = null, c0 = 0;
   if (props_().SCH_DB_ID && schSS_().getSheetByName(SCH.SHEET)) {
-    h = schHeader_(); sh = schSheet_(); last = sh.getLastRow();
-    if (last >= 2) { ids = sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).getValues(); by = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) by[o.id] = o; }); }
+    h = schHeader_(); const sh = schSheet_(), last = sh.getLastRow();
+    const cols = dates.map(function (d) { return h.dates[d]; }).filter(function (c) { return c !== undefined; });
+    if (last >= 2 && cols.length) { // (S711 검토) 스케줄 칸은 기간의 첫 열 ~ 끝 열을 한 번에 읽음 (날짜마다 읽지 않게)
+      ids = sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).getValues(); by = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) by[o.id] = o; });
+      c0 = Math.min.apply(null, cols); block = sh.getRange(2, c0 + 1, last - 1, Math.max.apply(null, cols) - c0 + 1).getValues();
+    }
   }
   const repView = function (rep) { return { id: rep.id, qty: rep.qty === '' ? '' : Number(rep.qty), memo: rep.memo, routeDiff: rep.routeDiff, at: rep.at, upAt: rep.upAt, edits: Number(rep.edits) || 0 }; };
   return dates.map(function (d) {
@@ -12946,9 +12950,8 @@ function eodDays_(dates) {
     // 그날 근무자: 스케줄 칸이 근무인 사람 전부
     const rows = [], seen = {}, col = h ? h.dates[d] : undefined;
     if (ids && col !== undefined) {
-      const vals = sh.getRange(2, col + 1, last - 1, 1).getValues();
       ids.forEach(function (r, i) {
-        const id = str_(r[0]), o = by[id], v = str_(vals[i][0]);
+        const id = str_(r[0]), o = by[id], v = str_(block[i][col - c0]);
         if (!o || seen[id] || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return;
         seen[id] = 1;
         const campId = pmCellCamp_(id, v) || str_(o.schCampId), rep = repBy[id], camp = eodCampName_(campId) || str_(o.schCamp), routes = eodRouteText_(v) || eodRouteText_(o.baseRoute);
