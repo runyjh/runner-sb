@@ -14439,11 +14439,11 @@ function schNoIssAdd_(list) {
     PropertiesService.getScriptProperties().setProperty('SCH_NOISS', JSON.stringify(m)); _props = null;
   } catch (e) { softFail_('이슈 아님 기억 실패', e); }
 }
-/** (S707) '이슈 아님' 기억 풀기: 그 기사 · 그 날짜들 (이슈로 다시 등록할 때) */
-function schNoIssDel_(drvId, dates) {
+/** (S707) '이슈 아님' 기억 풀기: ['기사ID|날짜', …] (이슈로 다시 등록할 때) */
+function schNoIssDel_(keys) {
   try {
     const m = schNoIss_(); let n = 0;
-    (dates || []).forEach(function (d) { const k = drvId + '|' + d; if (k in m) { delete m[k]; n++; } });
+    (keys || []).forEach(function (k) { if (k in m) { delete m[k]; n++; } });
     if (n) { PropertiesService.getScriptProperties().setProperty('SCH_NOISS', JSON.stringify(m)); _props = null; }
   } catch (e) { softFail_('이슈 아님 기억 풀기 실패', e); }
 }
@@ -14725,23 +14725,31 @@ function adm_schCellApply(token, o) {
   }
   // 2) 이슈: 칸 저장으로 생긴(또는 원래 있던) 그날 이슈에 사유 · 대체 · 조치를 채운다 → 대체가 우리 인원이면 서버가 그 칸을 넣고 원래 값을 기억 (되돌릴 때 같이 돌아감)
   if (iss) {
-    const findHit = function () { try { return schIssues_().filter(function (x) { return x.driverId === drvId && x.kind !== '지시' && x.result === str_(iss.result) && x.date <= date && date <= (x.end || x.date); })[0] || null; } catch (e) { return null; } };
+    let readErr = false;
+    const findHit = function () { try { return schIssues_().filter(function (x) { return x.driverId === drvId && x.kind !== '지시' && x.result === str_(iss.result) && x.date <= date && date <= (x.end || x.date); })[0] || null; } catch (e) { readErr = true; return null; } };
     let hit = findHit();
     // (S707) 칸 글자는 그대로인데 이슈로 다시 등록 ('이슈 아님'으로 지웠던 칸 · 이슈만 지운 칸): 칸이 안 바뀌어 칸 → 이슈가 돌지 않으므로
     //  '이슈 아님' 기억을 풀고 칸 → 이슈 규칙으로 다시 만든 뒤 사유 · 대체를 채운다 (예전: 아무것도 안 만들고 '저장했습니다'만 떠서 저장이 안 된 것처럼 보임)
-    if (!hit && !o.noIss) {
+    //  하루짜리만 (여러 날 · 이슈 목록을 못 읽은 때는 하지 않음) · 잠금 안에서 다시 확인 · 못 만들면 풀었던 기억을 되돌림
+    if (!hit && !o.noIss && !readErr && dates.length === 1) {
       const rr = run_(function () {
         const a = requireAdmin_(token); fsMark_('sch', { by: a.loginId });
         const lock = scriptLock_();
         lock.waitLock(20000);
         try {
-          schNoIssDel_(drvId, dates);
-          return { ok: true, re: issReMake_(a, issSpanCells_(drvId, dates), drvId) };
+          if (findHit()) return { ok: true, re: { issues: [], cells: [] } }; // 그 사이 다른 저장이 이슈를 만들었음
+          const keys = [drvId + '|' + date].concat(row !== drvId ? [row + '|' + date] : []), m0 = schNoIss_();
+          const was = keys.filter(function (k) { return k in m0; }).map(function (k) { return { row: k.split('|')[0], date: date, value: m0[k] }; });
+          schNoIssDel_(keys);
+          const re = issReMake_(a, issSpanCells_(drvId, [date]), drvId);
+          if (!findHit() && was.length) schNoIssAdd_(was); // 요청한 이슈가 안 생겼으면 '이슈 아님' 기억을 그대로 둠
+          return { ok: true, re: re };
         } finally { lock.releaseLock(); }
       });
       if (rr && rr.ok) { out.cells = out.cells.concat(rr.re.cells || []); out.issues = out.issues.concat(rr.re.issues || []); hit = findHit(); }
-      if (!hit) out.warn = (out.warn ? out.warn + ' ' : '') + (str_(iss.result) === '물량조율' ? '뺀 회전을 다른 기사가 뛰는 날이거나 담당 노선을 다 타는 칸이라 물량조율 이슈를 만들지 않았습니다.' : '이 칸 글자로는 ' + str_(iss.result) + ' 이슈를 만들 수 없어 이슈는 저장하지 않았습니다.');
-    }
+      if (!rr || !rr.ok) out.warn = (out.warn ? out.warn + ' ' : '') + '이슈를 다시 만들지 못했습니다: ' + ((rr && rr.msg) || '알 수 없는 오류') + ' — 잠시 뒤 다시 저장해 주세요.';
+      else if (!hit) out.warn = (out.warn ? out.warn + ' ' : '') + (str_(iss.result) === '물량조율' ? '뺀 회전을 다른 기사가 뛰는 날이거나 담당 노선을 다 타는 칸이라 물량조율 이슈를 만들지 않았습니다.' : '이 칸 글자로는 ' + str_(iss.result) + ' 이슈를 만들 수 없어 이슈는 저장하지 않았습니다.');
+    } else if (!hit && !o.noIss) out.warn = (out.warn ? out.warn + ' ' : '') + (readErr ? '이슈 목록을 읽지 못해 이슈는 저장하지 않았습니다. 잠시 뒤 다시 저장해 주세요.' : '여러 날짜에 걸친 이슈는 칸 글자를 바꾸거나 이슈 관리에서 등록해 주세요.');
     // 이슈에 맡기려던 대체 인원 칸을 직접 넣는다 (이슈가 없거나 · 앞 날짜와 이어져 여기서 못 고칠 때 — 대체 인원이 빠지지 않게)
     const altDirect = function () {
       if (!alt) return;

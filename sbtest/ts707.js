@@ -44,5 +44,12 @@ ok(r4.ok && issOf().length === 1 && issOf()[0].kind === '개인사정', '4 한 �
 call('adm_schSave', [tok, [{ row: id, date: '2026-11-27', value: '212A', old: '' }]]);
 const r5 = call('adm_schCellApply', [tok, { row: id, date: '2026-11-27', value: '212A', old: '212A', issue: { result: '물량조율', kind: '기타', reason: 'x', sub: '', subWho: '' } }]);
 ok(r5.ok && !!r5.warn && J("schIssues_().filter(function (x) { return x.date === '2026-11-27'; }).length") === 0, '5 이슈가 될 수 없는 칸 → 이슈 없음 + 경고 ' + r5.warn);
+// 못 만들면 '이슈 아님' 기억은 그대로 (2차: 리뷰 반영)
+ev("schNoIssAdd_([{ row: '" + id + "', date: '2026-11-27', value: '212A' }]); 1");
+const r6 = call('adm_schCellApply', [tok, { row: id, date: '2026-11-27', value: '212A', old: '212A', issue: { result: '물량조율', kind: '기타', reason: 'x', sub: '', subWho: '' } }]);
+ok(r6.ok && !!r6.warn && J("schNoIss_()")[id + '|2026-11-27'] === '212A', '6 이슈를 못 만들면 이슈 아님 기억 되돌림');
+// 여러 날 → 다시 만들기 하지 않고 안내
+const r7 = call('adm_schCellApply', [tok, { row: id, date: '2026-11-28', end: '2026-11-29', value: '', old: '', issue: { result: '물량조율', kind: '기타', reason: 'x', sub: '', subWho: '' } }]);
+ok(r7.ok && /여러 날짜/.test(r7.warn || ''), '7 여러 날: 안내 ' + r7.warn);
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과');
 process.exit(bad ? 1 : 0);
