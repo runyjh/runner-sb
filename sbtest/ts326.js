@@ -10,8 +10,8 @@ const BASE = [line("const IS_ROTS = "), fnSrc("function isExpand(csv)"), line("c
 const mk = (x) => {
   const ISM = { res: "물량조율", cut: [], cutU: [], cutRaw: "", kind: "", sub: "" };
   const parse = between("      ISM.cut = []; ISM.cutU = [];", "      ISM.kind = x ?");
-  const f = new Function("ISM", "x", "isDrvOf", "isCampRots", BASE + "\n" + fnSrc("function isCutStr()") + "\n" + fnSrc("function isLeftAfterCut(base, rots)") + "\n" + parse + "\n return { cut: isCutStr(), left: (b, r) => isLeftAfterCut(b, r), ISM: ISM };");
-  return f(ISM, x, () => ({ campId: "C1" }), () => ["D1", "D2"]);
+  const f = new Function("ISM", "x", "isDrvOf", "isCampRots", "IS", BASE + "\n" + fnSrc("function isCutStr()") + "\n" + fnSrc("function isLeftAfterCut(base, rots)") + "\n" + parse + "\n return { cut: isCutStr(), left: (b, r) => isLeftAfterCut(b, r), ISM: ISM };");
+  return f(ISM, x, () => ({ campId: "C1" }), () => ["D1", "D2"], {}); // (S714) IS.eod 를 보는 줄이 사이에 들어옴
 };
 const sq = (t) => String(t || "").replace(/\s+/g, "");
 let r = mk({ driverId: "A", cut: "400A(D1),400B" });
