@@ -34,6 +34,30 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.click('#sMode [data-mode="2w"]'); await p.waitForTimeout(4000);
   const w3 = await m();
   ok(w3.h <= 44 && w3.up === '어드민 업로드', '6 2주로 돌아오면 원래 글자');
-  ok(!errs.length, '7 화면 오류 없음 ' + errs.join(' / '));
+  // ── 오늘 PDD 팝업의 묶음 탭
+  const tds = await p.$$eval('#sChk [data-td]:not([disabled])', (L) => L.map((x) => x.dataset.td));
+  await p.click('#sChk [data-td="' + tds[0] + '"]'); await p.waitForTimeout(300);
+  const tabs = () => p.evaluate(() => { const bx = document.querySelector('#sChkBox'), L = Array.from(bx.querySelectorAll('.chk-tb')); const hr = bx.querySelector('.chk-h').getBoundingClientRect(), tr = bx.querySelector('.chk-tabs').getBoundingClientRect();
+    return { n: L.length, on: L.filter((x) => x.classList.contains('on')).map((x) => x.dataset.tdtab).join(','), dis: L.filter((x) => x.disabled).length, cnt: L.map((x) => +x.querySelector('i').textContent).join(','), rows: bx.querySelectorAll('.trw').length, title: bx.querySelector('.chk-h b').textContent, oneRow: Math.round(tr.height) <= 40, inHead: tr.bottom <= hr.bottom + 1, open: !bx.classList.contains('hidden'), left: Math.round(bx.getBoundingClientRect().left) }; });
+  const t1 = await tabs();
+  const top = await p.$$eval('#sChk [data-td]', (L) => L.map((x) => (x.textContent.match(/\d+/) || ['0'])[0]).join(','));
+  ok(t1.n === 7 && t1.on === tds[0] && t1.cnt === top && t1.oneRow && t1.inHead, '7 팝업 제목 줄 아래 탭 7개 한 줄 · 건수가 위 칩과 같음 (' + t1.cnt + ')');
+  ok(t1.dis === 7 - tds.length, '8 0건 탭은 자리 그대로 · 누를 수 없음 (' + t1.dis + '개)');
+  if (shots) await p.screenshot({ path: shots + '/S716_팝업탭.png', clip: { x: 300, y: 120, width: 840, height: 560 } });
+  if (tds.length > 1) {
+    // 끌어 옮긴 뒤 탭을 바꿔도 자리 그대로 · 닫히지 않음
+    const hb = await p.$eval('#sChkBox .chk-h b', (e) => { const c = e.getBoundingClientRect(); return { x: c.left + 4, y: c.top + 6 }; });
+    await p.mouse.move(hb.x, hb.y); await p.mouse.down(); await p.mouse.move(hb.x - 100, hb.y + 20, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(500);
+    const tA = await tabs();
+    await p.click('#sChkBox .chk-tb[data-tdtab="' + tds[1] + '"]'); await p.waitForTimeout(300);
+    const t2 = await tabs();
+    ok(t2.open && t2.on === tds[1] && t2.title !== t1.title && t2.rows === +t2.cnt.split(',')[['mi', 'du', 'nov', 'pm', 'yc', 'is', 'nt'].indexOf(tds[1])] && t2.left === tA.left && tA.left === t1.left - 100, '9 탭을 누르면 닫지 않고 그 목록으로 (' + t2.title + ' ' + t2.rows + '줄) · 옮겨 둔 자리 그대로');
+    const dz = await p.$('#sChkBox .chk-tb[disabled]'); if (dz) { await dz.click({ force: true }).catch(() => {}); await p.waitForTimeout(200); const t3 = await tabs(); ok(t3.on === tds[1] && t3.open, '10 0건 탭을 눌러도 그대로'); }
+  }
+  await p.click('#sChkBox .trw'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => document.querySelector('#sChkBox').classList.contains('hidden')), '11 줄을 누르면 예전처럼 닫히고 표로 감');
+  await p.click('#sChk [data-chk]:not(.zero)').catch(() => {}); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => { const bx = document.querySelector('#sChkBox'); return bx.classList.contains('hidden') || !bx.querySelector('.chk-tabs'); }), '12 다른 점검 칩의 팝업에는 탭 없음 (그대로)');
+  ok(!errs.length, '13 화면 오류 없음 ' + errs.join(' / '));
   await b.close();
 })().catch((e) => { console.log('ERR', e.message.slice(0, 600)); process.exitCode = 1; });
