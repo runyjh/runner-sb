@@ -39,10 +39,13 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const h1 = await heads();
   ok(h1.join('|') !== h0.join('|') && await roVis(), '6 머리글을 끌어 옮기면 「↺ 열 순서」 가 나옴');
   if (shots) await p.screenshot({ path: shots + '/S712_열순서.png', clip: { x: 0, y: 0, width: 1440, height: 360 } });
+  await p.reload(); await p.waitForTimeout(6000); await p.addStyleTag({ content: '#instPop{display:none!important}' }); await go('drivers');
+  ok((await heads()).join('|') === h1.join('|') && await roVis(), '6-2 새로고침해도 바꾼 순서 · 「↺ 열 순서」 그대로 (처음 그릴 때부터 보임)');
   await p.fill('#view-drivers .tkbar input', '기사'); await p.waitForTimeout(600);
   await p.click('#view-drivers .tkbar .tk-ro'); await p.waitForTimeout(400);
   const q = await p.$eval('#view-drivers .tkbar input', (e) => e.value);
-  ok((await heads()).join('|') === h0.join('|') && !(await roVis()) && q === '기사', '7 누르면 처음 순서로 · 단추는 사라짐 · 검색 글자는 그대로');
+  const fc = await p.evaluate(() => document.activeElement && document.activeElement.className);
+  ok((await heads()).join('|') === h0.join('|') && !(await roVis()) && q === '기사' && /tk-rs/.test(fc || ''), '7 누르면 처음 순서로 · 단추는 사라짐 · 검색 글자는 그대로 · 초점은 옆 「초기화」로');
   await p.reload(); await p.waitForTimeout(6000); await p.addStyleTag({ content: '#instPop{display:none!important}' }); await go('drivers');
   ok((await heads()).join('|') === h0.join('|') && !(await roVis()), '8 새로고침 뒤에도 처음 순서');
   ok(!errs.length, '9 화면 오류 없음 ' + errs.join(' / '));
