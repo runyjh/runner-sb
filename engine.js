@@ -16811,7 +16811,9 @@ function errLog_(kind, fn, msg, x) {
   } catch (e) { try { console.error('오류 기록 실패: ' + (e && e.message)); } catch (x2) { /* 무시 */ } }
 }
 /** 기능은 계속되지만 한 부분이 실패한 경우 (연동 · 알림 · 사본 복사 …): 실행 기록에 찍고 오류 기록(error_log)에도 '연동 실패'로 남긴다. 절대 예외를 내지 않는다 */
+var SOFT_N = 0; // (S737-6) 넘어간 실패 수 (부른 쪽이 「일부 읽기 실패」를 알 수 있게)
 function softFail_(label, e) {
+  SOFT_N++;
   const msg = String(e && e.message || e || '');
   try { console.error(label + ': ' + msg); } catch (x) { /* 무시 */ }
   try { errLog_('연동 실패', (typeof _curFn !== 'undefined' && _curFn) || '', label + ': ' + msg); } catch (x) { /* 무시 */ }
@@ -19374,7 +19376,8 @@ function adm_pushLog(token, driverId) {
       .map(function (o) { return { at: o.at, kind: o.kind, title: o.title, devs: Number(o.devs) || 0, res: o.res, rcv: o.rcv, clk: o.clk, why: o.why }; });
     const devs = readAll_(SH.PPUSH).filter(function (o) { return o.driverId === driverId && o.token; }).map(function (o) { return { device: o.device, model: o.model || '', createdAt: o.createdAt, lastOk: o.lastOk }; });
     let errs = []; try { errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { return String(x.d || x.driverId || '') === driverId || String(x.name || '') === (driverById_(driverId) || {}).name; }).slice(-5); } catch (e) { errs = []; }
-    let flag = null, who = null, flagErr = false; try { const dd = driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
+    let flag = null, who = null, flagErr = false; const sf0 = SOFT_N; try { const dd = driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
+    if (SOFT_N !== sf0) flagErr = true; // (S737-6) 안에서 넘어간 읽기 실패도 판정 실패로
     return { ok: true, rows: rows, devs: devs, errs: errs, flag: flag, who: who, flagErr: flagErr };
   });
 }
