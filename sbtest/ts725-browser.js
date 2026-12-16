@@ -1,5 +1,5 @@
-// (S722) 메일 자동 수집 칸을 노선관리 › 수행률 에서 설정 › 올인원 설정 › 🔗 자동 연결 로 옮김
-//  사용: SB_OUT=<SB_URL 로 만든 폴더> node sbtest/_uisrv.js 를 켠 뒤 node sbtest/ts722-browser.js
+// (S725) 메일 자동 수집 칸을 노선관리 › 수행률 에서 설정 › 올인원 설정 › 🔗 자동 연결 로 옮김
+//  사용: SB_OUT=<SB_URL 로 만든 폴더> node sbtest/_uisrv.js 를 켠 뒤 node sbtest/ts725-browser.js
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 (async () => {
