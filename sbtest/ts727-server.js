@@ -38,10 +38,27 @@ try {
   // 캠프 정보에서 다시 넣음 → 다시 맞춤
   adm_campSave(tk, { id: cS, name: cc.name, address: '', memo: '', cpCode: 'f_ssg9' });
   out.again = slaAll_().filter(function (o) { return o.period === '2031-11-25' && o.cpCamp === 'F_SSG9'; }).map(function (o) { return o.camp; });
-  out.keys = slaAll_().filter(function (o) { return o.period === '2031-11-25'; }).length;
+  var k11 = slaAll_().filter(function (o) { return o.period === '2031-11-25'; });
+  out.keys = k11.length; out.ukeys = Object.keys(k11.reduce(function (m, o) { m[o.key] = 1; return m; }, {})).length;
+  // (S727-2) 남은 줄(중간에 끊긴 경우처럼): 한 줄을 코드 이름으로 되돌려 두면 목록에 다시 나오고 추천 = 이미 연결된 캠프
+  var sh = sheet_(SH.RSLA), c = cols_(SH.RSLA, true), r1 = slaAll_().filter(function (o) { return o.period === '2031-11-25' && o.code === '904A'; })[0];
+  writeFields_(SH.RSLA, r1._row, { camp: 'F_SSG9', key: '2031-11-25|F_SSG9|904A' }); rpfBump_();
+  var L2 = adm_slaList(tk, 24); var lu = (L2.unmapped || []).filter(function (u) { return u.code === 'F_SSG9'; })[0];
+  out.left = lu ? { n: lu.routes.length, best: lu.best && lu.best.id === cS, linked: lu.linked === cS, inList: (L2.linkCamps || []).some(function (x) { return x.id === cS; }) } : null;
+  out.relink = adm_slaCampLink(tk, { code: 'F_SSG9', campId: cS });
+  // (S727-2) 코드를 고쳐 쓰지 않음 · 늦게 온 풀기(다른 캠프) 막음 · 기본 코드표 캠프 막음
+  out.bad = adm_slaCampLink(tk, { code: 'F-SSG9', campId: cS });
+  out.lateUndo = adm_slaCampLink(tk, { code: 'F_SSG9', campId: cW, undo: true });
+  out.stillS = slaAll_().filter(function (o) { return o.period === '2031-11-25' && o.cpCamp === 'F_SSG9'; }).every(function (o) { return o.camp === 'F_삼성7'; });
+  // (S727-2) 캠프 이름만 바꿔도 같은 코드 줄이 새 이름으로 (그리고 되돌림)
+  var cc2 = readAll_(SH.CAMPS).filter(function (x) { return x.id === cS; })[0];
+  adm_campSave(tk, { id: cS, name: 'F_삼성8캠프', address: '', memo: '' });
+  out.renamed = slaAll_().filter(function (o) { return o.period === '2031-11-25' && o.cpCamp === 'F_SSG9'; }).map(function (o) { return o.camp; });
+  adm_campSave(tk, { id: cS, name: cc2.name, address: '', memo: '' });
   // 화면 시험용: 다시 풀어 둠 (ts727-browser 가 [연결] 을 누름)
-  adm_slaCampLink(tk, { code: 'F_SSG9', undo: true });
+  out.undo = adm_slaCampLink(tk, { code: 'F_SSG9', campId: cS, undo: true });
 } finally { requireAdmin_ = oa; }
+try { out.noAdmin = adm_slaCampLink('bad-token', { code: 'F_SSG9', campId: 'x' }); } catch (e) { out.noAdmin = { ok: false, msg: String(e) }; }
 out;`);
   ok(a.save && a.save.ok, '1 SLA 저장 (모르는 코드 ' + (a.save && a.save.unknownCamps || []).join(',') + ')');
   const u = (a.unk || []).find((x) => x.code === 'F_SSG9'), w = (a.unk || []).find((x) => x.code === 'SWN_9');
@@ -57,5 +74,12 @@ out;`);
   ok(a.next && a.next.length === 2 && a.next.every((x) => x === 'F_삼성7'), '11 다음 SLA 업로드는 바로 F_삼성7');
   ok(a.back && a.back.length === 8 && a.back.every((x) => x === 'F_SSG9'), '12 캠프 정보에서 코드 지우면 지난 줄 되돌림');
   ok(a.again && a.again.every((x) => x === 'F_삼성7'), '13 캠프 정보에서 다시 넣으면 다시 맞춤 (소문자도)');
-  ok(a.keys === 9, '14 줄 수 그대로 (8+1, 키 겹침 없음) ' + a.keys);
+  ok(a.keys === 9 && a.ukeys === 9, '14 줄 수 그대로 · 키 9개 모두 다름 ' + a.keys + '/' + a.ukeys);
+  ok(a.left && a.left.n === 1 && a.left.best && a.left.linked && a.left.inList, '15 남은 줄 → 목록에 다시 · 추천 = 연결된 캠프 ' + JSON.stringify(a.left));
+  ok(a.relink && a.relink.ok && a.relink.changed === 1, '16 다시 [연결] → 남은 1줄만 고침 ' + JSON.stringify(a.relink));
+  ok(a.bad && a.bad.ok === false, '17 F-SSG9 처럼 다른 글자 → 고쳐 쓰지 않고 막음 ' + (a.bad && a.bad.msg));
+  ok(a.lateUndo && a.lateUndo.ok === false && a.stillS, '18 다른 캠프 이름으로 온 풀기 → 막음 · 줄 그대로 ' + (a.lateUndo && a.lateUndo.msg));
+  ok(a.renamed && a.renamed.length === 8 && a.renamed.every((x) => x === 'F_삼성8'), '19 캠프 이름만 바꿔도 SLA 줄 새 이름 ' + (a.renamed || []).join());
+  ok(a.undo && a.undo.ok && a.undo.changed === 10, '20 풀기 → 11월 8줄 + 12월 2줄 되돌림 ' + JSON.stringify(a.undo));
+  ok(a.noAdmin && a.noAdmin.ok === false, '21 관리자 아니면 막음 ' + (a.noAdmin && a.noAdmin.msg));
 })();

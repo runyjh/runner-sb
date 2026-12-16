@@ -18,11 +18,14 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(s && /^F_삼성7/.test(s.sel), '1 F_SSG9 줄 · 추천 캠프 F_삼성7 미리 골라 둠 ' + JSON.stringify(s));
   ok(w && w.sel === '캠프 고르기', '2 SWN_9 줄 · 추천 없음 (고르기) ' + JSON.stringify(w));
   if (process.env.SHOT) { const box = await p.evaluateHandle(() => document.querySelector('.sla-unk').closest('.sec')); await p.addStyleTag({ content: '.sec{max-height:none}' }); await box.asElement().screenshot({ path: process.env.SHOT, clip: undefined }); }
+  const wid = await p.$eval('[data-slsel="SWN_9"]', (e) => [...e.options].find((o) => /^수원9/.test(o.textContent)).value);
+  await p.selectOption('[data-slsel="SWN_9"]', wid);
+  ok(await p.$eval('[data-slhit="SWN_9"]', (e) => e.textContent) === '라우트 1/1', '2b 캠프를 고르면 라우트 맞은 수도 그 캠프로 (1/1)');
   await p.click('.sla-unk[data-slu="F_SSG9"] [data-sllink]');
   await p.waitForFunction(() => !document.querySelector('.sla-unk[data-slu="F_SSG9"]'), null, { timeout: 15000 });
   const t = await p.$eval('#toast', (e) => e.textContent).catch(() => '');
   ok(/F_SSG9 → F_삼성7/.test(t), '3 연결 알림 ' + t);
-  ok(!!(await p.$('.sla-unk[data-slu="SWN_9"]')), '4 SWN_9 줄은 그대로');
+  ok(!!(await p.$('.sla-unk[data-slu="SWN_9"]')) && (await p.$eval('[data-slsel="SWN_9"]', (e) => e.value)) === wid, '4 SWN_9 줄은 그대로 · 고르던 캠프도 그대로');
   const back = await p.evaluate(() => fetch('/__eval', { method: 'POST', body: "(function(){var oa=requireAdmin_;requireAdmin_=function(){return {id:'boss'}};try{return slaAll_().filter(function(o){return o.cpCamp==='F_SSG9'}).map(function(o){return o.camp})}finally{requireAdmin_=oa}})()" }).then((r) => r.json()).catch(() => null));
   ok(Array.isArray(back) && back.length >= 8 && back.every((x) => x === 'F_삼성7'), '5 서버 자료도 F_삼성7 로 ' + JSON.stringify(back));
   ok(!errs.length, '6 화면 오류 없음 ' + errs.join(' / '));
