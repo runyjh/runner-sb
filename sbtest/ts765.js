@@ -122,6 +122,35 @@ rep(!x.s.some((m) => /^adm/.test(m.token)), '15', '로그아웃 뒤에는 관리
 const me5 = call('adm_pushMe', [tok, '']);
 rep(!me5.ok, '16', '로그아웃한 로그인으로는 설정도 못 봄 (' + (me5.code || me5.msg) + ')');
 
+// ── (S765-2) 검토 반영 ──
+const tokA = fresh().__sbLogin('boss', true).token, tokB = fresh().__sbLogin('boss', true).token;
+call('adm_pushReg', [tokB, tk(7), 'SM-B']);
+// 끝난 로그인(만료)의 폰: 내 설정 목록에 안 보이고 · 다음 등록 때 치워짐
+ev("var th = tokenHash_('" + tokB + "'); cache_().remove('ss:' + th); writeByKey_(SH.SESSIONS, 'tokenHash', th, 0, { expiresAt: '2026-11-21 10:00:00' }); 1");
+call('adm_pushReg', [tokA, tk(6), 'SM-S948N']);
+rep(devs() === 'A1:adm6_', '17', '등록할 때 끝난 로그인 · 정지 계정의 폰을 치움 → ' + devs());
+call('adm_pushReg', [tokB, tk(8), 'X']);
+const me6 = call('adm_pushMe', [tokA, tk(6)]);
+rep(me6.ok && me6.devs.length === 1 && me6.devs[0].me, '18', '내 설정에는 살아 있는 로그인의 폰만 ' + JSON.stringify(me6.devs.map((d) => d.m)));
+// 민감 서류: 누가 · 무엇을 올렸는지 알림에 없음
+x = sent(() => ev("admPushDoc_({ type: '진료확인서', sens: 'Y', bibId: '' }, '기사B'); 1"));
+adm = x.s.filter((m) => /^adm/.test(m.token));
+rep(adm.length === 1 && adm[0].data.kind === 'adm_doc' && !/진료|기사B/.test(adm[0].data.title + adm[0].data.body), '19', '민감 서류 알림에는 이름 · 서류 종류 없음 · ' + (adm[0] && adm[0].data.body));
+// 마감보고: 새 줄 = 급함 · 고치기만 = 보통
+x = sent(() => ev("admPushEod_('기사B', 0, 2); admPushEod_('기사B', 1, 1); admPushEod_('기사B', 0, 0); 1"));
+adm = x.s.filter((m) => /^adm/.test(m.token));
+rep(adm.length === 2 && adm[0].data.pri === '' && /고침/.test(adm[0].data.title) && adm[1].data.pri === 'hi', '20', '마감보고: 고치기만 하면 보통 · 새 줄은 급한 알림 · 바뀐 것 없으면 없음 ' + adm.map((m) => m.data.title + '/' + m.data.pri).join(' , '));
+// 같은 알림을 연달아 만들어도 빠지지 않음 (예전 10분 기억 없음)
+const c3 = call('adm_pmCreate', [tokA, Object.assign({}, job, { route: '212A', date: '2026-11-24' })]);
+x = sent(() => { call('api_pmApply', [TB, c3.id, '']); call('api_pmCancelApply', [TB, c3.id]); return call('api_pmApply', [TB, c3.id, '']); });
+adm = x.s.filter((m) => /^adm/.test(m.token) && /확정/.test(m.data.title) && !/취소/.test(m.data.title));
+rep(adm.length === 2, '21', '지원 → 취소 → 다시 지원: 확정 알림이 두 번 다 감 (' + x.s.filter((m) => /^adm/.test(m.token)).map((m) => m.data.title).join(' , ') + ')');
+// 보낸 결과: 관리자 폰 것은 빼고 돌려줌 (기사 알림 기록에 안 섞임)
+const rest = J("admPushResult_([{ token: '" + tk(6) + "', code: 200, text: '{}' }, { token: 'drv_tok', driverId: 'D1', code: 200, text: '{}' }])");
+const plogN = J("readAll_(SH.PLOG).length");
+ev("pmPushResult_([{ token: '" + tk(6) + "', code: 200, text: '{}' }]); 1");
+rep(rest.length === 1 && rest[0].token === 'drv_tok' && J("readAll_(SH.PLOG).length") === plogN && !!J("admPushRead_().d[0].ok"), '22', '보낸 결과에서 관리자 폰은 따로 정리 · 기사 알림 기록에는 안 들어감 (남은 ' + rest.length + '건)');
+
 const bad = R.filter((r) => !r[0]);
 console.log(bad.length ? '\n문제 ' + bad.length + '건' : '\n모두 정상 (' + R.length + ')');
 process.exit(bad.length ? 1 : 0);

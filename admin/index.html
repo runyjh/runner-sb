@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c254d44e","vat":1797431137026,"upd":"S765 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-2bf68dc3","vat":1797432050363,"upd":"S765-2 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4575,6 +4575,7 @@
     $$('.modal').forEach((m) => m.classList.add('hidden')); // 로그인 만료 때 열려 있던 창이 로그인 화면 위에 남지 않게
     admKeep.clear();
     try { viewHist.length = 0; } catch (e) { /* 시작 전 */ } // (S261) 로그인 화면에서 [뒤로]가 앞서 보던 화면들을 하나씩 다시 열려 하지 않게
+    try { if (AN.nat) { natA('reg', null); AN.reged = ''; AN.unreged = ''; } } catch (e) { /* 시작 전 */ } // (S765-2) 로그인이 끝났으면(만료 포함) 앱이 기억한 로그인도 지움
     $('#login').classList.remove('hidden'); $('#lgId').focus();
     if (window.admInstPending) window.admInstPending(); // (S498) PC 설치 파일로 연 화면: 설치 안내 창은 그대로
   }
@@ -4645,7 +4646,7 @@
 
   // ───── (S765) 러너 관리자 앱 (안드로이드 APK): 앱 알림 등록 · 내 알림 설정 · 알림 눌러 열기 · 새 버전 ─────
   //  앱 안에서만 window.RunnerApp (러너 주소 · 맨 위 화면) · UA 「RunnerAdmin/버전」 — 로그인 · 권한은 웹과 같음 (앱은 화면만 띄움)
-  const AN = { nat: false, q: {}, n: 0, st: null, reged: '', me: null };
+  const AN = { nat: false, q: {}, n: 0, st: null, reged: '', unreged: '', me: null };
   try { AN.nat = !!window.RunnerApp && /RunnerAdmin\//.test(navigator.userAgent || '') && typeof window.RunnerApp.postMessage === 'function'; } catch (e) { AN.nat = false; }
   AN.ver = ((navigator.userAgent || '').match(/RunnerAdmin\/([\d.]+)/) || [])[1] || '';
   function natA(c, a) {
@@ -4679,13 +4680,20 @@
   async function anSync() {
     if (!AN.nat) return;
     const t = store.get(); if (!t) return;
-    const st = await natA('state'); AN.st = st;
+    const st = await natA('state');
+    if (store.get() !== t) return; // (S765-2) 기다리는 사이 로그아웃 · 다른 계정으로 바뀌었으면 그만
+    AN.st = st;
     if (!st) return anPaint();
-    natA('reg', { tk: t, dv: '', md: String(st.model || '') });
     const key = t + '|' + (st.tok || '');
     if (st.tok && st.on) {
-      if (AN.reged !== key) { const r = await call('adm_pushReg', t, st.tok, String(st.model || '')).catch(() => null); if (r && r.ok) AN.reged = key; }
-    } else if (st.tok && AN.reged) { call('adm_pushUnreg', t, st.tok).catch(() => {}); AN.reged = ''; }
+      natA('reg', { tk: t, dv: '', md: String(st.model || '') }); // 앱이 기억 (토큰이 바뀌면 앱이 다시 등록) — 알림이 켜져 있을 때만
+      AN.unreged = '';
+      if (AN.reged !== key) { const r = await call('adm_pushReg', t, st.tok, String(st.model || '')).catch(() => null); if (r && r.ok && store.get() === t) AN.reged = key; }
+    } else {
+      natA('reg', null); // (S765-2) 알림이 꺼졌으면 앱이 혼자 다시 등록하지 않게
+      AN.reged = '';
+      if (st.tok && AN.unreged !== key) { AN.unreged = key; call('adm_pushUnreg', t, st.tok).catch(() => { AN.unreged = ''; }); } // 화면을 새로 연 뒤에도 서버 등록을 지움 (한 번)
+    }
     anPaint();
   }
   function anPaint() {
@@ -4705,7 +4713,7 @@
     AN.me = r;
     $('#anKinds').innerHTML = r.kinds.map((k) => '<label class="an-it"><span><b>' + esc(k.label) + '</b><small>' + esc(k.d) + '</small></span><input type="checkbox" data-ank="' + esc(k.k) + '"' + (k.on ? ' checked' : '') + '></label>').join('');
     $('#anNight').checked = !!r.night; $('#anNightT').textContent = r.nightText || '';
-    $('#anDevs').innerHTML = r.devs.length ? '알림 받는 폰: ' + r.devs.map((d) => esc(d.m || '안드로이드') + (d.me ? ' (이 폰)' : '') + (d.ok ? ' · 마지막 도착 ' + esc(String(d.ok).slice(5, 16)) : '')).join(' / ') : '이 계정에 알림 받는 폰이 아직 없습니다.';
+    $('#anDevs').innerHTML = (r.ready ? '' : '<b>⚠ 알림 서버 설정이 아직 없어 알림이 나가지 않습니다.</b><br>') + (r.devs.length ? '알림 받는 폰: ' + r.devs.map((d) => esc(d.m || '안드로이드') + (d.me ? ' (이 폰)' : '') + (d.ok ? ' · 마지막 도착 ' + esc(String(d.ok).slice(5, 16)) : '')).join(' / ') : '이 계정에 알림 받는 폰이 아직 없습니다.');
   }
   $('#anOpen').addEventListener('click', async () => {
     $('#anModal').classList.remove('hidden'); anPaint();
@@ -4742,7 +4750,7 @@
     $('#anUpdNo').classList.toggle('hidden', must);
     $('#anUpd').classList.remove('hidden');
     $('#anUpdNo').onclick = () => { try { sessionStorage.setItem(skipK, String(j.ver)); } catch (e) { /* 무시 */ } $('#anUpd').classList.add('hidden'); };
-    $('#anUpdGo').onclick = () => { $('#anUpd').classList.add('hidden'); location.href = new URL('../download/' + String(j.url).replace(/^.*\//, ''), location.href).href; };
+    $('#anUpdGo').onclick = () => { if (!must) $('#anUpd').classList.add('hidden'); location.href = new URL('../download/' + String(j.url).replace(/^.*\//, ''), location.href).href; };
   }
 
   // ───── 목록 ─────

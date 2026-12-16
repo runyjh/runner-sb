@@ -1,0 +1,260 @@
+diff --git a/src/AdmPush.gs b/src/AdmPush.gs
+index bca4cc3..8ed9ccb 100644
+--- a/src/AdmPush.gs
++++ b/src/AdmPush.gs
+@@ -30,7 +30,9 @@ function admPushRead_() {
+   return o;
+ }
+ function admPushWrite_(o) {
+-  o.d.sort(function (x, y) { return String(y.at || '').localeCompare(String(x.at || '')); });
++  // (S765-2) 최근에 쓴 폰이 남게: 마지막 성공 · 등록 중 늦은 쪽으로 줄 세움
++  const last = function (x) { return String(x.ok || '') > String(x.at || '') ? String(x.ok) : String(x.at || ''); };
++  o.d.sort(function (x, y) { return last(y).localeCompare(last(x)); });
+   if (o.d.length > ADMP.MAX_DEV) o.d = o.d.slice(0, ADMP.MAX_DEV); // 오래된 등록부터 버림
+   let txt = JSON.stringify(o);
+   while (txt.length > ADMP.MAX_BYTES && o.d.length) { o.d.pop(); txt = JSON.stringify(o); } // (한글 없이 영문 · 숫자만이라 글자 수 ≈ 바이트)
+@@ -56,13 +58,22 @@ function admPushSessOk_(th, a) {
+   if (!(Number(s.e) > Date.now())) return false;
+   return sessionAfterPw_(Number(s.c) || 0, a.pwChangedAt);
+ }
++/** (S765-2) 쓸모없는 등록 걸러 내기: 없는 · 정지된 관리자, 끝난 로그인 (로그아웃 · 만료 · 비밀번호 변경) → 남길 것만 */
++function admPushLive_(o) {
++  const aOk = {};
++  return o.d.filter(function (x) {
++    const id = String(x.a);
++    if (!(id in aOk)) { let a = null; try { a = adminInfo_(id); } catch (e) { a = null; } aOk[id] = a && a.status === AST.ACTIVE ? a : null; }
++    return !!aOk[id] && admPushSessOk_(x.s, aOk[id]);
++  });
++}
+ function admPushTokOk_(t) { return /^[\w:\-]{20,400}$/.test(String(t || '')); }
+ 
+ /** 관리자 화면: 내 알림 설정 + 이 계정에 등록된 폰 */
+ function adm_pushMe(token, fcmToken) {
+   return run_(function () {
+     const a = requireAdmin_(token), o = admPushRead_(), c = admPushCfgOf_(o, a.id), cfg = pmPushCfg_();
+-    const mine = o.d.filter(function (x) { return String(x.a) === String(a.id); });
++    const mine = o.d.filter(function (x) { return String(x.a) === String(a.id) && admPushSessOk_(x.s, a); }); // (S765-2) 살아 있는 로그인의 폰만
+     return {
+       ok: true, ready: !!cfg.sa,
+       kinds: ADMP.KINDS.map(function (x) { return { k: x.k, label: x.label, d: x.d, on: !c.off[x.k] }; }),
+@@ -80,7 +91,7 @@ function adm_pushReg(token, fcmToken, model) {
+     const lock = scriptLock_(); lock.waitLock(20000);
+     try {
+       const o = admPushRead_(), now = nowText_();
+-      o.d = o.d.filter(function (x) { return x.t !== fcmToken; });
++      o.d = admPushLive_(o).filter(function (x) { return x.t !== fcmToken; }); // (S765-2) 끝난 로그인 · 정지 계정 폰은 이때 치움
+       o.d.push({ t: fcmToken, a: String(a.id), s: tokenHash_(token), m: str_(model).replace(/[^\w .()+-]/g, '').trim().slice(0, 40), at: now, ok: '' });
+       admPushWrite_(o);
+     } finally { lock.releaseLock(); }
+@@ -164,21 +175,28 @@ function admPushBook_(toks, res) {
+     admPushWrite_(o);
+   } finally { lock.releaseLock(); }
+ }
+-/** (pmPushResult_ 에서) 저장 뒤 실제로 보낸 결과 중 관리자 폰 → 성공 시각 · 없어진 폰 지우기 */
++/** (pmPushResult_ 에서) 저장 뒤 실제로 보낸 결과 중 관리자 폰 → 성공 시각 · 없어진 폰 지우기 · (S765-2) 관리자 폰이 아닌 결과만 돌려줌 (기사 알림 기록 · 합계에 섞이지 않게) */
+ function admPushResult_(R) {
+   try {
+-    const o = admPushRead_(); if (!o.d.length) return;
++    const o = admPushRead_(); if (!o.d.length) return R;
+     const mine = {}; o.d.forEach(function (x) { mine[x.t] = 1; });
+     const L = (R || []).filter(function (x) { return x && mine[x.token]; });
+-    if (L.length) admPushBook_(L.map(function (x) { return x.token; }), L.map(function (x) { return { code: x.code, text: x.text }; }));
+-  } catch (e) { softFail_('관리자 알림 결과 정리 실패', e); }
++    if (!L.length) return R;
++    try { admPushBook_(L.map(function (x) { return x.token; }), L.map(function (x) { return { code: x.code, text: x.text }; })); } catch (e) { softFail_('관리자 알림 결과 정리 실패', e); }
++    return (R || []).filter(function (x) { return !(x && mine[x.token]); });
++  } catch (e) { softFail_('관리자 알림 결과 정리 실패', e); return R; }
+ }
+ /** 로그아웃: 그 로그인에 묶인 폰을 지움 */
+ function admPushDropSess_(token) {
+   try {
+-    const th = tokenHash_(token), o = admPushRead_(), n = o.d.length;
+-    o.d = o.d.filter(function (x) { return x.s !== th; });
+-    if (o.d.length !== n) admPushWrite_(o);
++    const th = tokenHash_(token);
++    if (!admPushRead_().d.some(function (x) { return x.s === th; })) return; // 기사 로그아웃 등 = 할 일 없음
++    const lock = scriptLock_(); lock.waitLock(20000); // (S765-2) 등록 · 설정 저장과 겹쳐 서로 덮지 않게
++    try {
++      const o = admPushRead_(), n = o.d.length;
++      o.d = o.d.filter(function (x) { return x.s !== th; });
++      if (o.d.length !== n) admPushWrite_(o);
++    } finally { lock.releaseLock(); }
+   } catch (e) { softFail_('관리자 알림 폰 지우기 실패', e); }
+ }
+ function admPushNight_() {
+@@ -187,13 +205,13 @@ function admPushNight_() {
+ }
+ /**
+  * 관리자에게 알림 (실패해도 하던 일은 그대로 · 조용히 넘어감)
+- *  kind = ADMP.KINDS 의 k · urgent = 급한 알림 · 같은 알림은 10분 안에 한 번 (key)
++ *  kind = ADMP.KINDS 의 k · urgent = 급한 알림
++ *  (S765-2) 「10분 안에 한 번」 기억을 없앰: 알림은 저장이 끝난 뒤에 나가는데 기억은 먼저 남아, 저장이 실패 · 다시 돌면 알림이 통째로 빠질 수 있었음
+  */
+-function admPush_(kind, title, body, urgent, key) {
++function admPush_(kind, title, body, urgent) {
+   try {
+     const K = admPushKind_(kind); if (!K) return 0;
+     const o = admPushRead_(); if (!o.d.length) return 0;
+-    if (key) { const ck = 'admp:' + kind + ':' + String(key).slice(0, 120); if (cache_().get(ck)) return 0; cache_().put(ck, '1', 600); }
+     const night = admPushNight_(), aOk = {};
+     const devs = o.d.filter(function (x) {
+       if (!(String(x.a) in aOk)) { const a = adminInfo_(String(x.a)); aOk[String(x.a)] = a && a.status === AST.ACTIVE ? a : null; }
+@@ -228,22 +246,27 @@ function admPushPm_(list) {
+       let urgent = !!ADMP_PM[a.kind];
+       if (urgent && a.kind !== 'nobody') { const lim = ymd_(addDays_(parseYmd_(todayText_()), 1)); urgent = !!j.date && pmDate_(j.date) <= lim; } // 확정 취소는 오늘 · 내일 배차일만 급함
+       const title = a.kind === 'nobody' ? '⚠ 품앗이 지원자 없음' : String(a.title || '품앗이');
+-      admPush_('pm', title, String(a.text || ''), urgent, k);
++      admPush_('pm', title, String(a.text || ''), urgent);
+     });
+   } catch (e) { softFail_('관리자 품앗이 알림 실패', e); }
+ }
+ /** 마감보고: 기사가 협업 · 물량조율 줄을 새로 올리거나 바꿈 (api_eodSave 끝에서) */
+-function admPushEod_(name, n) {
+-  if (!(n > 0)) return;
+-  admPush_('eod', '📋 마감보고 처리 대기 ' + n + '줄', str_(name) + ' 기사님이 협업 · 물량조율을 올렸습니다. 일일 마감보고에서 확인해 주세요.', true, '');
++function admPushEod_(name, nAdd, nUpd) {
++  nAdd = Number(nAdd) || 0; nUpd = Number(nUpd) || 0;
++  if (!(nAdd + nUpd > 0)) return;
++  // (S765-2) 새 줄이 있을 때만 급한 알림 · 고치기만 한 것은 보통 알림 (여러 번 고쳐도 급한 소리가 반복되지 않게)
++  if (nAdd > 0) admPush_('eod', '📋 마감보고 처리 대기 ' + nAdd + '줄', str_(name) + ' 기사님이 협업 · 물량조율을 올렸습니다. 일일 마감보고에서 확인해 주세요.', true);
++  else admPush_('eod', '📋 마감보고 고침 ' + nUpd + '줄', str_(name) + ' 기사님이 협업 · 물량조율을 고쳤습니다. 일일 마감보고에서 확인해 주세요.', false);
+ }
+ /** 자료 제출 · 배번호 서류 (api_docUp 끝에서) */
+ function admPushDoc_(o, name) {
+   if (!o) return;
+   const bib = !!o.bibId;
+-  admPush_(bib ? 'bib' : 'doc', bib ? '🔢 배번호 서류 제출' : '📄 자료 제출', str_(name) + ' 기사님이 ' + str_(o.type) + '를 올렸습니다. 확인해 주세요.', false, '');
++  // (S765-2) 민감 서류(진료확인서 등)는 누가 · 무엇을 올렸는지 알림에 쓰지 않음 — 열람 권한은 화면에서 따로 확인하므로
++  if (o.sens === 'Y') { admPush_('doc', '📄 자료 제출', '기사님이 요청한 자료를 올렸습니다. 자료 제출 화면에서 확인해 주세요.', false); return; }
++  admPush_(bib ? 'bib' : 'doc', bib ? '🔢 배번호 서류 제출' : '📄 자료 제출', str_(name) + ' 기사님이 ' + str_(o.type) + '를 올렸습니다. 확인해 주세요.', false);
+ }
+ /** 새 기사 가입 신청 (api_signup 끝에서) */
+ function admPushJoin_(name) {
+-  admPush_('join', '🙋 새 기사 가입 신청', str_(name) + ' 님이 가입을 신청했습니다. 기사 명단에서 승인해 주세요.', false, '');
++  admPush_('join', '🙋 새 기사 가입 신청', str_(name) + ' 님이 가입을 신청했습니다. 기사 명단에서 승인해 주세요.', false);
+ }
+diff --git a/src/Admin.html b/src/Admin.html
+index fea2468..e9a4899 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4563,6 +4563,7 @@
+     $$('.modal').forEach((m) => m.classList.add('hidden')); // 로그인 만료 때 열려 있던 창이 로그인 화면 위에 남지 않게
+     admKeep.clear();
+     try { viewHist.length = 0; } catch (e) { /* 시작 전 */ } // (S261) 로그인 화면에서 [뒤로]가 앞서 보던 화면들을 하나씩 다시 열려 하지 않게
++    try { if (AN.nat) { natA('reg', null); AN.reged = ''; AN.unreged = ''; } } catch (e) { /* 시작 전 */ } // (S765-2) 로그인이 끝났으면(만료 포함) 앱이 기억한 로그인도 지움
+     $('#login').classList.remove('hidden'); $('#lgId').focus();
+     if (window.admInstPending) window.admInstPending(); // (S498) PC 설치 파일로 연 화면: 설치 안내 창은 그대로
+   }
+@@ -4633,7 +4634,7 @@
+ 
+   // ───── (S765) 러너 관리자 앱 (안드로이드 APK): 앱 알림 등록 · 내 알림 설정 · 알림 눌러 열기 · 새 버전 ─────
+   //  앱 안에서만 window.RunnerApp (러너 주소 · 맨 위 화면) · UA 「RunnerAdmin/버전」 — 로그인 · 권한은 웹과 같음 (앱은 화면만 띄움)
+-  const AN = { nat: false, q: {}, n: 0, st: null, reged: '', me: null };
++  const AN = { nat: false, q: {}, n: 0, st: null, reged: '', unreged: '', me: null };
+   try { AN.nat = !!window.RunnerApp && /RunnerAdmin\//.test(navigator.userAgent || '') && typeof window.RunnerApp.postMessage === 'function'; } catch (e) { AN.nat = false; }
+   AN.ver = ((navigator.userAgent || '').match(/RunnerAdmin\/([\d.]+)/) || [])[1] || '';
+   function natA(c, a) {
+@@ -4667,13 +4668,20 @@
+   async function anSync() {
+     if (!AN.nat) return;
+     const t = store.get(); if (!t) return;
+-    const st = await natA('state'); AN.st = st;
++    const st = await natA('state');
++    if (store.get() !== t) return; // (S765-2) 기다리는 사이 로그아웃 · 다른 계정으로 바뀌었으면 그만
++    AN.st = st;
+     if (!st) return anPaint();
+-    natA('reg', { tk: t, dv: '', md: String(st.model || '') });
+     const key = t + '|' + (st.tok || '');
+     if (st.tok && st.on) {
+-      if (AN.reged !== key) { const r = await call('adm_pushReg', t, st.tok, String(st.model || '')).catch(() => null); if (r && r.ok) AN.reged = key; }
+-    } else if (st.tok && AN.reged) { call('adm_pushUnreg', t, st.tok).catch(() => {}); AN.reged = ''; }
++      natA('reg', { tk: t, dv: '', md: String(st.model || '') }); // 앱이 기억 (토큰이 바뀌면 앱이 다시 등록) — 알림이 켜져 있을 때만
++      AN.unreged = '';
++      if (AN.reged !== key) { const r = await call('adm_pushReg', t, st.tok, String(st.model || '')).catch(() => null); if (r && r.ok && store.get() === t) AN.reged = key; }
++    } else {
++      natA('reg', null); // (S765-2) 알림이 꺼졌으면 앱이 혼자 다시 등록하지 않게
++      AN.reged = '';
++      if (st.tok && AN.unreged !== key) { AN.unreged = key; call('adm_pushUnreg', t, st.tok).catch(() => { AN.unreged = ''; }); } // 화면을 새로 연 뒤에도 서버 등록을 지움 (한 번)
++    }
+     anPaint();
+   }
+   function anPaint() {
+@@ -4693,7 +4701,7 @@
+     AN.me = r;
+     $('#anKinds').innerHTML = r.kinds.map((k) => '<label class="an-it"><span><b>' + esc(k.label) + '</b><small>' + esc(k.d) + '</small></span><input type="checkbox" data-ank="' + esc(k.k) + '"' + (k.on ? ' checked' : '') + '></label>').join('');
+     $('#anNight').checked = !!r.night; $('#anNightT').textContent = r.nightText || '';
+-    $('#anDevs').innerHTML = r.devs.length ? '알림 받는 폰: ' + r.devs.map((d) => esc(d.m || '안드로이드') + (d.me ? ' (이 폰)' : '') + (d.ok ? ' · 마지막 도착 ' + esc(String(d.ok).slice(5, 16)) : '')).join(' / ') : '이 계정에 알림 받는 폰이 아직 없습니다.';
++    $('#anDevs').innerHTML = (r.ready ? '' : '<b>⚠ 알림 서버 설정이 아직 없어 알림이 나가지 않습니다.</b><br>') + (r.devs.length ? '알림 받는 폰: ' + r.devs.map((d) => esc(d.m || '안드로이드') + (d.me ? ' (이 폰)' : '') + (d.ok ? ' · 마지막 도착 ' + esc(String(d.ok).slice(5, 16)) : '')).join(' / ') : '이 계정에 알림 받는 폰이 아직 없습니다.');
+   }
+   $('#anOpen').addEventListener('click', async () => {
+     $('#anModal').classList.remove('hidden'); anPaint();
+@@ -4730,7 +4738,7 @@
+     $('#anUpdNo').classList.toggle('hidden', must);
+     $('#anUpd').classList.remove('hidden');
+     $('#anUpdNo').onclick = () => { try { sessionStorage.setItem(skipK, String(j.ver)); } catch (e) { /* 무시 */ } $('#anUpd').classList.add('hidden'); };
+-    $('#anUpdGo').onclick = () => { $('#anUpd').classList.add('hidden'); location.href = new URL('../download/' + String(j.url).replace(/^.*\//, ''), location.href).href; };
++    $('#anUpdGo').onclick = () => { if (!must) $('#anUpd').classList.add('hidden'); location.href = new URL('../download/' + String(j.url).replace(/^.*\//, ''), location.href).href; };
+   }
+ 
+   // ───── 목록 ─────
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index 9eabefc..9732510 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -334,7 +334,7 @@ function api_docUp(token, id, files, consent) {
+     });
+     if (total > DOC_TOTAL_MAX) fail_('한 번에 올리는 파일이 너무 큽니다 (합계 10MB). 장수를 줄이거나 더 작은 파일로 올려 주세요.');
+     const lock = scriptLock_(); lock.waitLock(20000);
+-    let o;
++    let o, admNm = null;
+     try {
+       o = docById_(id);
+       if (!o || String(o.driverId) !== String(u.id) || o.status === DOC_ST.CANCEL) fail_('요청을 찾을 수 없습니다. 화면을 새로 열어 주세요.');
+@@ -354,8 +354,9 @@ function api_docUp(token, id, files, consent) {
+       writeFields_(SH.DREQ, o._row, { files: JSON.stringify(urls), status: DOC_ST.SUB, subAt: now, consentAt: o.sens === 'Y' ? now : '', upAt: now, ver: (Number(o.ver) || 0) + 1, trash: docTrashAdd_(o, old) });
+       if (bapp) { const bf = docBibField_(o); if (bf) { const w = { updatedAt: now }; w[bf] = urls[0]; writeFields_(SH.BIB, bapp._row, w); } } // 배번호 신청서 칸도 새 파일로 (쿠팡 메일 · 배번호 화면)
+       o = readObj_(SH.DREQ, o._row);
+-      if (typeof admPushDoc_ === 'function') admPushDoc_(o, d.name); // (S765) 러너 관리자 앱 알림
++      admNm = str_(d.name);
+     } finally { lock.releaseLock(); }
++    if (admNm !== null && typeof admPushDoc_ === 'function') admPushDoc_(o, admNm); // (S765 · S765-2) 러너 관리자 앱 알림 — 잠금을 푼 뒤
+     return { ok: true, item: docView_(o) };
+   });
+ }
+diff --git a/src/Eod.gs b/src/Eod.gs
+index 454575a..fcdc2fa 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -162,7 +162,7 @@ function api_eodSave(token, p) {
+     });
+     const lock = scriptLock_();
+     lock.waitLock(20000);
+-    let repId = '', newVer = '';
++    let repId = '', newVer = '', admN = null;
+     try {
+       if (eodClosed_(t.date) || eodNow_().date !== t.date) fail_('제출 · 수정 시간(근무일 20:00까지)이 지났습니다. 러너에게 말씀해 주세요.'); // 잠금을 기다리는 사이 20시가 넘었을 수 있음
+       const now = nowText_();
+@@ -196,8 +196,9 @@ function api_eodSave(token, p) {
+         appendObj_(SH.EOD, Object.assign({ id: repId, date: t.date, driverId: u.id, name: str_(me.name), login: str_(me.loginId), at: now, upAt: '', edits: '0' }, fields));
+       }
+       newVer = eodVer_(eodReportOf_(t.date, u.id));
+-      if (typeof admPushEod_ === 'function') admPushEod_(me.name, add.length + upd.length); // (S765) 러너 관리자 앱 알림
++      admN = [add.length, upd.length];
+     } finally { lock.releaseLock(); }
++    if (admN && typeof admPushEod_ === 'function') admPushEod_(me.name, admN[0], admN[1]); // (S765 · S765-2) 러너 관리자 앱 알림 — 잠금을 푼 뒤
+     return { ok: true, id: repId, date: t.date, ver: newVer };
+   });
+ }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 970a0fa..15fd244 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2135,7 +2135,7 @@ function pmPushLaterRes_(x) { try { const h = x.getHeaders() || {}; return Strin
+ function pmPushResult_(R) {
+   R = (R || []).filter(function (x) { return x && x.token; });
+   if (!R.length) return { sent: 0 };
+-  if (typeof admPushResult_ === 'function') admPushResult_(R); // (S765) 관리자 폰 결과 정리
++  if (typeof admPushResult_ === 'function') { R = admPushResult_(R) || []; if (!R.length) return { sent: 0 }; } // (S765 · S765-2) 관리자 폰 결과는 따로 정리하고 기사 쪽 기록에서는 뺌
+   const own = {}; readAll_(SH.PPUSH).forEach(function (o) { if (o.token) own[o.token] = String(o.driverId); });
+   return pmPushBook_(R.map(function (x) { return { token: x.token, driverId: x.driverId || own[x.token] || '', mid: x.mid || '' }; }), R);
+ }

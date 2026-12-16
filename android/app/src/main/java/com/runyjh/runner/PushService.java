@@ -63,7 +63,7 @@ public class PushService extends FirebaseMessagingService {
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(lo ? NotificationCompat.PRIORITY_LOW : NotificationCompat.PRIORITY_HIGH) // (S765-2) 조용한 알림은 낮게
                 .setCategory(hi ? NotificationCompat.CATEGORY_EVENT : NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(BuildConfig.ADMIN ? NotificationCompat.VISIBILITY_PRIVATE : NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)

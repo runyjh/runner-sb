@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        lockFlag(); // (S765-2)
         if (edge) ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
             Insets i = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
@@ -269,18 +270,29 @@ public class MainActivity extends Activity {
     private static final int RQ_LOCK = 13;
     private static final long LOCK_MS = 5 * 60 * 1000L;
     private long lockAt = 0; // 마지막으로 앱을 떠난 때 (0 = 처음 엶)
-    private boolean lockOk = false, lockAsking = false;
+    private boolean lockOk = false, lockAsking = false, lockBack = false; // lockBack = 못 풀어서 뒤로 보내는 중 (다시 묻지 않음 · onStop 에서 풀림)
+    /** (S765-2) 잠금을 켠 동안에는 최근 앱 목록 · 화면 캡처에 관리자 화면이 보이지 않게 */
+    private void lockFlag() {
+        if (!BuildConfig.ADMIN) return;
+        try {
+            if (RunnerApp.prefs(this).getBoolean(K_LOCK, false)) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        } catch (Exception e) { /* 무시 */ }
+    }
+    private void lockAway() { lockAsking = false; lockOk = false; lockAt = 0; lockBack = true; try { if (!moveTaskToBack(true)) finish(); } catch (Exception e) { finish(); } }
     private boolean lockSecure() { android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class); return k != null && k.isDeviceSecure(); }
     @SuppressWarnings("deprecation")
     private boolean lockNeed() {
-        if (!BuildConfig.ADMIN || !RunnerApp.prefs(this).getBoolean(K_LOCK, false) || lockAsking) return lockAsking;
-        if (lockOk && lockAt > 0 && System.currentTimeMillis() - lockAt < LOCK_MS) return false;
+        if (!BuildConfig.ADMIN || !RunnerApp.prefs(this).getBoolean(K_LOCK, false)) return false;
+        if (lockAsking || lockBack) return true; // (S765-2) 묻는 중 · 못 풀어 뒤로 가는 중 = 화면을 열지 않고 다시 묻지도 않음 (취소했을 때 창이 계속 뜨던 것)
+        if (lockOk && lockAt > 0 && android.os.SystemClock.elapsedRealtime() - lockAt < LOCK_MS) return false; // 켜진 뒤 흐른 시간으로 (휴대폰 시계를 바꿔도 같음)
         android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
         Intent it = k == null || !k.isDeviceSecure() ? null : k.createConfirmDeviceCredentialIntent(getString(R.string.app_name), "잠금을 풀면 관리자 화면이 열립니다");
         if (it == null) { lockOk = true; return false; } // 휴대폰에 화면 잠금이 없으면 그냥 엶
         lockOk = false; lockAsking = true;
         if (web != null) web.setVisibility(android.view.View.INVISIBLE);
-        try { startActivityForResult(it, RQ_LOCK); } catch (Exception e) { lockAsking = false; lockOk = true; if (web != null) web.setVisibility(android.view.View.VISIBLE); return false; }
+        try { startActivityForResult(it, RQ_LOCK); }
+        catch (Exception e) { Toast.makeText(this, "잠금 확인 창을 열 수 없습니다.", Toast.LENGTH_SHORT).show(); lockAway(); } // (S765-2) 확인 창이 안 뜨면 열지 않음
         return true;
     }
 
@@ -289,8 +301,8 @@ public class MainActivity extends Activity {
         super.onActivityResult(rq, rs, data);
         if (rq == RQ_LOCK) {
             lockAsking = false;
-            if (rs == RESULT_OK) { lockOk = true; lockAt = System.currentTimeMillis(); if (web != null) web.setVisibility(android.view.View.VISIBLE); }
-            else { lockAt = 0; moveTaskToBack(true); } // 못 풀면 화면을 보이지 않고 뒤로
+            if (rs == RESULT_OK) { lockOk = true; lockBack = false; lockAt = android.os.SystemClock.elapsedRealtime(); if (web != null) web.setVisibility(android.view.View.VISIBLE); }
+            else lockAway(); // 못 풀면 화면을 보이지 않고 뒤로 (다시 열면 그때 다시 물음)
             return;
         }
         if (rq != RQ_FILE || fileCb == null) return;
@@ -406,7 +418,8 @@ public class MainActivity extends Activity {
                     .setOnCancelListener(d -> oldLater = System.currentTimeMillis() + 86400000L).show();
         } catch (Exception e) { /* 무시 */ }
     }
-    @Override protected void onPause() { super.onPause(); FRONT = false; if (!lockAsking) lockAt = System.currentTimeMillis(); if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
+    @Override protected void onStop() { super.onStop(); lockBack = false; } // (S765-2) 뒤로 간 뒤 다시 열면 잠금을 다시 물음
+    @Override protected void onPause() { super.onPause(); FRONT = false; if (!lockAsking && !lockBack && lockOk) lockAt = android.os.SystemClock.elapsedRealtime(); if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
     @Override protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= 33 && backCb != null) try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); } catch (Exception e) { /* 무시 */ }
@@ -488,8 +501,8 @@ public class MainActivity extends Activity {
                 case "sndPlay": { sndPlay(a == null ? 0 : a.optInt("k", 0), a != null && a.optBoolean("u", false)); reply(px, id, true); break; }
                 case "lock": { // (S765) 관리자 앱 잠금 켜기 · 끄기 (켤 때는 화면 잠금이 있어야)
                     boolean on = a != null && a.optBoolean("on", false);
-                    if (on && !lockSecure()) { reply(px, id, false); break; }
-                    RunnerApp.prefs(this).edit().putBoolean(K_LOCK, on).apply(); lockOk = true; reply(px, id, on); break;
+                    if (!BuildConfig.ADMIN || (on && !lockSecure())) { reply(px, id, false); break; }
+                    RunnerApp.prefs(this).edit().putBoolean(K_LOCK, on).apply(); lockOk = true; lockAt = android.os.SystemClock.elapsedRealtime(); lockFlag(); reply(px, id, on); break;
                 }
                 case "clear": { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.cancelAll(); reply(px, id, true); break; }
                 case "save": {

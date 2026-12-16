@@ -80,6 +80,7 @@ const devs = () => evq("JSON.stringify(admPushRead_().d.map(function (x) { retur
   A = await open(b, true, { on: false });
   await A.p.waitForTimeout(2500);
   ok(!A.calls.some((c) => c.fn === 'adm_pushReg'), '15 앱 알림이 꺼진 폰은 등록하지 않음');
+  ok(A.calls.filter((c) => c.fn === 'adm_pushUnreg').length === 1 && await A.p.evaluate(() => window.__nat.some((m) => m.c === 'reg' && m.a === null) && !window.__nat.some((m) => m.c === 'reg' && m.a)), '15b (S765-2) 알림이 꺼진 폰: 서버 등록을 한 번 지우고 · 앱에 로그인을 맡기지 않음');
   await A.p.evaluate(() => document.querySelector('#anOpen').click());
   await A.p.waitForSelector('#anAsk', { timeout: 15000 });
   await A.p.evaluate(() => document.querySelector('#anAsk').click());
@@ -98,6 +99,14 @@ const devs = () => evq("JSON.stringify(admPushRead_().d.map(function (x) { retur
   A = await open(b, true, { upd: { ver: '9.0', url: 'https://evil.example/x.apk' } });
   await A.p.waitForTimeout(2500);
   ok(await A.p.evaluate(() => document.querySelector('#anUpd').classList.contains('hidden')), '19 주소가 이상한 새 버전 정보는 무시');
+  await A.ctx.close();
+  // (S765-2) 꼭 받아야 하는 버전: 「나중에」 없음 · [받기]를 눌러도 창이 남음
+  A = await open(b, true, { upd: { ver: '2.0', url: 'admin-2.0.apk', must: true } });
+  await A.ctx.route('**/download/*.apk', (r) => r.fulfill({ status: 204 }));
+  await A.p.waitForSelector('#anUpd:not(.hidden)', { timeout: 15000 }).catch(() => {});
+  await A.p.evaluate(() => document.querySelector('#anUpdGo').click());
+  await A.p.waitForTimeout(600);
+  ok(await A.p.evaluate(() => !document.querySelector('#anUpd').classList.contains('hidden') && document.querySelector('#anUpdNo').classList.contains('hidden')), '20 (S765-2) 꼭 받아야 하는 버전은 [받기] 뒤에도 창이 남음');
   await A.ctx.close();
   await b.close();
 })();
