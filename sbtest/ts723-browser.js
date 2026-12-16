@@ -42,6 +42,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.waitForTimeout(3000);
   const tx = await p.evaluate(() => Array.from(document.querySelectorAll('.toast, #toast')).map((x) => x.textContent).join(' '));
   ok(/기사별 보기에 없는 기사/.test(tx), '9b 앱확인 목록에 없는 기사 → 알림 ' + tx.slice(0, 80));
+  ok(await p.evaluate(() => !document.getElementById('view-drivers').classList.contains('hidden')), '9c 다른 기사를 열지 않고 명단에 남음');
   ok(!errs.length, '10 화면 오류 없음 ' + errs.join(' / '));
   await b.close();
 })();

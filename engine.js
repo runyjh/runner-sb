@@ -19217,6 +19217,7 @@ function pushFlagMap_(ids) {
   let po = {}; try { po = typeof pushOffMap_ === 'function' ? pushOffMap_(ids) : {}; } catch (e) { po = {}; softFail_('알림 꺼짐 상태 읽기 실패', e); }
   const POW = { ask: '알림 안 켬', denied: '알림 거부함', ios: '아이폰 미설치', nosup: '알림 지원 안 됨' };
   ids.forEach(function (id) { const x = po[id]; if (x) out[id] = { k: 'off', t: !x.has ? '등록된 기기 없음' : (POW[x.s] || '알림 꺼짐') }; });
+  if (ids.every(function (id) { return out[id]; })) return out; // (S723-3) 다 정해졌으면 기록은 안 읽음
   // (S723-2 검토) 기기를 새로 등록하기 전 기록은 셈에서 뺌 · 기록 읽기가 실패해도 위에서 정한 것은 그대로 돌려줌
   try {
     const reg = {}; readAll_(SH.PPUSH).forEach(function (t) { const k = String(t.driverId || ''), ms = toMs_(t.createdAt) || 0; if (want[k] && t.token && ms > (reg[k] || 0)) reg[k] = ms; });
