@@ -19268,6 +19268,13 @@ function api_pmPushSave(token, fcmToken, device, devId, model) {
       const row = findRow_(SH.PPUSH, 'token', fcmToken), now = nowText_();
       const f = { driverId: u.id, name: u.info.name, device: String(device || '').slice(0, 60), devId: String(devId || '').replace(/[^\w-]/g, '').slice(0, 40), model: String(model || '').replace(/[^\w .()+-]/g, '').trim().slice(0, 40) };
       let prev = '';
+      // (S753) 같은 폰에 러너 앱(안드로이드 APK) 등록이 있으면 브라우저(러너S · 크롬) 등록은 받지 않음 → 알림 두 번 방지 (앱 알림이 러너 전용음)
+      const nat = function (d) { return /러너앱/.test(str_(d)); };
+      if (!nat(f.device) && f.model && readAll_(SH.PPUSH).some(function (o) { return o.driverId === u.id && o.token && o.token !== fcmToken && nat(o.device) && str_(o.model) === f.model; })) {
+        if (row) delRows_(sheet_(SH.PPUSH), [row]);
+        try { cache_().remove('pmt:' + u.id); } catch (e) { /* 무시 */ }
+        return { ok: true, app: true };
+      }
       // (S110) 같은 기기 정리: ① 같은 기기 번호(이 브라우저)의 예전 등록 ② 같은 폰 모델의 다른 브라우저(한 폰에 크롬 · 삼성인터넷 둘 다 → 알림 두 번)
       //  ③ 기기 번호가 없던 예전 등록(S109 이전)은 같은 휴대폰 이름이면 지움 — 다른 폰이었다면 그 폰을 다음에 열 때 다시 등록됨(알림 확인 때 스스로 확인)
       //  같은 기종 휴대폰 2대 · 다른 모델 · PC 는 그대로 (예전엔 같은 휴대폰 이름이면 한 대만 남겨 2폰 기사 알림이 끊김)
@@ -19407,7 +19414,7 @@ function pmPushSend_(list) {
     const res = UrlFetchApp.fetchAll(reqs.map(function (r) {
       return {
         url: url, method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + at },
-        payload: JSON.stringify({ message: { token: r.token, data: { title: r.a.title, body: pmLockText_(r.a), jobId: String(r.a.jobId || ''), kind: r.a.kind, mid: r.mid, pri: PM_URGENT.indexOf(r.a.kind) >= 0 ? 'hi' : '' }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } } })
+        payload: JSON.stringify({ message: { token: r.token, data: { title: r.a.title, body: pmLockText_(r.a), jobId: String(r.a.jobId || ''), kind: r.a.kind, mid: r.mid, pri: PM_URGENT.indexOf(r.a.kind) >= 0 ? 'hi' : '' }, webpush: { headers: { Urgency: 'high', TTL: '86400' } }, android: { priority: 'HIGH', ttl: '86400s' } } }) /* (S753) 러너 앱(안드로이드 APK) 토큰은 android 로 바로 */
       };
     }));
     // (S110) 수파베이스판: 휴대폰 알림은 저장이 끝난 뒤에 실제로 나간다 (저장 충돌로 다시 처리돼 취소된 「확정」 알림이 나가던 것) → 결과 정리는 pmPushResult_
@@ -20938,7 +20945,7 @@ function adm_pushCheck(token, testId) {
         // (S215) 기기마다 기록을 남기고 기록 번호(mid)를 같이 보냄 → 폰이 받으면 「폰 도착」(앱 화면이면 「앱 화면」)이 기기별로 찍힘
         const t = o.token, mid = uniqId_('L'), dev = String(o.device || '') + (o.model ? ' ' + o.model : '');
         const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + at },
-          payload: JSON.stringify({ message: { token: t, data: { title: '🔔 러너 알림 시험', body: '휴대폰 알림이 잘 옵니다. (사무실 점검)', jobId: '', kind: 'test', mid: mid, pri: 'hi' }, webpush: { headers: { Urgency: 'high', TTL: '600' } } } }) });
+          payload: JSON.stringify({ message: { token: t, data: { title: '🔔 러너 알림 시험', body: '휴대폰 알림이 잘 옵니다. (사무실 점검)', jobId: '', kind: 'test', mid: mid, pri: 'hi' }, webpush: { headers: { Urgency: 'high', TTL: '600' } }, android: { priority: 'HIGH', ttl: '600s' } } }) });
         const code = r.getResponseCode(), body = r.getContentText().slice(0, 300);
         // (S216) 「없는 기기」 응답이면 실제 알림 때와 같은 기준으로 기기 목록에서 바로 지움 (예전: 실제 알림이 갈 때까지 죽은 기기가 목록에 남음)
         const gone = code === 404 || (code === 400 && /UNREGISTERED|not a valid FCM registration token/i.test(body));

@@ -1,0 +1,46 @@
+plugins { id 'com.android.application' }
+
+def P = new Properties()
+file('../app.properties').withInputStream { P.load(it) }
+def S = new Properties()
+def sf = file('../signing.properties')
+if (sf.exists()) sf.withInputStream { S.load(it) }
+def q = { String k -> '"' + (P.getProperty(k) ?: '').trim() + '"' }
+
+android {
+    namespace 'com.runyjh.runner'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.runyjh.runner'
+        minSdk 26
+        targetSdk 36
+        versionCode Integer.parseInt(P.getProperty('versionCode', '1').trim())
+        versionName P.getProperty('versionName', '0.1').trim()
+        ['appUrl', 'appHost', 'appPath', 'fnUrl', 'fnKey', 'fbAppId', 'fbApiKey', 'fbProjectId', 'fbSenderId'].each { buildConfigField 'String', it, q(it) }
+    }
+    buildFeatures { buildConfig true }
+    if (sf.exists()) {
+        signingConfigs {
+            rel {
+                storeFile file('../' + S.getProperty('storeFile'))
+                storePassword S.getProperty('storePassword')
+                keyAlias S.getProperty('keyAlias')
+                keyPassword S.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (sf.exists()) signingConfig signingConfigs.rel
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:35.3.0')
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'androidx.core:core:1.17.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+}

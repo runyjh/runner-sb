@@ -1,0 +1,156 @@
+diff --git a/src/Index.html b/src/Index.html
+index a7a1c92..15f1337 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -1532,6 +1532,8 @@
+   // (S104) 열쇠는 이 탭에 기억 → 새로고침 · [새 버전 · 새로고침]을 눌러도 미리 보기 그대로 (예전에는 관리자 본인 로그인으로 열렸음)
+   //  · 미리 보기 주소(?pvt=)인데 열쇠가 없으면 'PVGONE' → 서버가 거절 → 「미리 보기가 끝났습니다」 (본인 로그인으로 넘어가지 않음)
+   const PVT = (() => { try { const SS = window.sessionStorage, m = /[#&]pv=(PV[A-Za-z0-9]{40,120})/.exec(location.hash || ''); if (m) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 무시 */ } try { SS.setItem('runner.pvKey', m[1]); } catch (e) { /* 무시 */ } return m[1]; } let k = ''; try { k = SS.getItem('runner.pvKey') || ''; } catch (e) { k = ''; } if (/^PV[A-Za-z0-9]{40,120}$/.test(k)) return k; if (/[?&]pvt=/.test(location.search || '')) return 'PVGONE'; } catch (e) { /* 무시 */ } return ''; })();
++  // (S753) 러너 앱(안드로이드 APK · 화면은 이 기사앱 그대로) 안에서 열렸는지 — 앱 알림은 앱이 직접 받음(window.RunnerApp)
++  const NAT = (() => { try { return !!window.RunnerApp && /RunnerApp\//.test(navigator.userAgent) && typeof window.RunnerApp.pushToken === 'function'; } catch (e) { return false; } })();
+   const pvMem = () => { const o = {}; return { getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } }; };
+   const localStorage = PVT ? pvMem() : (() => { try { return window.localStorage; } catch (e) { return pvMem(); } })();
+   const sessionStorage = PVT ? pvMem() : (() => { try { return window.sessionStorage; } catch (e) { return pvMem(); } })();
+@@ -3717,7 +3719,7 @@
+     const INST_K = 'runner.appInstalled';
+     if (standalone) { try { localStorage.setItem(INST_K, '1'); } catch (e) { /* 저장 막힘 */ } }
+     // (S102) 기사앱 미리 보기 창은 설치 · 크롬으로 다시 열기를 하지 않음 — 삼성 인터넷에서 크롬으로 넘기면 미리 보기 열쇠(#pv=)가 빠져 관리자 본인 로그인으로 열렸음
+-    if (standalone || !window.RUNNER_CONFIG || PVT) return;
++    if (standalone || NAT || !window.RUNNER_CONFIG || PVT) return; // (S753) 러너 앱 안에서는 설치 · 크롬으로 열기 안 함
+     let installed = false; try { installed = localStorage.getItem(INST_K) === '1'; } catch (e) { installed = false; }
+     const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+     // (S113) + 안드로이드 앱 안 화면(UA 에 ; wv) · 다음 · 에브리타임 · 아이폰에서 사파리가 아닌 앱 안 화면(Safari/ 표시 없음 · 네이버 메일 등)
+@@ -5669,6 +5671,7 @@
+       return (String(t.date || '').replace(/-/g, '') + '_' + ((t.sup && (t.sup.name || t.sup.ceo)) || '공급자') + '_세금계산서_' + (copy === 'buy' ? '공급받는자보관용' : '공급자보관용') + '.png').replace(/[\\/:*?"<>|\s]+/g, '_');
+     }
+     function download(blob, name) {
++      if (NAT) { const fr = new FileReader(); fr.onload = () => { let ok = false; try { ok = window.RunnerApp.saveFile(String(fr.result || ''), name); } catch (e) { ok = false; } if (!ok) toast('파일을 저장하지 못했습니다.'); }; fr.readAsDataURL(blob); return; } // (S753) 러너 앱
+       const a = document.createElement('a');
+       a.href = URL.createObjectURL(blob); a.download = name;
+       document.body.appendChild(a); a.click();
+@@ -5805,6 +5808,7 @@
+     } catch (e) {}
+   }
+   function clearShownNotifications() {
++    if (NAT && !document.hidden) { try { window.RunnerApp.clearNotifs(); } catch (e) { /* 무시 */ } return; } // (S753) 러너 앱 알림
+     if (!('serviceWorker' in navigator) || document.hidden) return;
+     // (S748-2 · S748-3) 옮기는 중에 옛 등록에 남은 알림도 같이 · 기사앱 등록(…/ · …/index.html)만 (같은 주소의 다른 앱 · 관리자 화면 제외)
+     const mine = [new URL('./', location.href).href, new URL('./index.html', location.href).href];
+@@ -6153,13 +6157,15 @@
+   let appSaid = '';
+   let appSaidAt = 0;
+   // (S101) 앱 화면 버전도 같이 · 앱을 끄지 않고 계속 쓰면 6시간마다 다시 알림 (오래 켜 둔 기사가 「삭제했을 수 있음」으로 보이지 않게)
+-  function appSay() { if (PVT) return; const st = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true ? 'app' : 'web'; const tk = store.get(TOKEN); if (!tk || (appSaid === tk + st && Date.now() - appSaidAt < 6 * 3600000)) return; appSaid = tk + st; appSaidAt = Date.now(); try { api('api_appState', tk, st, deviceName(), String((window.RUNNER_CONFIG && window.RUNNER_CONFIG.ver) || '')).catch(() => {}); } catch (e) { /* 무시 */ } }
++  function appSay() { if (PVT) return; const st = NAT || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true ? 'app' : 'web'; const tk = store.get(TOKEN); if (!tk || (appSaid === tk + st && Date.now() - appSaidAt < 6 * 3600000)) return; appSaid = tk + st; appSaidAt = Date.now(); try { api('api_appState', tk, st, deviceName(), String((window.RUNNER_CONFIG && window.RUNNER_CONFIG.ver) || '')).catch(() => {}); } catch (e) { /* 무시 */ } }
+   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') appSay(); });
+   function pushSay(st) { if (PVT || PG.sent[st]) return; PG.sent[st] = 1; try { api('api_pushState', store.get(TOKEN), st, deviceName()).catch(() => {}); } catch (e) { /* 무시 */ } }
+   const PG_TXT = {
+     ask: ['알림을 켜야 러너 앱을 쓸 수 있습니다', '공지 · 정산서 마감 · 스케줄 변경 · 품앗이 배차를 휴대폰 알림으로 알려 드립니다.\n\n아래 [알림 켜기]를 누르고, 뜨는 창에서 「허용」을 눌러 주세요.', '알림 켜기'],
+     denied: ['휴대폰 설정에서 알림을 켜 주세요', '전에 알림을 「거부」해서 다시 묻는 창이 뜨지 않습니다.\n\n1. 휴대폰 설정 → 애플리케이션\n2. 러너(또는 크롬 · 삼성인터넷) → 알림\n3. 알림 허용 켜기\n4. 그래도 안 되면 브라우저에서도 켜기\n  · 삼성인터넷: 설정 → 사이트 및 다운로드 → 알림\n  · 크롬: 설정 → 사이트 설정 → 알림\n  → runyjh.github.io 「허용」\n\n켠 뒤 아래 버튼을 눌러 주세요.', '켰어요, 다시 확인'],
+     ios: ['홈 화면에 러너 앱을 설치해 주세요', '아이폰은 홈 화면에 설치한 러너 앱에서만 알림을 받을 수 있습니다.\n\n' + INST_IOS.map((x, i) => (i + 1) + '. ' + x.replace(/<\/?b>/g, '')).join('\n') + '\n\n메일 · 카카오톡 · 네이버 등 다른 앱에서 열었다면 먼저 사파리로 열어 주세요 (아래 [사파리로 열기] 또는 화면 아래 나침반 버튼).', ''],
++    nat: ['러너 앱 알림을 켜 주세요', '알림을 켜야 품앗이 배차 · 공지 · 정산서 소식을 받을 수 있습니다.\n\n아래 [알림 켜기]를 누르고 「허용」(또는 알림 허용 켜기)을 눌러 주세요.', '알림 켜기'],
++    bat: ['알림이 늦지 않게 해 주세요', '휴대폰 절전 기능이 러너 알림을 늦출 수 있습니다.\n\n아래 버튼을 누르고, 뜨는 창에서 「허용」을 눌러 주세요.', '절전에서 빼기'],
+     wv: ['크롬으로 열어 주세요', '지금 화면(다른 앱 안의 브라우저)에서는 휴대폰 알림을 받을 수 없습니다.\n\n아래 [크롬으로 열기]를 누르고, 크롬에서 다시 로그인해 주세요.', '크롬으로 열기']
+   };
+   const iosNotSafari = () => { const u = navigator.userAgent; return isIOS && (!/Safari\//.test(u) || /CriOS|FxiOS|EdgiOS|KAKAOTALK|NAVER|Line\/|Instagram|FBAN|FBAV|DaumApps|GSA\//.test(u)); };
+@@ -6195,9 +6201,39 @@
+     const ask = (async () => { try { const reg = await swReg(); if (!reg || !reg.pushManager) return false; return !!(await reg.pushManager.getSubscription()); } catch (e) { return true; } })();
+     return Promise.race([ask, new Promise((res) => setTimeout(() => res(true), 3000))]);
+   }
++  // (S753) 러너 앱: 앱이 받은 알림 토큰을 서버에 등록 · 앱 알림이 꺼져 있으면 켜는 창 · 절전 앱이면 한 번 안내
++  const NAT_BAT = 'runner.natBatAsk';
++  async function natRegister() {
++    const R = window.RunnerApp;
++    if (!R.pushReady()) return; // 앱에 알림 설정이 아직 없음 (사무실 준비 전) → 화면만
++    if (!R.notifyOn()) { if (!pushShown) { pushShown = true; pushGate('nat'); } return; }
++    if (PG.st === 'nat') pushGateOff();
++    const t = String(R.pushToken() || '');
++    if (!t) return; // 토큰은 앱이 받는 대로 runnerNativeToken() 으로 다시 부름
++    let me = ''; try { me = (JSON.parse(store.get(USER) || '{}') || {}).loginId || ''; } catch (e) { me = ''; }
++    const seen = lsGet(PUSH_AT) || '';
++    if (!(t === lsGet(PUSH_TOK) && me && seen.split('|')[1] === me && Date.now() - (+seen.split('|')[0] || 0) < 3 * 864e5 && lsGet('runner.devIdSent') === devIdOf() && !lsGet(PUSH_PEND))) {
++      lsSet(PUSH_PEND, '1');
++      const dv = devIdOf(), md = await devModel();
++      let r = null;
++      for (let i = 0; i < 3; i++) {
++        if (i) await new Promise((res) => setTimeout(res, i === 1 ? 2000 : 5000));
++        try { r = await api('api_pmPushSave', store.get(TOKEN), t, '안드로이드 러너앱', dv, md); } catch (e) { r = { ok: false, msg: String((e && e.message) || e) }; }
++        if (r && r.ok) break;
++      }
++      if (!r || !r.ok) throw new Error((r && r.msg) || '기기 등록에 실패했습니다.');
++      lsSet('runner.devIdSent', dv); lsSet(PUSH_TOK, t); lsSet(PUSH_AT, Date.now() + '|' + me); lsSet(PUSH_PEND, null);
++    }
++    pushDone = true; pushSay('on');
++    try { if (!R.batteryOk() && !lsGet(NAT_BAT) && !PG.st) { lsSet(NAT_BAT, String(Date.now())); pushPop(PG_TXT.bat[0], PG_TXT.bat[1], true); PG.st = 'bat'; $('#pushPopGo').textContent = PG_TXT.bat[2]; } } catch (e) { /* 무시 */ }
++  }
++  window.runnerNativeToken = () => { if (!NAT || PVT || !store.get(TOKEN) || pushBusy) return; pushShown = false; pushDone = false; pushAuto(); };
++  window.runnerNativePush = (d) => { d = d || {}; try { pollAlerts(true); } catch (e) { /* 무시 */ } if (d.kind === 'test' && document.visibilityState === 'visible') toast((d.title || '🔔 러너 알림 시험') + ' — ' + (d.body || '')); };
++  window.runnerNativeOpen = (jobId) => { if (jobId && store.get(TOKEN)) { openAlertTarget(jobId, 'alerts'); markAlerts(['job:' + jobId]); } };
+   function pushAuto() {
+     if (PVT) return; // 미리 보기 창은 알림을 등록하지 않는다
+     if (pushBusy || pushDone || pushOff || !store.get(TOKEN)) return;
++    if (NAT) { pushBusy = true; return natRegister().catch(pushFail).finally(() => { pushBusy = false; }); } // (S753) 러너 앱
+     if (typeof pwOn === 'function' && pwOn()) return setTimeout(pushAuto, 3000); // (S114) 비밀번호 변경이 먼저
+     // (S117) 아이폰 설치 전(사파리 · 앱 안 화면)은 알림 기능 자체가 안 보임 → 「알림 미지원」보다 먼저 설치 안내 (예전: 미지원으로 조용히 끝나 설치 안내 창이 안 떴음 · S72부터)
+     if (isIOS && !standalone()) {
+@@ -6248,12 +6284,14 @@
+     }).catch(() => {});
+   }
+   $('#pushPopNo').addEventListener('click', () => $('#pushPop').classList.add('hidden'));
+-  $('#pushPopLater').addEventListener('click', () => { try { localStorage.setItem(pushLaterKey, pushToday()); } catch (e) { /* 무시 */ } $('#pushPop').classList.add('hidden'); });
++  $('#pushPopLater').addEventListener('click', () => { if (PG.st === 'bat') PG.st = ''; /* (S753) */ try { localStorage.setItem(pushLaterKey, pushToday()); } catch (e) { /* 무시 */ } $('#pushPop').classList.add('hidden'); });
+   $('#pushPopGo').addEventListener('click', async () => {
+     if (pushBusy) return; // (S101) 여러 번 눌러도 기기 등록은 한 번 (한 휴대폰에 등록이 10개 쌓였던 것)
+     if (PVT) { pushGateOff(); toast('미리 보기라 알림은 켜지 않았습니다. 기사 휴대폰에서는 여기서 「허용」을 눌러야 앱을 쓸 수 있습니다.'); return; } // (S107) 미리 보기: 보여 주기만
+     if (PG.st === 'ios') { location.href = 'x-safari-' + location.href.replace(/#.*$/, ''); return; } // (S113)
+     if (PG.st === 'wv') { location.href = chromeIntent(); return; } // (S113)
++    if (PG.st === 'bat') { try { window.RunnerApp.askBattery(); } catch (e) { /* 무시 */ } PG.st = ''; $('#pushPop').classList.add('hidden'); return; } // (S753) 러너 앱 절전 빼기
++    if (PG.st === 'nat') { const R = window.RunnerApp; try { if (!PG.natAsked) { PG.natAsked = 1; R.askNotify(); } else R.openNotifySettings(); } catch (e) { /* 무시 */ } setTimeout(() => { pushShown = false; pushAuto(); }, 1500); return; } // (S753) 처음엔 허용 창 · 그 뒤엔 앱 알림 설정
+     // '켰어요, 다시 확인' (설정에서 켠 뒤): 다시 묻지 않고 상태만 확인
+     if (PG.st === 'denied') {
+       const b = $('#pushPopGo'); if (b.disabled) return;
+@@ -6279,7 +6317,7 @@
+   // (S748-3) 새 토큰을 서버에 못 넣었거나 새 범위로 옮기기를 못 끝냈으면 화면으로 돌아올 때 다시 (1분에 한 번까지)
+   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || pushBusy || PG.st || !(lsGet(PUSH_PEND) || (SW_IDX && lsGet(PUSH_TOK) && lsGet(SW_K) !== '1'))) return; if (Date.now() - (pushAuto.retryAt || 0) < 60000) return; pushAuto.retryAt = Date.now(); pushDone = false; pushAuto(); });
+   // (S116) 서비스 워커는 알림을 켜지 않아도 등록 (인터넷이 끊겼을 때 안내 화면 · 설치) — 예전엔 알림을 허용해야만 등록
+-  try { if ('serviceWorker' in navigator && window.RUNNER_CONFIG && !PVT) setTimeout(() => { swReg().then((r) => { if (!r) swRegister().catch(() => {}); }).catch(() => {}); }, 4000); } catch (e) { /* 무시 */ }
++  try { if ('serviceWorker' in navigator && window.RUNNER_CONFIG && !PVT && !NAT) setTimeout(() => { swReg().then((r) => { if (!r) swRegister().catch(() => {}); }).catch(() => {}); }, 4000); } catch (e) { /* 무시 */ }
+   // 알림을 눌러 앱이 열렸을 때 (?pm=일감ID) / 앱이 열려 있을 때 서비스 워커가 보낸 소식
+   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+     const d = e.data || {};
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index e6a0470..fab97d2 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1779,6 +1779,13 @@ function api_pmPushSave(token, fcmToken, device, devId, model) {
+       const row = findRow_(SH.PPUSH, 'token', fcmToken), now = nowText_();
+       const f = { driverId: u.id, name: u.info.name, device: String(device || '').slice(0, 60), devId: String(devId || '').replace(/[^\w-]/g, '').slice(0, 40), model: String(model || '').replace(/[^\w .()+-]/g, '').trim().slice(0, 40) };
+       let prev = '';
++      // (S753) 같은 폰에 러너 앱(안드로이드 APK) 등록이 있으면 브라우저(러너S · 크롬) 등록은 받지 않음 → 알림 두 번 방지 (앱 알림이 러너 전용음)
++      const nat = function (d) { return /러너앱/.test(str_(d)); };
++      if (!nat(f.device) && f.model && readAll_(SH.PPUSH).some(function (o) { return o.driverId === u.id && o.token && o.token !== fcmToken && nat(o.device) && str_(o.model) === f.model; })) {
++        if (row) delRows_(sheet_(SH.PPUSH), [row]);
++        try { cache_().remove('pmt:' + u.id); } catch (e) { /* 무시 */ }
++        return { ok: true, app: true };
++      }
+       // (S110) 같은 기기 정리: ① 같은 기기 번호(이 브라우저)의 예전 등록 ② 같은 폰 모델의 다른 브라우저(한 폰에 크롬 · 삼성인터넷 둘 다 → 알림 두 번)
+       //  ③ 기기 번호가 없던 예전 등록(S109 이전)은 같은 휴대폰 이름이면 지움 — 다른 폰이었다면 그 폰을 다음에 열 때 다시 등록됨(알림 확인 때 스스로 확인)
+       //  같은 기종 휴대폰 2대 · 다른 모델 · PC 는 그대로 (예전엔 같은 휴대폰 이름이면 한 대만 남겨 2폰 기사 알림이 끊김)
+@@ -1918,7 +1925,7 @@ function pmPushSend_(list) {
+     const res = UrlFetchApp.fetchAll(reqs.map(function (r) {
+       return {
+         url: url, method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + at },
+-        payload: JSON.stringify({ message: { token: r.token, data: { title: r.a.title, body: pmLockText_(r.a), jobId: String(r.a.jobId || ''), kind: r.a.kind, mid: r.mid, pri: PM_URGENT.indexOf(r.a.kind) >= 0 ? 'hi' : '' }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } } })
++        payload: JSON.stringify({ message: { token: r.token, data: { title: r.a.title, body: pmLockText_(r.a), jobId: String(r.a.jobId || ''), kind: r.a.kind, mid: r.mid, pri: PM_URGENT.indexOf(r.a.kind) >= 0 ? 'hi' : '' }, webpush: { headers: { Urgency: 'high', TTL: '86400' } }, android: { priority: 'HIGH', ttl: '86400s' } } }) /* (S753) 러너 앱(안드로이드 APK) 토큰은 android 로 바로 */
+       };
+     }));
+     // (S110) 수파베이스판: 휴대폰 알림은 저장이 끝난 뒤에 실제로 나간다 (저장 충돌로 다시 처리돼 취소된 「확정」 알림이 나가던 것) → 결과 정리는 pmPushResult_
+@@ -3449,7 +3456,7 @@ function adm_pushCheck(token, testId) {
+         // (S215) 기기마다 기록을 남기고 기록 번호(mid)를 같이 보냄 → 폰이 받으면 「폰 도착」(앱 화면이면 「앱 화면」)이 기기별로 찍힘
+         const t = o.token, mid = uniqId_('L'), dev = String(o.device || '') + (o.model ? ' ' + o.model : '');
+         const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + at },
+-          payload: JSON.stringify({ message: { token: t, data: { title: '🔔 러너 알림 시험', body: '휴대폰 알림이 잘 옵니다. (사무실 점검)', jobId: '', kind: 'test', mid: mid, pri: 'hi' }, webpush: { headers: { Urgency: 'high', TTL: '600' } } } }) });
++          payload: JSON.stringify({ message: { token: t, data: { title: '🔔 러너 알림 시험', body: '휴대폰 알림이 잘 옵니다. (사무실 점검)', jobId: '', kind: 'test', mid: mid, pri: 'hi' }, webpush: { headers: { Urgency: 'high', TTL: '600' } }, android: { priority: 'HIGH', ttl: '600s' } } }) });
+         const code = r.getResponseCode(), body = r.getContentText().slice(0, 300);
+         // (S216) 「없는 기기」 응답이면 실제 알림 때와 같은 기준으로 기기 목록에서 바로 지움 (예전: 실제 알림이 갈 때까지 죽은 기기가 목록에 남음)
+         const gone = code === 404 || (code === 400 && /UNREGISTERED|not a valid FCM registration token/i.test(body));
