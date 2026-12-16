@@ -151,6 +151,13 @@ const plogN = J("readAll_(SH.PLOG).length");
 ev("pmPushResult_([{ token: '" + tk(6) + "', code: 200, text: '{}' }]); 1");
 rep(rest.length === 1 && rest[0].token === 'drv_tok' && J("readAll_(SH.PLOG).length") === plogN && !!J("admPushRead_().d[0].ok"), '22', '보낸 결과에서 관리자 폰은 따로 정리 · 기사 알림 기록에는 안 들어감 (남은 ' + rest.length + '건)');
 
+// ── (S765-3) 2차 검토 반영 ──
+const nLive = J("(function () { var o = admPushRead_(), n = o.d.length; adminInfo_ = function () { throw new Error('잠깐 오류'); }; return [n, admPushLive_(o).length]; })()");
+rep(nLive[0] >= 1 && nLive[0] === nLive[1], '23', '관리자 정보를 읽다 오류가 나면 폰 등록을 지우지 않음 (' + nLive.join(' → ') + ')');
+x = sent(() => ev("admPushPm_([{ kind: 'apply', jobId: '" + c3.id + "', w: 'z1', title: '지원', text: '기사B 기사님 지원 · 단가 1,200원' }, { kind: 'apply', jobId: '" + c3.id + "', w: 'z2', title: '지원', text: '기사B 기사님이 212A 2회전에 지원' }]); 1"));
+adm = x.s.filter((m) => /^adm/.test(m.token));
+rep(adm.length === 2 && !/원/.test(adm[0].data.body) && /2회전/.test(adm[1].data.body), '24', '품앗이 문구에 금액이 섞여 오면 관리자 알림에는 싣지 않음 · ' + adm.map((m) => m.data.body).join(' / '));
+
 const bad = R.filter((r) => !r[0]);
 console.log(bad.length ? '\n문제 ' + bad.length + '건' : '\n모두 정상 (' + R.length + ')');
 process.exit(bad.length ? 1 : 0);

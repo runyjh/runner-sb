@@ -1168,11 +1168,14 @@ function admPushSessOk_(th, a) {
 }
 /** (S765-2) 쓸모없는 등록 걸러 내기: 없는 · 정지된 관리자, 끝난 로그인 (로그아웃 · 만료 · 비밀번호 변경) → 남길 것만 */
 function admPushLive_(o) {
-  const aOk = {};
+  const aOk = Object.create(null);
   return o.d.filter(function (x) {
     const id = String(x.a);
-    if (!(id in aOk)) { let a = null; try { a = adminInfo_(id); } catch (e) { a = null; } aOk[id] = a && a.status === AST.ACTIVE ? a : null; }
-    return !!aOk[id] && admPushSessOk_(x.s, aOk[id]);
+    // (S765-3) 읽다가 오류가 난 것은 「모름」 = 남겨 둠 (잠깐의 읽기 오류로 멀쩡한 다른 관리자 폰까지 지워지지 않게 · 보낼 때는 어차피 다시 확인)
+    if (!(id in aOk)) { try { const a = adminInfo_(id); aOk[id] = a && a.status === AST.ACTIVE ? a : null; } catch (e) { aOk[id] = 'x'; } }
+    if (aOk[id] === 'x') return true;
+    if (!aOk[id]) return false;
+    try { return admPushSessOk_(x.s, aOk[id]); } catch (e) { return true; }
   });
 }
 function admPushTokOk_(t) { return /^[\w:\-]{20,400}$/.test(String(t || '')); }
@@ -1275,7 +1278,7 @@ function admPushBook_(toks, res) {
   });
   if (!Object.keys(okT).length && !Object.keys(dead).length) return;
   const lock = scriptLock_();
-  if (!lock.tryLock(5000)) return;
+  if (!lock.tryLock(5000)) { softFail_('관리자 알림 결과 정리 건너뜀', new Error('잠금 대기')); return; } // (S765-3) 조용히 넘기지 않고 기록 (다음 결과 때 다시 정리됨)
   try {
     const o = admPushRead_(), now = nowText_();
     o.d = o.d.filter(function (x) { return !dead[x.t]; });
@@ -1287,11 +1290,11 @@ function admPushBook_(toks, res) {
 function admPushResult_(R) {
   try {
     const o = admPushRead_(); if (!o.d.length) return R;
-    const mine = {}; o.d.forEach(function (x) { mine[x.t] = 1; });
-    const L = (R || []).filter(function (x) { return x && mine[x.token]; });
+    const mine = Object.create(null); o.d.forEach(function (x) { mine[x.t] = 1; }); // (S765-3) 이름 겹침 없는 빈 표
+    const L = (R || []).filter(function (x) { return x && mine[x.token] === 1; });
     if (!L.length) return R;
     try { admPushBook_(L.map(function (x) { return x.token; }), L.map(function (x) { return { code: x.code, text: x.text }; })); } catch (e) { softFail_('관리자 알림 결과 정리 실패', e); }
-    return (R || []).filter(function (x) { return !(x && mine[x.token]); });
+    return (R || []).filter(function (x) { return !(x && mine[x.token] === 1); });
   } catch (e) { softFail_('관리자 알림 결과 정리 실패', e); return R; }
 }
 /** 로그아웃: 그 로그인에 묶인 폰을 지움 */
@@ -1354,7 +1357,10 @@ function admPushPm_(list) {
       let urgent = !!ADMP_PM[a.kind];
       if (urgent && a.kind !== 'nobody') { const lim = ymd_(addDays_(parseYmd_(todayText_()), 1)); urgent = !!j.date && pmDate_(j.date) <= lim; } // 확정 취소는 오늘 · 내일 배차일만 급함
       const title = a.kind === 'nobody' ? '⚠ 품앗이 지원자 없음' : String(a.title || '품앗이');
-      admPush_('pm', title, String(a.text || ''), urgent);
+      // (S765-3) 안전망: 지금 문구에는 금액이 없지만, 나중에 문구가 바뀌어 금액(…원)이 들어오면 관리자 알림에는 싣지 않음
+      const money = /\d[\d,]*\s*(?:원|만\s*원|₩)|₩\s*\d/;
+      const body = money.test(String(a.text || '')) ? '품앗이 화면에서 확인해 주세요.' : String(a.text || '');
+      admPush_('pm', money.test(title) ? '품앗이' : title, body, urgent);
     });
   } catch (e) { softFail_('관리자 품앗이 알림 실패', e); }
 }

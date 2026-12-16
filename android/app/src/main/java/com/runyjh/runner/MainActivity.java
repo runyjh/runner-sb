@@ -87,6 +87,10 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
         lockFlag(); // (S765-2)
+        if (lockOn()) { // (S765-3) 잠금을 켠 앱은 가린 채로 시작 (확인이 끝나야 보임) · 화면이 다시 만들어져도 방금 푼 것은 기억
+            lockShow(false);
+            if (b != null) { lockOk = b.getBoolean("lkOk", false); lockAt = b.getLong("lkAt", 0); if (lockAt > android.os.SystemClock.elapsedRealtime()) { lockOk = false; lockAt = 0; } } // (휴대폰을 껐다 켠 뒤의 예전 값은 버림)
+        }
         if (edge) ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
             Insets i = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
@@ -270,7 +274,20 @@ public class MainActivity extends Activity {
     private static final int RQ_LOCK = 13;
     private static final long LOCK_MS = 5 * 60 * 1000L;
     private long lockAt = 0; // 마지막으로 앱을 떠난 때 (0 = 처음 엶)
-    private boolean lockOk = false, lockAsking = false, lockBack = false; // lockBack = 못 풀어서 뒤로 보내는 중 (다시 묻지 않음 · onStop 에서 풀림)
+    private boolean lockOk = false, lockAsking = false;
+    private long lockBackAt = 0; // 못 풀어서 뒤로 보낸 때 (그 직후 1.5초는 다시 묻지 않음 · onStop 에서도 풀림) — (S765-3) 시각으로: 나눠 보기 화면처럼 onStop 이 안 오는 때에도 풀리게
+    private boolean lockOn() { return BuildConfig.ADMIN && RunnerApp.prefs(this).getBoolean(K_LOCK, false); }
+    private void lockShow(boolean v) { if (web != null) web.setVisibility(v ? android.view.View.VISIBLE : android.view.View.INVISIBLE); }
+    /** (S765-3) 앱을 떠나 있는 채로 5분이 지나면 화면을 가림 (나눠 보기 화면에서 계속 보이던 것) → 돌아오면 다시 물음 */
+    private final Runnable lockHide = () -> { if (lockOn() && !FRONT) { lockOk = false; lockShow(false); } };
+    /** 잠금 확인 창 (휴대폰에 화면 잠금이 없거나 창을 만들 수 없으면 null) */
+    @SuppressWarnings("deprecation")
+    private Intent lockIntent() {
+        try {
+            android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
+            return k == null || !k.isDeviceSecure() ? null : k.createConfirmDeviceCredentialIntent(getString(R.string.app_name), "잠금을 풀면 관리자 화면이 열립니다");
+        } catch (Exception e) { return null; }
+    }
     /** (S765-2) 잠금을 켠 동안에는 최근 앱 목록 · 화면 캡처에 관리자 화면이 보이지 않게 */
     private void lockFlag() {
         if (!BuildConfig.ADMIN) return;
@@ -279,18 +296,21 @@ public class MainActivity extends Activity {
             else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         } catch (Exception e) { /* 무시 */ }
     }
-    private void lockAway() { lockAsking = false; lockOk = false; lockAt = 0; lockBack = true; try { if (!moveTaskToBack(true)) finish(); } catch (Exception e) { finish(); } }
+    private void lockAway() { lockAsking = false; lockOk = false; lockAt = 0; lockBackAt = android.os.SystemClock.elapsedRealtime(); lockShow(false); try { if (!moveTaskToBack(true)) finish(); } catch (Exception e) { finish(); } }
     private boolean lockSecure() { android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class); return k != null && k.isDeviceSecure(); }
-    @SuppressWarnings("deprecation")
     private boolean lockNeed() {
-        if (!BuildConfig.ADMIN || !RunnerApp.prefs(this).getBoolean(K_LOCK, false)) return false;
-        if (lockAsking || lockBack) return true; // (S765-2) 묻는 중 · 못 풀어 뒤로 가는 중 = 화면을 열지 않고 다시 묻지도 않음 (취소했을 때 창이 계속 뜨던 것)
-        if (lockOk && lockAt > 0 && android.os.SystemClock.elapsedRealtime() - lockAt < LOCK_MS) return false; // 켜진 뒤 흐른 시간으로 (휴대폰 시계를 바꿔도 같음)
-        android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
-        Intent it = k == null || !k.isDeviceSecure() ? null : k.createConfirmDeviceCredentialIntent(getString(R.string.app_name), "잠금을 풀면 관리자 화면이 열립니다");
-        if (it == null) { lockOk = true; return false; } // 휴대폰에 화면 잠금이 없으면 그냥 엶
+        if (!lockOn()) return false;
+        final long now = android.os.SystemClock.elapsedRealtime();
+        if (lockAsking) return true; // 묻는 중
+        if (lockBackAt > 0) { if (now - lockBackAt < 1500) return true; lockBackAt = 0; } // (S765-2 · S765-3) 못 풀어 뒤로 가는 중 = 다시 묻지 않음 (취소했을 때 창이 계속 뜨던 것) · 잠깐 뒤에는 다시 물음
+        if (lockOk && lockAt > 0 && now - lockAt < LOCK_MS) { lockShow(true); return false; } // 켜진 뒤 흐른 시간으로 (휴대폰 시계를 바꿔도 같음)
+        Intent it = lockIntent();
+        if (it == null) {
+            if (!lockSecure()) { lockOk = true; lockShow(true); return false; } // 휴대폰 화면 잠금을 없앴으면 그냥 엶 (휴대폰 자체가 열려 있음)
+            Toast.makeText(this, "잠금 확인 창을 열 수 없습니다.", Toast.LENGTH_SHORT).show(); lockAway(); return true; // (S765-3) 화면 잠금은 있는데 확인 창을 못 만들면 열지 않음
+        }
         lockOk = false; lockAsking = true;
-        if (web != null) web.setVisibility(android.view.View.INVISIBLE);
+        lockShow(false);
         try { startActivityForResult(it, RQ_LOCK); }
         catch (Exception e) { Toast.makeText(this, "잠금 확인 창을 열 수 없습니다.", Toast.LENGTH_SHORT).show(); lockAway(); } // (S765-2) 확인 창이 안 뜨면 열지 않음
         return true;
@@ -301,7 +321,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(rq, rs, data);
         if (rq == RQ_LOCK) {
             lockAsking = false;
-            if (rs == RESULT_OK) { lockOk = true; lockBack = false; lockAt = android.os.SystemClock.elapsedRealtime(); if (web != null) web.setVisibility(android.view.View.VISIBLE); }
+            if (rs == RESULT_OK) { lockOk = true; lockBackAt = 0; lockAt = android.os.SystemClock.elapsedRealtime(); lockShow(true); }
             else lockAway(); // 못 풀면 화면을 보이지 않고 뒤로 (다시 열면 그때 다시 물음)
             return;
         }
@@ -364,6 +384,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); FRONT = true; CUR = new WeakReference<>(this);
+        if (web != null) web.removeCallbacks(lockHide);
         if (lockNeed()) return; // (S765) 관리자 앱 잠금: 화면 잠금(지문 · PIN)을 풀어야 보임
         if (RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, "").isEmpty()) RunnerApp.fetchToken(this);
         send("resume", null); // 설정에서 돌아오면 화면이 알림 상태를 다시 봄
@@ -418,9 +439,9 @@ public class MainActivity extends Activity {
                     .setOnCancelListener(d -> oldLater = System.currentTimeMillis() + 86400000L).show();
         } catch (Exception e) { /* 무시 */ }
     }
-    @Override protected void onStop() { super.onStop(); lockBack = false; } // (S765-2) 뒤로 간 뒤 다시 열면 잠금을 다시 물음
-    @Override protected void onPause() { super.onPause(); FRONT = false; if (!lockAsking && !lockBack && lockOk) lockAt = android.os.SystemClock.elapsedRealtime(); if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
-    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
+    @Override protected void onStop() { super.onStop(); lockBackAt = 0; } // (S765-2) 뒤로 간 뒤 다시 열면 잠금을 다시 물음
+    @Override protected void onPause() { super.onPause(); FRONT = false; if (!lockAsking && lockBackAt == 0 && lockOk) { lockAt = android.os.SystemClock.elapsedRealtime(); if (lockOn() && web != null) { web.removeCallbacks(lockHide); web.postDelayed(lockHide, LOCK_MS); } } if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
+    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); o.putBoolean("lkOk", lockOk); o.putLong("lkAt", lockAt); }
     @Override protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= 33 && backCb != null) try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); } catch (Exception e) { /* 무시 */ }
         if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; }
@@ -474,7 +495,7 @@ public class MainActivity extends Activity {
                 .put("bat", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()))
                 .put("model", Build.MODEL == null ? "" : Build.MODEL)
                 .put("snd", RunnerApp.snd(this)).put("snds", RunnerApp.SND_N)
-                .put("lock", BuildConfig.ADMIN && RunnerApp.prefs(this).getBoolean(K_LOCK, false)).put("lockOk", BuildConfig.ADMIN && lockSecure()); // (S765)
+                .put("lock", BuildConfig.ADMIN && RunnerApp.prefs(this).getBoolean(K_LOCK, false)).put("lockOk", BuildConfig.ADMIN && lockIntent() != null); // (S765)
     }
 
     /** 화면에서 온 요청 (맨 위 화면 · 러너 주소만) */
@@ -501,7 +522,7 @@ public class MainActivity extends Activity {
                 case "sndPlay": { sndPlay(a == null ? 0 : a.optInt("k", 0), a != null && a.optBoolean("u", false)); reply(px, id, true); break; }
                 case "lock": { // (S765) 관리자 앱 잠금 켜기 · 끄기 (켤 때는 화면 잠금이 있어야)
                     boolean on = a != null && a.optBoolean("on", false);
-                    if (!BuildConfig.ADMIN || (on && !lockSecure())) { reply(px, id, false); break; }
+                    if (!BuildConfig.ADMIN || (on && lockIntent() == null)) { reply(px, id, false); break; } // (S765-3) 확인 창을 만들 수 있는 폰에서만 켬 (켜 놓고 못 들어가는 일 없게)
                     RunnerApp.prefs(this).edit().putBoolean(K_LOCK, on).apply(); lockOk = true; lockAt = android.os.SystemClock.elapsedRealtime(); lockFlag(); reply(px, id, on); break;
                 }
                 case "clear": { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.cancelAll(); reply(px, id, true); break; }
