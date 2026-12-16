@@ -50,16 +50,20 @@ JSON.stringify(out);`);
   ok(await A.q.evaluate(() => document.getElementById('instBtn').classList.contains('hidden')), '5 「홈 화면에 설치」 단추 안 보임');
   const reg = (await A.q.evaluate(() => window.__nat.filter((x) => x[0] === 'reg').map((x) => x[1])))[0];
   ok(reg && reg.tk && reg.dv && reg.md === 'SM-S948N', '6 등록 정보를 앱에 맡김 (꺼져 있을 때 새 토큰 등록용)');
-  ok((await pop(A.q)) === '크롬 알림 끄기', '7 같은 기종 크롬 등록이 하나 → 끌지 물어봄 ' + (await pop(A.q)));
+  // (S760-8) 절전에서 안 뺐으면 뺄 때까지 막는 창이 먼저 · 「크롬 알림 끄기」 물음은 그 뒤로 밀림
+  const gate = () => A.q.evaluate(() => { const h = (i) => document.getElementById(i).classList.contains('hidden'); return [document.getElementById('pushPop').classList.contains('gate'), h('pushPopLater'), h('pushPopNo')]; });
+  ok((await pop(A.q)) === '절전에서 러너를 빼 주세요' && JSON.stringify(await gate()) === '[true,true,true]', '7 절전에서 안 뺐으면 막는 창 (나중에 · 확인 없음) ' + (await pop(A.q)) + ' ' + JSON.stringify(await gate()));
+  await A.q.click('#pushPopGo'); await A.q.waitForTimeout(300);
+  ok((await names(A.q)).includes('askBattery') && (await pop(A.q)) === '절전에서 러너를 빼 주세요', '10 누르면 앱의 절전 빼기 창 · 막는 창은 그대로');
+  await A.q.evaluate(() => window.__natSend('resume')); await A.q.waitForTimeout(800);
+  ok((await pop(A.q)) === '절전에서 러너를 빼 주세요' && JSON.stringify(await gate()) === '[true,true,true]', '10b 안 빼고 돌아오면 계속 막음');
+  await A.q.evaluate(() => { window.__natState.bat = true; window.__natSend('resume'); }); await A.q.waitForTimeout(1000);
+  ok((await pop(A.q)) === '크롬 알림 끄기' && !(await gate())[0], '7b 빼고 돌아오면 막는 창이 닫히고, 밀린 「크롬 알림 끄기」를 물어봄 ' + (await pop(A.q)));
   await A.q.click('#pushPopGo'); await A.q.waitForTimeout(1500);
   const left = await evq(`JSON.stringify(readAll_(SH.PPUSH).filter(function (o) { return o.driverId === '${S.u.id}'; }).map(function (o) { return o.device; }))`);
   ok(A.calls.some((c) => c.fn === 'api_pmPushPair' && c.args[1] === TOK) && JSON.stringify(left) === '["안드로이드 러너앱"]', '8 [끄기] → 그 크롬 등록만 지움 ' + JSON.stringify(left));
-  // 앱으로 돌아옴(resume) → 다시 등록하지 않고 절전 안내
   await A.q.evaluate(() => window.__natSend('resume')); await A.q.waitForTimeout(800);
-  const pt = await A.q.evaluate(() => !document.getElementById('pushPop').classList.contains('hidden') && document.getElementById('pushPopGo').textContent);
-  ok(pt === '절전에서 빼기' && A.calls.filter((c) => c.fn === 'api_pmPushSave').length === 1, '9 절전 앱이면 안내 · 같은 토큰은 다시 안 보냄 ' + pt);
-  await A.q.click('#pushPopGo'); await A.q.waitForTimeout(300);
-  ok((await names(A.q)).includes('askBattery'), '10 누르면 앱의 절전 빼기 창');
+  ok((await pop(A.q)) === false && A.calls.filter((c) => c.fn === 'api_pmPushSave').length === 1, '9 돌아와도 같은 토큰은 다시 안 보냄 · 창 없음');
   await A.q.evaluate(() => window.__natSend('push', { kind: 'test', title: '🔔 러너 알림 시험', body: '잘 옵니다' })); await A.q.waitForTimeout(400);
   ok(/러너 알림 시험/.test(await A.q.evaluate(() => document.body.innerText)), '11 앱이 받은 시험 알림이 화면에도 바로');
   // 새 토큰 소식 → 다시 등록
@@ -77,7 +81,7 @@ JSON.stringify(out);`);
   await A.q.reload(); await A.q.waitForTimeout(6000); // (흉내 낸 앱은 다시 열면 처음 토큰으로 돌아감 → 한 번 등록)
   const n16 = A.calls.filter((c) => c.fn === 'api_pmPushSave').length;
   await A.q.reload(); await A.q.waitForTimeout(6000);
-  ok(n16 >= 4 && n16 <= 5 /* 옛 토큰으로 보낸 알림 확인이 겹치면 한 번 더(ptGone) */ && A.calls.filter((c) => c.fn === 'api_pmPushSave').length === n16 && (await pop(A.q)) === false, '16 다시 열면 같은 토큰은 다시 안 보내고 안내도 없음 ' + n16 + ' ' + JSON.stringify(A.calls.filter((c) => c.fn === 'api_pmPushSave').map((c) => c.args[1].slice(0, 8))));
+  ok(n16 >= 4 && n16 <= 5 /* 옛 토큰으로 보낸 알림 확인이 겹치면 한 번 더(ptGone) */ && A.calls.filter((c) => c.fn === 'api_pmPushSave').length === n16 && (await pop(A.q)) === '절전에서 러너를 빼 주세요', '16 다시 열면 같은 토큰은 다시 안 보냄 · 절전에서 안 뺀 폰(흉내 앱은 처음 상태로)은 열 때마다 막음 ' + n16 + ' ' + JSON.stringify(A.calls.filter((c) => c.fn === 'api_pmPushSave').map((c) => c.args[1].slice(0, 8))));
   // 로그아웃 → 앱에 맡긴 등록 정보 지움
   await A.q.evaluate(() => window.pmAlertStop && window.pmAlertStop('')); await A.q.waitForTimeout(300);
   const regs = await A.q.evaluate(() => window.__nat.filter((x) => x[0] === 'reg').map((x) => x[1]));
