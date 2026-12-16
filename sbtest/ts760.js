@@ -1,6 +1,6 @@
 // S760 러너 앱(안드로이드 APK) 알림 등록: 같은 폰의 브라우저 등록과 겹치지 않게 · 보내는 알림에 android 우선순위
 //  「문제」 줄 = 지금 동작이 바라는 동작과 다름 · 「정상」 줄 = 바라는 대로
-//  사용: node sbtest/ts110a.js <runner-allinone 폴더>
+//  사용: TZ=UTC node sbtest/ts760.js <runner-allinone 폴더>
 const path = require('path');
 const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
 Object.assign(global, { sbMakeStore, sbMakeGas });
@@ -41,20 +41,48 @@ ev("readAll_(SH.DRIVERS).forEach(function (o) { writeFields_(SH.DRIVERS, o._row,
 const TW = ev("createSession_('" + DW + "', true).token");
 const tk = (n) => 'tok' + n + '_' + 'x'.repeat(24);
 const mine = () => J("readAll_(SH.PPUSH).filter(function (o) { return o.driverId === '" + DW + "'; }).map(function (o) { return o.token.slice(0, 5) + ':' + o.device; })").sort().join(',');
+const PAIR = () => J("pmPairMap_()");
 call('api_pmPushSave', [TW, tk('WEB1'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
 rep(mine() === 'tokWE:안드로이드 크롬', '1', '브라우저 등록 ' + mine());
 const n1 = call('api_pmPushSave', [TW, tk('APP1'), '안드로이드 러너앱', 'devAPPbbbbbb', 'SM-S948N']);
-rep(n1.ok && mine() === 'tokAP:안드로이드 러너앱', '2', '러너 앱 등록 → 같은 폰 브라우저 등록은 지움 ' + mine());
-const w2 = call('api_pmPushSave', [TW, tk('WEB2'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
-rep(w2.ok && w2.app === true && mine() === 'tokAP:안드로이드 러너앱', '3', '러너 앱이 있는 폰의 브라우저 등록은 받지 않음 ' + JSON.stringify(w2) + ' ' + mine());
-const w3 = call('api_pmPushSave', [TW, tk('WEB3'), '안드로이드 크롬', 'devOTHERccccc', 'SM-A556N']);
-rep(w3.ok && !w3.app && mine() === 'tokAP:안드로이드 러너앱,tokWE:안드로이드 크롬', '4', '다른 폰 브라우저는 그대로 ' + mine());
-const w4 = call('api_pmPushSave', [TW, tk('WEB4'), 'PC 크롬', 'devPCddddddd', '']);
-rep(w4.ok && !w4.app, '5', '모델 없는 PC 는 그대로');
+rep(n1.ok && n1.cand === 1 && mine() === 'tokAP:안드로이드 러너앱,tokWE:안드로이드 크롬', '2', '러너 앱 등록 → 같은 기종 브라우저 등록은 지우지 않고 수만 알려 줌 (cand 1) ' + JSON.stringify(n1) + ' ' + mine());
+const w2 = call('api_pmPushSave', [TW, tk('WEB1'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
+rep(w2.ok && !w2.app && mine() === 'tokAP:안드로이드 러너앱,tokWE:안드로이드 크롬', '3', '짝을 짓기 전에는 브라우저가 다시 등록해도 앱 등록을 지우지 않음 ' + mine());
+// 같은 기종 폰 2대: 둘째 폰 브라우저 → 후보가 2 → 끄기 거절 · 아무것도 안 지움
+call('api_pmPushSave', [TW, tk('WEB9'), '안드로이드 크롬', 'devWEB2zzzzz', 'SM-S948N']);
+const p0 = call('api_pmPushPair', [TW, tk('APP1')]);
+rep(!p0.ok && p0.n === 2 && mine().split(',').length === 3, '4', '같은 기종 브라우저가 둘이면 끄지 않음 (같은 기종 폰 2대 보존) ' + JSON.stringify(p0) + ' ' + mine());
+call('api_pmPushDel', [TW, tk('WEB9')]);
+const px = call('api_pmPushPair', [TW, tk('WEB1')]);
+rep(!px.ok, '5', '앱 토큰이 아니면 끄기 거절 ' + JSON.stringify(px));
+const p1 = call('api_pmPushPair', [TW, tk('APP1')]);
+rep(p1.ok && mine() === 'tokAP:안드로이드 러너앱' && PAIR().devWEBaaaaaa && PAIR().devWEBaaaaaa.a === 'devAPPbbbbbb', '6', '「크롬 알림 끄기」 → 그 브라우저 등록 지움 · 짝 기록 ' + mine() + ' ' + JSON.stringify(PAIR()));
+const w3 = call('api_pmPushSave', [TW, tk('WEB2'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
+rep(w3.ok && w3.app === true && mine() === 'tokAP:안드로이드 러너앱', '7', '짝인 브라우저는 다시 등록해도 받지 않음 (app) ' + JSON.stringify(w3) + ' ' + mine());
+const w4 = call('api_pmPushSave', [TW, tk('WEB3'), '안드로이드 크롬', 'devOTHERccccc', 'SM-S948N']);
+rep(w4.ok && !w4.app && mine() === 'tokAP:안드로이드 러너앱,tokWE:안드로이드 크롬', '8', '같은 기종 다른 폰(다른 기기 번호) 브라우저는 그대로 받음 ' + mine());
+call('api_pmPushDel', [TW, tk('WEB3')]);
+const w5 = call('api_pmPushSave', [TW, tk('WEB4'), 'PC 크롬', 'devPCddddddd', '']);
+rep(w5.ok && !w5.app, '9', '모델 없는 PC 는 그대로');
+call('api_pmPushDel', [TW, tk('WEB4')]);
+// 앱 삭제 · 앱 알림 끔 → 앱 등록이 없어짐 → 짝이던 브라우저가 다시 받음 · 짝 기록 지움
+call('api_pmPushDel', [TW, tk('APP1')]);
+const w6 = call('api_pmPushSave', [TW, tk('WEB2'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
+rep(w6.ok && !w6.app && mine() === 'tokWE:안드로이드 크롬' && !PAIR().devWEBaaaaaa, '10', '앱 등록이 없어지면 브라우저가 다시 받음 ' + JSON.stringify(w6) + ' ' + mine());
+// 다른 기사의 짝 기록은 쓰지 않음
+call('adm_createDriver', [tok, { name: '기사V', loginId: 'v@df', driverType: '고정', phone: '010-4000-2020', schCampId: CAMP, baseRoute: '212B' }]);
+const DV = call('adm_listDrivers', [tok]).rows.find((d) => d.name === '기사V').id;
+ev("readAll_(SH.DRIVERS).forEach(function (o) { writeFields_(SH.DRIVERS, o._row, { qualNo: '1234567890' }); }); 1");
+const TV = ev("createSession_('" + DV + "', true).token");
+call('api_pmPushSave', [TW, tk('APP2'), '안드로이드 러너앱', 'devAPPbbbbbb', 'SM-S948N']);
+call('api_pmPushPair', [TW, tk('APP2')]);
+const v1 = call('api_pmPushSave', [TV, tk('WEB5'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
+rep(v1.ok && !v1.app, '11', '같은 브라우저로 다른 기사가 로그인하면 등록 받음 ' + JSON.stringify(v1));
+rep(mine() === 'tokAP:안드로이드 러너앱', '12', '기사W 는 앱만 ' + mine());
 SENT.length = 0;
 J("pmPushSend_([{ driverId: '" + DW + "', title: 't', text: 'x', jobId: '', kind: 'slip' }])");
-const sa = SENT.filter((x) => /^tokAP/.test(x.token))[0];
-rep(!!sa && sa.android && sa.android.priority === 'HIGH' && sa.webpush && sa.webpush.headers.Urgency === 'high', '6', '보내는 알림에 android 우선순위 HIGH (웹 설정도 그대로) ' + JSON.stringify(sa || {}).slice(0, 120));
+const sa = SENT.filter((x) => /^tokAPP2/.test(x.token))[0];
+rep(!!sa && sa.android && sa.android.priority === 'HIGH' && sa.webpush && sa.webpush.headers.Urgency === 'high', '13', '보내는 알림에 android 우선순위 HIGH (웹 설정도 그대로) ' + JSON.stringify(sa || {}).slice(0, 120));
 const bad = R.filter((x) => !x[0]).length;
 console.log('요약: 문제 ' + bad + ' · 정상 ' + (R.length - bad));
 if (bad) process.exitCode = 1;
