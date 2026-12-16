@@ -10861,16 +10861,19 @@ function adm_schRunMarks(token, from, to) {
     //  앞 주에서 품앗이를 서브로 미리 옮겨 뒤 주 경고를 숨기지 않게 (실제로도 주마다 따로 올림)
     const tmr = ymd_(addDays_(parseYmd_(todayText_()), 1)), f0 = ymd_(a), t0 = ymd_(b), cells = {}, errs = [];
     let maxD = schMaxDays_();
-    for (let sun = sundayOf_(a); sun <= b; sun = addDays_(sun, 7)) {
+    const tmrD = parseYmd_(tmr); // (S747-3) 지난 주는 화면에 안 그림 → 내일이 든 주부터만 셈
+    for (let sun = sundayOf_(a > tmrD ? a : tmrD); sun <= b; sun = addDays_(sun, 7)) {
       const s0 = ymd_(sun), s6 = ymd_(addDays_(sun, 6));
       const r = schBuildUpload_(schRead_(sun, addDays_(sun, 6)), { bizNo: '', wave: '', target: s0 > tmr ? s0 : tmr, maxDays: schMaxDays_(), marks: true, lookDays: 31, marksFrom: s0 < f0 ? f0 : s0, marksTo: s6 > t0 ? t0 : s6 });
-      Object.assign(cells, r.runCells || {}); if (r.maxD) maxD = r.maxD; if (r.runErr) errs.push(r.runErr);
+      Object.assign(cells, r.runCells || {}); if (r.maxD) maxD = r.maxD; if (r.runErr && errs.indexOf(r.runErr) < 0) errs.push(r.runErr);
     }
     // 주 경계: 앞 주 마지막 날에 같은 아이디가 이어지면 일수를 이어 셈 (되돌아보는 기간보다 긴 연속)
-    const byId = {}; Object.keys(cells).sort(function (p, q) { return p.slice(p.lastIndexOf('|') + 1) < q.slice(q.lastIndexOf('|') + 1) ? -1 : 1; }).forEach(function (ck) {
-      const c = cells[ck], dt = ck.slice(ck.lastIndexOf('|') + 1), k = String(c.id).toLowerCase(), pv = byId[k + '|' + ymd_(addDays_(parseYmd_(dt), -1))];
-      if (pv && pv.n + 1 > c.n) { c.n = pv.n + 1; c.s = pv.s; if (c.len < c.n) c.len = c.n; }
-      byId[k + '|' + dt] = c;
+    //  (S747-3) 되돌아본 날 끝까지 이어진 연속(32일 이상)만 · 품앗이 자동 서브 칸은 잇지 않음 (다음 주 업로드는 그 칸을 원래 아이디로 봄)
+    const dOf = function (ck) { return ck.slice(ck.lastIndexOf('|') + 1); };
+    const byId = {}; Object.keys(cells).sort(function (p, q) { const x = dOf(p), y = dOf(q); return x < y ? -1 : x > y ? 1 : 0; }).forEach(function (ck) {
+      const c = cells[ck], dt = dOf(ck), k = String(c.id).toLowerCase(), pv = byId[k + '|' + ymd_(addDays_(parseYmd_(dt), -1))];
+      if (pv && c.n >= 32 && pv.n + 1 > c.n) { c.n = pv.n + 1; c.s = pv.s; if (c.len < c.n) c.len = c.n; }
+      if (!c.m) byId[k + '|' + dt] = c;
     });
     return { ok: true, from: f0, to: t0, maxD: maxD, cells: cells, runErr: errs.join(' / ') };
   });

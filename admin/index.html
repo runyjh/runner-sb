@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-5a4c7235","vat":1797410352942,"upd":"S747-2 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-dfd4739a","vat":1797410950458,"upd":"S747-3 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1731,6 +1731,7 @@
   .sg td.c .rk-b.r6 { background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; } .sg td.c .rk-b.r7 { background: #dc2626; color: #fff; }
   .sg td.c .rk-b.bk { right: auto; bottom: auto; top: 1px; left: 2px; background: #7c3aed; color: #fff; }
   .sg td.c.run7:not(.sel) { background: #fee2e2 !important; box-shadow: inset 0 3px 0 #dc2626; }
+  #sGrid.rk-old .rk-b, #sGrid.rk-old .rk-m { opacity: .35; } #sGrid.rk-old td.c.run7:not(.sel) { background: #fef2f2 !important; }
   .sg td.fx.f3 .rk-w { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 13px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; vertical-align: 1px; }
   .sg th.dc.flash, .sg td.flash { animation: sflash 1.2s ease-out; } @keyframes sflash { 0% { box-shadow: inset 0 0 0 3px #f59e0b; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
   /* 칸 정보 창 (공용) */
@@ -14705,28 +14706,31 @@
   }
   // (S747) 스케줄 표 아이디 표시: 같은 아이디 6일째 주황 · 7일+ 빨강(쿠팡 메타어드민 업로드 안 됨) · 오래 쉰 서브 복귀 · 이름 옆 쉰 날 · 점검 줄 「7일 연속 N」
   //  계산은 서버(업로드 표와 같은 계산 · 주를 넘어가는 연속 · 품앗이 서브 넘김) → adm_schRunMarks · 복귀/쉰 날은 신규입차 Commit 목록(CMX)
-  const RK = { d: null, seq: 0, t: 0, err: '', i: 0 };
+  const RK = { d: null, seq: 0, t: 0, err: '', i: 0, old: false };
   const rkMd = (d) => (d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8) : '');
   const rkSame = () => !!(RK.d && SD.dates && SD.dates.length && RK.d.from === SD.dates[0] && RK.d.to === SD.dates[SD.dates.length - 1]);
   const rkShow = () => { try { paintRun(); } catch (e) { /* 표시만 */ } try { rkChip(); } catch (e) { /* 표시만 */ } };
   function rkLoad() {
     clearTimeout(RK.t);
     if (!SD.dates || !SD.dates.length) return;
-    if (!rkSame()) { RK.d = null; RK.err = ''; rkShow(); } // (S747-2) 다른 기간 → 앞 기간 표시를 바로 지움
-    if (SD.dates.length > 62) return; // 서버가 한 번에 62일까지
+    if (!rkSame() && (RK.d || RK.err)) { RK.seq++; RK.d = null; RK.err = ''; RK.i = 0; RK.old = false; rkShow(); } // (S747-2) 다른 기간 → 앞 기간 표시를 바로 지움
+    if (SD.dates.length > 62 || SD.dates[SD.dates.length - 1] <= ymdLocal(new Date())) { RK.seq++; return; } // 서버가 한 번에 62일까지 · 지난 기간은 표시 없음
     if (Object.keys(sPending).length) { RK.t = setTimeout(rkLoad, 1500); return; } // (S747-2) 저장이 끝난 뒤에 계산
     const from = SD.dates[0], to = SD.dates[SD.dates.length - 1], seq = ++RK.seq, w0 = sWriteN;
     api('adm_schRunMarks', from, to).then((r) => {
       if (seq !== RK.seq || from !== SD.dates[0] || to !== SD.dates[SD.dates.length - 1]) return;
       if (w0 !== sWriteN || Object.keys(sPending).length) return rkSoon(); // 기다리는 사이 칸 저장 → 저장 전 계산일 수 있어 다시
+      const cm = RK.old; RK.old = false;
       if (!r || !r.ok) { RK.d = null; RK.err = (r && r.msg) || '연속 일수를 못 셈'; return rkShow(); }
       RK.d = r; RK.err = r.runErr || ''; rkShow();
-    }).catch((e) => { if (seq !== RK.seq) return; RK.d = null; RK.err = '연속 일수를 못 셈 (' + String((e && e.message) || e).slice(0, 60) + ')'; rkShow(); });
+      if (cm) try { cmLoad(); } catch (e) { /* (S747-3) 칸을 고친 뒤 → 복귀·쉰 날(Commit 목록)도 다시 */ }
+    }).catch((e) => { if (seq !== RK.seq || from !== SD.dates[0] || to !== SD.dates[SD.dates.length - 1]) return; RK.old = false; RK.d = null; RK.err = '연속 일수를 못 셈 (' + String((e && e.message) || e).slice(0, 60) + ')'; rkShow(); });
   }
   const rkSoon = () => { clearTimeout(RK.t); RK.t = setTimeout(rkLoad, 2000); }; // 칸을 고친 뒤 (여러 칸을 한꺼번에 고쳐도 한 번만)
   const rkCell = (r, dt) => (rkSame() && RK.d.cells && r ? RK.d.cells[r.row + '|' + dt] : null) || null;
   function paintRun() {
     const g = $('#sGrid'); if (!g) return;
+    g.classList.toggle('rk-old', !!RK.old); // (S747-3) 칸을 고친 뒤 다시 셀 때까지 흐리게 (지우지 않음 · 깜빡임 없음)
     $$('#sGrid .rk-b, #sGrid .rk-m, #sGrid .rk-w').forEach((x) => x.remove());
     $$('#sGrid td.run7, #sGrid td.run6').forEach((x) => x.classList.remove('run7', 'run6'));
     // (S747-2) 오늘까지는 이미 올린 날 (어느 아이디로 올렸는지 모름) → 내일부터만 표시
@@ -14769,7 +14773,7 @@
     const tks = box.querySelector('.tks'), r1 = box.querySelector('.trow1'), put = (h) => { if (tks) tks.insertAdjacentHTML('beforeend', h); else if (r1) r1.insertAdjacentHTML('beforeend', h); };
     if (RK.err && !L.length) return put('<button type="button" class="tk red" id="sRun7" data-err="1" title="' + esc(RK.err + ' · 누르면 다시 셈') + '">7일 연속 <b>?</b></button>'); // (S747-2) 못 셈 ≠ 없음
     if (!L.length) return;
-    const html = '<button type="button" class="tk red" id="sRun7" title="' + esc((RK.err ? RK.err + '\n' : '') + L.map((x) => x.id + ' ' + rkMd(x.dt) + '부터').join('\n')) + '">7일 연속 <b>' + ids.size + '</b></button>';
+    const html = '<button type="button" class="tk red" id="sRun7" title="' + esc((RK.err ? RK.err + '\n' : '') + L.map((x) => x.id + ' ' + rkMd(x.dt) + '부터').join('\n')) + '">7일 연속 <b>' + ids.size + (RK.err ? '?' : '') + '</b></button>';
     put(html);
   }
   document.addEventListener('click', (e) => {
@@ -16254,7 +16258,7 @@
     $$('td[data-exk]', tb).forEach((td) => { const c = EX_BY[td.dataset.exk], r = srows[+td.dataset.exr]; if (c && c.auto && r) { const h = c.cell(r); if (td.__h !== h) { td.innerHTML = h; td.__h = h; } } });
     try { paintUnassigned(); } catch (e) { /* 무시 */ }
     renderCalc();
-    RK.d = null; rkShow(); rkSoon(); /* (S747-2) 칸을 고치면 앞 계산은 지우고 저장 뒤 다시 셈 */
+    RK.seq++; RK.old = !!RK.d; rkShow(); rkSoon(); /* (S747-3) 칸을 고치면 앞 계산은 흐리게 · 가던 답은 버리고 저장 뒤 다시 셈 */
     try { paintMob(); } catch (e) { /* 무시 */ }
   }
 
