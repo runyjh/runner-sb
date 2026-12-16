@@ -61,6 +61,16 @@ JSON.stringify(out);`);
     // ④ 안 고른 기사 · PC → 창 없음
     const B = await drv(b, S.u[1], AND); s = await B.st(); ok(!(s.on && /러너 앱 받기/.test(s.t)), '8 안 고른 기사는 그대로 ' + JSON.stringify(s)); await B.ctx.close();
     const C = await drv(b, S.u[0], ''); s = await C.st(); ok(!(s.on && /러너 앱 받기/.test(s.t)), '9 고른 기사라도 PC 에서는 창 없음 ' + JSON.stringify(s)); await C.ctx.close();
+    // ④-2 (S760-12) 보내기 전에 이미 켜 둔 기사앱: 다시 볼 때(5분 뒤) 창이 뜸 · 5분 안에는 다시 묻지 않음
+    await evq(`var m = appInvMap_(); delete m['${S.u[1].id}']; PropertiesService.getScriptProperties().setProperty('APP_INV', JSON.stringify(m)); 1`);
+    const K = await drv(b, S.u[1], AND); const kc = []; K.q.on('request', (r) => { try { const j = JSON.parse(r.postData() || '{}'); if (j.fn === 'api_appState') kc.push(1); } catch (e) { /* 무시 */ } });
+    await evq(`var m = appInvMap_(); m['${S.u[1].id}'] = Date.now(); PropertiesService.getScriptProperties().setProperty('APP_INV', JSON.stringify(m)); 1`);
+    await K.q.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await K.q.waitForTimeout(800);
+    ok(kc.length === 0 && !(await K.st()).on, '9b 5분 안에는 다시 묻지 않음');
+    await K.q.evaluate(() => { const o = Date.now; Date.now = () => o() + 301000; document.dispatchEvent(new Event('visibilitychange')); });
+    for (let i = 0; i < 20 && !(await K.st()).on; i++) await K.q.waitForTimeout(250);
+    s = await K.st(); ok(kc.length === 1 && s.on && s.t === '러너 앱 받기', '9c 켜 둔 기사앱도 5분 뒤 다시 보면 창이 뜸 (예전: 6시간) ' + JSON.stringify(s)); await K.ctx.close();
+    await evq(`var m = appInvMap_(); delete m['${S.u[1].id}']; PropertiesService.getScriptProperties().setProperty('APP_INV', JSON.stringify(m)); 1`);
     // ⑤ 취소
     await p.click(sel); await p.waitForTimeout(1500);
     const b2 = await p.$eval(sel, (x) => x.textContent), inv2 = await evq(`JSON.stringify(appInvMap_())`);

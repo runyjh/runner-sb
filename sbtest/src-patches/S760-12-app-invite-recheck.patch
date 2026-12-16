@@ -1,0 +1,35 @@
+diff --git a/src/Index.html b/src/Index.html
+index 93ba152..25d05aa 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -6197,7 +6197,7 @@
+   let appSaid = '';
+   let appSaidAt = 0;
+   // (S101) 앱 화면 버전도 같이 · 앱을 끄지 않고 계속 쓰면 6시간마다 다시 알림 (오래 켜 둔 기사가 「삭제했을 수 있음」으로 보이지 않게)
+-  function appSay() { if (PVT) return; const st = NAT || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true ? 'app' : 'web'; const tk = store.get(TOKEN); if (!tk || (appSaid === tk + st && Date.now() - appSaidAt < 6 * 3600000)) return; appSaid = tk + st; appSaidAt = Date.now(); try { api('api_appState', tk, st, NAT ? ('러너앱 ' + ((navigator.userAgent.match(/RunnerApp\/([\w.]+)/) || [])[1] || '')).trim().slice(0, 30) : deviceName(), String((window.RUNNER_CONFIG && window.RUNNER_CONFIG.ver) || '')).then((r) => { if (r && r.inv) appGet(); }).catch(() => {}); } catch (e) { /* 무시 */ } }
++  function appSay() { if (PVT) return; const st = NAT || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true ? 'app' : 'web'; const tk = store.get(TOKEN); if (!tk || (appSaid === tk + st && Date.now() - appSaidAt < (!NAT && /Android/.test(navigator.userAgent) ? 300000 /* (S760-12) 러너 앱 보내기 대상인지 다시 볼 때마다(5분 간격) 확인 */ : 6 * 3600000))) return; appSaid = tk + st; appSaidAt = Date.now(); try { api('api_appState', tk, st, NAT ? ('러너앱 ' + ((navigator.userAgent.match(/RunnerApp\/([\w.]+)/) || [])[1] || '')).trim().slice(0, 30) : deviceName(), String((window.RUNNER_CONFIG && window.RUNNER_CONFIG.ver) || '')).then((r) => { if (r && r.inv) appGet(); }).catch(() => {}); } catch (e) { /* 무시 */ } }
+   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') appSay(); });
+   function pushSay(st) { if (PVT || PG.sent[st]) return; PG.sent[st] = 1; try { api('api_pushState', store.get(TOKEN), st, deviceName()).catch(() => {}); } catch (e) { /* 무시 */ } }
+   const PG_TXT = {
+@@ -6306,7 +6306,7 @@
+         const cur = (navigator.userAgent.match(/RunnerApp\/([\d.]+)/) || [])[1] || '';
+         const j = cur ? await appJson() : null;
+         if (j && verCmp(j.ver, cur) > 0) NU.j = j;
+-      } catch (e) { return; }
++      } catch (e) { NU.at = 0; return; } /* (S760-12) 인터넷 오류면 다음에 돌아올 때 바로 다시 */
+     }
+     if (!NU.j || PG.st) return;
+     PG_TXT.up = ['러너 ' + NU.j.ver + ' 새 버전', '받은 뒤 「설치」를 눌러 주세요.', '받기'];
+@@ -6416,11 +6416,11 @@
+   $('#pushPopGo').addEventListener('click', async () => {
+     if (PG.st === 'app') { PG.st = ''; $('#pushPop').classList.add('hidden'); location.href = 'intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=' + encodeURIComponent(location.href.replace(/#.*$/, '') + '#noapp=1') + ';end'; return; } // (S760-3 · S760-4) 러너 앱 열기 · 앱이 없으면 이 화면으로 돌아옴 (스토어로 가지 않게)
+     if (PG.st === 'up' || PG.st === 'get') { const u = NU.j && NU.j.url; if (!(NU.j && NU.j.must)) { NU.off = true; PG.st = ''; $('#pushPop').classList.add('hidden'); } if (u) location.href = u; return; } // (S760-9) 설치파일 받기 · must 면 창은 그대로
++    if (PG.st === 'bat') { NB.n++; if (NB.n >= 3) $('#pushPopLater').classList.remove('hidden'); /* (S760-11) 절전 창을 못 여는 폰은 돌아옴 소식이 없음 → 여기서 바로 */ natCall('askBattery'); return; } // (S760 · S760-8 · S760-12 기기 등록 중에도 눌리게 위로) 러너 앱 절전 빼기 · 창은 그대로 — 돌아오면 앱이 소식(resume)을 보내 다시 확인
+     if (pushBusy) return; // (S101) 여러 번 눌러도 기기 등록은 한 번 (한 휴대폰에 등록이 10개 쌓였던 것)
+     if (PVT) { pushGateOff(); toast('미리 보기라 알림은 켜지 않았습니다. 기사 휴대폰에서는 여기서 「허용」을 눌러야 앱을 쓸 수 있습니다.'); return; } // (S107) 미리 보기: 보여 주기만
+     if (PG.st === 'ios') { location.href = 'x-safari-' + location.href.replace(/#.*$/, ''); return; } // (S113)
+     if (PG.st === 'wv') { location.href = chromeIntent(); return; } // (S113)
+-    if (PG.st === 'bat') { NB.n++; if (NB.n >= 3) $('#pushPopLater').classList.remove('hidden'); /* (S760-11) 절전 창을 못 여는 폰은 돌아옴 소식이 없음 → 여기서 바로 */ natCall('askBattery'); return; } // (S760 · S760-8) 러너 앱 절전 빼기 · 창은 그대로 — 돌아오면 앱이 소식(resume)을 보내 다시 확인
+     if (PG.st === 'pair') { PG.st = ''; $('#pushPop').classList.add('hidden'); api('api_pmPushPair', store.get(TOKEN), lsGet(PUSH_TOK) || '').then((r) => { if (r && r.ok) lsSet(NAT_PAIR, String(Date.now())); toast(r && r.ok ? '크롬 알림을 껐습니다. 홈 화면의 러너S는 길게 눌러 삭제해 주세요.' : '끄지 못했습니다.'); }).catch(() => toast('끄지 못했습니다.')); return; } // (S760-2)
+     if (PG.st === 'nat') { natCall('askNotify'); return; } // (S760) 허용 창(두 번 거부했으면 앱 알림 설정) · 돌아오면 앱이 소식(resume)을 보내 다시 확인
+     // '켰어요, 다시 확인' (설정에서 켠 뒤): 다시 묻지 않고 상태만 확인
