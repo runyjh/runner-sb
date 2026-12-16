@@ -22,6 +22,9 @@ public class RunnerApp extends Application {
     public static final String CH_NORMAL = "runner_normal_v1";
     public static final String PREF = "runner";
     public static final String K_TOKEN = "fcmToken";
+    /** (S760-2) 서버에 등록할 때 쓴 로그인 · 기기 정보 — 앱이 꺼져 있을 때 새 토큰이 오면 앱이 직접 다시 등록 */
+    public static final String K_REG = "reg";
+    private static volatile boolean fetching = false;
 
     @Override
     public void onCreate() {
@@ -37,9 +40,21 @@ public class RunnerApp extends Application {
                             .setGcmSenderId(BuildConfig.fbSenderId)
                             .build());
                 }
-                FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t -> saveToken(this, t));
-            } catch (Exception e) { /* 설정이 틀리면 알림 없이 화면만 */ }
+                fetchToken(this);
+            } catch (Exception e) { android.util.Log.e("Runner", "firebase init", e); /* 설정이 틀리면 알림 없이 화면만 */ }
         }
+    }
+
+    /** 알림 토큰 받기 (실패하면 앱을 다시 볼 때 · 화면이 물어볼 때 또 시도) */
+    public static void fetchToken(Context c) {
+        if (!fbReady() || fetching || FirebaseApp.getApps(c).isEmpty()) return;
+        fetching = true;
+        final Context ac = c.getApplicationContext();
+        try {
+            FirebaseMessaging.getInstance().getToken()
+                    .addOnSuccessListener(t -> { fetching = false; saveToken(ac, t); })
+                    .addOnFailureListener(e -> { fetching = false; android.util.Log.w("Runner", "getToken", e); });
+        } catch (Exception e) { fetching = false; }
     }
 
     public static boolean fbReady() {
@@ -48,10 +63,20 @@ public class RunnerApp extends Application {
 
     public static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREF, MODE_PRIVATE); }
 
+    /** 이 앱이 만든 알림인지 확인하는 비밀 값 (설치마다 한 번 만듦) */
+    public static String nonce(Context c) {
+        SharedPreferences p = prefs(c);
+        String n = p.getString("nonce", "");
+        if (n.isEmpty()) { n = java.util.UUID.randomUUID().toString(); p.edit().putString("nonce", n).apply(); }
+        return n;
+    }
+
     public static void saveToken(Context c, String t) {
         if (t == null || t.isEmpty()) return;
+        String old = prefs(c).getString(K_TOKEN, "");
         prefs(c).edit().putString(K_TOKEN, t).apply();
-        MainActivity.tokenChanged();
+        if (t.equals(old)) return;
+        if (!MainActivity.tokenChanged()) Net.reRegister(c, t); // 화면이 없으면 앱이 직접 서버에 새 토큰 등록
     }
 
     static Uri sound(Context c, String name) {

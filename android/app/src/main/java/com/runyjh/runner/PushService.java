@@ -14,12 +14,7 @@ import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -44,7 +39,7 @@ public class PushService extends FirebaseMessagingService {
         boolean front = MainActivity.isFront();
         show(title, body, jobId, kind, mid, hi);
         MainActivity.pushArrived(jobId, kind, title, body);
-        rcv(mid, front ? "f" : "r");
+        if (!mid.isEmpty()) Net.post("api_pushRcv", new JSONArray().put(mid).put(front ? "f" : "r"), 5000); // (S760-2) 받는 중에 바로 (따로 띄운 스레드는 절전에 끊김)
     }
 
     private static String val(Map<String, String> d, String k, String def) { String v = d.get(k); return v == null || v.isEmpty() ? def : v; }
@@ -55,13 +50,13 @@ public class PushService extends FirebaseMessagingService {
         Intent open = new Intent(this, MainActivity.class)
                 .setAction(Intent.ACTION_VIEW)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("jobId", jobId).putExtra("mid", mid);
-        int id = "seen".equals(kind) ? 1 : (int) (System.currentTimeMillis() & 0x7fffffff);
+                .putExtra("jobId", jobId).putExtra("mid", mid).putExtra("nonce", RunnerApp.nonce(this)); // (S760-2) 앱이 만든 알림만 「누름」으로 (다른 앱이 흉내 못 냄)
+        int id = "seen".equals(kind) ? 1 : (mid.isEmpty() ? (int) (System.currentTimeMillis() & 0x7fffffff) : (mid.hashCode() & 0x7ffffffe) | 2);
         PendingIntent pi = PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         int count = 1;
         try { for (StatusBarNotification s : nm.getActiveNotifications()) if (s.getId() != id) count++; } catch (Exception e) { /* 무시 */ }
         Bitmap big = null;
-        try { big = BitmapFactory.decodeResource(getResources(), R.drawable.ic_fg); } catch (Exception e) { /* 무시 */ }
+        try { Bitmap b0 = BitmapFactory.decodeResource(getResources(), R.drawable.ic_fg); if (b0 != null) big = Bitmap.createScaledBitmap(b0, 192, 192, true); } catch (Throwable e) { /* 무시 */ }
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, hi ? RunnerApp.CH_URGENT : RunnerApp.CH_NORMAL)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setColor(0xFF1B64DA)
@@ -79,26 +74,9 @@ public class PushService extends FirebaseMessagingService {
         nm.notify(id, n);
     }
 
-    /** 폰 도착 · 누름 기록 (로그인 없이 기록 번호만) */
+    /** 누름 기록 (화면에서) */
     static void rcv(String mid, String ev) {
-        if (mid == null || mid.isEmpty() || BuildConfig.fnUrl.isEmpty()) return;
-        new Thread(() -> {
-            HttpURLConnection c = null;
-            try {
-                c = (HttpURLConnection) new URL(BuildConfig.fnUrl).openConnection();
-                c.setRequestMethod("POST");
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(15000);
-                c.setDoOutput(true);
-                c.setRequestProperty("apikey", BuildConfig.fnKey);
-                c.setRequestProperty("Content-Type", "application/json");
-                JSONObject o = new JSONObject();
-                o.put("fn", "api_pushRcv");
-                o.put("args", new JSONArray().put(mid).put(ev));
-                try (OutputStream os = c.getOutputStream()) { os.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
-                c.getResponseCode();
-            } catch (Exception e) { /* 기록만 못 함 */ }
-            finally { if (c != null) c.disconnect(); }
-        }).start();
+        if (mid == null || mid.isEmpty()) return;
+        new Thread(() -> Net.post("api_pushRcv", new JSONArray().put(mid).put(ev), 10000)).start();
     }
 }

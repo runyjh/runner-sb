@@ -1,4 +1,4 @@
-// S753 러너 앱(안드로이드 APK) 알림 등록: 같은 폰의 브라우저 등록과 겹치지 않게 · 보내는 알림에 android 우선순위
+// S760 러너 앱(안드로이드 APK) 알림 등록: 같은 폰의 브라우저 등록과 겹치지 않게 · 보내는 알림에 android 우선순위
 //  「문제」 줄 = 지금 동작이 바라는 동작과 다름 · 「정상」 줄 = 바라는 대로
 //  사용: node sbtest/ts110a.js <runner-allinone 폴더>
 const path = require('path');

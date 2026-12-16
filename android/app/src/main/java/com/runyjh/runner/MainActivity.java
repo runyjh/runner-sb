@@ -3,8 +3,11 @@ package com.runyjh.runner;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -16,17 +19,27 @@ import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
-import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
 
@@ -34,29 +47,46 @@ import java.io.File;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 러너 앱 화면 = 지금 기사앱(웹) 그대로. 앱 안에서는 웹 알림 대신 앱 알림(PushService)을 쓴다.
- *  웹 화면은 window.RunnerApp(아래 Bridge)으로 앱 알림 토큰을 받아 서버에 등록한다.
- *  러너 주소(같은 호스트 · /runner-sb/ 아래)만 앱 안에서 열고, 전화 · 지도 · 다른 사이트는 휴대폰의 다른 앱으로.
+ *  (S760-2) 웹 ↔ 앱 연결은 window.RunnerApp 메시지(러너 주소 · 맨 위 화면에서만) — 다른 사이트 · 안쪽 틀(iframe)에는 열리지 않음
+ *  러너 주소(같은 호스트 · /runner-sb/ 아래 · 관리자 화면 제외)만 앱 안에서 열고, 전화 · 지도 · 다른 사이트는 휴대폰의 다른 앱으로.
  */
 public class MainActivity extends Activity {
     private static WeakReference<MainActivity> CUR = new WeakReference<>(null);
     private static volatile boolean FRONT = false;
     private static final int RQ_FILE = 11, RQ_NOTI = 12;
+    private static final long SAVE_MAX = 28L * 1024 * 1024; // data: 주소 글자 수 (파일 약 20MB)
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
     private Uri camUri;
+    private File camFile;
+    private JavaScriptReplyProxy page; // 지금 화면(맨 위 · 러너 주소)으로 보내는 통로
+    private String pendingJob = ""; // 알림을 눌러 열 일감 (화면 준비 · 로그인 뒤 화면이 가져감)
+    private Object backCb;
 
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         CUR = new WeakReference<>(this);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false); // (S760-2) 안드로이드 15~16 화면 끝까지 → 상태바 · 아래 막대 · 키보드만큼 직접 비움
+        try { WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(true); } catch (Exception e) { /* 무시 */ }
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFFFFFFFF);
         web = new WebView(this);
-        setContentView(web);
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
+            Insets i = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -66,131 +96,237 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setSupportMultipleWindows(false);
         s.setUserAgentString(s.getUserAgentString() + " RunnerApp/" + BuildConfig.VERSION_NAME);
-        web.addJavascriptInterface(new Bridge(), "RunnerApp");
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "RunnerApp", Collections.singleton("https://" + BuildConfig.appHost), (v, msg, origin, main, proxy) -> onPage(v, msg, main, proxy));
+        }
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return outside(r.getUrl()); }
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return outside(r.getUrl(), r.isForMainFrame()); }
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) v.loadDataWithBaseURL(null, OFFLINE, "text/html", "utf-8", null);
+            }
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { // 화면이 메모리 부족 등으로 죽으면 앱을 끄지 않고 새로 띄움
+                if (web == v) { ((FrameLayout) v.getParent()).removeView(v); v.destroy(); web = null; page = null; recreate(); }
+                return true;
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) { return pickFile(cb, p); }
         });
+        web.setDownloadListener((url, ua, cd, mime, len) -> { // 일반 파일 링크는 휴대폰 브라우저로
+            Uri u = Uri.parse(url);
+            if ("https".equalsIgnoreCase(u.getScheme())) openOut(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE));
+        });
+        if (Build.VERSION.SDK_INT >= 33) {
+            android.window.OnBackInvokedCallback cb = this::back;
+            backCb = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+        }
+        cleanCam();
         if (b != null) web.restoreState(b);
-        else web.loadUrl(startUrl(getIntent()));
-        askNotify();
+        else { web.loadUrl(BuildConfig.appUrl); takeIntent(getIntent()); }
     }
 
-    /** 처음 열 주소: 알림을 눌러 열었으면 그 일감 (?pm=) */
-    private String startUrl(Intent i) {
-        String job = i == null ? null : i.getStringExtra("jobId");
-        String mid = i == null ? null : i.getStringExtra("mid");
+    private static final String OFFLINE = "<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:sans-serif;text-align:center;padding:30vh 20px 0'>"
+            + "<p style='font-size:18px'>인터넷 연결을 확인해 주세요</p><button style='font-size:17px;padding:12px 28px;border:0;border-radius:10px;background:#1B64DA;color:#fff' onclick=\"location.href='" + BuildConfig.appUrl + "'\">다시 시도</button></body>";
+
+    /** 알림을 눌러 열렸을 때: 이 앱이 만든 알림만 (다른 앱이 보낸 화면 열기 · 최근 앱에서 다시 연 것은 무시) */
+    private void takeIntent(Intent i) {
+        if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (!RunnerApp.nonce(this).equals(i.getStringExtra("nonce"))) return;
+        String job = i.getStringExtra("jobId"), mid = i.getStringExtra("mid");
+        i.removeExtra("nonce");
         if (mid != null && !mid.isEmpty()) PushService.rcv(mid, "c");
-        return BuildConfig.appUrl + (job != null && !job.isEmpty() ? "?pm=" + Uri.encode(job) : "");
+        if (job != null && !job.isEmpty()) { pendingJob = job; send("open", null); }
     }
 
     @Override
-    protected void onNewIntent(Intent i) {
-        super.onNewIntent(i);
-        String job = i.getStringExtra("jobId");
-        String mid = i.getStringExtra("mid");
-        if (mid != null && !mid.isEmpty()) PushService.rcv(mid, "c");
-        if (job != null && !job.isEmpty()) js("window.runnerNativeOpen && runnerNativeOpen(" + JSONObject.quote(job) + ")");
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); takeIntent(i); }
+
+    private void back() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
     }
 
-    /** 러너 주소가 아니면 휴대폰의 다른 앱으로 (전화 · 문자 · 지도 · 크롬 등) */
-    private boolean outside(Uri u) {
-        String sc = u.getScheme() == null ? "" : u.getScheme();
-        if (("https".equals(sc)) && BuildConfig.appHost.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(BuildConfig.appPath) && !u.getPath().startsWith(BuildConfig.appPath + "admin/")) return false;
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() { back(); } // 안드로이드 12 이하
+
+    /** 러너 주소(앱 안에서 열 곳)인지 — 경로 정리(.. · //) 뒤 /runner-sb/ 아래 · 관리자 화면 아님 · https · 기본 포트 */
+    static boolean allowed(String url) {
         try {
-            Intent it = "intent".equals(sc) ? Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, u);
-            it.addCategory(Intent.CATEGORY_BROWSABLE);
-            it.setComponent(null);
-            it.setSelector(null);
-            startActivity(it);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "열 수 있는 앱이 없습니다.", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) { /* 무시 */ }
-        return true;
+            java.net.URI u = java.net.URI.create(url).normalize();
+            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || !BuildConfig.appHost.equalsIgnoreCase(u.getHost())) return false;
+            if (u.getPort() != -1 && u.getPort() != 443) return false;
+            String p = u.getPath() == null ? "" : u.getPath().replaceAll("/{2,}", "/");
+            if (p.contains("..") || !p.startsWith(BuildConfig.appPath)) return false;
+            String rest = p.substring(BuildConfig.appPath.length()).toLowerCase(Locale.ROOT);
+            return !(rest.equals("admin") || rest.startsWith("admin/"));
+        } catch (Exception e) { return false; }
     }
 
-    /** 파일 고르기 · 사진 찍기 (서류 제출 등) */
+    /** 러너 주소가 아니면 휴대폰의 다른 앱으로 (전화 · 문자 · 지도 · 크롬 등) · 안쪽 틀(iframe)의 다른 주소는 막음 */
+    private boolean outside(Uri u, boolean main) {
+        if (allowed(u.toString())) return false;
+        if (!main) return true;
+        String sc = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+        switch (sc) {
+            case "http": case "https": case "geo": openOut(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); return true;
+            case "tel": openOut(new Intent(Intent.ACTION_DIAL, u)); return true;
+            case "sms": case "smsto": case "mailto": openOut(new Intent(Intent.ACTION_SENDTO, u)); return true;
+            case "intent": openIntentUri(u); return true;
+            case "file": case "content": case "javascript": case "data": case "blob": case "about": case "chrome": case "": return true;
+            default: openOut(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); return true; // 지도 앱 등 (kakaomap: · tmap: · nmap:)
+        }
+    }
+
+    /** intent:// → 주소와 앱 이름만 꺼내 새로 만듦 (다른 동작 · 권한 · 부품 지정은 버림) · 앱이 없으면 https 대체 주소 또는 스토어 */
+    private void openIntentUri(Uri u) {
+        Intent p;
+        try { p = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME); } catch (Exception e) { return; }
+        Intent it = new Intent(Intent.ACTION_VIEW, p.getData()).addCategory(Intent.CATEGORY_BROWSABLE);
+        if (p.getPackage() != null) it.setPackage(p.getPackage());
+        try { if (p.getData() != null) { startActivity(it); return; } } catch (ActivityNotFoundException e) { /* 대체로 */ } catch (Exception e) { return; }
+        String fb = p.getStringExtra("browser_fallback_url");
+        if (fb != null && fb.toLowerCase(Locale.ROOT).startsWith("https://")) { openOut(new Intent(Intent.ACTION_VIEW, Uri.parse(fb)).addCategory(Intent.CATEGORY_BROWSABLE)); return; }
+        if (p.getPackage() != null && p.getPackage().matches("[\\w.]+")) openOut(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + p.getPackage())));
+    }
+
+    private void openOut(Intent it) {
+        try { startActivity(it); }
+        catch (ActivityNotFoundException e) { Toast.makeText(this, "열 수 있는 앱이 없습니다.", Toast.LENGTH_SHORT).show(); }
+        catch (Exception e) { /* 무시 */ }
+    }
+
+    /** 파일 고르기 · 사진 찍기 (서류 제출 등) — 사진은 카메라 앱에 맡김 (앱에 카메라 권한 없음) */
     private boolean pickFile(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
         if (fileCb != null) fileCb.onReceiveValue(null);
         fileCb = cb;
         Intent pick;
         try { pick = p.createIntent(); } catch (Exception e) { pick = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE); }
         if (p.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        List<Intent> extra = new ArrayList<>();
-        camUri = null;
-        boolean img = false;
-        for (String a : p.getAcceptTypes()) if (a == null || a.isEmpty() || a.startsWith("image") || a.equals("*/*")) img = true;
+        camUri = null; camFile = null;
+        String[] acc = p.getAcceptTypes();
+        boolean img = acc == null || acc.length == 0;
+        if (acc != null) for (String a : acc) {
+            String x = a == null ? "" : a.trim().toLowerCase(Locale.ROOT);
+            if (x.isEmpty() || x.startsWith("image") || x.equals("*/*") || x.matches("\\.(jpe?g|png|heic|heif|webp)")) img = true;
+        }
+        Intent cam = null;
         if (img) {
             try {
                 File dir = new File(getCacheDir(), "cam");
                 if (!dir.exists()) dir.mkdirs();
-                File f = new File(dir, "cam_" + System.currentTimeMillis() + ".jpg");
-                camUri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
-                Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, camUri)
+                camFile = new File(dir, "cam_" + System.currentTimeMillis() + ".jpg");
+                camUri = FileProvider.getUriForFile(this, getPackageName() + ".files", camFile);
+                cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, camUri)
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                extra.add(cam);
-            } catch (Exception e) { camUri = null; }
+                cam.setClipData(ClipData.newRawUri(null, camUri));
+            } catch (Exception e) { camUri = null; camFile = null; cam = null; }
         }
-        Intent ch = Intent.createChooser(pick, "파일 고르기");
-        if (!extra.isEmpty()) ch.putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toArray(new Intent[0]));
-        try { startActivityForResult(ch, RQ_FILE); }
+        Intent go;
+        if (cam != null && p.isCaptureEnabled()) go = cam; // <input capture> → 바로 카메라
+        else {
+            go = Intent.createChooser(pick, "파일 고르기");
+            if (cam != null) go.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
+        }
+        try { startActivityForResult(go, RQ_FILE); }
         catch (Exception e) { fileCb = null; return false; }
         return true;
+    }
+
+    /** 고른 파일: 다른 앱이 준 content:// 만 (이 앱 자신의 파일 통로는 방금 찍은 사진만) */
+    private boolean okPick(Uri u) {
+        if (u == null || !ContentResolver.SCHEME_CONTENT.equals(u.getScheme())) return false;
+        String own = getPackageName() + ".files";
+        return !own.equals(u.getAuthority()) || u.equals(camUri);
     }
 
     @Override
     protected void onActivityResult(int rq, int rs, Intent data) {
         super.onActivityResult(rq, rs, data);
         if (rq != RQ_FILE || fileCb == null) return;
-        Uri[] res = null;
+        List<Uri> res = new ArrayList<>();
         if (rs == RESULT_OK) {
-            if (data != null && data.getClipData() != null) {
-                int n = data.getClipData().getItemCount();
-                res = new Uri[n];
-                for (int i = 0; i < n; i++) res[i] = data.getClipData().getItemAt(i).getUri();
-            } else if (data != null && data.getData() != null) res = new Uri[]{data.getData()};
-            else if (camUri != null) res = new Uri[]{camUri};
+            if (data != null && data.getClipData() != null && !(camUri != null && data.getData() == null && data.getClipData().getItemCount() == 1 && camUri.equals(data.getClipData().getItemAt(0).getUri()))) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) { Uri u = data.getClipData().getItemAt(i).getUri(); if (okPick(u)) res.add(u); }
+            } else if (data != null && data.getData() != null) { if (okPick(data.getData())) res.add(data.getData()); }
+            else if (camUri != null && camFile != null && camFile.exists() && camFile.length() > 0) res.add(camUri);
         }
-        fileCb.onReceiveValue(res);
+        fileCb.onReceiveValue(res.isEmpty() ? null : res.toArray(new Uri[0]));
         fileCb = null;
     }
 
+    /** 하루 지난 촬영 사진 지우기 */
+    private void cleanCam() {
+        try {
+            File[] fs = new File(getCacheDir(), "cam").listFiles();
+            if (fs != null) for (File f : fs) if (System.currentTimeMillis() - f.lastModified() > 86400000L) f.delete();
+        } catch (Exception e) { /* 무시 */ }
+    }
+
+    /** 알림 허용 묻기 — 이미 두 번 거부해 창이 안 뜨면 앱 알림 설정으로 */
     private void askNotify() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            boolean asked = RunnerApp.prefs(this).getBoolean("notiAsked", false);
+            if (asked && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) { openNotifySettings(); return; }
+            RunnerApp.prefs(this).edit().putBoolean("notiAsked", true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, RQ_NOTI);
+        } else openNotifySettings();
+    }
+
+    /** 앱 알림 설정 (꺼진 알림 칸이 하나면 그 칸 설정) */
+    private void openNotifySettings() {
+        String ch = offChannel();
+        Intent it = ch != null && NotificationManagerCompat.from(this).areNotificationsEnabled()
+                ? new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, ch)
+                : new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        try { startActivity(it); } catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception x) { /* 무시 */ } }
+    }
+
+    /** 꺼진 알림 칸 (없으면 null) */
+    private String offChannel() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return null;
+        for (String id : new String[]{RunnerApp.CH_URGENT, RunnerApp.CH_NORMAL}) {
+            NotificationChannel c = nm.getNotificationChannel(id);
+            if (c == null) { RunnerApp.makeChannels(this); c = nm.getNotificationChannel(id); }
+            if (c != null && c.getImportance() == NotificationManager.IMPORTANCE_NONE) return id;
+        }
+        return null;
     }
 
     @Override
     public void onRequestPermissionsResult(int rq, String[] p, int[] r) {
         super.onRequestPermissionsResult(rq, p, r);
-        if (rq == RQ_NOTI) js("window.runnerNativeToken && runnerNativeToken()");
+        if (rq == RQ_NOTI) send("resume", null);
     }
 
-    @Override
-    public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+    @Override protected void onResume() {
+        super.onResume(); FRONT = true; CUR = new WeakReference<>(this);
+        if (RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, "").isEmpty()) RunnerApp.fetchToken(this);
+        send("resume", null); // 설정에서 돌아오면 화면이 알림 상태를 다시 봄
     }
-
-    @Override protected void onResume() { super.onResume(); FRONT = true; CUR = new WeakReference<>(this); }
     @Override protected void onPause() { super.onPause(); FRONT = false; }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
-    @Override protected void onDestroy() { if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
-
-    private void js(String code) {
-        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    @Override protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backCb != null) try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); } catch (Exception e) { /* 무시 */ }
+        if (web != null) { web.destroy(); web = null; }
+        page = null;
+        super.onDestroy();
     }
 
     static boolean isFront() { return FRONT && CUR.get() != null; }
 
-    /** 새 토큰을 받으면 화면에 알려 서버에 다시 등록 */
-    static void tokenChanged() {
+    /** 새 토큰 → 화면이 있으면 화면이 서버에 등록 (true) · 없으면 false */
+    static boolean tokenChanged() {
         MainActivity a = CUR.get();
-        if (a != null) a.js("window.runnerNativeToken && runnerNativeToken()");
+        if (a == null || a.isFinishing()) return false;
+        a.runOnUiThread(() -> a.send("token", null));
+        return true;
     }
 
     /** 알림이 오면 화면의 알림 목록도 바로 새로 */
@@ -198,55 +334,125 @@ public class MainActivity extends Activity {
         MainActivity a = CUR.get();
         if (a == null) return;
         try {
-            JSONObject o = new JSONObject().put("type", "pm-push").put("jobId", jobId).put("kind", kind).put("title", title).put("body", body);
-            a.js("window.runnerNativePush && runnerNativePush(" + o + ")");
+            JSONObject o = new JSONObject().put("jobId", jobId).put("kind", kind).put("title", title).put("body", body);
+            a.runOnUiThread(() -> a.send("push", o));
         } catch (Exception e) { /* 무시 */ }
     }
 
-    /** 웹 화면에서 부르는 앱 기능 (window.RunnerApp) */
-    class Bridge {
-        @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
-        @JavascriptInterface public boolean pushReady() { return RunnerApp.fbReady(); }
-        @JavascriptInterface public String pushToken() { return RunnerApp.prefs(MainActivity.this).getString(RunnerApp.K_TOKEN, ""); }
-        @JavascriptInterface public boolean notifyOn() { return NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled(); }
-        @JavascriptInterface public void askNotify() { runOnUiThread(MainActivity.this::askNotify); }
-        @JavascriptInterface public void openNotifySettings() {
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (Exception e) { /* 무시 */ }
-            });
-        }
-        @JavascriptInterface public boolean batteryOk() {
-            PowerManager pm = getSystemService(PowerManager.class);
-            return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
-        }
-        @SuppressLint("BatteryLife")
-        @JavascriptInterface public void askBattery() {
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
-                catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception x) { /* 무시 */ } }
-            });
-        }
-        @JavascriptInterface public void clearNotifs() {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.cancelAll();
-        }
-        /** 화면에서 만든 파일(data: 주소)을 휴대폰 「다운로드」에 저장 */
-        @JavascriptInterface public boolean saveFile(String dataUrl, String name) {
-            try {
-                int c = dataUrl.indexOf(',');
-                String head = dataUrl.substring(0, c), mime = head.substring(5, head.indexOf(';') > 0 ? head.indexOf(';') : head.length());
-                byte[] bytes = Base64.decode(dataUrl.substring(c + 1), Base64.DEFAULT);
-                String nm = (name == null || name.isEmpty() ? "runner_file" : name).replaceAll("[\\\\/:*?\"<>|]", "_");
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.MediaColumns.DISPLAY_NAME, nm);
-                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-                if (u == null) return false;
-                try (OutputStream os = getContentResolver().openOutputStream(u)) { if (os == null) return false; os.write(bytes); }
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "다운로드 폴더에 저장했습니다: " + nm, Toast.LENGTH_SHORT).show());
-                return true;
-            } catch (Exception e) { return false; }
+    /** 화면으로 소식 보내기 (UI 스레드) */
+    private void send(String ev, JSONObject d) {
+        if (page == null) return;
+        try { page.postMessage(new JSONObject().put("ev", ev).put("d", d == null ? JSONObject.NULL : d).toString()); } catch (Exception e) { /* 무시 */ }
+    }
+
+    private void reply(JavaScriptReplyProxy px, String id, Object r) {
+        runOnUiThread(() -> { try { px.postMessage(new JSONObject().put("id", id).put("r", r == null ? JSONObject.NULL : r).toString()); } catch (Exception e) { /* 무시 */ } });
+    }
+
+    /** 지금 상태: 알림 준비 · 토큰 · 켜짐 · 절전 · 휴대폰 모델 */
+    private JSONObject state() throws Exception {
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean app = NotificationManagerCompat.from(this).areNotificationsEnabled();
+        String off = offChannel();
+        return new JSONObject()
+                .put("ver", BuildConfig.VERSION_NAME)
+                .put("ready", RunnerApp.fbReady())
+                .put("tok", RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, ""))
+                .put("on", app && off == null)
+                .put("off", app ? (off == null ? "" : off) : "app")
+                .put("bat", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()))
+                .put("model", Build.MODEL == null ? "" : Build.MODEL);
+    }
+
+    /** 화면에서 온 요청 (맨 위 화면 · 러너 주소만) */
+    private void onPage(WebView v, WebMessageCompat msg, boolean main, JavaScriptReplyProxy px) {
+        if (!main || v != web || v.getUrl() == null || !allowed(v.getUrl())) return;
+        page = px;
+        JSONObject m;
+        try { m = new JSONObject(msg.getData() == null ? "" : msg.getData()); } catch (Exception e) { return; }
+        String c = m.optString("c"), id = m.optString("id");
+        JSONObject a = m.optJSONObject("a");
+        try {
+            switch (c) {
+                case "state": reply(px, id, state()); break;
+                case "takeOpen": { String j = pendingJob; pendingJob = ""; reply(px, id, j); break; }
+                case "reg": { // 서버 등록에 쓴 로그인 · 기기 정보 (앱이 꺼져 있을 때 새 토큰을 앱이 직접 등록)
+                    if (a != null && !a.optString("tk").isEmpty()) RunnerApp.prefs(this).edit().putString(RunnerApp.K_REG, new JSONObject().put("tk", a.optString("tk")).put("dv", a.optString("dv")).put("md", a.optString("md")).toString()).apply();
+                    else RunnerApp.prefs(this).edit().remove(RunnerApp.K_REG).apply();
+                    reply(px, id, true); break;
+                }
+                case "askNotify": askNotify(); reply(px, id, true); break;
+                case "notifySettings": openNotifySettings(); reply(px, id, true); break;
+                case "askBattery": askBattery(); reply(px, id, true); break;
+                case "clear": { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.cancelAll(); reply(px, id, true); break; }
+                case "save": {
+                    final String d = a == null ? "" : a.optString("d"), n = a == null ? "" : a.optString("n");
+                    new Thread(() -> reply(px, id, saveFile(d, n))).start();
+                    break;
+                }
+                default: reply(px, id, null);
+            }
+        } catch (Exception e) { reply(px, id, null); }
+    }
+
+    @SuppressLint("BatteryLife")
+    private void askBattery() {
+        try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+        catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception x) { /* 무시 */ } }
+    }
+
+    private static final String[][] SAVE_TYPES = {
+            {"image/png", ".png"}, {"image/jpeg", ".jpg"}, {"application/pdf", ".pdf"}, {"text/csv", ".csv"}, {"text/plain", ".txt"},
+            {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"}, {"application/vnd.ms-excel", ".xls"}};
+
+    /** 화면에서 만든 파일(data: 주소)을 휴대폰 「다운로드」에 저장 → "ok" · "type" · "big" · "" (실패) */
+    private String saveFile(String dataUrl, String name) {
+        Uri u = null;
+        try {
+            if (dataUrl == null || !dataUrl.startsWith("data:")) return "";
+            if (dataUrl.length() > SAVE_MAX) return "big";
+            int c = dataUrl.indexOf(',');
+            if (c < 0) return "";
+            String head = dataUrl.substring(5, c);
+            if (!head.endsWith(";base64")) return "";
+            String mime = head.substring(0, head.indexOf(';') > 0 ? head.indexOf(';') : head.length()).toLowerCase(Locale.ROOT), ext = null;
+            for (String[] t : SAVE_TYPES) if (t[0].equals(mime)) ext = t[1];
+            if (ext == null) return "type";
+            String nm = (name == null ? "" : name).replaceAll("[\\p{Cntrl}\\\\/:*?\"<>|]", "_").replaceAll("^[.\\s]+", "").trim();
+            if (nm.isEmpty()) nm = "runner_file";
+            if (nm.length() > 120) nm = nm.substring(0, 120);
+            if (!nm.toLowerCase(Locale.ROOT).endsWith(ext) && !(ext.equals(".jpg") && nm.toLowerCase(Locale.ROOT).endsWith(".jpeg"))) nm += ext;
+            byte[] bytes = Base64.decode(dataUrl.substring(c + 1), Base64.DEFAULT);
+            if (Build.VERSION.SDK_INT < 29) { // 안드로이드 8~9: 다운로드 폴더에 바로 못 씀 → 저장 · 보내기 창
+                File dir = new File(getCacheDir(), "out");
+                if (!dir.exists()) dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                File f = new File(dir, nm);
+                try (OutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
+                Uri fu = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+                Intent sh = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, fu).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                sh.setClipData(ClipData.newRawUri(null, fu));
+                runOnUiThread(() -> openOut(Intent.createChooser(sh, "파일 저장 · 보내기")));
+                return "ok";
+            }
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, nm);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (u == null) return "";
+            try (OutputStream os = getContentResolver().openOutputStream(u)) { if (os == null) throw new IllegalStateException(); os.write(bytes); }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(u, done, null, null);
+            final String shown = nm;
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, "다운로드 폴더에 저장했습니다: " + shown, Toast.LENGTH_SHORT).show());
+            return "ok";
+        } catch (Throwable e) {
+            if (u != null) try { getContentResolver().delete(u, null, null); } catch (Throwable x) { /* 무시 */ }
+            return "";
         }
     }
 }

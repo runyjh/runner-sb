@@ -1,4 +1,4 @@
-// (S753) 러너 앱(안드로이드 APK · 화면은 기사앱 그대로) 안에서 열렸을 때: 앱 알림 토큰을 서버에 등록 · 웹 알림/서비스 워커/크롬으로 열기 안 함
+// (S760) 러너 앱(안드로이드 APK · 화면은 기사앱 그대로) 안에서 열렸을 때: 앱 알림 토큰을 서버에 등록 · 웹 알림/서비스 워커/크롬으로 열기 안 함
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄움
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
