@@ -75,14 +75,17 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         CUR = new WeakReference<>(this);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false); // (S760-2) 안드로이드 15~16 화면 끝까지 → 상태바 · 아래 막대 · 키보드만큼 직접 비움
-        try { WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(true); } catch (Exception e) { /* 무시 */ }
+        final boolean edge = Build.VERSION.SDK_INT >= 30; // (S760-2 · S760-3) 안드로이드 11 이상만 화면 끝까지 → 상태바 · 아래 막대 · 키보드만큼 직접 비움 (8~10 은 예전 방식 그대로)
+        if (edge) {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            try { androidx.core.view.WindowInsetsControllerCompat ic = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); ic.setAppearanceLightStatusBars(true); ic.setAppearanceLightNavigationBars(true); } catch (Exception e) { /* 무시 */ }
+        }
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFFFFFFFF);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
+        if (edge) ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
             Insets i = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
             return WindowInsetsCompat.CONSUMED;
@@ -98,6 +101,9 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " RunnerApp/" + BuildConfig.VERSION_NAME);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "RunnerApp", Collections.singleton("https://" + BuildConfig.appHost), (v, msg, origin, main, proxy) -> onPage(v, msg, main, proxy));
+        } else { // (S760-3) 아주 오래된 화면 부품(WebView) → 앱 알림을 못 씀
+            try { new android.app.AlertDialog.Builder(this).setTitle("업데이트가 필요합니다").setMessage("플레이스토어에서 「Android 시스템 WebView」와 「Chrome」을 업데이트한 뒤 러너 앱을 다시 열어 주세요.")
+                    .setPositiveButton("업데이트", (d, w) -> openOut(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")))).setNegativeButton("닫기", null).show(); } catch (Exception e) { /* 무시 */ }
         }
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -127,7 +133,8 @@ public class MainActivity extends Activity {
         }
         cleanCam();
         if (b != null) web.restoreState(b);
-        else { web.loadUrl(BuildConfig.appUrl); takeIntent(getIntent()); }
+        else web.loadUrl(BuildConfig.appUrl);
+        takeIntent(getIntent()); // (S760-3) 화면을 되살린 경우에도 (같은 알림은 nonce 를 지워 두 번 안 받음)
     }
 
     private static final String OFFLINE = "<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:sans-serif;text-align:center;padding:30vh 20px 0'>"
@@ -155,18 +162,24 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() { back(); } // 안드로이드 12 이하
 
-    /** 러너 주소(앱 안에서 열 곳)인지 — 경로 정리(.. · //) 뒤 /runner-sb/ 아래 · 관리자 화면 아님 · https · 기본 포트 */
+    /** 러너 주소(앱 안에서 열 곳)인지 — https · 기본 포트 · 로그인 정보 없음 · 풀어 쓴 경로를 칸칸이 봐서 ( . .. 빈칸 \\ 없음) /runner-sb/ 아래 · 관리자 화면 아님 */
     static boolean allowed(String url) {
         try {
-            java.net.URI u = java.net.URI.create(url).normalize();
+            Uri u = Uri.parse(url);
             if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || !BuildConfig.appHost.equalsIgnoreCase(u.getHost())) return false;
-            if (u.getPort() != -1 && u.getPort() != 443) return false;
-            String p = u.getPath() == null ? "" : u.getPath().replaceAll("/{2,}", "/");
-            if (p.contains("..") || !p.startsWith(BuildConfig.appPath)) return false;
-            String rest = p.substring(BuildConfig.appPath.length()).toLowerCase(Locale.ROOT);
-            return !(rest.equals("admin") || rest.startsWith("admin/"));
+            if (u.getUserInfo() != null || (u.getPort() != -1 && u.getPort() != 443)) return false;
+            String p = u.getPath(); // %2e 등은 풀린 글자
+            if (p == null || !p.startsWith(BuildConfig.appPath) || p.indexOf('\\') >= 0 || p.indexOf('%') >= 0) return false;
+            String[] seg = p.substring(BuildConfig.appPath.length()).split("/", -1);
+            for (int i = 0; i < seg.length; i++) {
+                String g = seg[i].trim();
+                if (g.equals(".") || g.equals("..") || (g.isEmpty() && i < seg.length - 1)) return false;
+            }
+            return !seg[0].trim().toLowerCase(Locale.ROOT).equals("admin");
         } catch (Exception e) { return false; }
     }
+
+    private static final java.util.Set<String> OUT_APPS = new java.util.HashSet<>(java.util.Arrays.asList("kakaomap", "tmap", "nmap", "market")); // 지도 · 스토어
 
     /** 러너 주소가 아니면 휴대폰의 다른 앱으로 (전화 · 문자 · 지도 · 크롬 등) · 안쪽 틀(iframe)의 다른 주소는 막음 */
     private boolean outside(Uri u, boolean main) {
@@ -178,8 +191,7 @@ public class MainActivity extends Activity {
             case "tel": openOut(new Intent(Intent.ACTION_DIAL, u)); return true;
             case "sms": case "smsto": case "mailto": openOut(new Intent(Intent.ACTION_SENDTO, u)); return true;
             case "intent": openIntentUri(u); return true;
-            case "file": case "content": case "javascript": case "data": case "blob": case "about": case "chrome": case "": return true;
-            default: openOut(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); return true; // 지도 앱 등 (kakaomap: · tmap: · nmap:)
+            default: if (OUT_APPS.contains(sc)) openOut(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); return true; // 그 밖의 주소(file · content · 모르는 앱)는 열지 않음
         }
     }
 
@@ -187,6 +199,8 @@ public class MainActivity extends Activity {
     private void openIntentUri(Uri u) {
         Intent p;
         try { p = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME); } catch (Exception e) { return; }
+        String ds = p.getData() == null || p.getData().getScheme() == null ? "" : p.getData().getScheme().toLowerCase(Locale.ROOT);
+        if (!(ds.equals("https") || ds.equals("http") || ds.equals("geo") || OUT_APPS.contains(ds))) return; // (S760-3) 안에 든 주소도 같은 기준
         Intent it = new Intent(Intent.ACTION_VIEW, p.getData()).addCategory(Intent.CATEGORY_BROWSABLE);
         if (p.getPackage() != null) it.setPackage(p.getPackage());
         try { if (p.getData() != null) { startActivity(it); return; } } catch (ActivityNotFoundException e) { /* 대체로 */ } catch (Exception e) { return; }
@@ -324,7 +338,7 @@ public class MainActivity extends Activity {
     /** 새 토큰 → 화면이 있으면 화면이 서버에 등록 (true) · 없으면 false */
     static boolean tokenChanged() {
         MainActivity a = CUR.get();
-        if (a == null || a.isFinishing()) return false;
+        if (a == null || a.isFinishing() || !FRONT || a.page == null) return false; // (S760-3) 화면이 뒤에 있으면 앱이 직접
         a.runOnUiThread(() -> a.send("token", null));
         return true;
     }
@@ -354,6 +368,7 @@ public class MainActivity extends Activity {
         PowerManager pm = getSystemService(PowerManager.class);
         boolean app = NotificationManagerCompat.from(this).areNotificationsEnabled();
         String off = offChannel();
+        if (RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, "").isEmpty()) RunnerApp.fetchToken(this);
         return new JSONObject()
                 .put("ver", BuildConfig.VERSION_NAME)
                 .put("ready", RunnerApp.fbReady())
@@ -420,15 +435,17 @@ public class MainActivity extends Activity {
             if (ext == null) return "type";
             String nm = (name == null ? "" : name).replaceAll("[\\p{Cntrl}\\\\/:*?\"<>|]", "_").replaceAll("^[.\\s]+", "").trim();
             if (nm.isEmpty()) nm = "runner_file";
-            if (nm.length() > 120) nm = nm.substring(0, 120);
+            if (nm.length() > 60) nm = nm.substring(0, 60);
             if (!nm.toLowerCase(Locale.ROOT).endsWith(ext) && !(ext.equals(".jpg") && nm.toLowerCase(Locale.ROOT).endsWith(".jpeg"))) nm += ext;
             byte[] bytes = Base64.decode(dataUrl.substring(c + 1), Base64.DEFAULT);
             if (Build.VERSION.SDK_INT < 29) { // 안드로이드 8~9: 다운로드 폴더에 바로 못 씀 → 저장 · 보내기 창
                 File dir = new File(getCacheDir(), "out");
                 if (!dir.exists()) dir.mkdirs();
                 File[] old = dir.listFiles();
-                if (old != null) for (File f : old) f.delete();
-                File f = new File(dir, nm);
+                if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 86400000L) f.delete();
+                File sub = new File(dir, String.valueOf(System.currentTimeMillis()));
+                sub.mkdirs();
+                File f = new File(sub, nm);
                 try (OutputStream os = new java.io.FileOutputStream(f)) { os.write(bytes); }
                 Uri fu = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
                 Intent sh = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, fu).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

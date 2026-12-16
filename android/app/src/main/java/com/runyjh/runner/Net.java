@@ -35,16 +35,17 @@ final class Net {
         finally { if (c != null) c.disconnect(); }
     }
 
-    /** 앱이 꺼져 있을 때 받은 새 토큰을 마지막 로그인 정보로 서버에 등록 (안 되면 다음에 앱을 열 때 화면이 다시 등록) */
-    static void reRegister(Context ctx, String token) {
+    /** 앱이 꺼져 있을 때 받은 새 토큰을 마지막 로그인 정보로 서버에 등록 (안 되면 다음에 앱을 열 때 화면이 다시 등록) · 알림이 꺼진 앱은 등록 안 함 */
+    static void reRegister(Context ctx, String token, boolean here) {
         final String reg = RunnerApp.prefs(ctx).getString(RunnerApp.K_REG, "");
-        if (reg.isEmpty()) return;
-        new Thread(() -> {
+        if (reg.isEmpty() || !RunnerApp.shows(ctx, null)) return;
+        Runnable job = () -> {
             try {
                 JSONObject r = new JSONObject(reg);
                 JSONArray a = new JSONArray().put(r.optString("tk")).put(token).put("안드로이드 러너앱").put(r.optString("dv")).put(r.optString("md"));
-                post("api_pmPushSave", a, 10000);
+                post("api_pmPushSave", a, 8000);
             } catch (Exception e) { /* 무시 */ }
-        }).start();
+        };
+        if (here) job.run(); else new Thread(job).start();
     }
 }

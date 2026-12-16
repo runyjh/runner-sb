@@ -25,7 +25,7 @@ import java.util.Map;
 public class PushService extends FirebaseMessagingService {
 
     @Override
-    public void onNewToken(String token) { RunnerApp.saveToken(this, token); }
+    public void onNewToken(String token) { RunnerApp.saveToken(this, token, true); }
 
     @Override
     public void onMessageReceived(RemoteMessage m) {
@@ -39,7 +39,7 @@ public class PushService extends FirebaseMessagingService {
         boolean front = MainActivity.isFront();
         show(title, body, jobId, kind, mid, hi);
         MainActivity.pushArrived(jobId, kind, title, body);
-        if (!mid.isEmpty()) Net.post("api_pushRcv", new JSONArray().put(mid).put(front ? "f" : "r"), 5000); // (S760-2) 받는 중에 바로 (따로 띄운 스레드는 절전에 끊김)
+        if (!mid.isEmpty() && RunnerApp.shows(this, hi ? RunnerApp.CH_URGENT : RunnerApp.CH_NORMAL)) Net.post("api_pushRcv", new JSONArray().put(mid).put(front ? "f" : "r"), 3000); // (S760-3) 알림이 꺼져 안 보였으면 「폰 도착」으로 적지 않음 // (S760-2) 받는 중에 바로 (따로 띄운 스레드는 절전에 끊김)
     }
 
     private static String val(Map<String, String> d, String k, String def) { String v = d.get(k); return v == null || v.isEmpty() ? def : v; }

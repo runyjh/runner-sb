@@ -88,5 +88,11 @@ JSON.stringify(out);`);
   ok((await pop(B2.q)) === '러너 앱 알림을 켜 주세요', '18 앱 알림이 꺼져 있으면 켜는 창');
   ok(!B2.calls.some((c) => c.fn === 'api_pmPushSave'), '19 꺼져 있는 동안은 등록 안 함');
   await B2.ctx.close();
+  // ③ (S760-3) 러너 앱과 짝인 크롬 · 러너S: 등록을 받지 않는다는 답(app)이 오면 「러너 앱으로 열어 주세요」
+  const cx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const cq = await cx.newPage();
+  const txt = await cq.goto('http://127.0.0.1:8765/runner-sb/index.html').then(() => cq.content());
+  ok(/러너 앱으로 열어 주세요/.test(txt) && /intent:\/\/open#Intent;scheme=runnerapp;package=com\.runyjh\.runner;end/.test(txt) && /r\.app && !PG\.st/.test(txt), '20 짝인 브라우저에는 러너 앱으로 넘기는 창 (코드 확인)');
+  await cx.close();
   await b.close();
 })();

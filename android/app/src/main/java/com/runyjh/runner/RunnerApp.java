@@ -71,12 +71,28 @@ public class RunnerApp extends Application {
         return n;
     }
 
-    public static void saveToken(Context c, String t) {
+    /** 알림이 실제로 보이는 상태인지 (앱 알림 · 알림 칸 2개) */
+    public static boolean shows(Context c, String ch) {
+        try {
+            if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) return false;
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            for (String id : ch == null ? new String[]{CH_URGENT, CH_NORMAL} : new String[]{ch}) {
+                NotificationChannel x = nm == null ? null : nm.getNotificationChannel(id);
+                if (x != null && x.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+            }
+            return true;
+        } catch (Exception e) { return true; }
+    }
+
+    public static void saveToken(Context c, String t) { saveToken(c, t, false); }
+
+    /** here = 지금 스레드에서 서버 등록까지 끝냄 (알림 서비스가 부를 때 — 따로 띄운 스레드는 절전에 끊김) */
+    public static void saveToken(Context c, String t, boolean here) {
         if (t == null || t.isEmpty()) return;
         String old = prefs(c).getString(K_TOKEN, "");
         prefs(c).edit().putString(K_TOKEN, t).apply();
         if (t.equals(old)) return;
-        if (!MainActivity.tokenChanged()) Net.reRegister(c, t); // 화면이 없으면 앱이 직접 서버에 새 토큰 등록
+        if (!MainActivity.tokenChanged()) Net.reRegister(c, t, here); // 화면이 없으면 앱이 직접 서버에 새 토큰 등록
     }
 
     static Uri sound(Context c, String name) {
