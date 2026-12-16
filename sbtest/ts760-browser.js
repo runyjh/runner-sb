@@ -93,6 +93,12 @@ JSON.stringify(out);`);
   const cq = await cx.newPage();
   const txt = await cq.goto('http://127.0.0.1:8765/runner-sb/index.html').then(() => cq.content());
   ok(/러너 앱으로 열어 주세요/.test(txt) && txt.includes('intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=') && txt.includes('r.app && !pushApp && !PG.st') && txt.includes('api_pmPushUnpair') && txt.includes('r.ptGone && !pushBusy && !pushApp'), '20 짝인 브라우저에는 러너 앱으로 넘기는 창 · 앱이 없으면 돌아와 짝 풀기 · 되풀이 등록 안 함 (코드 확인)');
+  // (S760-5) 로그인한 브라우저에서 주소 뒤만 #noapp=1 로 바뀜 → 짝 풀기 요청
+  const calls3 = []; cq.on('request', (r) => { try { const j = JSON.parse(r.postData() || '{}'); if (j.fn) calls3.push(j.fn); } catch (e) { /* 무시 */ } }); cq.on('dialog', (d) => d.dismiss());
+  await cq.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await cq.fill('#lgId', S.u.loginId); await cq.fill('#lgPw', 'Test12345'); await cq.click('#lgBtn');
+  await cq.waitForSelector('#mSched', { state: 'visible', timeout: 30000 }); await cq.waitForTimeout(1500);
+  await cq.evaluate(() => { location.hash = '#noapp=1'; }); await cq.waitForTimeout(2500);
+  ok(calls3.includes('api_pmPushUnpair') && !/noapp/.test(cq.url()), '21 #noapp=1 로 돌아오면(새로 열지 않아도) 짝 풀기 요청 ' + cq.url());
   await cx.close();
   await b.close();
 })();

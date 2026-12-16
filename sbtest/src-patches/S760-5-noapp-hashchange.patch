@@ -1,0 +1,38 @@
+diff --git a/src/Index.html b/src/Index.html
+index 708f3e8..51af730 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5938,10 +5938,22 @@
+     appSay(); setTimeout(() => { if (window.instAuto) window.instAuto(); }, 3000); // (S78) 설치 상태 알림 · 브라우저면 설치 창
+     setTimeout(liveStart, 2500); // 실시간 반영 구독 (Firestore 가 준비된 뒤)
+     if (NAT) setTimeout(natOpen, 600); // (S760-2) 러너 앱 알림을 눌러 열었으면 그 일감
+-    // (S760-4) [러너 앱 열기]를 눌렀는데 앱이 없어 돌아옴(#noapp=1) → 짝을 풀고 이 브라우저로 다시 알림 받기
+-    if (!NAT && !PVT && /[#&]noapp=1/.test(location.hash || '')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 무시 */ } api('api_pmPushUnpair', store.get(TOKEN), devIdOf()).then((r) => { if (!r || !r.ok) return; pushApp = false; lsSet(PUSH_AT, null); pushDone = false; pushShown = false; toast('러너 앱이 없어 이 화면으로 알림을 받습니다.'); pushAuto(); }).catch(() => {}); }
++    noappBack(); // (S760-4 · S760-5) [러너 앱 열기]를 눌렀는데 앱이 없어 돌아옴(#noapp=1)
+   };
++  // (S760-5) 앱이 없어 돌아옴(#noapp=1) → 짝을 풀고 이 브라우저로 다시 알림 받기 · 화면을 새로 열지 않고 주소 뒤(#)만 바뀌어도 (hashchange) · 하던 등록이 끝난 뒤에 다시 등록
++  function noappBack() {
++    if (NAT || PVT || !/[#&]noapp=1/.test(location.hash || '') || !store.get(TOKEN)) return;
++    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 무시 */ }
++    const shut = () => { if (PG.st === 'app') { PG.st = ''; $('#pushPop').classList.add('hidden'); } };
++    shut();
++    api('api_pmPushUnpair', store.get(TOKEN), devIdOf()).then((r) => { if (!r || !r.ok) throw new Error('x'); return Promise.resolve(pushJob).catch(() => {}); }).then(() => {
++      shut(); pushApp = false; lsSet(PUSH_AT, null); pushDone = false; pushShown = false; toast('러너 앱이 없어 이 화면으로 알림을 받습니다.');
++      let n = 0; const go = () => { if (pushBusy && n++ < 60) return setTimeout(go, 500); pushAuto(); }; go();
++    }).catch(() => toast('알림을 되돌리지 못했습니다. 잠시 후 다시 시도해 주세요.'));
++  }
++  window.addEventListener('hashchange', noappBack);
+   window.pmAlertStop = function (token) {
++    pushApp = false; // (S760-5)
+     clearInterval(paTimer); paTimer = 0; paVer = ''; paList = []; paUnread = 0; paTok = ''; paintAlertBadges();
+     try { liveStop(); } catch (e) { /* 무시 */ }
+     pushDone = false; pushShown = false; // 다음 로그인(다른 기사일 수 있음)에서 기기 등록을 다시 한다
+@@ -6325,7 +6337,7 @@
+   $('#pushPopNo').addEventListener('click', () => { if (PG.st === 'pair') lsSet(NAT_PAIR, String(Date.now())); if (PG.st === 'bat' || PG.st === 'pair' || PG.st === 'app') PG.st = ''; $('#pushPop').classList.add('hidden'); });
+   $('#pushPopLater').addEventListener('click', () => { if (PG.st === 'bat' || PG.st === 'pair' || PG.st === 'app') { if (PG.st === 'pair') lsSet(NAT_PAIR, String(Date.now())); PG.st = ''; $('#pushPop').classList.add('hidden'); return; } /* (S760) 러너 앱 안내는 「나중에」 하루 미루기와 상관없음 */ try { localStorage.setItem(pushLaterKey, pushToday()); } catch (e) { /* 무시 */ } $('#pushPop').classList.add('hidden'); });
+   $('#pushPopGo').addEventListener('click', async () => {
+-    if (PG.st === 'app') { PG.st = ''; $('#pushPop').classList.add('hidden'); location.href = 'intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=' + encodeURIComponent(location.href.replace(/[#?].*$/, '') + '#noapp=1') + ';end'; return; } // (S760-3 · S760-4) 러너 앱 열기 · 앱이 없으면 이 화면으로 돌아옴 (스토어로 가지 않게)
++    if (PG.st === 'app') { PG.st = ''; $('#pushPop').classList.add('hidden'); location.href = 'intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=' + encodeURIComponent(location.href.replace(/#.*$/, '') + '#noapp=1') + ';end'; return; } // (S760-3 · S760-4) 러너 앱 열기 · 앱이 없으면 이 화면으로 돌아옴 (스토어로 가지 않게)
+     if (pushBusy) return; // (S101) 여러 번 눌러도 기기 등록은 한 번 (한 휴대폰에 등록이 10개 쌓였던 것)
+     if (PVT) { pushGateOff(); toast('미리 보기라 알림은 켜지 않았습니다. 기사 휴대폰에서는 여기서 「허용」을 눌러야 앱을 쓸 수 있습니다.'); return; } // (S107) 미리 보기: 보여 주기만
+     if (PG.st === 'ios') { location.href = 'x-safari-' + location.href.replace(/#.*$/, ''); return; } // (S113)
