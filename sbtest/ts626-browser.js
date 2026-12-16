@@ -1,3 +1,5 @@
+// (S746) 네이버식 편집창(글자 꾸미기 · 표 · 사진 · 붙여넣기)을 없애고 모집 포스터 편집으로 바꿈 → 이 시험은 해당 없음. 포스터 편집은 ts746-browser.js · 서버 정리(ncRich_)는 ts746-server.js
+if (!process.env.OLD_EDITOR) { console.log('OK   해당 없음 — S746 으로 편집창이 포스터 편집으로 바뀜 (ts746-browser.js 가 대신)'); process.exit(0); }
 // S626 카페 모집광고: 원본 글 가져오기 삭제 · 네이버식 편집창 (로컬 시험 서버 server3.js NC_KEYS=1 · 가짜 네이버 · 큰따옴표 거절 흉내)
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };

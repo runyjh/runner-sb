@@ -1,3 +1,4 @@
+// (S746) 내용 칸이 포스터 편집으로 바뀜 → 예전 편집창으로 쓴 광고는 예전 내용 보기 칸(#pstOld)
 // (S735) 카페 모집광고 — 광고 [복사]: 같은 내용을 새 광고 편집창으로 (저장해야 만들어짐 · 자동 올리기는 끔 · 올린 기록 · 올리기 방식은 안 가져감) · 화면만
 //  사용: SB_URL=http://127.0.0.1:8765/sbfake 로 만든 사본을 SB_OUT=<그 폴더> node sbtest/_uisrv.js 로 띄운 뒤 node sbtest/ts735-browser.js
 const { chromium } = require('playwright');
@@ -24,8 +25,8 @@ const AD = { id: 'adorig00001', name: 'F_삼성1캠프_204ABC', src: '', subject
     ok(btns.join() === '방식 찾기,지금 올리기,수정,복사,삭제', T + '1 광고 줄 단추: 방식 찾기 · 지금 올리기 · 수정 · 복사 · 삭제');
     ok(await p.$eval('#ncAdList', (x) => x.scrollWidth <= x.clientWidth + 1) && await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), T + '2 단추가 화면 밖으로 넘치지 않음');
     // 복사 → 취소: 아무것도 안 만들어짐
-    await p.click('#ncAdList [data-nca="cp"]'); await p.waitForSelector('#reEd', { timeout: 10000 });
-    const f = await p.evaluate(() => ({ h: document.querySelector('#ncEd h4').textContent, name: document.querySelector('#ncEName').value, subj: document.querySelector('#ncESubj').value, img: !!document.querySelector('#reEd img'), tbl: !!document.querySelector('#reEd table'),
+    await p.click('#ncAdList [data-nca="cp"]'); await p.waitForSelector('#pstOld', { timeout: 10000 });
+    const f = await p.evaluate(() => ({ h: document.querySelector('#ncEd h4').textContent, name: document.querySelector('#ncEName').value, subj: document.querySelector('#ncESubj').value, img: !!document.querySelector('#pstOld img'), tbl: !!document.querySelector('#pstOld table'),
       urls: [...document.querySelectorAll('#ncEBoards [data-k="url"]')].map((x) => x.value), labels: [...document.querySelectorAll('#ncEBoards [data-k="label"]')].map((x) => x.value), times: [...document.querySelectorAll('#ncETimes input[type="time"]')].map((x) => x.value),
       days: [...document.querySelectorAll('#ncEDays input:checked')].map((x) => +x.value), open: document.querySelector('#ncEOpen').checked, on: document.querySelector('#ncEOn').checked }));
     ok(/광고 복사/.test(f.h) && f.name === 'F_삼성1캠프_204ABC 복사' && f.subj === AD.subject && f.img && f.tbl, T + '3 [복사] → 편집창: 이름 「… 복사」 · 제목 · 내용(사진 · 표) 그대로');
@@ -34,7 +35,7 @@ const AD = { id: 'adorig00001', name: 'F_삼성1캠프_204ABC', src: '', subject
     await p.click('#ncECancel');
     ok((await ev(p, 'JSON.stringify(ncAds_())')).length === 1, T + '6 [취소] 하면 광고는 그대로 1개');
     // 복사 → 제목 고쳐 저장: 새 광고
-    await p.click('#ncAdList [data-nca="cp"]'); await p.waitForSelector('#reEd');
+    await p.click('#ncAdList [data-nca="cp"]'); await p.waitForSelector('#pstOld');
     await p.fill('#ncESubj', '🚚강서1캠프 기사님 모집'); await p.click('#ncESave');
     await p.waitForFunction(() => document.querySelectorAll('#ncAdList .nc-ad').length === 2, null, { timeout: 15000 });
     const L = await ev(p, 'JSON.stringify(ncAds_())'), o = L[0], c = L[1];
@@ -46,7 +47,7 @@ const AD = { id: 'adorig00001', name: 'F_삼성1캠프_204ABC', src: '', subject
     // 긴 이름 (40자 제한)
     await ev(p, 'const L = ncAds_(); L[0].name = "가".repeat(40); ncSetProps_({ NC_ADS: JSON.stringify([L[0]]) }); JSON.stringify(1)');
     await p.click('#ncReload'); await p.waitForFunction(() => document.querySelectorAll('#ncAdList .nc-ad').length === 1 && document.querySelector('#ncAdList .nc-ad b').textContent.length === 40, null, { timeout: 15000 });
-    await p.click('#ncAdList [data-nca="cp"]'); await p.waitForSelector('#reEd');
+    await p.click('#ncAdList [data-nca="cp"]'); await p.waitForSelector('#pstOld');
     const nm = await p.$eval('#ncEName', (x) => x.value);
     ok(nm.length === 40 && nm === '가'.repeat(37) + ' 복사', T + '12 이름이 40자면 37자 + 「 복사」');
     await p.click('#ncECancel');

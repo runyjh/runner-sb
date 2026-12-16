@@ -28,7 +28,7 @@ const kst = (addMin) => { const d = new Date(Date.now() + 9 * 3600e3 + (addMin |
   ok(/아직 광고가 없습니다/.test(await p.textContent('#ncAdList')) && await p.$eval('#ncTestBox', (x) => x.tagName === 'DETAILS' && !x.open), '2 연결 후: 광고 칸 · 테스트 글은 접혀 있음');
   // 새 광고
   await p.click('#ncAdNew');
-  await p.fill('#ncEName', '삼성1캠프 모집'); await p.fill('#ncESubj', '[구인] 삼성1캠프 기사 모집'); await p.click('#reEd'); await p.keyboard.type('주 5일'); await p.keyboard.press('Enter'); await p.keyboard.type('월 500 이상'); // (S626) 편집창
+  await p.fill('#ncEName', '삼성1캠프 모집'); await p.fill('#ncESubj', '[구인] 삼성1캠프 기사 모집'); await p.fill('#pstForm [data-pk="title"]', '주 5일'); await p.fill('#pstForm [data-pk="intro"]', '월 500 이상'); // (S746) 포스터 편집 — 본문 = 포스터 그림 + 글자 (시험 서버에 공개 저장소 흉내가 있어야 저장됨 · _uisrv746.js 참고)
   await p.fill('#ncEBoards .nc-b [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/19801646/menus/1257?viewType=L'); await p.fill('#ncEBoards .nc-b [data-k="label"]', '택배종사자모임');
   await p.click('[data-nca2="b"]');
   await p.fill('#ncEBoards .nc-b:nth-child(2) [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/30238047/menus/847?viewType=L');
