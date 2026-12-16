@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); lockNewAt = android.os.SystemClock.elapsedRealtime(); setIntent(i); takeIntent(i); }
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); takeIntent(i); }
 
     private void back() {
         if (web != null && web.canGoBack()) web.goBack();
@@ -281,7 +281,6 @@ public class MainActivity extends Activity {
     private final Runnable lockHide = () -> { if (lockOn() && (!FRONT || !this.lockTop)) { lockOk = false; lockShow(false); } };
     private static final String K_LOCKP = "lockProven"; // (S765-4) 이 폰에서 잠금 확인이 한 번이라도 성공했는지 — 한 번도 안 됐는데 확인 창이 안 뜨면 잠금을 끔 (켜 놓고 못 들어가는 일 없게) · 된 적이 있으면 열지 않음
     private boolean lockTop = true; // 화면 나눠 보기에서 지금 만지는 쪽인지 (안드로이드 10 이상)
-    private long lockNewAt = 0;     // 방금 앱 아이콘 · 알림으로 다시 들어온 때
     private void lockOff() { RunnerApp.prefs(this).edit().putBoolean(K_LOCK, false).putBoolean(K_LOCKP, false).apply(); lockAsking = false; lockBackAt = 0; lockOk = true; lockFlag(); lockShow(true); send("resume", null); }
     /** 확인 창을 띄울 수 없음 → true = 화면을 열지 않음 */
     private boolean lockFail() {
@@ -344,7 +343,6 @@ public class MainActivity extends Activity {
             lockAsking = false;
             if (rs == RESULT_OK) { lockOk = true; lockBackAt = 0; lockAt = android.os.SystemClock.elapsedRealtime(); lockShow(true); if (!RunnerApp.prefs(this).getBoolean(K_LOCKP, false)) RunnerApp.prefs(this).edit().putBoolean(K_LOCKP, true).apply(); }
             else if (!RunnerApp.prefs(this).getBoolean(K_LOCKP, false)) { lockOff(); Toast.makeText(this, "확인하지 않아 앱 잠금을 켜지 않았습니다.", Toast.LENGTH_SHORT).show(); } // (S765-4) 켜면서 한 첫 확인을 취소 = 켜지 않음
-            else if (android.os.SystemClock.elapsedRealtime() - lockNewAt < 2000) { lockOk = false; lockShow(false); } // (S765-4) 확인 창이 떠 있는 채 앱 아이콘 · 알림으로 다시 들어온 것 (창이 저절로 닫힘) → 뒤로 보내지 않고 다시 물음 (onResume)
             else lockAway(); // 못 풀면 화면을 보이지 않고 뒤로 (다시 열면 그때 다시 물음)
             return;
         }
@@ -548,6 +546,7 @@ public class MainActivity extends Activity {
                     boolean on = a != null && a.optBoolean("on", false);
                     if (!BuildConfig.ADMIN || (on && lockIntent() == null)) { reply(px, id, false); break; } // (S765-3) 확인 창을 만들 수 있는 폰에서만 켬 (켜 놓고 못 들어가는 일 없게)
                     if (!on) { RunnerApp.prefs(this).edit().putBoolean(K_LOCK, false).putBoolean(K_LOCKP, false).apply(); lockOk = true; lockFlag(); reply(px, id, false); break; }
+                    if (lockOn() && RunnerApp.prefs(this).getBoolean(K_LOCKP, false)) { reply(px, id, true); break; } // 이미 켜져 있음
                     // (S765-4) 켤 때 바로 한 번 확인 (지문 · PIN) — 성공해야 켜진 채로 남음 · 취소하거나 창이 안 뜨면 꺼짐
                     RunnerApp.prefs(this).edit().putBoolean(K_LOCK, true).putBoolean(K_LOCKP, false).apply(); lockOk = false; lockAt = 0; lockFlag(); reply(px, id, true);
                     if (web != null) web.post(this::lockNeed);
