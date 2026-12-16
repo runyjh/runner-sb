@@ -1,5 +1,5 @@
-// (S753) 모집 포스터가 그림(PNG) 3분할로 바뀜 → 이 시험(S746~S750 HTML 포스터)은 해당 없음 · ts753-browser.js 가 대신
-if (!process.env.OLD_HTML_POSTER) { console.log('OK   해당 없음 — S753 부터 ts753-browser.js'); process.exit(0); }
+// (S753) 모집 포스터가 그림(PNG) 3분할로 바뀜 → 이 시험(S746~S750 HTML 포스터)은 해당 없음 · ts754-browser.js 가 대신
+if (!process.env.OLD_HTML_POSTER) { console.log('OK   해당 없음 — S754 부터 ts754-browser.js'); process.exit(0); }
 // (S746) 카페 모집광고 — 내용 칸을 모집 포스터 편집으로 (네이버식 편집창 S626 대신): 지역별 조건 · 지도 · 장점 → 본문 = HTML 포스터(글자 · 표 · 칸 색 — 검색에 잡히게 그림이 아닌 글자) + 지도 그림
 //  사용: SB_URL=http://127.0.0.1:8765/sbfake 로 만든 사본을 SB_OUT=<그 폴더> node sbtest/_uisrv746.js 로 띄운 뒤 node sbtest/ts746-browser.js
 //  (_uisrv746.js = _uisrv.js + 공개 저장소 cafeimg 흉내 · 공개 주소 https://sbfake.test/… 는 여기서 시험 서버로 돌림)
