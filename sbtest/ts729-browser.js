@@ -102,6 +102,20 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const m2 = await rect('#rcModal > .m-box'); const saved2 = await p.evaluate(() => localStorage.getItem('runner.popSz'));
   ok(near(m2.w, a0.w) && !m2.sized && !/rcModal/.test(saved2 || ''), '16 제목 줄을 두 번 누르면 처음 크기로 · 기억도 지움 (' + Math.round(m2.w) + ' · ' + saved2 + ')');
   await p.evaluate(() => document.getElementById('rcModal').classList.add('hidden')); await p.waitForTimeout(100);
+  // (S729-3) 바탕을 눌러 닫는 창: 창 바로 바깥(8px 띠)을 그냥 누르면 예전처럼 닫힘 · 끌면 크기만 바뀌고 안 닫힘
+  await p.evaluate(() => document.getElementById('stFcModal').classList.remove('hidden')); await p.waitForTimeout(200);
+  const f0 = await rect('#stFcModal > .m-box'); await drag(f0.r + 5, f0.t + f0.h / 2, 50, 0); const f1 = await rect('#stFcModal > .m-box');
+  const fOpen = await p.evaluate(() => !document.getElementById('stFcModal').classList.contains('hidden'));
+  await p.mouse.click(f1.r + 5, f1.t + f1.h / 2); await p.waitForTimeout(200);
+  const fShut = await p.evaluate(() => document.getElementById('stFcModal').classList.contains('hidden'));
+  ok(f1.w > f0.w + 20 && fOpen && fShut, '17 창 바로 바깥을 끌면 넓어지고 안 닫힘 · 그냥 누르면 닫힘 (' + Math.round(f0.w) + '→' + Math.round(f1.w) + ' · ' + fOpen + ' · ' + fShut + ')');
+  await p.evaluate(() => { const m = document.getElementById('stFcModal'); m.classList.add('hidden'); try { const o = JSON.parse(localStorage.getItem('runner.popSz') || '{}'); delete o.stFcModal; localStorage.setItem('runner.popSz', JSON.stringify(o)); } catch (e) { /* 없음 */ } });
+  // (S729-3) 스케줄 점검 창: 바탕(#sChkBk)이 창의 형제 — 바깥 가장자리로도 크기가 바뀜
+  await p.evaluate(() => { const x = document.getElementById('sChkBox'), k = document.getElementById('sChkBk'); let v = x; while (v && !/^view-/.test(v.id || '')) v = v.parentElement; if (v) { window.__chkV = [v, v.className]; v.classList.remove('hidden'); } x.innerHTML = '<div class="chk-h"><b>점검</b></div><div style="height:200px"></div>'; x.classList.remove('hidden'); x.classList.add('pop'); k.classList.remove('hidden'); }); await p.waitForTimeout(200);
+  const k0 = await rect('#sChkBox'); await drag(k0.r + 5, k0.t + k0.h / 2, 40, 0); const k1 = await rect('#sChkBox');
+  const kOpen = await p.evaluate(() => !document.getElementById('sChkBox').classList.contains('hidden'));
+  ok(k0.w > 0 && k1.w > k0.w + 15 && kOpen, '18 스케줄 점검 창도 바깥 가장자리로 크기 바뀜 · 안 닫힘 (' + Math.round(k0.w) + '→' + Math.round(k1.w) + ')');
+  await p.evaluate(() => { const x = document.getElementById('sChkBox'), k = document.getElementById('sChkBk'); x.classList.add('hidden'); x.classList.remove('pop'); x.innerHTML = ''; k.classList.add('hidden'); if (window.__chkV) window.__chkV[0].className = window.__chkV[1]; try { const o = JSON.parse(localStorage.getItem('runner.popSz') || '{}'); delete o.sChkBox; localStorage.setItem('runner.popSz', JSON.stringify(o)); } catch (e) { /* 없음 */ } });
   // 좁은 화면(휴대폰 모양)에서는 꺼짐
   await p.setViewportSize({ width: 700, height: 900 }); await p.waitForTimeout(200);
   await p.evaluate(() => document.getElementById('rcModal').classList.remove('hidden')); await p.waitForTimeout(150);

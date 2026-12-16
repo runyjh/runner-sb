@@ -1,0 +1,71 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 0edb264..50c0857 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1543,7 +1543,7 @@
+   @media (min-width: 821px) { html:not(.m) .modal .m-box h3, html:not(.m) .schk-box.pop .chk-h, html:not(.m) .modal .m-box .m-top, html:not(.m) .modal .m-box .gs-top, html:not(.m) .drawer .d-head, html:not(.m) #rtDet .rtd-h, html:not(.m) #prStaffOv h3, html:not(.m) #prPickOv h3 { cursor: move; } html:not(.m) .modal .m-box .m-top :is(button, a, select, label), html:not(.m) .modal .m-box .gs-top :is(button, a, select, label), html:not(.m) .drawer .d-head :is(button, a, select, label), html:not(.m) #rtDet .rtd-h :is(button, a, select, label) { cursor: pointer; } html:not(.m) .modal .m-box .m-top :is(input:not([type=checkbox]):not([type=radio]), textarea), html:not(.m) .modal .m-box .gs-top :is(input:not([type=checkbox]):not([type=radio]), textarea) { cursor: text; } }
+   body.pop-drag { user-select: none; -webkit-user-select: none; }
+   /* (S734) 파일 올리기는 「자료 올리기」 한 곳에서만: 각 메뉴의 올리기 단추 · 놓는 상자를 숨김 */
+-  #rpUpBtn, #rtvPerf > .updrop, #stUpBtn, #impDrop, #impBank, .updrop[data-up="#stHtFile"], #prFileUp, .updrop[data-up="#bkFile"] { display: none !important; }
++  html:not(.m) :is(#rpUpBtn, #rtvPerf > .updrop, #stUpBtn, #impDrop, #impBank, .updrop[data-up="#stHtFile"], #prFileUp, .updrop[data-up="#bkFile"], .bk-head > .sub) { display: none !important; } /* (S734-2) PC 만 */
+   /* (S729) 팝업 크기 바꾸기: 가장자리 · 모서리를 끌어서 (PC 화면만 · 옮기기와 같은 창 전부) */
+   html.pop-rs-ew, html.pop-rs-ew * { cursor: ew-resize !important; } html.pop-rs-ns, html.pop-rs-ns * { cursor: ns-resize !important; }
+   html.pop-rs-nwse, html.pop-rs-nwse * { cursor: nwse-resize !important; } html.pop-rs-nesw, html.pop-rs-nesw * { cursor: nesw-resize !important; }
+@@ -3203,7 +3203,7 @@
+         <button class="tab" data-pnl="bal">통장 잔액</button>
+         <button class="tab" data-pnl="tax">세금 일정</button>
+         <button class="tab" data-pnl="banktx">입·출금 기록</button>
+-        <button class="tab" data-pnl="bank">통장 내역 올리기</button>
++        <button class="tab" data-pnl="bank">통장 내역</button>
+         <i class="tsep"></i>
+         <button class="tab" data-pnl="cost">고정 운영비</button>
+         <button class="tab" data-pnl="staff">직원 (원천세)</button>
+@@ -10739,6 +10739,7 @@
+     const boxOf = (t) => (t && t.closest ? t.closest('.updrop') : null);
+     const visBox = () => $$('.updrop').filter((b) => b.offsetParent !== null);
+     const hasFile = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
++    const hubOk = (e) => { const nv = $('#fhNav'); return !!nv && nv.offsetParent !== null && !(e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable]')); }; // (S734-2)
+     const give = (box, files) => {
+       const inp = box && $(box.dataset.up); if (!inp || !files || !files.length) return;
+       const ok = String(inp.accept || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean), f = files[0], ext = '.' + String(f.name).split('.').pop().toLowerCase();
+@@ -10750,10 +10751,11 @@
+     let n = 0;
+     const mark = (on, at) => visBox().forEach((b) => { b.classList.toggle('drag', on); b.classList.toggle('over', on && b === at); });
+     document.addEventListener('dragenter', (e) => { if (!hasFile(e) || !visBox().length) return; n++; mark(true, boxOf(e.target)); });
+-    document.addEventListener('dragover', (e) => { if (!hasFile(e) || !visBox().length) return; e.preventDefault(); const at = boxOf(e.target), v = visBox(); e.dataTransfer.dropEffect = at || v.length === 1 ? 'copy' : 'none'; mark(true, at || (v.length === 1 ? v[0] : null)); });
++    document.addEventListener('dragover', (e) => { if (!hasFile(e)) return; if (!visBox().length) { if (hubOk(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } return; } e.preventDefault(); const at = boxOf(e.target), v = visBox(); e.dataTransfer.dropEffect = at || v.length === 1 ? 'copy' : 'none'; mark(true, at || (v.length === 1 ? v[0] : null)); });
+     document.addEventListener('dragleave', (e) => { if (!hasFile(e)) return; n = Math.max(0, n - 1); if (!n) mark(false); });
+     document.addEventListener('drop', (e) => {
+-      if (!hasFile(e) || !visBox().length) return;
++      if (!hasFile(e)) return;
++      if (!visBox().length) { if (!hubOk(e)) return; e.preventDefault(); const fs = e.dataTransfer.files; fhOpen(); give($('#fhModal .updrop'), fs); return; } // (S734-2) 상자가 없는 화면: 「자료 올리기」가 받음
+       e.preventDefault(); n = 0; mark(false);
+       const v = visBox(), at = boxOf(e.target) || (v.length === 1 ? v[0] : null); // 올리기 상자가 하나뿐인 화면은 화면 어디에 놓아도 됨
+       if (!at) return toast('파일을 올리기 상자(점선) 위에 놓아 주세요.');
+@@ -11890,7 +11892,7 @@
+       if (k === 'rp') { navGo('perf'); ok = at('route') && !$('#view-perf').classList.contains('hidden') && can('#rpFile') && fhGive('#rpFile', files); }
+       else if (k === 'st') { navGo('settle', ''); ok = stAt(false) && await fhWait(() => !!STX.month) && stAt(false) && can('#stFile') && fhGive('#stFile', files); }
+       else if (k === 'bank') { navGo('settle', 'pnl'); if (stAt(true) && await fhWait(() => !!STX.month) && stAt(true)) { stGo('pnl:bank'); ok = await fhWait(() => STX.tab === 'pnl' && STX.pnlT === 'bank' && !!$('#bkFile') && BK && typeof BK.onFile === 'function') && stAt(true); if (ok) BK.onFile(files[0]); } }
+-      else if (k === 'ht') { navGo('taxinv'); if (at('taxinv') || at('einv')) { if (!at('einv')) navGo('einv'); ok = await fhWait(() => at('einv') && !!(EV.month || ($('#evMonth') || {}).value)) && at('einv') && can('#stHtFile'); if (ok && !confirm(fhMon(EV.month || $('#evMonth').value) + ' 정산월 계산서와 대조할까요?\n(다른 달이면 [취소] 후 위에서 달을 바꾸고 「자료 올리기」를 다시 누르세요. 파일은 그대로 있습니다.)')) { FH.going = false; fhPaint(); return; } ok = ok && fhGive('#stHtFile', files); } }
++      else if (k === 'ht') { navGo('taxinv'); if (at('taxinv') || at('einv')) { if (!at('einv')) navGo('einv'); ok = await fhWait(() => at('einv') && !!(EV.month || ($('#evMonth') || {}).value)) && at('einv') && can('#stHtFile'); if (ok && !confirm(fhMon(EV.month || ($('#evMonth') || {}).value) + ' 정산월 계산서와 대조할까요?\n(다른 달이면 [취소] 후 위에서 달을 바꾸고 「자료 올리기」를 다시 누르세요. 파일은 그대로 있습니다.)')) { FH.going = false; fhPaint(); return; } ok = ok && fhGive('#stHtFile', files); } }
+       else if (k === 'pay') { navGo('payroll'); ok = at('payroll') && await fhWait(() => !!PR.month && !!PR.d) && at('payroll') && can('#prFile'); if (ok && !confirm(fhMon(PR.month) + ' 급여대장으로 보관할까요?\n(다른 달이면 [취소] 후 위에서 달을 바꾸고 「자료 올리기」를 다시 누르세요. 파일은 그대로 있습니다.)')) { FH.going = false; fhPaint(); return; } ok = ok && fhGive('#prFile', files); }
+     } catch (e) { ok = false; }
+     FH.going = false;
+@@ -12265,7 +12267,7 @@
+     const cur = PK.periods.find((p) => p.period === PK.period);
+     const opt = (v, t, c) => '<option value="' + esc(v) + '"' + (String(c) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
+     const share = '<span class="rp-on">기사 앱에 공유 <b class="' + (PK.set.drvOn ? 'on' : 'off') + '">' + (PK.set.drvOn ? 'ON' : 'OFF') + '</b> <button class="btn sm ghost" data-pkset="drv">' + (PK.set.drvOn ? '끄기' : '켜기') + '</button></span>';
+-    if (!cur) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="xp-head"><h4 style="margin:0">피크 예상 물량</h4><span class="grow"></span>' + share + '</div><div class="empty">아직 올린 피크 예상 물량이 없습니다. 쿠팡이 보내는 <b>Peak_Demand</b> 엑셀을 위쪽 상자에 끌어다 놓거나 「자료 올리기」로 올려 주세요. (파일 종류는 자동으로 알아봅니다)</div></div>'); return; }
++    if (!cur) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="xp-head"><h4 style="margin:0">피크 예상 물량</h4><span class="grow"></span>' + share + '</div><div class="empty">아직 올린 피크 예상 물량이 없습니다.</div></div>'); return; }
+     const dates = Object.keys(cur.total).sort(), camps = cur.campNames || [];
+     if (PK.f.camp && camps.indexOf(PK.f.camp) < 0) PK.f.camp = '';
+     const by = {}; PK.rows.forEach((r) => { const k = r.camp + '|' + r.code; (by[k] = by[k] || { camp: r.camp, code: r.code, q: {} }).q[r.date] = r.qty; });
+@@ -18079,7 +18081,7 @@
+     { k: 'cash', n: 1, t: '15일 · 입금과 배분', sub: [['pnl:fund', '입금과 배분', '쿠팡 입금이 들어오면 위에서 아래로 체크 — 받음 → 쿠팡정산 통장에서 바로 나가는 돈 → 다른 통장으로 옮기는 돈 · 체크하면 통장 잔액이 바로 움직임']] },
+     { k: 'pay', n: 2, t: '20일 · 기사 지급', sub: [['pnl:pay', '기사 지급', '기사정산 통장에서 급여 · 대량이체용 복사 → 보내고 체크 · 통장 내역을 올리면 자동 체크']] },
+     { k: 'close', n: 3, t: '월말 · 결산', sub: [['pnl:expense', '이 달 지출', '은행 내역을 올리면 자동으로 들어오고 빠진 건 직접 추가 · 통장을 적은 줄은 잔액에서 빠짐'], ['pnl:tax', '세금 일정', '부가세 · 원천세 · 산재고용 · 종합소득세 — 낸 금액·납부일을 넣으면 출금 통장에서 빠짐 · 산재고용 신고표']] },
+-    { k: 'bank', side: true, t: '통장', sub: [['pnl:bal', '통장 잔액 · 움직임', '통장별 지금 잔액 = 기초잔액 + 들어온 돈 − 나간 돈 · 어느 단계에서 생긴 움직임인지 표시'], ['pnl:bank', '통장 내역 올리기', '은행 거래내역(PDF·엑셀) 한 줄씩 자동 분류 → 입금체크 · 쿠팡 입금 · 지출 기록'], ['pnl:banktx', '입·출금 기록', '자금배분·기사 지급 말고 직접 넣는 입·출금']] },
++    { k: 'bank', side: true, t: '통장', sub: [['pnl:bal', '통장 잔액 · 움직임', '통장별 지금 잔액 = 기초잔액 + 들어온 돈 − 나간 돈 · 어느 단계에서 생긴 움직임인지 표시'], ['pnl:bank', '통장 내역', '올린 은행 거래내역 한 줄씩 자동 분류 → 입금체크 · 쿠팡 입금 · 지출 기록'], ['pnl:banktx', '입·출금 기록', '자금배분·기사 지급 말고 직접 넣는 입·출금']] },
+     { k: 'cfg', gear: true, t: '⚙ 설정', sub: [['pnl:banks', '통장 목록'], ['pnl:alloc', '배분 규칙 · 선지급'], ['pnl:cost', '고정 운영비'], ['pnl:staff', '직원 (원천세)']] }
+   ];
+   STX.last = STX.last || {}; // 묶음마다 마지막으로 연 하위 탭

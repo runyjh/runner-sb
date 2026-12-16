@@ -38,6 +38,13 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(/payroll/.test(s.view) && !s.got && s.badge === '1' && /급여대장으로 보관할까요/.test(dlg.join('|')), '5 급여대장: 어느 달인지 묻고, [취소]하면 넘기지 않고 파일은 남음 (' + dlg.slice(-1) + ' · 배지 ' + s.badge + ')');
   accept = true; await p.click('#fhNav'); await p.waitForTimeout(500); await p.click('#fhList [data-fhgo="pay"]'); await p.waitForTimeout(4000); s = await st();
   ok(/prFile:12월 급여대장\.pdf/.test(s.got) && !s.badge, '6 다시 [올리기] → 확인 → 직원급여의 그 칸이 받음 (' + s.got + ')');
+  // (S734-2) 올리기 상자가 없는 화면에 파일을 놓으면 「자료 올리기」가 받음 (브라우저가 파일을 열어 화면을 떠나지 않음) · 휴대폰 화면은 예전 그대로
+  await nav('today'); await p.evaluate(() => document.getElementById('fhModal').classList.add('hidden'));
+  const dr = await p.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], '모르는파일.xls')); const t = document.querySelector('[id^="view-"]:not(.hidden)') || document.body; const o = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }); t.dispatchEvent(o); const d = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }); t.dispatchEvent(d); return { over: o.defaultPrevented, drop: d.defaultPrevented }; });
+  await p.waitForTimeout(1500); s = await st(); const inList = await p.evaluate(() => /모르는파일\.xls/.test(document.getElementById('fhList').textContent));
+  ok(dr.over && dr.drop && s.open && inList, '8 올리기 상자가 없는 화면에 놓은 파일은 「자료 올리기」 창이 받음 (' + JSON.stringify(dr) + ' · 열림 ' + s.open + ' · 목록 ' + inList + ')');
+  const mob = await p.evaluate(() => { const h = document.documentElement, e = document.getElementById('stUpBtn'); const pc = getComputedStyle(e).display; h.classList.add('m'); const m = getComputedStyle(e).display; h.classList.remove('m'); return pc + '/' + m; });
+  ok(/^none\//.test(mob) && !/\/none$/.test(mob), '9 숨김은 PC 화면만 (PC/휴대폰 ' + mob + ')');
   ok(errs.length === 0, '7 화면 오류 없음 ' + errs.slice(0, 3).join(' / '));
   await b.close();
 })();
