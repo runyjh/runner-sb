@@ -135,4 +135,7 @@ ev(`PropertiesService.getScriptProperties().setProperty(CM.PROP, JSON.stringify(
 r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
 t(!r.subBack.length, '22b 공유 기록 그대로 빠짐');
 ev(`PropertiesService.getScriptProperties().deleteProperty(CM.PROP)`);
+// 23) (5차 검토) 공유 기록을 못 읽어도 업로드 계산(runErr)은 그대로 · 복귀 표시는 남김
+r = JSON.parse(ev(`(function () { var __cs = cmSent_; cmSent_ = function () { throw new Error('기록 실패'); }; try { var r = schBuildUpload_(${DATA(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`)}, { bizNo: '1', wave: 'WAVE1', target: '2026-12-13', maxDays: 6 }); return JSON.stringify({ runErr: r.runErr || '', subBack: r.subBack, sub: r.subMoved }); } finally { cmSent_ = __cs; } })()`));
+t(!r.runErr && r.subBack.length === 1 && r.sub.length === 1, '23 공유 기록 실패 → runErr 없음 · 복귀 표시 남김 ' + JSON.stringify(r));
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
