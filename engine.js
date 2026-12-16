@@ -19278,20 +19278,27 @@ function pmQuietAdd_(list) {
   try {
     const sp = PropertiesService.getScriptProperties();
     let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
-    const by = {};
-    list.forEach(function (a) { const k = str_(a.jobId) + '|' + a.kind + '|' + a.title + '|' + a.text; (by[k] = by[k] || { j: str_(a.jobId), t: pmCut_(a.title, 60), b: pmCut_(a.text, 160), k: a.kind, to: [] }).to.push(String(a.driverId)); });
-    const mine = [];
-    Object.keys(by).forEach(function (k) { // (S724) 한 묶음이 너무 크면(받는 사람이 아주 많음) 받는 사람을 나눠 여러 묶음으로 (예전: 그 묶음을 통째로 버림)
-      const g = by[k], to = g.to; let cur = [];
-      const put = function (ids) { const x = { j: g.j, t: g.t, b: g.b, k: g.k, to: ids }; q.push(x); mine.push(x); };
-      to.forEach(function (id) { if (cur.length && pmQBytes_(JSON.stringify({ j: g.j, t: g.t, b: g.b, k: g.k, to: cur.concat([id]) })) > PUSH_QUIET.MAX / 2) { put(cur); cur = []; } cur.push(id); });
-      if (cur.length) put(cur);
+    const by = {}, over = []; // (S724-2) 들어온 알림 원본을 그대로 묶어 둠 → 못 넣은 것은 원본으로 돌려줌 (글자 키를 다시 만들지 않음)
+    list.forEach(function (a) { const g0 = { j: str_(a.jobId), t: pmCut_(a.title, 60), b: pmCut_(a.text, 160), k: a.kind }, k = JSON.stringify([g0.j, g0.k, g0.t, g0.b]); (by[k] = by[k] || { g: g0, items: [] }).items.push(a); });
+    const CH = Math.floor(PUSH_QUIET.MAX / 4); // 한 묶음 크기 (받는 사람이 많으면 이 크기로 나눔)
+    let total = pmQBytes_(JSON.stringify(q)); // 이미 모아 둔 알림은 밀어내지 않음 (S724-2: 예전엔 앞의 것을 지워 「보냄」 기록과 어긋남)
+    Object.keys(by).forEach(function (k) { // (S724) 받는 사람이 많으면 여러 묶음으로 나눠 넣음 (예전: 통째로 버림)
+      const g = by[k].g, base = pmQBytes_(JSON.stringify({ j: g.j, t: g.t, b: g.b, k: g.k, to: [] }));
+      let cur = [], src = [], size = base;
+      const flush = function () { if (!cur.length) return; const add = size + (q.length ? 1 : 0); if (total + add <= PUSH_QUIET.MAX) { q.push({ j: g.j, t: g.t, b: g.b, k: g.k, to: cur }); total += add; } else Array.prototype.push.apply(over, src); cur = []; src = []; size = base; };
+      by[k].items.forEach(function (a) {
+        const idB = pmQBytes_(JSON.stringify(String(a.driverId)));
+        if (cur.length && size + 1 + idB > CH) flush();
+        const w = idB + (cur.length ? 1 : 0);
+        if (base + w > CH) { over.push(a); return; } // 한 사람만으로도 너무 큼
+        cur.push(String(a.driverId)); src.push(a); size += w;
+      });
+      flush();
     });
-    let j = JSON.stringify(q);
-    while (pmQBytes_(j) > PUSH_QUIET.MAX && q.length > 1) { q.shift(); j = JSON.stringify(q); }
+    const j = JSON.stringify(q);
+    if (pmQBytes_(j) > PUSH_QUIET.MAX) return list.slice(); // 계산이 어긋나면 이번 것은 하나도 안 넣음 (기존 큐 그대로)
     if (q.length) sp.setProperty(PUSH_QUIET.PROP, j); _props = null;
-    const kept = {}; q.forEach(function (x) { if (mine.indexOf(x) >= 0) x.to.forEach(function (id) { kept[x.j + '|' + x.k + '|' + x.t + '|' + x.b + '|' + id] = 1; }); });
-    return list.filter(function (a) { return !kept[str_(a.jobId) + '|' + a.kind + '|' + pmCut_(a.title, 60) + '|' + pmCut_(a.text, 160) + '|' + String(a.driverId)]; }); // (S724) 다 못 넣은 알림 (기록에 「모으기 넘침」으로)
+    return over; // 다 못 넣은 알림 (기록에 「모으기 넘침」으로)
   } finally { lock.releaseLock(); }
 }
 /** 예약 작업 07시: 아침 다시 알림 + 매너 시간이 끝났으면 모아 둔 알림 보내기 */
@@ -19327,7 +19334,7 @@ function pmQuietSendList_(q) {
     if (nj && x.j && !open[x.j]) return; // 밤사이 마감 · 취소된 새 일감은 안 보냄
     (x.to || []).forEach(function (d) { const P = per[d] = per[d] || { n: [], o: [] }, L = nj ? P.n : P.o; if (!nj || !x.j || !L.some(function (y) { return y.j === x.j; })) L.push(x); }); // (S354) 밤사이 닫았다 다시 연 일감이 두 번 들어가 「2건」으로 보이던 것
   });
-  const list = [], qc = pmCfg_(), when = qc.qtFrom > qc.qtTo || qc.qtFrom >= '18:00' || qc.qtTo <= '08:00' ? '밤사이' : '매너 시간 동안'; // (S724) 낮 매너 시간이면 「밤사이」가 아니게
+  const list = [], qc = pmCfg_(), mm = function (t) { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : -1; }, qf = mm(qc.qtFrom), qt2 = mm(qc.qtTo), when = qf < 0 || qt2 < 0 || qf > qt2 || qf >= 18 * 60 || qf < 6 * 60 ? '밤사이' : '매너 시간 동안'; // (S724) 낮 매너 시간이면 「밤사이」가 아니게
   Object.keys(per).forEach(function (d) {
     const xs = per[d].n, os = per[d].o;
     if (xs.length === 1) list.push({ driverId: d, title: xs[0].t, text: xs[0].b, jobId: xs[0].j, kind: 'newjob' });

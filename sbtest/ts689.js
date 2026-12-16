@@ -58,7 +58,7 @@ put({ pmQtFrom: '01:00', pmQtTo: '07:00', pmQtNew: '나중', pmQtPm: '나중', p
 at('03:00'); ev("PropertiesService.getScriptProperties().deleteProperty(PUSH_QUIET.PROP); _props = null; 1");
 for (let i = 0; i < 40; i++) SEND('[' + A('D1', 'slip', '', '정산서 금액이 바뀌었습니다 ' + i + ' ' + '가'.repeat(80)) + ']');
 const qb = J("unescape(encodeURIComponent(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP))).length"), qn = Q().length;
-ok(qb <= 8000 && qn > 5 && /39/.test(Q()[qn - 1].t), '12 모아 둔 알림은 8000바이트 안 · 오래된 것부터 버림 (' + qb + 'B · ' + qn + '건)');
+ok(qb <= 8000 && qn > 5 && /바뀌었습니다 0 /.test(Q()[0].b) && !Q().some((x) => /바뀌었습니다 39 /.test(x.b)), '12 모아 둔 알림은 8000바이트 안 · (S724-2) 먼저 모은 것은 지키고 넘친 새 알림은 알림함에만 (' + qb + 'B · ' + qn + '건)');
 at('07:10');
 const back = J("(function(){ var n = Q0 = JSON.parse(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP)).length; var o = readAll_; readAll_ = function () { throw new Error('시험 실패'); }; try { pmQuietSend_(); } catch (e) {} readAll_ = o; return [n, JSON.parse(PropertiesService.getScriptProperties().getProperty(PUSH_QUIET.PROP) || '[]').length]; })()");
 ok(back[0] === back[1] && back[0] > 0, '13 보내기 전에 실패하면 다시 넣어 둠 ' + JSON.stringify(back));
