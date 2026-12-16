@@ -46,9 +46,9 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(/ins/.test(tabs) && /fb/.test(tabs) && /view/.test(tabs), '9 올인원 설정 탭에 산재·고용 신고 · 프레시백 · 화면 (' + tabs + ')');
   await p.click('#cfgTabs [data-cfgt="fb"]'); await p.waitForSelector('#cfgFb [data-cfb="won1"]', { timeout: 15000 });
   const fb0 = await p.$$eval('#cfgFb [data-cfb]', (L) => L.map((i) => i.value).join(','));
-  await p.fill('#cfgFb [data-cfb="won1"]', '15'); await p.click('#cfgFb [data-cfbsw]'); await p.click('#cfbSave'); await p.waitForTimeout(1500);
-  const fb1 = await p.evaluate(() => ({ v: [...document.querySelectorAll('#cfgFb [data-cfb]')].map((i) => i.value).join(','), sw: document.querySelector('#cfgFb [data-cfbsw]').classList.contains('on') }));
-  ok(fb0 === '95,75,14,9' && fb1.v === '95,75,15,9' && fb1.sw === false, '10 설정 › 프레시백: 기준 · 단가 · 기사앱 카드 저장 (' + fb0 + ' → ' + fb1.v + ' · 카드 ' + (fb1.sw ? '켬' : '끔') + ')');
+  await p.fill('#cfgFb [data-cfb="won1"]', '15'); await p.click('#cfbSave'); await p.waitForTimeout(1500);
+  const fb1 = await p.evaluate(() => ({ v: [...document.querySelectorAll('#cfgFb [data-cfb]')].map((i) => i.value).join(','), sw: !!document.querySelector('#cfgFb [data-cfbsw]') }));
+  ok(fb0 === '95,75,14,9' && fb1.v === '95,75,15,9' && fb1.sw === false, '10 설정 › 프레시백: 기준 · 단가 저장 · (S751) 기사앱 카드 스위치는 기사앱 탭으로 (' + fb0 + ' → ' + fb1.v + ')');
   await shot('S722_프레시백');
   await p.click('#cfgTabs [data-cfgt="ins"]'); await p.waitForTimeout(2500);
   const ins = await p.evaluate(() => { const c = document.getElementById('irCfg'); return { inBox: !!c.closest('#cfgInsBox'), vis: c.getClientRects().length > 0, job: document.getElementById('irJob').value, dis: !!c.inert, note: [...c.querySelectorAll('.db-note')].some((x) => x.getClientRects().length > 0) }; });

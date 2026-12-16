@@ -16,7 +16,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const upVis = () => p.evaluate(() => [...document.querySelectorAll('[id^="view-"]:not(.hidden) button, [id^="view-"]:not(.hidden) .updrop, [id^="view-"]:not(.hidden) .imp-drop')].filter((e) => e.getClientRects().length && /올리기|파일 찾기|내 PC 파일|끌어다/.test(e.textContent) && !/사진|첨부|양식|이미지/.test(e.textContent)).map((e) => (e.id || e.className) + ':' + e.textContent.trim().slice(0, 18)));
   const seen = {};
   await nav('settle', ''); await p.evaluate(() => { const s = document.querySelector('#stSteps [data-step="imp"], #stSteps [data-step]'); if (s) s.click(); }); await p.waitForTimeout(1200); seen['정산서 가져오기'] = await upVis();
-  const drv = await p.evaluate(() => { const e = document.getElementById('stDrvBtn'); return !!e; });
+  const drv = await p.evaluate(() => { const e = document.getElementById('stDrvBtn'); return !!e && e.getClientRects().length === 0; });
   await nav('settle', 'pnl'); await p.evaluate(() => { const t = [...document.querySelectorAll('#stSub .tab, #stSub [data-go]')].find((x) => /통장 내역/.test(x.textContent)); if (t) t.click(); }); await p.waitForTimeout(1500); seen['통장 내역'] = await upVis();
   await p.evaluate(() => { const a = document.querySelector('a[data-view="route"]'); if (a) a.click(); }); await p.waitForTimeout(1200);
   await p.evaluate(() => { const t = [...document.querySelectorAll('#view-route .tab, #view-route button')].find((x) => /수행률/.test(x.textContent) && x.getClientRects().length); if (t) t.click(); }); await p.waitForTimeout(1500); seen['수행률'] = await upVis();
@@ -24,7 +24,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await nav('payroll'); seen['직원급여'] = await upVis();
   const left = Object.keys(seen).filter((k) => seen[k].length).map((k) => k + '=' + seen[k].join(','));
   ok(!left.length, '1 다섯 메뉴에 올리기 단추 · 놓는 상자 없음 ' + left.join(' / '));
-  ok(drv, '2 정산서 「저장소 폴더에서」(파일 올리기가 아님)는 그대로');
+  ok(drv, '2 (S751) 정산서 「저장소 폴더에서」 단추도 없앰 (러너 결정)');
   const inputs = await p.evaluate(() => ['#stFile', '#rpFile', '#prFile', '#stHtFile'].filter((x) => !document.querySelector(x)).join(','));
   ok(!inputs, '3 「자료 올리기」가 넘겨줄 파일 칸은 그대로 ' + inputs);
   const old = await p.evaluate(() => document.body.innerHTML.match(/\[쿠팡 파일 올리기\]|\[통장 내역 올리기\]/g));
