@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6895bcc8","vat":1797391751037,"upd":"S734 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-9d6cceb8","vat":1797392179620,"upd":"S735 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1311,6 +1311,7 @@
   #tabs .tab.pf-tab:not(.on) b { color: var(--danger); }
   td.dnm .badge { white-space: nowrap; }
   #alPush:focus { outline: none; }
+  .pf-g { color: var(--sub); font-size: 11px; white-space: nowrap; } .btn.pf-msg { padding: 1px 8px; font-size: 11.5px; margin-left: 4px; white-space: nowrap; }
   #alPush.pf-hit { box-shadow: 0 0 0 3px #fdba74; transition: box-shadow .3s; }
   table.mini td.num, table.mini th.num { text-align: right; }
   @media (max-width: 900px) {
@@ -4589,6 +4590,41 @@
 
   // ───── 목록 ─────
   const PF_TAB = '알림못받음'; // (S723)
+  // (S735) 「알림 켜기」 안내: 휴대폰 관리자 화면 = 문자 앱 열기(번호 · 문구 넣어서) / PC = 번호 · 문구 복사 → 보낸 때를 서버에 기록
+  const pfMobile = () => document.documentElement.classList.contains('m') || /Android|iPhone|iPad/i.test(navigator.userAgent || '');
+  const pfAgo = (t) => { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return ''; const d0 = new Date(+m[1], +m[2] - 1, +m[3]), n = new Date(), g = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - d0) / 86400000); return g <= 0 ? '오늘' : g === 1 ? '어제' : g + '일 전'; };
+  function pfText(f) {
+    const U = new URL('../', location.href).href, r = (f && f.r) || (f && f.k === 'miss' ? 'miss' : 'none');
+    if (r === 'ios') return '[러너] 아이폰은 기사앱을 홈 화면에 추가해야 알림이 옵니다. 사파리로 아래 주소를 열고 공유 → 「홈 화면에 추가」 → 추가된 아이콘으로 열어 「알림 켜기」를 눌러 주세요.\n' + U;
+    if (r === 'fail') return '[러너] 기사앱 알림 보내기가 연속으로 실패했습니다. 아래 주소로 기사앱을 다시 열고 「알림 켜기」를 눌러 주세요. 휴대폰 설정에서 알림이 허용돼 있는지도 확인해 주세요.\n' + U;
+    if (r === 'miss') return '[러너] 기사앱 알림이 휴대폰에 도착하지 않고 있습니다. 아래 주소로 기사앱을 한 번 열어 주시고, 휴대폰 설정의 배터리(절전)에서 기사앱(크롬 · 사파리)을 절전 제외로 바꿔 주세요.\n' + U;
+    return '[러너] 휴대폰 알림이 꺼져 있어 배차 · 품앗이 알림을 못 받고 계십니다. 아래 주소로 기사앱을 열고 「알림 켜기」를 눌러 허용해 주세요.\n' + U + (r === 'none' && !(f && f.i) ? '\n(아이폰은 사파리로 열고 공유 → 홈 화면에 추가 → 그 아이콘으로 열어 주세요)' : '');
+  }
+  const PFG = { busy: {} };
+  const pfOf = (id) => { const r = all.find((x) => x.id === id); return r && r.pushFlag ? r.pushFlag : null; }; // (S735) 알림 기록 화면에도 안내 단추 (명단을 불러온 뒤)
+  function pfGuide(id) {
+    const r = all.find((x) => x.id === id); if (!r || !r.pushFlag) return toast('기사 명단을 새로 불러와 주세요.');
+    if (PFG.busy[id]) return;
+    const tel = String(r.phone || '').replace(/[^\d+]/g, ''), txt = pfText(r.pushFlag), mob = pfMobile();
+    if (mob && !tel) return toast(r.name + ' 기사님의 전화번호가 없습니다.');
+    if (r.pushFlag.g && pfAgo(r.pushFlag.g) === '오늘' && !confirm(r.name + ' 기사님께 오늘 이미 안내했습니다' + (r.pushFlag.gb ? ' (' + r.pushFlag.gb + ')' : '') + '. 다시 보낼까요?')) return;
+    const mark = () => {
+      PFG.busy[id] = 1;
+      api('adm_pushGuide', id).then((x) => {
+        if (!x || !x.ok) return toast((x && x.msg) || '안내 기록을 남기지 못했습니다.');
+        r.pushFlag.g = x.at; r.pushFlag.gb = x.by; renderRows();
+        const pc = $('#alPush'); if (pc && pc.dataset.d === id) pc.innerHTML = alPushHtml(id);
+      }).catch(() => {}).finally(() => { delete PFG.busy[id]; });
+    };
+    if (mob) { location.href = 'sms:' + tel + '?&body=' + encodeURIComponent(txt); mark(); return; }
+    const all2 = (tel ? tel + '\n' : '') + txt, done = () => { toast(r.name + ' 기사님 번호와 안내 문구를 복사했습니다.'); mark(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(all2).then(done).catch(() => upCopyFallback(all2, done)); else upCopyFallback(all2, done);
+  }
+  // (S735) 대시보드 「휴대폰 알림 점검」 → 기사 명단의 🔕 알림 탭
+  function pfList() {
+    filter = PF_TAB; tfilter = ''; wfilter = ''; const q = $('#q'); if (q) q.value = '';
+    navGo('drivers'); if (all.length) { renderTTabs(); renderWTabs(); renderTabs(); renderRows(); }
+  }
   let all = [], counts = {}, filter = '전체', tfilter = '', wfilter = '', selectedId = '';
   function loadList(keepSel) {
     // 이미 받은 목록이 있으면 그대로 두고 뒤에서 새로 받는다 (메뉴를 누를 때마다 빈 화면으로 기다리지 않게) · 처음이면 이 창에 보관해 둔 것부터
@@ -4622,7 +4658,7 @@
   function renderTabs() {
     renderTTabs(); renderWTabs();
     const items = [['전체', counts.all || 0]].concat(STATUSES.map((s) => [s, counts[s] || 0]));
-    const pfN = all.filter((r) => r.pushFlag).length; if (filter === PF_TAB && !pfN) filter = '전체'; // (S723) 알림 못 받는 기사 모아 보기 (0명이면 안 보임)
+    const pfN = all.filter((r) => r.pushFlag).length; if (filter === PF_TAB && !pfN && all.length) filter = '전체'; // (S723) 알림 못 받는 기사 모아 보기 (0명이면 안 보임)
     $('#tabs').innerHTML = items.map(([k, n]) =>
       '<button class="tab' + (k === filter ? ' on' : '') + (k === '승인대기' && n ? ' alert' : '') + '" data-f="' + k + '">' + k + '<b>' + n + '</b></button>').join('') +
       (pfN ? '<button class="tab pf-tab' + (filter === PF_TAB ? ' on' : '') + '" data-f="' + PF_TAB + '" aria-label="알림 못 받는 기사 ' + pfN + '명"><span aria-hidden="true">🔕</span> 알림<b>' + pfN + '</b></button>' : '');
@@ -4694,7 +4730,7 @@
       const dots = docKeys(r).map((k) => '<i class="dot' + (r.docs[k] ? ' on' : '') + '" title="' + DOCS[k] + '"></i>').join(' ');
       const tags = (r.mustChange ? '<span class="tag">비번 변경 전</span>' : '') + (!r.hasPw && r.loginId ? '<span class="tag">비밀번호 없음</span>' : '') + (!r.loginId ? '<span class="tag gray">앱 미사용</span>' : '');
       const pfOff = !!r.pushFlag && r.pushFlag.k === 'off', pfLb = pfOff ? '알림 못 받음' : '알림 미도착';
-      const pfTag = r.pushFlag ? ' <button type="button" class="tag pf-tag ' + (pfOff ? 'pf-off' : 'pf-miss') + '" data-pfgo="' + esc(r.id) + '" title="' + esc(r.pushFlag.t || '') + '" aria-label="' + esc(r.name + ' ' + pfLb + ' · ' + (r.pushFlag.t || '') + ' · 휴대폰 알림 기록 보기') + '"><span aria-hidden="true">🔕</span> ' + pfLb + '</button>' : ''; // (S723) 이름 옆 (맨 끝 칸은 표를 옆으로 밀어야 보여서)
+      const pfTag = r.pushFlag ? ' <button type="button" class="tag pf-tag ' + (pfOff ? 'pf-off' : 'pf-miss') + '" data-pfgo="' + esc(r.id) + '" title="' + esc(r.pushFlag.t || '') + '" aria-label="' + esc(r.name + ' ' + pfLb + ' · ' + (r.pushFlag.t || '') + ' · 휴대폰 알림 기록 보기') + '"><span aria-hidden="true">🔕</span> ' + pfLb + '</button>' + (r.pushFlag.g ? ' <small class="pf-g" title="' + esc('알림 켜기 안내 ' + r.pushFlag.g + (r.pushFlag.gb ? ' · ' + r.pushFlag.gb : '')) + '">' + pfAgo(r.pushFlag.g) + ' 안내</small>' : '') + (filter === PF_TAB ? ' <button type="button" class="btn sm ghost pf-msg" data-pfmsg="' + esc(r.id) + '" aria-label="' + esc(r.name + ' 알림 켜기 안내 ' + (pfMobile() ? '문자' : '복사')) + '">✉ ' + (pfMobile() ? '문자' : '복사') + '</button>' : '') : ''; // (S735) 안내 보낸 때 · 🔕 알림 탭에서만 안내 단추 · (S723) 이름 옆 (맨 끝 칸은 표를 옆으로 밀어야 보여서)
       return '<tr data-id="' + esc(r.id) + '"' + (r.id === selectedId ? ' class="sel"' : '') + '>' +
         '<td class="ck"><input type="checkbox" data-dck="' + esc(r.id) + '"' + (dsel.has(r.id) ? ' checked' : '') + ' aria-label="선택"></td>' +
         '<td class="dnm"><b>' + esc(r.name) + '</b>' + pfTag + (r.subOf ? ' <span class="badge subb" title="' + esc(r.subOf) + ' 기사님의 서브아이디">' + esc(r.subOf) + '의 서브</span>' : '') + '</td>' +
@@ -4713,6 +4749,7 @@
   $('#rows').addEventListener('click', (e) => {
     const cpb = e.target.closest('.dcopy'); // (S198) 쿠팡플렉스 아이디 복사
     if (cpb) { const v = cpb.dataset.cpid || '', done = () => toast('아이디 「' + v + '」 를 복사했습니다.'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done).catch(() => upCopyFallback(v, done)); else upCopyFallback(v, done); return; }
+    const pmb = e.target.closest('[data-pfmsg]'); if (pmb) { pfGuide(pmb.dataset.pfmsg); return; } // (S735) 알림 켜기 안내
     const pfb = e.target.closest('[data-pfgo]'); if (pfb) { pfGo(pfb.dataset.pfgo); return; } // (S723) 알림 태그 → 앱확인 › 기사별 보기 › 🔔 휴대폰 알림 기록
     if (e.target.closest('td.ck') || e.target.closest('.dtel')) return; // 체크박스 칸은 선택만 · 전화번호는 전화 걸기
     const tr = e.target.closest('tr[data-id]'); if (tr && tr.dataset.id) openDrawer(tr.dataset.id);
@@ -5774,7 +5811,7 @@
     if (mTabOf() === 'mng' && mMng !== currentView) { mMng = currentView; try { localStorage.setItem('runner.m.mng', mMng); } catch (e) { /* 무시 */ } }
   }
   function mMoreShow(on) { $('#mMore').classList.toggle('hidden', !on); if (on) { $('#mMore').scrollTop = 0; $('#mmMe').textContent = ($('#meName').textContent || '') + ($('#updNo').textContent || ''); } mTabSync(); }
-  const navGo = (v, stGo) => { if (v === 'perf' || v === 'sla') return switchView(v); /* 수행률 · SLA = 노선관리 안의 탭 */ const a = $$('.nav a[data-view="' + v + '"]').find((x) => (x.dataset.stGo || '') === (stGo || '')); if (a) return a.click();
+  const navGo = (v, stGo) => { if (v === 'drvpf') return pfList(); /* (S735) 대시보드 → 명단 🔕 알림 탭 */ if (v === 'perf' || v === 'sla') return switchView(v); /* 수행률 · SLA = 노선관리 안의 탭 */ const a = $$('.nav a[data-view="' + v + '"]').find((x) => (x.dataset.stGo || '') === (stGo || '')); if (a) return a.click();
     // (S152) 메뉴 줄을 합친 화면 (발행 체크 = 세금계산서 안 탭 · 매입·매출 = 정산관리 안 탭): 줄이 없어도 그 화면으로
     if (v === 'settle' && stGo) { if (currentView !== 'settle') switchView('settle'); try { if ((STX.tab === 'pnl') !== (stGo === 'pnl')) stShowTab(stGo); } catch (e) { /* 아직 준비 전 */ } return; }
     if ($('#view-' + v)) switchView(v); };
@@ -11475,7 +11512,7 @@
     const t = (v) => esc(String(v || '').slice(5, 16).replace('-', '/'));
     const dv = d.devs.length ? d.devs.map((v) => esc(v.device + (v.model ? ' ' + v.model : '')) + ' <small>' + (v.lastOk ? '마지막 전송 ' + t(v.lastOk) : '등록 ' + t(v.createdAt)) + '</small>').join(' · ') : '<b style="color:#d9480f">등록된 기기 없음</b> <small>(앱에서 알림을 켜야 받음)</small>';
     const st = (r) => r.why ? '<span class="al-no">' + (/^없어진 기기/.test(r.res || '') ? '없어진 기기' : '안 보냄') + '<small>' + esc(r.why) + '</small></span>' : r.clk ? '<span class="al-ok">누름<small>' + t(r.clk) + '</small></span>' : r.rcv ? '<span class="al-ok">폰 도착<small>' + esc(t(r.rcv) + (/앱 화면/.test(r.rcv) ? ' 앱 화면' : '')) + '</small></span>' : /^성공/.test(r.res) ? '<span>보냄 · 성공<small>폰 도착 신호 없음</small></span>' : '<span class="al-no">' + esc(r.res || '-') + '</span>';
-    return '<div class="al-row"><span class="tx"><b>🔔 휴대폰 알림 기록 <small>(최근 7일 · ' + d.rows.length + '건)</small></b><small>기기: ' + dv + '</small></span><span class="v"><button type="button" class="btn sm ghost" data-alptest="' + esc(id) + '">시험 알림 보내기</button></span></div>' +
+    return '<div class="al-row"><span class="tx"><b>🔔 휴대폰 알림 기록 <small>(최근 7일 · ' + d.rows.length + '건)</small></b><small>기기: ' + dv + '</small></span><span class="v"><button type="button" class="btn sm ghost" data-alptest="' + esc(id) + '">시험 알림 보내기</button>' + (pfOf(id) ? '<button type="button" class="btn sm ghost pf-msg" data-pfmsg="' + esc(id) + '">✉ 알림 켜기 안내 ' + (pfMobile() ? '문자' : '복사') + '</button>' + (pfOf(id).g ? '<small class="pf-g">' + pfAgo(pfOf(id).g) + ' 안내</small>' : '') : '') + '</span></div>' +
       (d.rows.length ? d.rows.slice(0, 20).map((r) => '<div class="al-row"><span class="tx"><b>' + esc(r.title || r.kind) + '</b><small>' + t(r.at) + ' · ' + esc(r.res || '') + (r.devs ? ' · 기기 ' + r.devs + '대' : '') + '</small></span><span class="v">' + st(r) + '</span></div>').join('') : '<div class="al-row"><span class="tx"><small>최근 7일 보낸 휴대폰 알림이 없습니다.</small></span></div>');
   }
   function alPushFail(id) { const pc = $('#alPush'); if (pc && pc.dataset.d === id && !PL.by[id]) waitFail('#alPush'); } /* (S583) */
@@ -11508,6 +11545,7 @@
   $('#alBody').addEventListener('click', (e) => {
     if (e.target.id === 'alPvBtn') return pvOpen($('#alPvSel').value, e.target);
     const pb = e.target.closest('[data-alpv]'); if (pb) return pvOpen(pb.dataset.alpv, pb);
+    const pgb = e.target.closest('[data-pfmsg]'); if (pgb) { pfGuide(pgb.dataset.pfmsg); return; } // (S735)
     const ptb = e.target.closest('[data-alptest]'); if (ptb) { ptb.disabled = true; ptb.textContent = '보내는 중…'; return api('adm_pushCheck', ptb.dataset.alptest).then((r) => { const T = (r && r.test) || []; toast(!r || !r.ok ? ((r && r.msg) || '실패') : !T.length ? '등록된 기기가 없어 못 보냈습니다.' : T.filter((x) => x.code === 200).length + ' / ' + T.length + '대에 시험 알림을 보냈습니다. 20초쯤 뒤 아래 기록에 기기별로 「폰 도착」이 찍히는지 보세요.' + (T.some((x) => x.gone) ? ' 없어진 기기 ' + T.filter((x) => x.gone).length + '대는 목록에서 지웠습니다 (기사앱을 다시 열면 새로 등록).' : '')); alPushLoad(ptb.dataset.alptest, true); const tid = ptb.dataset.alptest; [12000, 25000].forEach((ms) => setTimeout(() => alPushLoad(tid, true), ms)); }).catch(() => toast('보내지 못했습니다.')).finally(() => { ptb.disabled = false; ptb.textContent = '시험 알림 보내기'; }); }
     const s = e.target.closest('[data-alsel]'); if (s) { AL.sel = AL.sel === s.dataset.alsel ? '' : s.dataset.alsel; return alRender(); }
     const mb = e.target.closest('[data-almenu]'); if (mb) { AL.menu = mb.dataset.almenu; AL.open = ''; return alRender(); }
