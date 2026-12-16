@@ -343,12 +343,16 @@ public class MainActivity extends Activity {
             if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; }
             if (k < 1 || k > RunnerApp.SND_N) return;
             int id = getResources().getIdentifier("snd" + k + (urgent ? "_u" : "_n"), "raw", getPackageName()); if (id == 0) return;
-            android.media.MediaPlayer mp = new android.media.MediaPlayer();
-            mp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(id); if (fd == null) return;
-            try { mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength()); } finally { fd.close(); }
-            mp.setOnCompletionListener(m -> { try { m.release(); } catch (Exception e) { /* 무시 */ } if (sndMp == m) sndMp = null; });
-            mp.prepare(); mp.start(); sndMp = mp;
+            final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            try {
+                mp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                try { mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength()); } finally { fd.close(); }
+                mp.setOnCompletionListener(m -> { try { m.release(); } catch (Exception e) { /* 무시 */ } if (sndMp == m) sndMp = null; });
+                mp.setOnErrorListener((m, w, x) -> { try { m.release(); } catch (Exception e) { /* 무시 */ } if (sndMp == m) sndMp = null; return true; });
+                mp.setOnPreparedListener(m -> { try { if (sndMp == m) m.start(); } catch (Exception e) { /* 무시 */ } });
+                sndMp = mp; mp.prepareAsync();
+            } catch (Exception e) { try { mp.release(); } catch (Exception e2) { /* 무시 */ } if (sndMp == mp) sndMp = null; }
         } catch (Exception e) { /* 무시 */ }
     }
     /* (0.5) 예전 홈 화면 앱(러너S · 크롬/삼성 인터넷이 만든 것)이 남아 있으면 지우기 창 — 아이콘이 둘이 되지 않게 */
@@ -375,7 +379,7 @@ public class MainActivity extends Activity {
                     .setOnCancelListener(d -> oldLater = System.currentTimeMillis() + 86400000L).show();
         } catch (Exception e) { /* 무시 */ }
     }
-    @Override protected void onPause() { super.onPause(); FRONT = false; }
+    @Override protected void onPause() { super.onPause(); FRONT = false; if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
     @Override protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= 33 && backCb != null) try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); } catch (Exception e) { /* 무시 */ }

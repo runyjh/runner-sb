@@ -41,7 +41,7 @@ JSON.stringify(out);`);
   ok(!(await hid(A.q, '#sndPop')) && L.length === 6 && L[0][1] === 'true' && L.filter((x) => x[1] === 'true').length === 1, '4 창이 열리고 6가지 · 지금 것만 선택 표시 ' + JSON.stringify(L));
   await A.q.evaluate(() => { window.__nat.length = 0; document.querySelector('#sndList button[data-snd="4"]').click(); }); await A.q.waitForTimeout(400);
   const N = await A.q.evaluate(() => window.__nat);
-  ok(JSON.stringify(N) === JSON.stringify([['sndPlay', { k: 4 }], ['snd', { k: 4 }]]), '5 누르면 앱에 들려 주기 + 바꾸기 요청 ' + JSON.stringify(N));
+  ok(JSON.stringify(N.slice(0, 2)) === JSON.stringify([['sndPlay', { k: 4 }], ['snd', { k: 4 }]]) && N.some((x) => x[0] === 'state'), '5 누르면 앱에 들려 주기 + 바꾸기 요청 ' + JSON.stringify(N));
   ok((await A.q.evaluate(() => document.querySelector('#sndList [aria-checked="true"]').dataset.snd)) === '4' && (await A.q.evaluate(() => document.getElementById('mySndNow').textContent)) === '남자 러너왔숑', '6 선택 표시와 이름이 바뀜');
   await A.q.evaluate(() => { window.__sndFail = true; document.querySelector('#sndList button[data-snd="2"]').click(); }); await A.q.waitForTimeout(400);
   ok((await A.q.evaluate(() => document.querySelector('#sndList [aria-checked="true"]').dataset.snd)) === '4', '7 앱이 못 바꾸면 선택 표시는 그대로');

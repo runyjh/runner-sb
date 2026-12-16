@@ -83,6 +83,7 @@ public class RunnerApp extends Application {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             for (String id : ch == null ? new String[]{CH_URGENT, CH_NORMAL} : new String[]{ch}) {
                 NotificationChannel x = nm == null ? null : nm.getNotificationChannel(id);
+                if (nm != null && x == null) return false; // 칸이 없으면 알림이 안 뜸
                 if (x != null && x.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
             }
             return true;
@@ -104,17 +105,16 @@ public class RunnerApp extends Application {
         return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + c.getPackageName() + "/raw/" + name);
     }
 
-    static void makeChannels(Context c) {
+    static synchronized void makeChannels(Context c) { // 새 칸을 먼저 만들고 → 번호를 바꾸고 → 예전 칸을 지움 (그 사이에 온 알림이 없는 칸으로 가지 않게)
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
         final int k = snd(c);
-        CH_URGENT = "runner_urgent_s" + k; CH_NORMAL = "runner_normal_s" + k;
-        try { for (NotificationChannel o : nm.getNotificationChannels()) { String id = o.getId(); if (id != null && id.startsWith("runner_") && !id.equals(CH_URGENT) && !id.equals(CH_NORMAL)) nm.deleteNotificationChannel(id); } } catch (Exception e) { /* 무시 */ } // 소리를 바꾸면 칸 번호를 올림 → 예전 칸은 지움
+        final String cu = "runner_urgent_s" + k, cn = "runner_normal_s" + k;
         AudioAttributes aa = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
 
-        NotificationChannel u = new NotificationChannel(CH_URGENT, c.getString(R.string.ch_urgent), NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel u = new NotificationChannel(cu, c.getString(R.string.ch_urgent), NotificationManager.IMPORTANCE_HIGH);
         u.setDescription(c.getString(R.string.ch_urgent_d));
         u.setSound(sound(c, "snd" + k + "_u"), aa);
         u.enableVibration(true);
@@ -125,7 +125,7 @@ public class RunnerApp extends Application {
         u.setShowBadge(true);
         nm.createNotificationChannel(u);
 
-        NotificationChannel n = new NotificationChannel(CH_NORMAL, c.getString(R.string.ch_normal), NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel n = new NotificationChannel(cn, c.getString(R.string.ch_normal), NotificationManager.IMPORTANCE_HIGH);
         n.setDescription(c.getString(R.string.ch_normal_d));
         n.setSound(sound(c, "snd" + k + "_n"), aa);
         n.enableVibration(true);
@@ -133,5 +133,7 @@ public class RunnerApp extends Application {
         n.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         n.setShowBadge(true);
         nm.createNotificationChannel(n);
+        CH_URGENT = cu; CH_NORMAL = cn;
+        try { for (NotificationChannel o : nm.getNotificationChannels()) { String id = o.getId(); if (id != null && id.startsWith("runner_") && !id.equals(CH_URGENT) && !id.equals(CH_NORMAL)) nm.deleteNotificationChannel(id); } } catch (Exception e) { /* 무시 */ } // 소리를 바꾸면 칸 번호를 올림 → 예전 칸은 지움
     }
 }
