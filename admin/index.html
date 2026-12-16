@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-cdfeee76","vat":1797388911427,"upd":"S727-2 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-564f9fa8","vat":1797389280920,"upd":"S727 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -10696,7 +10696,8 @@
         if (!r.ok) return toast(r.msg);
         toast(code + ' → ' + r.camp + ' 연결 · SLA ' + r.changed + '줄' + (r.skipped ? ' (겹쳐서 건너뜀 ' + r.skipped + ')' : ''));
         const c = (RT.camps || []).find((x) => x.id === cid); if (c) c.cpCode = code;
-        if (SL.pick) delete SL.pick[code];
+        if (SL.pick) Object.keys(SL.pick).forEach((k) => { if (k === code || SL.pick[k] === cid) delete SL.pick[k]; });
+        if (SL.f.camp === code) SL.f.camp = r.camp; /* (S727-3) 옛 코드로 걸러 두었으면 새 캠프 이름으로 */
         return loadSla(true).then(() => { rpRender(); });
       }).catch(() => {}).finally(() => { SL.busy = false; $$('[data-sllink]').forEach((x) => { x.disabled = false; }); });
     }
@@ -11974,10 +11975,11 @@
   /** (S727) 캠프 이름이 안 붙은 SLA 캠프코드 → 캠프 고르기 + [연결] (최근 주간 수행률 라우트로 추천) */
   function slaUnkHtml() {
     return (SL.unmapped || []).map((u) => {
-      const pk = (SL.pick || {})[u.code], sel = pk !== undefined ? pk : u.best ? u.best.id : '', hit = (id) => { const c = (u.cands || []).find((x) => x.id === id); return c ? c.hit : 0; };
+      const taken = new Set((SL.unmapped || []).filter((x) => x.linked && x.code !== u.code).map((x) => x.linked)), opts = (SL.linkCamps || []).filter((c) => !taken.has(c.id)); /* (S727-3) 다른 코드에 연결된 캠프는 빼고 */
+      const pk0 = (SL.pick || {})[u.code], pk = pk0 && opts.some((c) => c.id === pk0) ? pk0 : undefined, sel = pk !== undefined ? pk : u.best ? u.best.id : '', hit = (id) => { const c = (u.cands || []).find((x) => x.id === id); return c ? c.hit : 0; };
       return '<div class="sla-unk" data-slu="' + esc(u.code) + '"><b class="code">' + esc(u.code) + '</b> →' +
-        '<select class="inp" data-slsel="' + esc(u.code) + '" aria-label="' + esc(u.code) + ' 캠프"><option value="">캠프 고르기</option>' + (SL.linkCamps || []).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + (hit(c.id) ? ' · ' + hit(c.id) + '/' + u.routes.length : '') + '</option>').join('') + '</select>' +
-        '<span class="sub" data-slhit="' + esc(u.code) + '" title="' + esc(u.routes.join(', ')) + '">라우트 ' + (sel ? hit(sel) + '/' : '') + u.routes.length + '</span>' +
+        '<select class="inp" data-slsel="' + esc(u.code) + '" aria-label="' + esc(u.code) + ' 캠프"><option value="">캠프 고르기</option>' + opts.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + (hit(c.id) ? ' · ' + hit(c.id) + '/' + u.routes.length : '') + '</option>').join('') + '</select>' +
+        '<span class="sub" data-slhit="' + esc(u.code) + '" title="' + esc(u.routes.join(', ')) + '">라우트 ' + (sel ? hit(sel) + '/' : '') + u.routes.length + '</span>' + (u.dup ? '<span class="sub">겹침 ' + u.dup + '</span>' : '') +
         '<button type="button" class="btn sm" data-sllink="' + esc(u.code) + '">연결</button></div>';
     }).join('');
   }

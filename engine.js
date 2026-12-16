@@ -7268,9 +7268,9 @@ function adm_campSave(token, f) {
           if (pc !== nc || (nc && prev.name !== camp.name)) {
             if (pc && pc !== nc && !SLA_CAMP_DEFAULT[pc]) slaRelabel_(pc, pc);
             if (nc && nm && !SLA_CAMP_DEFAULT[nc]) slaRelabel_(nc, nm);
-            if (typeof rpfBump_ === 'function') rpfBump_();
           }
-        } catch (e) { softFail_('SLA 캠프 다시 맞추기 실패', e); }
+          if (typeof rpfBump_ === 'function') rpfBump_(); // (S727-3) 캠프 추가 · 이름 변경도 SLA 탭 후보 캐시를 새로
+        } catch (e) { softFail_('SLA 캠프 다시 맞추기 실패', e); throw e; } // (S727-3) 성공처럼 감추지 않음 (남은 줄은 SLA 탭 [연결] 로 이어서)
       }
       return {
         ok: true, camp: camp,
@@ -21561,9 +21561,9 @@ function slaUnmapped_(all, map) {
   all.forEach(function (o) {
     const cp = str_(o.cpCamp).toUpperCase();
     // 이름이 안 붙은 줄 (camp 가 코드 그대로). 이미 연결된 코드인데 남은 줄(중간에 끊김 등)도 다시 보여 줌 — 단, 새 이름 키가 이미 있는 겹친 줄은 뺌
-    if (!cp || SLA_CAMP_DEFAULT[cp] || str_(o.camp).toUpperCase() !== cp || o.code === '영업점') return;
-    if (map[cp] && keys[o.period + '|' + map[cp] + '|' + o.code]) return;
-    const b = by[cp] = by[cp] || { period: '', routes: {} };
+    if (!cp || !/^[A-Z0-9_]{1,12}$/.test(cp) || SLA_CAMP_DEFAULT[cp] || str_(o.camp).toUpperCase() !== cp || o.code === '영업점') return;
+    const b = by[cp] = by[cp] || { period: '', routes: {}, dup: 0 };
+    if (map[cp] && keys[o.period + '|' + map[cp] + '|' + o.code]) b.dup++; // (S727-3) 겹친 줄도 숨기지 않고 수만 셈
     if (o.period > b.period) { b.period = o.period; b.routes = {}; }
     if (o.period === b.period) b.routes[o.code] = 1;
   });
@@ -21572,13 +21572,14 @@ function slaUnmapped_(all, map) {
   const defNames = {}; Object.keys(SLA_CAMP_DEFAULT).forEach(function (k) { defNames[SLA_CAMP_DEFAULT[k]] = 1; });
   const camps = readAll_(SH.CAMPS).filter(function (c) { return c.id && c.name && !isStaffCamp_(c.name); })
     .map(function (c) { return { id: c.id, name: rpfCamp_(c.name), cp: str_(c.cpCode).toUpperCase() }; }).filter(function (c) { return c.name; });
-  const free = camps.filter(function (c) { return !c.cp && !defNames[c.name]; });
-  const perf = rpfAll_();
+  const perf = rpfAll_(), wkFrom = {};
+  perf.forEach(function (o) { if (o.from && (!wkFrom[o.week] || o.from < wkFrom[o.week])) wkFrom[o.week] = o.from; });
+  const wkAll = Object.keys(wkFrom).sort();
   const list = codes.map(function (cp) {
     const rs = Object.keys(by[cp].routes).sort(), pd = by[cp].period;
-    // 비교할 주: SLA 기간 끝 이전에 시작한 주 중 최근 4주 (없으면 그냥 최근 4주)
-    let wk = Object.keys(perf.reduce(function (m, o) { if (!o.from || o.from <= pd) m[o.week] = 1; return m; }, {})).sort().slice(-4);
-    if (!wk.length) wk = Object.keys(perf.reduce(function (m, o) { m[o.week] = 1; return m; }, {})).sort().slice(-4);
+    // 비교할 주: SLA 기간 끝 전 120일 안에 시작한 주 중 최근 4주 (없으면 추천 안 함)
+    const lo = ymd_(new Date(parseYmd_(pd).getTime() - 120 * 864e5));
+    const wk = wkAll.filter(function (w) { return wkFrom[w] <= pd && wkFrom[w] >= lo; }).slice(-4);
     const wset = {}; wk.forEach(function (w) { wset[w] = 1; });
     const at = {}; perf.forEach(function (o) { if (wset[o.week]) (at[o.camp] = at[o.camp] || {})[o.code] = 1; });
     // 모든 캠프와 비교 (이미 코드가 있는 캠프가 1등이면 추천 안 함) · 고를 수 있는 건 코드 없는 캠프 + 이 코드를 가진 캠프
@@ -21589,7 +21590,7 @@ function slaUnmapped_(all, map) {
     const strong = b && b.hit >= Math.max(2, Math.ceil(rs.length * 0.7)) && (!s2 || b.hit - s2.hit >= Math.max(1, Math.ceil(rs.length * 0.2)));
     const best = own ? { id: own.id, name: own.name, hit: (sc.filter(function (x) { return x.id === own.id; })[0] || {}).hit || 0 }
       : strong && !b.cp && !defNames[b.name] ? { id: b.id, name: b.name, hit: b.hit } : null;
-    return { code: cp, period: pd, routes: rs, best: best, linked: own ? own.id : '', cands: sc.filter(function (x) { return !x.cp || x.cp === cp; }).slice(0, 8).map(function (x) { return { id: x.id, hit: x.hit }; }) };
+    return { code: cp, period: pd, routes: rs, best: wk.length ? best : own ? best : null, linked: own ? own.id : '', dup: by[cp].dup, cands: sc.filter(function (x) { return (!x.cp && !defNames[x.name]) || x.cp === cp; }).map(function (x) { return { id: x.id, hit: x.hit }; }) };
   });
   const own = {}; list.forEach(function (u) { if (u.linked) own[u.linked] = 1; });
   return { list: list, camps: camps.filter(function (c) { return own[c.id] || (!c.cp && !defNames[c.name]); }).map(function (c) { return { id: c.id, name: c.name }; }) };
@@ -21599,7 +21600,9 @@ function adm_slaCampLink(token, p) {
   return run_(function () {
     const a = requireAdmin_(token);
     p = p || {};
-    const code = str_(p.code).trim().toUpperCase();
+    const raw = str_(p.code).trim();
+    if (!/^[A-Za-z0-9_]{1,12}$/.test(raw)) fail_('캠프코드를 확인해 주세요.');
+    const code = raw.toUpperCase();
     if (!/^[A-Z0-9_]{1,12}$/.test(code)) fail_('캠프코드를 확인해 주세요.'); // (S727-2) 고쳐 쓰지 않음 — 다른 코드를 건드리지 않게
     if (SLA_CAMP_DEFAULT[code]) fail_(code + ' 는 이미 ' + SLA_CAMP_DEFAULT[code] + ' 캠프 코드입니다.');
     const lock = scriptLock_();
