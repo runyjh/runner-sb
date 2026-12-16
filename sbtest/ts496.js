@@ -12,7 +12,9 @@ const r = s.J("api_pmGive('" + D1 + "', { date: '2026-12-05', codes: [], price: 
 ok(r && r.ok === false && r.code === 'LOW', '1 낮은 단가는 먼저 확인 (' + JSON.stringify(r).slice(0, 120) + ')');
 ok(/기본 단가 1,100원보다 낮습니다 \(1,000원\)\./.test(r.msg || ''), '2 맡기기 안내의 금액에 쉼표 — ' + r.msg);
 const r2 = s.J("api_pmGive('" + D1 + "', { date: '2026-12-05', codes: [], price: '900' })");
-ok(/\(900원\)/.test(r2.msg || ''), '3 세 자리 금액은 그대로 — ' + r2.msg);
+ok(r2.ok === false && r2.code !== 'LOW' && /1,000원보다 낮게 올릴 수 없어요/.test(r2.msg || '') && /900원/.test(r2.msg || ''), '3 (S745-6) 1,000원 아래는 막힘 · 확인으로 넘길 수 없음 — ' + r2.msg);
+const r3 = s.J("api_pmGive('" + D1 + "', { date: '2026-12-05', codes: [], price: '900', okLow: true })");
+ok(r3.ok === false && /1,000원보다 낮게/.test(r3.msg || ''), '3b (S745-6) okLow 로 다시 보내도 1,000원 아래는 막힘 — ' + r3.msg);
 const src = fs.readFileSync(path.join(process.argv[2], 'src', 'Pumasi.gs'), 'utf8');
 ok(!/낮습니다 \(' \+ (f\.price|price) \+ '원\)/.test(src), '4 예전 「일감 올리기」 쪽 안내도 쉼표 없이 붙이는 줄이 없음');
 ok(r && s.J("api_pmGive('" + D1 + "', { date: '2026-12-05', codes: [], price: '1000', okLow: true })").ok === true, '5 확인하고 다시 보내면 그대로 올라감');

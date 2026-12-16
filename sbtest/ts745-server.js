@@ -58,6 +58,7 @@ try {
   // 낮은 단가 안내: 숫자 없음
   out.low = pmLowPriceNote_(cA.id, '951A', 500);
   out.high = pmLowPriceNote_(cA.id, '951A', 5000);
+  out.min = pmBelowMinMsg_(900); out.pmMin = PM_MIN;
   // 정산 방식 원청단가
   out.modeDrv = err(function () { driverFields_({ stlMode: '원청단가' }, { title: '', driverType: '고정' }); });
   out.modeCeo = err(function () { driverFields_({ stlMode: '원청단가' }, { title: '대표' }); });
@@ -91,8 +92,9 @@ JSON.stringify(out);`);
   ok(a.pNormal.price === '900', '보통은 품앗이단가 900: ' + a.pNormal.price);
   ok(a.pStaff.price === '990', '직함자는 다른 캠프도: ' + a.pStaff.price);
   ok(a.pWork.price === '990', '스케줄 출근 캠프도: ' + a.pWork.price);
-  ok(/낮습니다/.test(a.low) && !/850|800/.test(a.low), '낮은 단가 안내에 노선 단가 숫자 없음: ' + a.low);
-  ok(/두 배/.test(a.high) && !/850|800/.test(a.high), '높은 단가 안내에도 숫자 없음');
+  ok(a.low === '', '(S745-6) 노선 단가와 견주는 낮은 단가 안내 없음: ' + a.low);
+  ok(/너무 높습니다/.test(a.high) && !/850|800|1,100/.test(a.high), '(S745-6) 너무 높은 단가 확인만 · 노선 단가 숫자 없음: ' + a.high);
+  ok(a.min === '건당 단가 900원: 1,000원보다 낮게 올릴 수 없어요.' && a.pmMin === 1000, '(S745-6) 최저 1,000원 안내: ' + a.min);
   ok(/대표/.test(a.modeDrv), '기사에게 원청단가 정산 방식 막음');
   ok(a.modeCeo === '', '대표는 됨');
   ok(/대표/.test(a.titleOff), '원청단가 정산인 대표의 직함을 빼면 막음');
