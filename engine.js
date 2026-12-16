@@ -12033,7 +12033,7 @@ function einvRows_(month) {
       // 역발행 대상(기사 정보 '세금계산서 역발행' 지정) 기사만 역발행 계산서로 인정. 아니면 기사 본인 발행으로 체크
       const t0 = ti[d.id] || (d.ownerId && ti[d.ownerId]) || null, t = t0 && stlYes_(o.tiOn) ? t0 : null;
       return {
-        acct: d.id, driverId: d.ownerId || '', name: d.name, vendor: d.vendor || '', bizNo: d.bizNo || '', bizName: d.bizName || '',
+        acct: d.id, driverId: d.ownerId || '', name: d.name, vendor: d.vendor || '', bizNo: d.bizNo || '', bizName: d.bizName || '', ceo: str_(d.vendor ? (d.bizCeo || '') : (o.bizCeo || o.name || d.name)), // (S739) 대표자 (비면 명의자 이름)
         supply: d.supply, tax: d.tax, total: d.invoice, tiOn: stlYes_(o.tiOn),
         ti: t ? { total: t.total, n: t.n, nts: t.nts, date: t.date, base: (!ti[d.id] && d.ownerId && own[d.ownerId]) || d.invoice } : null, tiIgnored: t0 && !t ? t0.n : 0,
         done: docYn_(c.done), date: c.date || '', approvalNo: c.approvalNo || '', memo: c.memo || '', by: c.by || '', at: c.at || '',
@@ -15998,7 +15998,14 @@ function ncStatus_() {
   return { ok: true, keys: !!(k.id && k.secret), idSet: !!k.id, secretSet: !!k.secret, connected: !!props_()[NC.RT], info: info, log: log.map(function (x) { return Object.assign({}, x, { k: ncLogKey_(x) }); }) }; // (S736) k = 지우기용 열쇠
 }
 /** (S736) 최근 기록 지우기: keys = 지울 기록의 열쇠(ncLogKey_) 목록 · all = 모두 지우기 → 남은 상태 */
-function ncLogKey_(x) { x = x || {}; return [x.at, x.ad, x.subject, x.ok ? 1 : 0, x.url, String(x.err || '').slice(0, 60)].map(function (v) { return String(v == null ? '' : v); }).join('|'); }
+// (S738) 열쇠는 짧은 영문·숫자 지문으로 — 예전엔 글자를 그대로 이어 붙여 네이버 오류문의 줄바꿈(\r\n)이 화면 속성에서 \n 으로 바뀌어 짝이 안 맞았음
+function ncLogKey_(x) {
+  x = x || {};
+  const s = JSON.stringify([x.at, x.ad, x.club, x.menu, x.subject, x.ok ? 1 : 0, x.url, x.err, x.test ? 1 : 0].map(function (v) { return String(v == null ? '' : v); }));
+  let h1 = 0x811c9dc5, h2 = 0x9747b28c;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822507) >>> 0; }
+  return 'k' + h1.toString(36) + h2.toString(36) + s.length.toString(36);
+}
 function adm_ncLogDel(token, keys, all) {
   return run_(function () {
     const a = requireAdmin_(token), lock = scriptLock_();
@@ -27671,12 +27678,14 @@ function stlTaxCheck_(token, month, rows, dry) {
     if (!rows.length || rows.length > 3000) fail_('홈택스 엑셀에서 계산서 줄을 찾지 못했습니다.');
     const r = stlResult_(month, false), D = stlDrivers_(), V = stlVendors_();
     const norm = function (v) { return str_(v).replace(/[^0-9]/g, ''); };
-    const nm = function (v) { return str_(v).replace(/\s*\(.*\)\s*$/, '').replace(/\s+/g, ''); };
+    const nm = function (v) { return str_(v).replace(/\s*\(.*\)\s*$/, '').replace(/\s+/g, '').toUpperCase(); }; // (S739) 영문 대표자(JIN YONGHU 등)는 대소문자 · 띄어쓰기 무시
     const byBiz = {}, byName = {};
     const targets = (r.summary.drivers || []).filter(function (d) { return !d.ceo && d.invoice > 0; }).map(function (d) {
       const vv = d.vendor ? V.by[stlVendorKey_(d.vendor)] : null, o = vv ? {} : (D.byId[d.ownerId] || {});
       const biz = norm(vv ? vv.bizNo : (o.bizNo || d.bizNo));
-      const t = { id: d.id, name: d.name, invoice: d.invoice, biz: biz, names: [nm(d.name), nm(vv ? vv.name : o.name), nm(vv ? vv.ceo : o.bizCeo), nm(o.bizName)].filter(Boolean), hits: [] };
+      // (S739) 대표자 · 상호 (화면에 같이 보여 주고 홈택스 엑셀의 상호 · 대표자와 대조) · 대표자가 비면 명의자 이름
+      const ceo = str_(vv ? vv.ceo : (o.bizCeo || o.name || d.name)), co = str_(vv ? vv.name : (o.bizName || d.bizName));
+      const t = { id: d.id, name: d.name, invoice: d.invoice, biz: biz, ceo: ceo, co: co, names: [nm(d.name), nm(vv ? vv.name : o.name), nm(ceo), nm(co)].filter(Boolean).filter(function (v, i, arr) { return arr.indexOf(v) === i; }), hits: [] };
       if (biz) (byBiz[biz] = byBiz[biz] || []).push(t);
       t.names.forEach(function (n) { (byName[n] = byName[n] || []).push(t); });
       return t;
@@ -27684,12 +27693,17 @@ function stlTaxCheck_(token, month, rows, dry) {
     const used = [], unmatched = [];
     rows.forEach(function (x) {
       const biz = norm(x.bizNo), tot = stlNum_(x.total);
-      let c = biz && byBiz[biz] ? byBiz[biz] : [];
-      if (!c.length) { const n1 = nm(x.ceo), n2 = nm(x.co); c = (byName[n1] || []).concat(byName[n2] || []).filter(function (t, i, arr) { return arr.indexOf(t) === i; }); }
+      let c = biz && byBiz[biz] ? byBiz[biz] : [], how = c.length ? '사업자번호' : '';
+      if (!c.length) {
+        // (S739) 대표자 · 상호가 둘 다 맞는 기사 먼저 → 하나만 맞는 기사
+        const n1 = nm(x.ceo), n2 = nm(x.co), one = (byName[n1] || []).concat(byName[n2] || []).filter(function (t, i, arr) { return arr.indexOf(t) === i; });
+        const both = one.filter(function (t) { return n1 && n2 && t.names.indexOf(n1) >= 0 && t.names.indexOf(n2) >= 0; });
+        c = both.length ? both : one; how = c.length ? (both.length ? '대표자 · 상호' : (n1 && c[0].names.indexOf(n1) >= 0 ? '대표자' : '상호')) : '';
+      }
       if (c.length > 1) { const exact = c.filter(function (t) { return Math.abs(t.invoice - tot) <= 1; }); if (exact.length) c = exact; }
-      if (!c.length) { const amt = targets.filter(function (t) { return t.invoice === tot && !t.hits.length; }); if (amt.length === 1) c = amt; }
+      if (!c.length) { const amt = targets.filter(function (t) { return t.invoice === tot && !t.hits.length; }); if (amt.length === 1) { c = amt; how = '금액'; } }
       if (!c.length) { unmatched.push({ bizNo: x.bizNo, co: x.co, ceo: x.ceo, date: x.date, total: tot }); return; }
-      c[0].hits.push({ total: tot, date: str_(x.date), no: str_(x.approval) });
+      c[0].hits.push({ total: tot, date: str_(x.date), no: str_(x.approval), co: str_(x.co), ceo: str_(x.ceo), bizNo: str_(x.bizNo), how: how });
     });
     const out = [];
     targets.forEach(function (t) {
@@ -27697,7 +27711,7 @@ function stlTaxCheck_(token, month, rows, dry) {
       if (t.hits.length > 1) { const one = t.hits.filter(function (h) { return Math.abs(h.total - t.invoice) <= 1; }); if (one.length) t.hits = one.slice(0, 1); }
       const sum = t.hits.reduce(function (s0, h) { return s0 + h.total; }, 0), diff = sum - t.invoice;
       const st = !t.hits.length ? '미발행' : Math.abs(diff) === 0 ? '완료' : Math.abs(diff) <= 1 ? '완료(1원차)' : '금액다름';
-      out.push({ id: t.id, name: t.name, invoice: t.invoice, hometax: sum, diff: diff, n: t.hits.length, status: st, date: t.hits.map(function (h) { return h.date; }).sort().slice(-1)[0] || '', no: t.hits.map(function (h) { return h.no; }).join(' / '), biz: t.biz });
+      out.push({ id: t.id, name: t.name, invoice: t.invoice, hometax: sum, diff: diff, n: t.hits.length, status: st, date: t.hits.map(function (h) { return h.date; }).sort().slice(-1)[0] || '', no: t.hits.map(function (h) { return h.no; }).join(' / '), biz: t.biz, ceo: t.ceo, co: t.co, ht: t.hits.map(function (h) { return { co: h.co, ceo: h.ceo, bizNo: h.bizNo, how: h.how }; }) } /* (S739) ht = 짝지은 홈택스 계산서의 상호 · 대표자 · 사업자번호 · 무엇으로 짝지었나 */);
     });
     if (!dry) {
       const lock = scriptLock_(); lock.waitLock(20000);

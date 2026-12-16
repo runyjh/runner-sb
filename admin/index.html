@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1f1c568b","vat":1797399389760,"upd":"S737 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-130495eb","vat":1797405171209,"upd":"S737 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2728,7 +2728,7 @@
     <div class="rbulk hidden" id="evBulk"></div>
     <div class="table-wrap">
       <table class="dc-tb">
-        <thead><tr><th class="ck"><input type="checkbox" id="evAll" aria-label="보이는 줄 모두 선택"></th><th>기사</th><th>사업자번호 · 상호</th><th class="num">공급가액</th><th class="num">세액</th><th class="num">합계금액</th><th>발행 여부</th><th>발행일</th><th>승인번호</th><th>메모</th><th>처리</th></tr></thead>
+        <thead><tr><th class="ck"><input type="checkbox" id="evAll" aria-label="보이는 줄 모두 선택"></th><th>기사 <small class="sub" style="font-weight:500">상호 · 대표자</small></th><th>사업자번호</th><th class="num">공급가액</th><th class="num">세액</th><th class="num">합계금액</th><th>발행 여부</th><th>발행일</th><th>승인번호</th><th>메모</th><th>처리</th></tr></thead>
         <tbody id="evRows"></tbody>
       </table>
       <div class="empty hidden" id="evEmpty"></div>
@@ -6382,6 +6382,8 @@
       renderEinv();
     }).catch(() => { if (seq === EV.seq) loadFail('#evRows'); });
   }
+  // (S739) 기사 이름 아래 상호 · 대표자 (홈택스 엑셀의 상호 · 대표자와 같은 칸)
+  const evCoCeo = (x) => (x.bizName || x.ceo) ? '<div class="sub" style="font-size:12px;font-weight:500;white-space:normal">' + (x.bizName ? '<span title="상호">' + esc(x.bizName) + '</span>' : '<span style="color:#c2410c">상호 없음</span>') + ' · <span title="대표자">대표 ' + esc(x.ceo || '-') + '</span></div>' : '';
   function renderEinv() {
     const r = EV.info || {}, all = EV.rows;
     $('#evInfo').innerHTML = dMon(EV.month) + ' 정산서의 <b>합계금액</b>(세금계산서 금액)을 기사님이 러너 앞으로 전자세금계산서를 발행했는지 체크합니다. 작성일자 <b>' + esc(r.writeDate || '-') + '</b> · 발행 기한 <b>' + esc(r.due || '-') + '</b>' +
@@ -6396,14 +6398,14 @@
     $('#evTabs').innerHTML = tabs.map(([k, n]) => '<button class="tab' + (EV.tab === k ? ' on' : '') + '" data-evt="' + esc(k) + '">' + esc(k) + ' <b>' + n + '</b></button>').join('');
     const q = $('#evQ').value.trim().toLowerCase();
     const list = all.filter((x) => (EV.tab === '전체' || EV.keep.has(x.acct) || (EV.tab === '미발행' && evState(x) === 'no') || (EV.tab === '발행 완료' && x.done && !x.ti) || (EV.tab === '역발행' && x.ti) || (EV.tab === '금액 다름' && gap.includes(x))) &&
-      (!q || [x.name, x.bizNo, x.bizName, x.vendor, x.memo, x.approvalNo].join(' ').toLowerCase().includes(q)));
+      (!q || [x.name, x.bizNo, x.bizName, x.ceo, x.vendor, x.memo, x.approvalNo].join(' ').toLowerCase().includes(q)));
     $('#evCount').textContent = dMon(EV.month) + ' · ' + ok.length + '/' + all.length + '명 발행';
     $('#evRows').innerHTML = list.map((x) => {
       const st = evState(x), warn = evGap(x) ? '역발행 ' + dWon(x.ti.total) + '원 ≠ 정산 ' + dWon(x.ti.base || x.total) + '원' + (x.ti.base && x.ti.base !== x.total ? ' (명의자 합계)' : '') : x.done && x.savedTotal && x.savedTotal !== x.total ? '체크할 때 ' + dWon(x.savedTotal) + '원 → 지금 ' + dWon(x.total) + '원' : '';
       return '<tr data-acct="' + esc(x.acct) + '"' + (st !== 'no' ? ' class="done"' : '') + '>' +
         '<td class="ck"><input type="checkbox" data-evck="' + esc(x.acct) + '"' + (EV.sel.has(x.acct) ? ' checked' : '') + '></td>' +
-        '<td style="white-space:nowrap"><b>' + esc(x.name) + '</b>' + (x.vendor ? ' <span class="dc-tag">용차업체</span>' : '') + (x.tiIgnored ? ' <span class="dc-tag n" title="역발행 대상이 아니라서 세금계산서 역발행 메뉴에 있는 이 기사 계산서 ' + x.tiIgnored + '장은 체크에 쓰지 않습니다">역발행 대상 아님</span>' : '') + (x.tiOn && !x.ti ? ' <span class="dc-tag w" title="기사 정보에서 역발행 대상으로 되어 있지만 이 달 역발행 계산서가 없습니다">역발행 대상</span>' : '') + '</td>' +
-        '<td class="sm">' + esc(x.bizNo || '사업자번호 없음') + (x.bizName ? '<br>' + esc(x.bizName) : '') + '</td>' +
+        '<td style="white-space:nowrap"><b>' + esc(x.name) + '</b>' + (x.vendor ? ' <span class="dc-tag">용차업체</span>' : '') + (x.tiIgnored ? ' <span class="dc-tag n" title="역발행 대상이 아니라서 세금계산서 역발행 메뉴에 있는 이 기사 계산서 ' + x.tiIgnored + '장은 체크에 쓰지 않습니다">역발행 대상 아님</span>' : '') + (x.tiOn && !x.ti ? ' <span class="dc-tag w" title="기사 정보에서 역발행 대상으로 되어 있지만 이 달 역발행 계산서가 없습니다">역발행 대상</span>' : '') + '' + evCoCeo(x) + '</td>' +
+        '<td class="sm">' + esc(x.bizNo || '사업자번호 없음') + '</td>' + // (S739) 상호 · 대표자는 기사 이름 아래로
         '<td class="num">' + dWon(x.supply) + '</td><td class="num">' + dWon(x.tax) + '</td><td class="num"><b>' + dWon(x.total) + '</b>' + (warn ? '<div style="color:#c2410c;font-size:11.5px;font-weight:700">⚠ ' + esc(warn) + '</div>' : '') +
           (evGap(x) ? (x.ti.nts ? '<div class="sm" style="font-size:11px">국세청 등록됨 → 수정세금계산서 필요</div>' : '<button type="button" class="btn sm" data-evfix="' + esc(x.acct) + '" style="height:24px;padding:0 8px;font-size:11.5px;margin-top:3px" title="아직 국세청에 등록 안 한 역발행 계산서를 지금 정산 금액으로 다시 만듭니다">역발행을 정산 금액으로 고치기</button>') : '') + '</td>' +
         '<td>' + (st === 'ti' ? '<span class="dc-st ti" title="러너가 역발행한 계산서 ' + x.ti.n + '장 · ' + (x.ti.nts ? '국세청 등록' : '국세청 미등록') + '">역발행 ✓</span>' : '<button type="button" class="dc-st' + (st === 'done' ? ' on' : '') + '" data-evtog="' + esc(x.acct) + '">' + (st === 'done' ? '발행 완료' : '미발행') + '</button>') + '</td>' +
@@ -20059,6 +20061,13 @@
     if (!r.ok) return toast(r.msg);
     HT.r = r; htRender(r, false);
   });
+  // (S739) 홈택스 대조 표: 우리 쪽 상호 · 대표자 / 짝지은 홈택스 계산서의 상호 · 대표자 (다르면 주황) · 무엇으로 짝지었나
+  const htN = (v) => String(v || '').replace(/\s*\(.*\)\s*$/, '').replace(/\s+/g, '').toUpperCase();
+  const htMine = (x) => '<div class="sub" style="font-size:12px">' + esc(x.co || '상호 없음') + ' · 대표 ' + esc(x.ceo || '-') + (x.biz ? '<br>' + esc(x.biz) : '') + '</div>';
+  const htTheirs = (x) => !(x.ht && x.ht.length) ? '<span class="sub">—</span>' : x.ht.map((h) => {
+    const bad = (v, mine) => htN(v) && htN(mine) && htN(v) !== htN(mine) ? ' style="color:#c2410c;font-weight:700" title="우리 쪽: ' + esc(mine) + '"' : '';
+    return '<div style="font-size:12.5px"><span' + bad(h.co, x.co) + '>' + esc(h.co || '-') + '</span> · 대표 <span' + bad(h.ceo, x.ceo) + '>' + esc(h.ceo || '-') + '</span>' + (h.how ? ' <span class="dc-tag n" title="이것으로 짝지음">' + esc(h.how) + '</span>' : '') + '</div>';
+  }).join('');
   function htRender(r, saved) {
     const n = r.n, st = (x) => /^완료$/.test(x.status) ? '<span style="color:var(--ok);font-weight:700">✓ 완료</span>' : /1원차/.test(x.status) ? '<span style="color:var(--ok)">✓ 완료 <small>(1원차)</small></span>' : x.status === '금액다름' ? '<span style="color:var(--danger);font-weight:700">금액다름</span>' : '<span style="color:var(--warn);font-weight:700">미발행</span>';
     const d = (v) => v ? '<span style="color:' + (v > 0 ? 'var(--brand)' : 'var(--danger)') + '">' + (v > 0 ? '+' : '') + wn(v) + '</span>' : '<span class="sub">0</span>';
@@ -20068,8 +20077,8 @@
       '<div class="kpi"><small>금액 다름</small><b' + (n.diff ? ' style="color:var(--danger)"' : '') + '>' + n.diff + '명</b><em>홈택스 합계금액 ≠ 발행 메뉴 합계금액</em></div>' +
       '<div class="kpi"><small>미발행</small><b' + (n.none ? ' style="color:var(--warn)"' : '') + '>' + n.none + '명</b><em>홈택스에 계산서 없음</em></div>' +
       '<div class="kpi"><small>홈택스 엑셀</small><b>' + n.hometax + '장</b><em>합계 ' + wn(n.hometaxSum) + (r.unmatched.length ? ' · <b style="color:var(--danger)">기사와 짝 없는 ' + r.unmatched.length + '장</b>' : '') + '</em></div></div>' +
-      '<div class="table-wrap"><table class="sttbl"><thead><tr><th>기사</th><th class="n">합계금액 (발행 메뉴)</th><th class="n">홈택스 합계금액</th><th class="n">차이</th><th>작성일자</th><th>판정</th></tr></thead><tbody>' +
-      r.rows.map((x) => '<tr><td><b>' + esc(x.name) + '</b></td><td class="n">' + wn(x.invoice) + '</td><td class="n">' + (x.n ? wn(x.hometax) : '<span class="sub">—</span>') + '</td><td class="n">' + (x.n ? d(x.diff) : '') + '</td><td class="sub">' + esc(x.date) + '</td><td>' + st(x) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<div class="table-wrap"><table class="sttbl"><thead><tr><th>기사 <small class="sub" style="font-weight:500">상호 · 대표자</small></th><th>홈택스 상호 · 대표자</th><th class="n">합계금액 (발행 메뉴)</th><th class="n">홈택스 합계금액</th><th class="n">차이</th><th>작성일자</th><th>판정</th></tr></thead><tbody>' +
+      r.rows.map((x) => '<tr><td><b>' + esc(x.name) + '</b>' + htMine(x) + '</td><td>' + htTheirs(x) + '</td><td class="n">' + wn(x.invoice) + '</td><td class="n">' + (x.n ? wn(x.hometax) : '<span class="sub">—</span>') + '</td><td class="n">' + (x.n ? d(x.diff) : '') + '</td><td class="sub">' + esc(x.date) + '</td><td>' + st(x) + '</td></tr>').join('') + '</tbody></table></div>' +
       (r.unmatched.length ? '<h4 style="margin:14px 0 6px;font-size:14px">기사와 짝이 없는 홈택스 계산서 ' + r.unmatched.length + '장 <small class="sub">— 사업자번호가 기사 정보에 없거나 이름이 다름 · 기사 정보관리에서 사업자번호를 채우면 다음 대조부터 짝이 맞음</small></h4><div class="table-wrap"><table class="sttbl"><thead><tr><th>작성일자</th><th>사업자번호</th><th>상호</th><th>대표자</th><th class="n">합계</th></tr></thead><tbody>' + r.unmatched.map((u) => '<tr><td>' + esc(u.date) + '</td><td>' + esc(u.bizNo) + '</td><td>' + esc(u.co) + '</td><td>' + esc(u.ceo) + '</td><td class="n">' + wn(u.total) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       '<p class="sub" style="font-size:12px;margin:10px 0 0">홈택스 엑셀의 <b>합계금액</b>과 이 메뉴의 <b>합계금액</b>만 비교합니다 · 누구 계산서인지는 사업자번호 → 대표자명·상호 → 합계금액이 똑같은 기사 순으로 찾음 · 같은 기사 여러 장은 금액이 맞는 한 장, 없으면 합산</p>';
     $('#htSave').classList.toggle('hidden', saved);

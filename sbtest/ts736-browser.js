@@ -1,4 +1,4 @@
-// S736 카페 모집광고 「최근 기록」 지우기 (한 줄 · 모두) — 로컬 시험 서버 server3.js (NC_KEYS=1)
+// S736 · S738(오류문 줄바꿈 · 이모지 제목) 카페 모집광고 「최근 기록」 지우기 (한 줄 · 모두) — 로컬 시험 서버 server3.js (NC_KEYS=1)
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src);
@@ -13,7 +13,7 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.addStyleTag({ content: '#instPop,.inst-pop{display:none!important}' }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
   await ev(p, `ncSetProps_({ NC_RT: encrypt_('nrt1'), NC_INFO: JSON.stringify({ name: '러너대표', at: '2026-12-16 12:00' }), NC_LOG: JSON.stringify([
     { at: '2026-12-16 12:45:10', ad: 'A1', adName: '강서1캠프 527B', board: '러너 모집 게시판', ok: true, url: 'https://cafe.naver.com/x/1' },
-    { at: '2026-12-16 12:45:05', ad: 'A1', adName: '강서1캠프 527B', board: '러너 모집 게시판', ok: false, err: '네이버 오류 403 / 999' },
+    { at: '2026-12-16 12:45:05', ad: 'A1', adName: '강서1캠프 527B', board: '러너 모집 게시판', ok: false, err: '네이버 오류 403 / 999 — {\\r\\n  "message": "x" }', subject: '🚚🚚퀵플렉스🔸강서1캠프🔸목동5단지 아파트🔸야간🔸고정기사님 모십니다‼️🚚🚚퀵플렉스🔸강서1캠프🔸목동'.slice(0, 60) },
     { at: '2026-12-16 12:41:00', ad: 'A2', adName: '삼성1캠프 204ABC', board: '러너 모집 게시판', ok: true, url: 'https://cafe.naver.com/x/2' }]) }); "ok"`);
   await p.waitForTimeout(3000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
   await p.evaluate(() => { const a = document.querySelector('[data-view="cafead"]'); if (a) a.click(); });

@@ -1,0 +1,20 @@
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index b73fd36..1b7c65e 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -70,7 +70,14 @@ function ncStatus_() {
+   return { ok: true, keys: !!(k.id && k.secret), idSet: !!k.id, secretSet: !!k.secret, connected: !!props_()[NC.RT], info: info, log: log.map(function (x) { return Object.assign({}, x, { k: ncLogKey_(x) }); }) }; // (S736) k = 지우기용 열쇠
+ }
+ /** (S736) 최근 기록 지우기: keys = 지울 기록의 열쇠(ncLogKey_) 목록 · all = 모두 지우기 → 남은 상태 */
+-function ncLogKey_(x) { x = x || {}; return [x.at, x.ad, x.subject, x.ok ? 1 : 0, x.url, String(x.err || '').slice(0, 60)].map(function (v) { return String(v == null ? '' : v); }).join('|'); }
++// (S738) 열쇠는 짧은 영문·숫자 지문으로 — 예전엔 글자를 그대로 이어 붙여 네이버 오류문의 줄바꿈(\r\n)이 화면 속성에서 \n 으로 바뀌어 짝이 안 맞았음
++function ncLogKey_(x) {
++  x = x || {};
++  const s = JSON.stringify([x.at, x.ad, x.club, x.menu, x.subject, x.ok ? 1 : 0, x.url, x.err, x.test ? 1 : 0].map(function (v) { return String(v == null ? '' : v); }));
++  let h1 = 0x811c9dc5, h2 = 0x9747b28c;
++  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822507) >>> 0; }
++  return 'k' + h1.toString(36) + h2.toString(36) + s.length.toString(36);
++}
+ function adm_ncLogDel(token, keys, all) {
+   return run_(function () {
+     const a = requireAdmin_(token), lock = scriptLock_();
