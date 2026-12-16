@@ -1,4 +1,4 @@
-// (S738) 모든 메뉴 글자 잘림 검사: 고르는 칸 · 입력 칸 · 단추 · 탭 · 표 머리글 · 라벨의 글자가 잘리는 곳이 없어야 한다
+// (S740) 모든 메뉴 글자 잘림 검사: 고르는 칸 · 입력 칸 · 단추 · 탭 · 표 머리글 · 라벨의 글자가 잘리는 곳이 없어야 한다
 //  PC 폭 1280 / 1440 / 1920 × 설정 › 화면 글자 크기 3단계(작게 · 보통 · 크게) — 메뉴마다 탭을 하나씩 눌러 가며 잰다 (+ 모든 창의 고정 글자)
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄운 뒤 실행 · OUT=<파일> 을 주면 찾은 것을 JSON 으로 저장
 const { chromium } = require('playwright');
@@ -79,10 +79,10 @@ function scanPage(rootSel) {
   for (const n of navs) {
     await p.evaluate((i) => { const a = document.querySelectorAll('.nav a[data-view]')[i]; if (a) a.click(); }, n.i); await p.waitForTimeout(1300);
     await measure(n.t, ROOT);
-    const tabs = await p.evaluate(() => { const L = [...document.querySelectorAll('[id^="view-"]:not(.hidden) .tab, [id^="view-"]:not(.hidden) .seg button, [id^="view-"]:not(.hidden) [data-step]')].filter((x) => x.getClientRects().length && !x.disabled); L.forEach((x, i) => x.setAttribute('data-ts738', i)); return L.map((x, i) => ({ i: i, t: x.textContent.trim().slice(0, 12), on: x.classList.contains('on') })); });
+    const tabs = await p.evaluate(() => { const L = [...document.querySelectorAll('[id^="view-"]:not(.hidden) .tab, [id^="view-"]:not(.hidden) .seg button, [id^="view-"]:not(.hidden) [data-step]')].filter((x) => x.getClientRects().length && !x.disabled); L.forEach((x, i) => x.setAttribute('data-ts740', i)); return L.map((x, i) => ({ i: i, t: x.textContent.trim().slice(0, 12), on: x.classList.contains('on') })); });
     for (const t of tabs) {
       if (t.on) continue;
-      const hit = await p.evaluate((i) => { const x = document.querySelector('[data-ts738="' + i + '"]'); if (!x || !x.getClientRects().length) return false; x.click(); return true; }, t.i); if (!hit) continue;
+      const hit = await p.evaluate((i) => { const x = document.querySelector('[data-ts740="' + i + '"]'); if (!x || !x.getClientRects().length) return false; x.click(); return true; }, t.i); if (!hit) continue;
       await p.waitForTimeout(900); await measure(n.t + ' › ' + t.t, ROOT);
     }
     await p.evaluate(() => document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden')));
@@ -94,7 +94,7 @@ function scanPage(rootSel) {
     await measure('창 ' + id, '#' + id);
     await p.evaluate((id) => document.getElementById(id).classList.add('hidden'), id);
   }
-  // (S738-2) 넓힌 칸: 내용이 짧아지면 다시 줄어듦 · 창 안에서는 창 밖으로 나가지 않음
+  // (S740-2) 넓힌 칸: 내용이 짧아지면 다시 줄어듦 · 창 안에서는 창 밖으로 나가지 않음
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.evaluate(() => document.querySelector('.nav a[data-view="sched"]').click()); await p.waitForTimeout(2500);
   const cw = () => p.evaluate(() => document.getElementById('sCamp').offsetWidth);

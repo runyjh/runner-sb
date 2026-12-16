@@ -25,7 +25,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const sv = await p.evaluate(() => { const e = document.querySelector('#sSave'), was = e.className, t = e.textContent; e.className = 'ssave err'; e.textContent = '저장 실패 · 다시 시도'; const fs = parseFloat(getComputedStyle(e).fontSize); e.className = was; e.textContent = t; return { fs, ok: parseFloat(getComputedStyle(e).fontSize), bf: getComputedStyle(e, '::before').content }; });
   ok(sv.fs >= 11 && sv.ok === 0 && /저장/.test(sv.bf), '3 저장 표시: 평소엔 「✓ 저장」 · 실패 글자는 그대로 크게');
   await p.setViewportSize({ width: 1366, height: 800 }); await p.waitForTimeout(500); const a2 = await m();
-  await p.setViewportSize({ width: 1600, height: 900 }); await p.waitForTimeout(500); const a3 = await m(); // (S738) 줄이는 폭이 1599 까지로 넓어짐
+  await p.setViewportSize({ width: 1600, height: 900 }); await p.waitForTimeout(500); const a3 = await m(); // (S740) 줄이는 폭이 1599 까지로 넓어짐
   ok(a2.h <= 44 && a3.h <= 44 && a3.up === '어드민 업로드' && a3.cnt, '4 1366px 한 줄 · 1600px 은 예전 그대로 (「' + a3.up + '」 · 건수 보임)');
   // ── 열 순서 처음대로
   await go('drivers');

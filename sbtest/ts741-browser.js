@@ -1,4 +1,4 @@
-// (S739) 직원 설정은 한 곳: 설정 › 매입·매출 설정의 「직원 (원천세)」 탭 없음 · 직원급여 › 👤 직원 설정은 그대로 (같은 표 stl_staff)
+// (S741) 직원 설정은 한 곳: 설정 › 매입·매출 설정의 「직원 (원천세)」 탭 없음 · 직원급여 › 👤 직원 설정은 그대로 (같은 표 stl_staff)
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄운 뒤 실행
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };

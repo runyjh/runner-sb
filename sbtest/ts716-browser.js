@@ -26,7 +26,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await go('sched', 4500);
   const m = () => p.evaluate(() => { const s = document.getElementById('view-sched'), st = s.querySelector('.stools'), vis = (e) => !!e && e.getClientRects().length > 0; return { h: Math.round(st.getBoundingClientRect().height), up: document.querySelector('#sUpload').innerText.trim(), basis: vis(document.querySelector('#sBasis')), all: ['#sMode', '#sPrev', '#sToday', '#sNext', '#sDate', '#sCamp', '#sQ', '#sUpload', '#cmOpen', '#sReload', '#sMoreWrap'].filter((q) => !vis(document.querySelector(q))).join(','), over: document.documentElement.scrollWidth > innerWidth + 2 }; });
   const w2 = await m();
-  ok(w2.h <= 44 && w2.up === '업로드' && !w2.basis, '4 2주 보기(1440px): 한 줄 · 「' + w2.up + '」 (S738: 1440 폭도 줄인 글자)');
+  ok(w2.h <= 44 && w2.up === '업로드' && !w2.basis, '4 2주 보기(1440px): 한 줄 · 「' + w2.up + '」 (S740: 1440 폭도 줄인 글자)');
   await p.click('#sMode [data-mode="month"]'); await p.waitForTimeout(4500);
   const mo = await m();
   ok(mo.h <= 44 && mo.basis && mo.all === '' && !mo.over, '5 한 달 보기(1440px): 기준 칸이 생겨도 한 줄 (높이 ' + mo.h + ') · 단추 모두 그대로 ' + mo.all);
