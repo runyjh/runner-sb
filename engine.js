@@ -7974,8 +7974,14 @@ function priceSaveCore_(a, campId, rows) {
         if (!o && x.seen) fail_(x.name + ' 단가가 다른 곳에서 지워졌습니다. 새로고침한 뒤 다시 해 주세요.');
         /* (S502) 수수료 % 가 걸린 줄의 원청단가만 지우면 수수료가 말없이 빠지던 것(전체 단가표) → 구분별 단가 화면처럼 안내로 막음 (줄을 통째로 비우는 것은 그대로 지움) */
         if (o && x.fee === undefined && rpFee_(o.fee) && !x.p1 && !x.empty) fail_(x.name + ' 줄에는 수수료 ' + rpFee_(o.fee) + '%가 걸려 있어 원청단가를 비울 수 없습니다. 수수료를 빼려면 구분별 단가에서 수수료 칸을 먼저 비워 주세요.');
-        // (S745) 원청단가 보호: 바뀌는 줄에서 기사 단가(고정·백업·품앗이·외부용차)가 원청단가와 같으면 막는다 (그대로인 줄은 묻지 않음)
-        if (!x.empty && (!o || RP_PRICE_KEYS.some(function (k) { return String(normMoney_(o[k]) || '') !== String(x[k] || ''); }))) {
+        // (S745-4) 수수료를 보내지 않은 저장: 있던 수수료를 이어받아 고정단가를 먼저 다시 계산 (아래 검사가 저장될 값으로 보게 · 쓰기 전에 모두 검사)
+        if (x.fee === undefined) { // (S376) 수수료를 보내지 않은 저장: 있던 수수료 유지 · 원청이 비면 수수료도 뺌
+          const of = o ? (rpFee_(o.fee) || '') : '';
+          x.fee = of && x.p1 ? of : '';
+          if (x.fee) { x.p2 = rpFeePrice_(x.p1, x.fee); x.empty = false; }
+        }
+        // (S745) 원청단가 보호: 바뀌는 줄에서 기사 단가(고정·백업·품앗이·외부용차)가 원청단가와 같으면 막는다 (그대로인 줄은 묻지 않음 · 수수료가 바뀌어도 검사)
+        if (!x.empty && (!o || String(rpFee_(o.fee) || '') !== String(x.fee || '') || RP_PRICE_KEYS.some(function (k) { return String(normMoney_(o[k]) || '') !== String(x[k] || ''); }))) {
           const same = rpSameAsP1_(x);
           if (same.length) fail_(x.name + ' ' + same.join(' · ') + '가 원청단가와 같습니다. 기사에게 원청단가가 보이게 되므로 저장할 수 없습니다. 다른 금액으로 넣어 주세요.');
         }
@@ -7984,12 +7990,6 @@ function priceSaveCore_(a, campId, rows) {
       let changed = 0;
       clean.forEach(function (x) {
         const o = have[x.key];
-        if (x.fee === undefined) { // (S376) 수수료를 보내지 않은 저장: 있던 수수료 유지 · 원청이 비면 수수료도 뺌
-          const of = o ? (rpFee_(o.fee) || '') : '';
-          x.fee = of && x.p1 ? of : '';
-          if (x.fee) { x.p2 = rpFeePrice_(x.p1, x.fee); x.empty = false; }
-          const same = rpSameAsP1_(x); if (same.length && x.fee) fail_(x.name + ' ' + same.join(' · ') + '가 원청단가와 같습니다. 기사에게 원청단가가 보이게 되므로 저장할 수 없습니다. 수수료를 확인해 주세요.'); // (S745-3) 수수료 0% 등
-        }
         if (x.empty) { if (o) { del.push(o._row); changed++; } return; }
         const f = { num: x.num, level: '구분' + x.level, value: x.value };
         RP_PRICE_KEYS.forEach(function (k) { f[k] = x[k]; });

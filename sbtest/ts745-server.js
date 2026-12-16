@@ -24,6 +24,14 @@ try {
   out.sameNew = err(function () { priceSaveCore_(A1, cA.id, [{ num: '952', level: 2, value: 'B', p1: 1000, p2: 1000 }]); });
   out.fee = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '10' }]); }); // (S745-3) 수수료 % 는 그대로 씀
   out.feeP2 = readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id && String(o.num) === '951'; }).map(function (o) { return [String(o.p2), String(o.fee)]; })[0];
+  // (S745-4) 수수료 10% 줄을 전체 단가표처럼(수수료 안 보냄) 원청 900 으로 내리면 고정단가 810 으로 다시 계산 → 막히지 않음
+  out.feeLower = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 900, p2: 900, p3: 850, p4: 880, p5: 950 }]); });
+  out.feeLowerP2 = readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id && String(o.num) === '951'; }).map(function (o) { return String(o.p2); })[0];
+  // 다른 줄이 막혀도 앞 줄이 먼저 저장되지 않음
+  var before = JSON.stringify(readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id; }).map(function (o) { return [o.num, o.p1, o.p2, o.p4]; }));
+  out.partial = err(function () { priceSaveCore_(A1, cA.id, [{ num: '953', level: 2, value: 'C', p1: 1300, p2: 950 }, { num: '954', level: 2, value: 'D', p1: 1000, p4: 1000 }]); });
+  out.partialSame = before === JSON.stringify(readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id; }).map(function (o) { return [o.num, o.p1, o.p2, o.p4]; }));
+  priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '10' }]);
   out.fee0 = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '0' }]); });
   priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '' }]);
   out.feeEmpty = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '' }]); });
@@ -76,6 +84,8 @@ JSON.stringify(out);`);
   ok(/원청단가와 같습니다/.test(a.same) && /품앗이단가/.test(a.same), '품앗이단가 = 원청이면 저장 막음: ' + a.same);
   ok(/원청단가와 같습니다/.test(a.sameNew) && /고정단가/.test(a.sameNew), '새 줄도 고정단가 = 원청이면 막음');
   ok(a.fee === '' && a.feeP2[0] === '900' && a.feeP2[1] === '10', '(S745-3) 수수료 % 는 그대로: 고정단가 = 원청 × 90% ' + JSON.stringify(a.feeP2));
+  ok(a.feeLower === '' && a.feeLowerP2 === '810', '(S745-4) 수수료 줄 원청을 옛 고정단가로 내려도 다시 계산된 값으로 검사: ' + a.feeLower + ' ' + a.feeLowerP2);
+  ok(/원청단가와 같습니다/.test(a.partial) && a.partialSame, '(S745-4) 막히면 앞 줄도 저장 안 됨');
   ok(/원청단가와 같습니다/.test(a.fee0), '수수료 0% (고정단가 = 원청) 는 막음: ' + a.fee0);
   ok(a.feeEmpty === '', '수수료 칸이 비어 있으면 그대로 저장');
   ok(a.p.ok && a.p.price === '800', '품앗이단가 = 원청이면 안 보내고 고정단가 800: ' + JSON.stringify(a.p));
