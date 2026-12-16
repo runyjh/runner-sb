@@ -19374,8 +19374,8 @@ function adm_pushLog(token, driverId) {
       .map(function (o) { return { at: o.at, kind: o.kind, title: o.title, devs: Number(o.devs) || 0, res: o.res, rcv: o.rcv, clk: o.clk, why: o.why }; });
     const devs = readAll_(SH.PPUSH).filter(function (o) { return o.driverId === driverId && o.token; }).map(function (o) { return { device: o.device, model: o.model || '', createdAt: o.createdAt, lastOk: o.lastOk }; });
     let errs = []; try { errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { return String(x.d || x.driverId || '') === driverId || String(x.name || '') === (driverById_(driverId) || {}).name; }).slice(-5); } catch (e) { errs = []; }
-    let flag = null, who = null; try { const dd = driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추
-    return { ok: true, rows: rows, devs: devs, errs: errs, flag: flag, who: who };
+    let flag = null, who = null, flagErr = false; try { const dd = driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
+    return { ok: true, rows: rows, devs: devs, errs: errs, flag: flag, who: who, flagErr: flagErr };
   });
 }
 // (S723) 기사 명단 「알림 못 받음」: 빨강 off = 등록 기기 없음 · 앱이 알려 온 알림 꺼짐(pushOffMap_ 와 같은 판정) · 최근 2건 연속 실패 / 주황 miss = 보낸 지 1시간 지난 최근 5건이 모두 폰 도착 · 누름 없음
