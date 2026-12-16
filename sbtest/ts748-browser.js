@@ -34,10 +34,27 @@ async function scopes(ua, url, pre) {
   const i1 = src.indexOf("api('api_pmPushSave'"), i2 = src.indexOf('await swMoved();', i1);
   ok(i1 > 0 && i2 > i1, '옛 등록 지우기는 기기 등록(api_pmPushSave) 뒤');
   ok(/if \(SW_IDX && lsGet\(SW_K\) !== '1' && await swOldDrop\(\)\) lsSet\(SW_K, '1'\)/.test(src) && (src.match(/lsSet\(SW_K/g) || []).length === 1, '(S748-2) 옮김 표시는 옛 등록을 다 지웠을 때만');
-  ok(/sub\.unsubscribe\(\)/.test(src) && /state === 'redundant'/.test(src), '(S748-2) 옛 구독 끊기 · 서비스 워커 켜기 실패 처리');
+  ok(/sub\.unsubscribe\(\)/.test(src) && /state === 'redundant'/.test(src) && /removeEventListener\('statechange', on\)/.test(src), '(S748-2) 옛 구독 끊기 · 서비스 워커 켜기 실패 처리');
+  // (S748-3) 토큰 받기 → 서버 저장은 시간 초과 뒤에도 끝까지 · 저장 세 번 · 저장 못 함 표시
+  ok(/pushJob = pushJob1\(cfg\)/.test(src) && /async function pushJob1\(cfg\) \{\s*const t = await fbToken\(cfg\)/.test(src), '(S748-3) 시간 초과는 화면만 · 늦은 토큰도 서버 저장까지');
+  const j1 = src.indexOf('async function pushJob1'), jp = src.indexOf("lsSet(PUSH_PEND, '1')", j1), js = src.indexOf("api('api_pmPushSave'", j1), jc = src.indexOf('lsSet(PUSH_PEND, null)', j1);
+  ok(j1 > 0 && jp > j1 && js > jp && jc > js && /i < 3; i\+\+/.test(src), '(S748-3) 새 토큰 → 저장 못 함 표시 → 저장(최대 3번) → 표시 지움');
+  ok(/!lsGet\(PUSH_PEND\)\) return; \} \/\/ \(S748\)/.test(src) && /lsGet\(PUSH_PEND\) \|\| \(SW_IDX && lsGet\(PUSH_TOK\) && lsGet\(SW_K\) !== '1'\)/.test(src), '(S748-3) 저장 못 한 토큰이 있으면 3일 건너뛰기 안 함 · 화면 돌아올 때 다시');
+  ok(/mine\.indexOf\(String\(reg\.scope\)\) >= 0/.test(src), '(S748-3) 알림 치우기는 기사앱 두 범위만');
   ok(/3 \* 864e5 && \(!SW_IDX \|\| lsGet\(SW_K\) === '1'\); \} catch/.test(src), '(S748-2) 최근 등록 판정도 옮긴 뒤에만');
   const sw = fs.readFileSync(path.join(process.env.SB_OUT || '/tmp/outb', 'sw.js'), 'utf8');
-  ok(/const BASE = new URL\('\.\/', self\.registration\.scope\)\.href/.test(sw) && !/indexOf\(self\.registration\.scope\)/.test(sw), '(S748-2) sw.js: 앱 화면 판단은 폴더(…/) 기준');
-  ok(/Promise\.all\(\[rc, app\.focus\(\)\]\)/.test(sw) && /Promise\.all\(\[rc, self\.clients\.openWindow\(url\)\]\)/.test(sw), '(S748-2) sw.js: 누름 기록이 끝날 때까지 기다림');
+  ok((sw.match(/u\.pathname === BASE\.pathname \|\| u\.pathname === BASE\.pathname \+ 'index\.html'/g) || []).length === 2 && /apps\.forEach\(\(c\) => c\.postMessage\(\{ type: 'pm-push'/.test(sw) && !/list\.forEach/.test(sw), '(S748-3) sw.js: 기사앱 창은 폴더 기준 정확히 (전달 · 앱 화면 · 누름)');
+  ok(/e\.waitUntil\(rc\);/.test(sw) && /app\.focus\(\)\.catch\(\(\) => self\.clients\.openWindow\(url\)\)/.test(sw), '(S748-3) sw.js: 누름 기록 따로 기다림 · 창 올리기 실패면 새로 열기');
+  // sw.js 실제 동작: 창 고르기 (가짜 clients)
+  const fake = (urls, scope) => { const sent = []; let focused = null, opened = null; const list = urls.map((u) => ({ url: u, visibilityState: 'visible', focused: true, postMessage: (m) => sent.push(u), focus: () => { focused = u; return Promise.resolve(); } }));
+    const self = { registration: { scope, getNotifications: () => Promise.resolve([]), showNotification: () => Promise.resolve() }, clients: { matchAll: () => Promise.resolve(list), openWindow: (u) => { opened = u; return Promise.resolve(); } }, navigator: {}, addEventListener: (t, f) => { self['on' + t] = f; } };
+    new Function('self', 'fetch', sw)(self, () => Promise.resolve());
+    return { self, sent, get focused() { return focused; }, get opened() { return opened; } }; };
+  const B = 'https://x.github.io/runner-sb/';
+  const f1 = fake([B + 'admin/index.html', B, 'https://x.github.io/other/', B + 'index.html?pm=1'], B + 'index.html');
+  let w1 = []; f1.self.onpush({ data: { json: () => ({ data: { title: 't', body: 'b' } }) }, waitUntil: (p) => w1.push(p) }); await Promise.all(w1);
+  ok(JSON.stringify(f1.sent) === JSON.stringify([B, B + 'index.html?pm=1']), '(S748-3) 알림 전달은 기사앱 창에만 ' + JSON.stringify(f1.sent));
+  let w2 = []; f1.self.onnotificationclick({ notification: { close() {}, data: { jobId: 'J' } }, waitUntil: (p) => w2.push(p) }); await Promise.all(w2);
+  ok(f1.focused === B + 'index.html?pm=1' && w2.length === 2, '(S748-3) 누르면 설치 앱 범위 창을 먼저 ' + f1.focused);
   ok(/r\.scope !== root/.test(src) && /new URL\('\.\/', location\.href\)\.href/.test(src), '지우는 건 …/ 범위 하나뿐 (admin/ 등 제외)');
 })();
