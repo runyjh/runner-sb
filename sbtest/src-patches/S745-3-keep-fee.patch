@@ -1,0 +1,93 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c27cfc3..bd88925 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13255,7 +13255,7 @@
+         lastNum = n.num; lastLv = null;
+       }
+       const fe = curVal(n, 'fee'), label = n.num + ' 구분' + n.level + ' ' + n.value + ' ';
+-      const feeTd = () => '<td><input class="pin fee' + (pdirty[n.key] && 'fee' in pdirty[n.key] ? ' dirty' : '') + '" inputmode="decimal" maxlength="4" data-pk="fee" value="' + esc(fe) + '" placeholder="-"' + (fe === '' ? ' readonly tabindex="-1" title="수수료 % 자동 계산은 원청단가 보호를 위해 꺼져 있습니다 (고정단가를 직접 넣어 주세요)"' : ' title="수수료 % 자동 계산은 꺼졌습니다 · 이 칸을 비우고 고정단가를 직접 넣어 주세요"') + ' aria-label="' + esc(label + '수수료 %') + '"><span class="fee-u">%</span></td>'; // (S376) · (S745) 새로 넣지 못하게 (원청단가 보호)
++      const feeTd = () => '<td><input class="pin fee' + (pdirty[n.key] && 'fee' in pdirty[n.key] ? ' dirty' : '') + '" inputmode="decimal" maxlength="4" data-pk="fee" value="' + esc(fe) + '" placeholder="-" aria-label="' + esc(label + '수수료 %') + '"><span class="fee-u">%</span></td>'; // (S376)
+       const cell = (k) => {
+         const v = curVal(n, k), dirty = pdirty[n.key] && k in pdirty[n.key];
+         if (k === 'p2' && fe !== '') return '<td><input class="pin auto" readonly tabindex="-1" data-pa="1" value="' + esc(won(feeP2(curVal(n, 'p1'), fe) || '')) + '" title="수수료 ' + esc(fe) + '% 로 자동 (원청 × ' + (1000 - Math.round(Number(fe) * 10)) / 10 + '% · 내림) — 직접 넣으려면 수수료 칸을 비우세요" aria-label="' + esc(label + '고정단가 (자동)') + '"><small class="xp-fee">자동</small></td>';
+diff --git a/src/Code.gs b/src/Code.gs
+index 6727c52..997df53 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -5409,10 +5409,9 @@ function priceSaveCore_(a, campId, rows) {
+       //  r.fee 가 없으면(전체 단가표 등) 시트에 있던 수수료를 그대로 씀 → 아래 잠금 안에서
+       const fee = r.fee === undefined ? undefined : rpFee_(r.fee);
+       if (fee === null) fail_(name + ' 수수료: 0~99.9 사이 숫자(%)로 입력해 주세요. (소수 첫째 자리까지)');
+-      // (S745) 원청단가 보호: 수수료 % 자동 계산은 끔 (고정단가 = 원청 × (100 − %) 공식으로 고정단가에서 원청을 거꾸로 셀 수 있어서) → 고정단가를 직접 넣는다
+-      if (fee) fail_(name + ' 수수료(%) 자동 계산은 원청단가 보호를 위해 꺼져 있습니다. 수수료 칸을 비우고 고정단가를 직접 넣어 주세요.');
+-      x.fee = fee === undefined ? undefined : '';
+-      x.empty = RP_PRICE_KEYS.every(function (k) { return !x[k]; });
++      x.fee = fee;
++      if (fee) { if (!x.p1) fail_(name + ' 수수료를 쓰려면 원청단가가 있어야 합니다.'); x.p2 = rpFeePrice_(x.p1, fee); }
++      x.empty = RP_PRICE_KEYS.every(function (k) { return !x[k]; }) && !fee;
+       return x;
+     });
+     // (S136) 한 번에 같은 번호 · 구분이 두 번 오면 마지막 것만 (예전: 두 줄로 저장됨)
+@@ -5436,6 +5435,8 @@ function priceSaveCore_(a, campId, rows) {
+           fail_(x.name + ' 단가가 다른 곳(다른 관리자 또는 시트)에서 먼저 수정되었습니다. 새로고침한 뒤 다시 해 주세요.');
+         }
+         if (!o && x.seen) fail_(x.name + ' 단가가 다른 곳에서 지워졌습니다. 새로고침한 뒤 다시 해 주세요.');
++        /* (S502) 수수료 % 가 걸린 줄의 원청단가만 지우면 수수료가 말없이 빠지던 것(전체 단가표) → 구분별 단가 화면처럼 안내로 막음 (줄을 통째로 비우는 것은 그대로 지움) */
++        if (o && x.fee === undefined && rpFee_(o.fee) && !x.p1 && !x.empty) fail_(x.name + ' 줄에는 수수료 ' + rpFee_(o.fee) + '%가 걸려 있어 원청단가를 비울 수 없습니다. 수수료를 빼려면 구분별 단가에서 수수료 칸을 먼저 비워 주세요.');
+         // (S745) 원청단가 보호: 바뀌는 줄에서 기사 단가(고정·백업·품앗이·외부용차)가 원청단가와 같으면 막는다 (그대로인 줄은 묻지 않음)
+         if (!x.empty && (!o || RP_PRICE_KEYS.some(function (k) { return String(normMoney_(o[k]) || '') !== String(x[k] || ''); }))) {
+           const same = rpSameAsP1_(x);
+@@ -5446,7 +5447,12 @@ function priceSaveCore_(a, campId, rows) {
+       let changed = 0;
+       clean.forEach(function (x) {
+         const o = have[x.key];
+-        if (x.fee === undefined) x.fee = ''; // (S745) 수수료 자동 계산 끔: 저장하는 줄의 수수료는 비움 (고정단가는 보낸 값 그대로)
++        if (x.fee === undefined) { // (S376) 수수료를 보내지 않은 저장: 있던 수수료 유지 · 원청이 비면 수수료도 뺌
++          const of = o ? (rpFee_(o.fee) || '') : '';
++          x.fee = of && x.p1 ? of : '';
++          if (x.fee) { x.p2 = rpFeePrice_(x.p1, x.fee); x.empty = false; }
++          const same = rpSameAsP1_(x); if (same.length && x.fee) fail_(x.name + ' ' + same.join(' · ') + '가 원청단가와 같습니다. 기사에게 원청단가가 보이게 되므로 저장할 수 없습니다. 수수료를 확인해 주세요.'); // (S745-3) 수수료 0% 등
++        }
+         if (x.empty) { if (o) { del.push(o._row); changed++; } return; }
+         const f = { num: x.num, level: '구분' + x.level, value: x.value };
+         RP_PRICE_KEYS.forEach(function (k) { f[k] = x[k]; });
+@@ -5495,8 +5501,11 @@ function fixPriceRow_(sh, c, o) {
+     if (m === null) notes[k] = '숫자만 입력해 주세요.';
+     else if (m !== o[k]) upd[k] = m;
+   });
+-  // (S745) 수수료 % 자동 계산은 끔 (원청단가 보호) · 기사 단가가 원청과 같으면 안내
+-  if (str_(o.fee)) notes.fee = '수수료(%) 자동 계산은 원청단가 보호를 위해 꺼져 있습니다. 고정단가를 직접 넣어 주세요.';
++  // (S376) 시트에서 수수료 % 나 원청단가를 직접 고쳐도 고정단가를 다시 맞춤
++  const fee = rpFee_(o.fee), p1 = upd.p1 !== undefined ? upd.p1 : normMoney_(o.p1);
++  if (fee === null) notes.fee = '0~99.9 사이 숫자(%)로 입력해 주세요. (소수 첫째 자리까지)';
++  else { if (fee !== str_(o.fee)) upd.fee = fee; if (fee !== '' && p1) { const p2 = rpFeePrice_(p1, fee); if (p2 !== str_(o.p2)) upd.p2 = p2; } }
++  // (S745) 기사 단가가 원청과 같으면 안내
+   { const v = {}; RP_PRICE_KEYS.forEach(function (k) { v[k] = upd[k] !== undefined ? upd[k] : o[k]; }); const same = rpSameAsP1_(v); if (same.length) notes.p1 = same.join(' · ') + '가 원청단가와 같습니다. 기사에게 원청단가가 보이게 되므로 다른 금액으로 바꿔 주세요.'; }
+   upd.updatedAt = now;
+   putCells_(sh, c, o._row, upd);
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 8ba527a..500bb73 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -5421,9 +5421,8 @@ function adm_negoApply(token, year) {
+   return run_(function () { return negoApply_(requireAdmin_(token), negoYear_(year)); });
+ }
+ function negoApply_(a, y) {
+-  // (S745) 원청단가 보호: 수수료 % 로 고정단가를 자동 계산하지 않는다 → 협상안의 새 원청단가만 반영 (수수료는 협상 계산용으로만 남음 · 고정단가는 단가표에서 직접)
+-  const plan = readAll_(SH.NEGO).filter(function (o) { return str_(o.year) === y && o.campId && normMoney_(o.newP1); });
+-  if (!plan.length) fail_(y + '년 협상안에 반영할 새 원청단가가 없습니다. 먼저 협상안을 저장해 주세요. (수수료 % 는 단가표에 반영하지 않습니다 · 고정단가는 단가표에서 직접 넣어 주세요)');
++  const plan = readAll_(SH.NEGO).filter(function (o) { return str_(o.year) === y && o.campId && (normMoney_(o.newP1) || rpFee_(o.fee)); });
++  if (!plan.length) fail_(y + '년 협상안에 반영할 새 단가가 없습니다. 먼저 협상안을 저장해 주세요.');
+   const cur = {};
+   readAll_(SH.PRICES).forEach(function (o) { const k = o.campId + '|' + priceKey_(normCode_(o.num), normLevel_(o.level), normCode_(o.value)); if (!cur[k]) cur[k] = o; });
+   const by = {};
+@@ -5433,7 +5432,7 @@ function negoApply_(a, y) {
+     RP_PRICE_KEYS.forEach(function (k) { const m = normMoney_(p[k]); row[k] = m === null ? '' : m; });
+     const np = normMoney_(o.newP1), fee = rpFee_(o.fee);
+     if (np) row.p1 = np;
+-    void fee; // (S745) 수수료는 단가표에 보내지 않음
++    if (fee) row.fee = fee; // 수수료가 없으면 보내지 않음 → 단가표에 있던 수수료 그대로 (원청이 바뀌면 고정단가도 다시)
+     (by[o.campId] = by[o.campId] || []).push(row);
+   });
+   let changed = 0;
