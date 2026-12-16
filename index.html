@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1be3bf14","vat":1797462080443,"upd":"S760-12 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-64cb72f4","vat":1797462904860,"upd":"S760-12 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6309,9 +6309,10 @@
   async function appJson() { const r = await fetch('download/app.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return j && /^\d+(\.\d+){0,3}$/.test(String(j.ver || '')) && /^download\/[\w.-]+\.apk$/.test(String(j.url || '')) ? { ver: String(j.ver), url: String(j.url), must: j.must === true } : null; }
   /** (S760-10) 관리자가 러너 앱을 보낸 기사: 안드로이드 브라우저(크롬 · 러너S)에서 「러너 앱 받기」 창 · 「나중에」 = 이번에 연 동안만 · 러너 앱으로 열면 서버가 대상에서 뺌 */
   async function appGet() {
-    if (NAT || PVT || NU.off || NU.get || !/Android/.test(navigator.userAgent)) return;
+    if (NAT || PVT || NU.off || NU.get || PG.st === 'get' || !/Android/.test(navigator.userAgent)) return;
     NU.get = true;
-    try { const j = await appJson(); if (!j || PG.st) { NU.get = false; return; } NU.j = { ver: j.ver, url: j.url, must: false }; PG_TXT.get = ['러너 앱 받기', '받은 뒤 「설치」를 눌러 주세요.', '받기']; natAsk('get'); } catch (e) { NU.get = false; }
+    try { const j = await appJson(); if (j && !PG.st) { NU.j = { ver: j.ver, url: j.url, must: false }; PG_TXT.get = ['러너 앱 받기', '받은 뒤 「설치」를 눌러 주세요.', '받기']; natAsk('get'); } } catch (e) { /* 다음에 다시 */ }
+    NU.get = false; /* (S760-12) 읽는 동안만 막음 — 다른 창에 덮였으면 다음 확인 때 다시 뜸 */
   }
   const verCmp = (a, b) => { const x = String(a).split('.'), y = String(b).split('.'); for (let i = 0; i < 4; i++) { const d = (+x[i] || 0) - (+y[i] || 0); if (d) return d; } return 0; };
   async function natUp() {
@@ -6403,7 +6404,7 @@
       const perm = st.eff, recent = pushRecent();
       // 상태가 엇갈리면(폰은 허용인데 'default' 등) 원인 확인용으로 오류 기록 탭에 남김 (같은 내용 10분에 1번)
       if (st.n !== st.eff || (st.n !== 'granted' && recent)) errAdd('pushdiag', 'pushAuto', 'Notification=' + st.n + ' push=' + st.pm + ' perm=' + st.q + ' 판정=' + perm + ' 설치앱=' + (standalone() ? 'Y' : 'N') + ' 최근등록=' + (recent ? 'Y' : 'N') + ' ' + deviceName());
-      if (perm === 'granted') { pushBusy = true; if (PG.st) pushGateOff(); return pushRegister(cfg).then(() => { pushDone = true; pushSay('on'); }).catch(pushFail).finally(() => { pushBusy = false; }); }
+      if (perm === 'granted') { pushBusy = true; if (PG.st && ['get', 'up', 'pair', 'app', 'bat'].indexOf(PG.st) < 0) pushGateOff(); /* (S760-12) 알림 켜기 창만 닫음 — 먼저 뜬 「러너 앱 받기」 등을 닫아 버리던 것 */ return pushRegister(cfg).then(() => { pushDone = true; pushSay('on'); }).catch(pushFail).finally(() => { pushBusy = false; }); }
       if (pushShown) return;
       // 최근에 이 기기에서 등록이 됐으면 알림은 받는 중 → 창을 띄우지 않음
       // (S220) 단, 폰이 「아직 안 물어봄」이라고 분명히 답하면(앱을 다시 설치해 권한이 초기화됨) 최근 등록 기록이 있어도 창을 띄움 — 예전: 켜라는 창 없이 조용히 알림을 못 받음
