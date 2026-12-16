@@ -38,7 +38,9 @@ JSON.stringify(out);`);
   for (let i = 1; i <= 2; i++) { await q.click('#pushPopGo'); await q.waitForTimeout(200); await resume(); }
   s = await st();
   ok(s.on && !s.later && (await q.evaluate(() => window.__nat.filter((x) => x[0] === 'askBattery').length)) === 2, '4 2번 눌러도 안 빼면 계속 막음 · [나중에] 없음 ' + JSON.stringify(s));
-  await q.click('#pushPopGo'); await q.waitForTimeout(200); await resume();
+  await q.click('#pushPopGo'); await q.waitForTimeout(200);
+  s = await st(); ok(s.on && s.later, '4c (S760-11) 3번째 누르면 돌아옴 소식이 없어도 바로 [나중에] ' + JSON.stringify(s));
+  await resume();
   s = await st();
   ok(s.on && s.later && !s.no, '5 3번 눌러도 안 되면 [나중에]가 나옴 ' + JSON.stringify(s));
   await q.click('#pushPopLater'); await q.waitForTimeout(300); await resume();
