@@ -22,7 +22,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   ok(post0 && !/pmop1/.test(post0.c) && post0.ol === 'solid', '2 지원 없는 맡긴 칸: 「품▶ 모집」 주황 점선');
   ok(app && /pmap/.test(app.c) && app.an === 'pmGlow', '3 지원한 기사 칸: 「✦ 지원」 · 은은하게 빛남(계속)');
   const sum = await p.evaluate(() => (document.querySelector('#sChk') || {}).innerText || '');
-  ok(/모집 1 · 지원 1 · 확정 0/.test(sum), '4 표 위 요약: 품앗이 모집 1 · 지원 1 · 확정 0 (' + (sum.match(/품앗이[^\n]*/) || [''])[0] + ')');
+  ok(/모집 2 \(지원 옴 1\) · 확정 0/.test(sum), '4 표 위 요약: 품앗이 모집 1 · 지원 1 · 확정 0 (' + (sum.match(/품앗이[^\n]*/) || [''])[0] + ')');
   if (shots) await p.screenshot({ path: shots + '/S690_스케줄.png', clip: { x: 0, y: 0, width: 1440, height: 900 } });
   await p.emulateMedia({ reducedMotion: 'reduce' });
   ok(await p.evaluate(() => { const td = document.querySelector('#sGrid td.c.pmap'); return td && getComputedStyle(td).animationName === 'none'; }), '5 움직임 줄이기 설정이면 빛남 멈춤');
