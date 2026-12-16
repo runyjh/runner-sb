@@ -51,7 +51,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(fb0 === '95,75,14,9' && fb1.v === '95,75,15,9' && fb1.sw === false, '10 설정 › 프레시백: 기준 · 단가 · 기사앱 카드 저장 (' + fb0 + ' → ' + fb1.v + ' · 카드 ' + (fb1.sw ? '켬' : '끔') + ')');
   await shot('S722_프레시백');
   await p.click('#cfgTabs [data-cfgt="ins"]'); await p.waitForTimeout(2500);
-  const ins = await p.evaluate(() => { const c = document.getElementById('irCfg'); return { inBox: !!c.closest('#cfgInsBox'), vis: c.getClientRects().length > 0, job: document.getElementById('irJob').value, dis: document.getElementById('irCfgSave').disabled, note: [...c.querySelectorAll('.db-note')].some((x) => x.getClientRects().length > 0) }; });
+  const ins = await p.evaluate(() => { const c = document.getElementById('irCfg'); return { inBox: !!c.closest('#cfgInsBox'), vis: c.getClientRects().length > 0, job: document.getElementById('irJob').value, dis: !!c.inert, note: [...c.querySelectorAll('.db-note')].some((x) => x.getClientRects().length > 0) }; });
   await p.fill('#irBizNo', '12345678900'); await p.click('#irCfgSave'); await p.waitForTimeout(1500);
   const ins2 = await p.evaluate(() => ({ v: document.getElementById('irBizNo').value }));
   ok(ins.inBox && ins.vis && !ins.dis && !ins.note && ins.job && ins2.v === '12345678900', '11 설정 › 산재·고용 신고: 상자가 옮겨 와 저장됨 · 설명 문구 없음 (' + JSON.stringify(ins) + ')');
@@ -61,13 +61,13 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.click('#cfgView [data-vw="fs"][data-v="l"]'); await p.click('#cfgView [data-vw="td"][data-v="c"]'); await p.waitForTimeout(200);
   await shot('S722_화면');
   await nav('drivers');
-  const m1 = await p.evaluate(() => { const td = document.querySelector('#view-drivers tbody td'); const cs = getComputedStyle(td); return { fs: parseFloat(cs.fontSize), pad: parseFloat(cs.paddingTop), body: parseFloat(getComputedStyle(document.body).fontSize), cls: document.documentElement.className, ls: localStorage.getItem('runner.vwFs') + '/' + localStorage.getItem('runner.vwTd') }; });
+  const m1 = await p.evaluate(() => { const td = document.querySelector('#view-drivers tbody td'); const cs = getComputedStyle(td); return { th: parseFloat(getComputedStyle(document.querySelector('#view-drivers thead th')).fontSize), fs: parseFloat(cs.fontSize), pad: parseFloat(cs.paddingTop), body: parseFloat(getComputedStyle(document.body).fontSize), cls: document.documentElement.className, ls: localStorage.getItem('runner.vwFs') + '/' + localStorage.getItem('runner.vwTd') }; });
   await shot('S722_크게_좁게_기사명단');
   await p.evaluate(() => { document.querySelector('.nav a[data-view="uiset"]').click(); }); await p.waitForTimeout(600);
   await p.click('#cfgView [data-vw="fs"][data-v="s"]'); const m2 = await p.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   await p.click('#cfgView [data-vw="fs"][data-v=""]'); await p.click('#cfgView [data-vw="td"][data-v=""]');
   const m3 = await p.evaluate(() => ({ body: parseFloat(getComputedStyle(document.body).fontSize), cls: document.documentElement.className }));
-  ok(m1.body > m0 && m1.fs === 15.5 && m2 < m0 && m3.body === m0 && m1.pad === 6 && /fs-l/.test(m1.cls) && /td-c/.test(m1.cls) && m1.ls === 'l/c' && !/fs-|td-c/.test(m3.cls), '12 설정 › 화면: 글자 크기 3단계 · 표 간격 2단계 (보통 ' + m0 + ' · 크게 ' + m1.body + ' · 작게 ' + m2 + ' · 좁게 줄 여백 ' + m1.pad + ' · 표 글자 ' + m1.fs + ')');
+  ok(m1.th === 13.5 && m1.body > m0 && m1.fs === 15.5 && m2 < m0 && m3.body === m0 && m1.pad === 6 && /fs-l/.test(m1.cls) && /td-c/.test(m1.cls) && m1.ls === 'l/c' && !/fs-|td-c/.test(m3.cls), '12 설정 › 화면: 글자 크기 3단계 · 표 간격 2단계 (보통 ' + m0 + ' · 크게 ' + m1.body + ' · 작게 ' + m2 + ' · 좁게 줄 여백 ' + m1.pad + ' · 표 글자 ' + m1.fs + ')');
 
   // 옮긴 자리에는 단추가 없음
   await nav('pumasi'); const pm = await p.evaluate(() => ['#paPostSw', '#paOfferSw', '#paExtSw'].filter((s) => { const e = document.querySelector(s); return e && e.getClientRects().length; }).join(','));
