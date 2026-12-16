@@ -128,5 +128,11 @@ r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 91
 t(!r.sub.length && r.over7.some((x) => x[4] === 'main01'), '20 다른 기사 품앗이 줄의 명시 아이디도 안 바뀜 ' + JSON.stringify(r.sub));
 // 21) (3차 검토) 정적: 앞으로 칸은 적힌 아이디로 판단 · runErr 면 업로드 줄 안 씀 · 이름 채우기 · 자료 점검은 줄별 안내
 const HG = fs.readFileSync(path.join(SRC, 'Home.gs'), 'utf8'), CG = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8'), PG = fs.readFileSync(path.join(SRC, 'Perf.gs'), 'utf8');
-t(/if \(d >= today && !upErr && !\/\^#\/\.test\(id\)\) return;/.test(HG) && /if \(r\.runErr\) upErr = r\.runErr;[^\n]*\n    else \(r\.weeks/.test(HG) && /if \(!w\.name && name\) w\.name = name;/.test(CG) && /str_\(x\[8\]\) \|\| x\[7\]/.test(PG), '21 적힌 아이디 · runErr 칸만 · 이름 채움 · 점검 안내');
+t(/if \(d >= today && (!upErr|hasUp) && !\/\^#\/\.test\(id\)\) return;/.test(HG) && /if \(r\.runErr\) upErr = r\.runErr;[^\n]*\n    else \(r\.weeks/.test(HG) && /if \(!w\.name && name\) w\.name = name;/.test(CG) && /str_\(x\[8\]\) \|\| x\[7\]/.test(PG), '21 적힌 아이디 · runErr 칸만 · 이름 채움 · 점검 안내');
+// 22) (4차 검토) 업로드 줄을 쓸지는 기사 돌기 전에 정함 · 품앗이 실패는 따로 · 공유 기록은 한 번 읽음 · 주인 = 메인 먼저
+t(/const hasUp = !upErr; let pmErr = '';/.test(HG) && /d >= today && hasUp &&/.test(HG) && /if \(pmErr\) upErr = upErr \|\| pmErr;/.test(HG) && /catch \(e\) \{ up = \{\};/.test(HG) && /let sentM = null; const sentOf/.test(CG) && /\[ownerOf\[k\], ownerOf\[sk\]\]/.test(CG), '22 hasUp 고정 · pmErr 따로 · sentOf 한 번 · 옮긴 기사/서브 주인 둘 다');
+ev(`PropertiesService.getScriptProperties().setProperty(CM.PROP, JSON.stringify({ 'D1~sub01|2026-12-22': 1765900000000 }))`);
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
+t(!r.subBack.length, '22b 공유 기록 그대로 빠짐');
+ev(`PropertiesService.getScriptProperties().deleteProperty(CM.PROP)`);
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);

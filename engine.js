@@ -10729,7 +10729,10 @@ function schRunFix_(data, info, weekEnts, res, opt) {
   const first = (data.dates || [])[0], lastD = (data.dates || [])[(data.dates || []).length - 1];
   if (!first) return;
   const W = {}, pmD = {}, ownD = {}, subOf = {}, rowsOf = {};
-  const nameOf = {}, ownerOf = {}; (data.drivers || []).forEach(function (d) { if (d.loginId) { nameOf[low(d.loginId)] = d.name; ownerOf[low(d.loginId)] = d.id; } (d.subIds || []).forEach(function (x) { if (!nameOf[low(x)]) { nameOf[low(x)] = d.name; ownerOf[low(x)] = d.id; } }); });
+  const nameOf = {}, ownerOf = {}; // 아이디 주인: 메인 아이디가 먼저 · 같은 아이디면 앞 기사 (subOf 와 같게)
+  (data.drivers || []).forEach(function (d) { const k = low(d.loginId); if (k && !ownerOf[k]) { ownerOf[k] = d.id; nameOf[k] = d.name; } });
+  (data.drivers || []).forEach(function (d) { (d.subIds || []).forEach(function (x) { const k = low(x); if (k && !ownerOf[k]) { ownerOf[k] = d.id; nameOf[k] = d.name; } }); });
+  let sentM = null; const sentOf = function (key) { if (!sentM) { try { sentM = typeof cmSent_ === 'function' ? cmSent_() : {}; } catch (e) { sentM = {}; res.runErr = res.runErr || '신규입차 Commit 공유 기록을 못 읽음'; } } return +sentM[key] || 0; }; // S731-5: 한 번만 읽음 · 못 읽으면 표시
   const idw = function (id, name) { const k = low(id), w = W[k] || (W[k] = { id: id, name: nameOf[k] || name || '', d: {}, cp: {} }); if (!w.name && name) w.name = name; return w; }; // 이름 = 그 아이디 주인 (칸을 적은 기사 이름이 아님)
   const put = function (id, name, dt, camp) { if (!id) return; const w = idw(id, name); w.d[dt] = 1; if (camp) (w.cp[dt] = w.cp[dt] || {})[camp] = 1; };
   (data.drivers || []).forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length && !subOf[low(d.loginId)]) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
@@ -10797,7 +10800,7 @@ function schRunFix_(data, info, weekEnts, res, opt) {
           delete W[k].d[x]; sw.d[x] = 1; delete L[sk]; if (W[k].cp[x]) { sw.cp[x] = W[k].cp[x]; delete W[k].cp[x]; }
           (rowsOf[k + '|' + x] || []).forEach(function (e) { e.row[4] = sub; res.subMoved.push([x, e.row[2], W[k].id, sub, W[k].name, e.row[7]]); });
           // 그 서브가 바로 앞 14일 안에 입차가 없으면 → 쿠팡 ACM 에 「2주 미입차 후 복귀」 공유가 필요 (앞 기간 15일을 읽어 둠)
-          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) { let sentAt = 0; try { if (typeof cmSent_ === 'function' && ownerOf[sk]) sentAt = +cmSent_()[String(ownerOf[sk]) + '~' + sk + '|' + x] || 0; } catch (e) {} if (!sentAt) res.subBack.push([x, sub, W[k].name]); } } // S731-4: 신규입차 Commit 창에서 이미 공유한 건 뺌
+          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) { const ow = [ownerOf[k], ownerOf[sk]].filter(function (v, i, a) { return v && a.indexOf(v) === i; }); if (!ow.some(function (v) { return sentOf(String(v) + '~' + sk + '|' + x); })) res.subBack.push([x, sub, W[k].name]); } } // S731-4/5: 이미 공유한 복귀 건은 뺌 (옮긴 기사 · 서브 주인 둘 다 봄) // S731-4: 신규입차 Commit 창에서 이미 공유한 건 뺌
           rowsOf[sk + '|' + x] = (rowsOf[sk + '|' + x] || []).concat(rowsOf[k + '|' + x] || []); delete rowsOf[k + '|' + x];
           n = back(k, dt);
         }
@@ -14485,12 +14488,13 @@ function cmList_() {
   // (S731) 아이디별 입차일 — 예전: 사람 단위라 서브아이디의 2주 미입차가 안 잡혔음
   //  · 오늘부터: 실제 쿠팡 업로드 줄의 아이디 (서브로 옮겨 올리는 품앗이 날 · '(서브) 업무등록' 칸 포함)
   //  · 지난 날: 칸 글자 ('(아이디) 업무등록' = 그 아이디 · 그 밖의 근무 칸 · 받은 품앗이 = 본인 아이디)
-  const up = {}; let upErr = '';
+  let up = {}, upErr = '';
   try {
     const r = schBuildUpload_(s, { bizNo: '', wave: 'WAVE1', target: today, maxDays: schMaxDays_() });
     if (r.runErr) upErr = r.runErr; // S731-4: 계산이 중간에 실패하면 업로드 줄(일부만 옮겨졌을 수 있음)은 안 쓰고 칸으로만
     else (r.weeks || []).forEach(function (w) { (w || []).forEach(function (row) { const k = low(row[4]); if (k && row[0] >= today) (up[k] = up[k] || {})[row[0]] = homeShort_(row[2]); }); });
-  } catch (e) { upErr = String(e && e.message || e).slice(0, 120); softFail_('신규입차 Commit 아이디별', e); }
+  } catch (e) { up = {}; upErr = String(e && e.message || e).slice(0, 120); softFail_('신규입차 Commit 아이디별', e); }
+  const hasUp = !upErr; let pmErr = ''; // S731-5: 업로드 줄을 쓸지는 기사를 돌기 전에 정함 (품앗이 실패가 도중에 바꾸지 않게)
   const items = [], idle = [], warn = [];
   const idOfCell = function (v, own) { const m = /업무등록/.test(v) && !/추가업무등록/.test(v) ? v.match(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/) : null; return m && !/^[DF]\d$/i.test(m[1]) ? m[1] : own; };
   // 칸으로 아이디별 입차일 (모든 기사 칸 · 받은 품앗이 줄): 지난 날은 늘 · 앞으로는 업로드 계산이 실패했을 때만 (또는 쿠팡 아이디가 아직 없을 때 → 기사ID 로)
@@ -14499,17 +14503,18 @@ function cmList_() {
     if (dr.ex) return;
     const o = D[String(dr.id)] || {}, own = str_(o.loginId) || '#' + dr.id;
     let mine = s.cells[dr.id] || {}, got = s.cells[SCH_PM_PREFIX + dr.id] || {};
-    try { mine = pmGaveCells_(dr, mine); } catch (e) { upErr = upErr || '품앗이 맡긴 날 계산 실패'; softFail_('신규입차 Commit 품앗이', e); }
-    try { got = pmNoUp_(dr.id, got); } catch (e) { upErr = upErr || '품앗이 받은 날 계산 실패'; softFail_('신규입차 Commit 품앗이', e); } // 맡긴 날 · 맡긴 기사 아이디로 뛴 품앗이는 이 기사 입차가 아님 (업로드 표와 같게)
+    try { mine = pmGaveCells_(dr, mine); } catch (e) { if (!pmErr) softFail_('신규입차 Commit 품앗이', e); pmErr = pmErr || '품앗이 맡긴 날 계산 실패'; }
+    try { got = pmNoUp_(dr.id, got); } catch (e) { if (!pmErr) softFail_('신규입차 Commit 품앗이', e); pmErr = pmErr || '품앗이 받은 날 계산 실패'; } // 맡긴 날 · 맡긴 기사 아이디로 뛴 품앗이는 이 기사 입차가 아님 (업로드 표와 같게)
     [mine, got].forEach(function (row) {
       s.dates.forEach(function (d) {
         const v = str_(row[d]); if (homeKind_(v) !== 'work') return;
         const id = idOfCell(v, own), k = low(id);
-        if (d >= today && !upErr && !/^#/.test(id)) return; // S731-4: 칸 주인이 아니라 적힌 아이디로 (아이디 없는 기사 칸의 '(B) 업무등록' = 업로드 줄에서 셈)
+        if (d >= today && hasUp && !/^#/.test(id)) return; // S731-4: 칸 주인이 아니라 적힌 아이디로 (아이디 없는 기사 칸의 '(B) 업무등록' = 업로드 줄에서 셈)
         (cellDays[k] = cellDays[k] || {})[d] = cellDays[k][d] || camps.filter(function (x) { return v.indexOf(x) >= 0; })[0] || homeShort_(dr.camp) || '';
       });
     });
   });
+  if (pmErr) upErr = upErr || pmErr;
   s.drivers.forEach(function (dr) {
     const o = D[String(dr.id)] || {};
     if (dr.ex || dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || isStaffCamp_(dr.camp) || isStaff_(o)) return;
