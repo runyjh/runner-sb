@@ -1358,7 +1358,7 @@ function admPushPm_(list) {
       if (urgent && a.kind !== 'nobody') { const lim = ymd_(addDays_(parseYmd_(todayText_()), 1)); urgent = !!j.date && pmDate_(j.date) <= lim; } // 확정 취소는 오늘 · 내일 배차일만 급함
       const title = a.kind === 'nobody' ? '⚠ 품앗이 지원자 없음' : String(a.title || '품앗이');
       // (S765-3) 안전망: 지금 문구에는 금액이 없지만, 나중에 문구가 바뀌어 금액(…원)이 들어오면 관리자 알림에는 싣지 않음
-      const money = /\d[\d,]*\s*(?:원|만\s*원|₩)|₩\s*\d/;
+      const money = /\d[\d,]*\s*(?:원|만\s*원|[₩￦])|[₩￦]\s*\d|(?:단가|금액|수수료)\s*:?\s*\d/; // (S765-4) 전각 ￦ · 「단가 1,200」처럼 원 없는 표기도
       const body = money.test(String(a.text || '')) ? '품앗이 화면에서 확인해 주세요.' : String(a.text || '');
       admPush_('pm', money.test(title) ? '품앗이' : title, body, urgent);
     });
