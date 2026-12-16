@@ -22,7 +22,10 @@ try {
   priceSaveCore_(A1, cB.id, [{ num: '951', level: 2, value: 'A', p1: 1100, p2: 880, p3: 870, p4: 990, p5: 1050 }]);
   out.same = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 1000, p5: 950 }]); });
   out.sameNew = err(function () { priceSaveCore_(A1, cA.id, [{ num: '952', level: 2, value: 'B', p1: 1000, p2: 1000 }]); });
-  out.fee = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '10' }]); });
+  out.fee = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '10' }]); }); // (S745-3) 수수료 % 는 그대로 씀
+  out.feeP2 = readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id && String(o.num) === '951'; }).map(function (o) { return [String(o.p2), String(o.fee)]; })[0];
+  out.fee0 = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '0' }]); });
+  priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '' }]);
   out.feeEmpty = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '' }]); });
   // 예전부터 품앗이단가 = 원청인 줄 (시트에 직접 있던 것처럼)
   var row = readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id && String(o.num) === '951'; })[0];
@@ -72,7 +75,8 @@ JSON.stringify(out);`);
   ok(a.save1 === '', '보통 단가 저장 ' + a.save1);
   ok(/원청단가와 같습니다/.test(a.same) && /품앗이단가/.test(a.same), '품앗이단가 = 원청이면 저장 막음: ' + a.same);
   ok(/원청단가와 같습니다/.test(a.sameNew) && /고정단가/.test(a.sameNew), '새 줄도 고정단가 = 원청이면 막음');
-  ok(/수수료/.test(a.fee) && /꺼져/.test(a.fee), '수수료 % 자동 계산 막음: ' + a.fee);
+  ok(a.fee === '' && a.feeP2[0] === '900' && a.feeP2[1] === '10', '(S745-3) 수수료 % 는 그대로: 고정단가 = 원청 × 90% ' + JSON.stringify(a.feeP2));
+  ok(/원청단가와 같습니다/.test(a.fee0), '수수료 0% (고정단가 = 원청) 는 막음: ' + a.fee0);
   ok(a.feeEmpty === '', '수수료 칸이 비어 있으면 그대로 저장');
   ok(a.p.ok && a.p.price === '800', '품앗이단가 = 원청이면 안 보내고 고정단가 800: ' + JSON.stringify(a.p));
   ok(a.pOther.ok && a.pOther.price === '', '다른 캠프 단가는 안 줌: ' + JSON.stringify(a.pOther));
