@@ -1,0 +1,77 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2ad0391..9d70cce 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4587,10 +4587,10 @@
+   const pfAppUrl = () => location.origin + location.pathname.replace(/\/admin(\/.*)?$/i, '/').replace(/[^/]*$/, '');
+   // (S737-4) 문자 받을 번호 = 휴대폰(01X) 하나만 · 앞뒤가 숫자가 아닌 자리에서만 (안심번호 050X · 일반 전화 · 긴 숫자 X → 복사로)
+   const pfTel = (v) => { // (S737-6) 후보를 모두 보고 첫 올바른 휴대폰 번호 · 「010-1234-5678-9」처럼 뒤에 숫자가 더 이어지면 아님
+-    const re = /(?:^|[^\d+])((?:\+?82[\s.-]?(?:\(?0\)?)?[\s.-]?|\(?0)1[016789]\)?\s?[.-]?\s?\d{3,4}\s?[.-]?\s?\d{4})(?!\d|\s?[.-]\s?\d)/g;
++    const re = /(?:^|[^\d+])((?:\+?82[\s.-]?(?:\(?0\)?)?[\s.-]?|\(?0)1[016789]\)?\s?[.-]?\s?\d{3,4}\s?[.-]?\s?\d{4})(?!\d|\s*[.-]\s*\d)/g;
+     const sv = String(v || '');
+     for (const m of sv.matchAll(re)) {
+-      if (/\d\s?[.-]\s?$/.test(sv.slice(0, m.index + m[0].length - m[1].length))) continue; // (S737-7) 앞에도 「숫자-」가 이어지면 긴 숫자열의 일부
++      if (/\d\s*[.-]\s*$/.test(sv.slice(0, m.index + m[0].length - m[1].length))) continue; // (S737-7) 앞에도 「숫자-」가 이어지면 긴 숫자열의 일부
+       let t = m[1].replace(/[^\d+]/g, ''); if (/^\+?82/.test(t)) t = '0' + t.replace(/^\+?82/, '').replace(/^0/, '');
+       if (/^010\d{8}$|^01[16789]\d{7,8}$/.test(t)) return t; // 010 은 11자리만
+     }
+@@ -4612,11 +4612,15 @@
+   // (S737-6) 명단 · 알림 기록 응답을 「요청을 보낸 때」로 합침: 더 늦게 요청한 쪽의 판정 · 번호 (기록 판정 실패 flagErr 면 명단) · 안내한 때(g)는 셋(명단 · 기록 · 이 화면에서 방금 보낸 것) 중 가장 늦은 것
+   function pfMerge(k) {
+     const d = PL.by[k], r = all.find((x) => x.id === k), loc = PFG.g[k], b0 = JSON.stringify([r && r.pushFlag, r && r.phone]), a0 = JSON.stringify([d && d.flag, d && d.who]);
+-    let f = r ? r.pushFlag || null : d ? d.flag || null : null, who = r ? { name: r.name, phone: r.phone } : d ? d.who || null : null;
++    const alNew = !!d && (d._t0 || 0) > (PFG.listAt || 0), gone = !!d && !r && all.length > 0 && (PFG.listAt || 0) > (d._t0 || 0); // (S737-8) 더 늦은 전체 명단에 없음 = 안내 대상 아님
++    // 판정: 더 늦게 요청한 쪽 (기록 판정 실패면 명단) · 번호: 판정과 따로, 더 늦게 요청한 쪽
++    let f = r ? r.pushFlag || null : d && !d.flagErr && !gone ? d.flag || null : null;
++    if (r && d && alNew && !d.flagErr) f = d.flag || null;
++    let who = r ? { name: r.name, phone: r.phone } : d ? d.who || null : null;
++    if (r && d && alNew && d.who) who = d.who;
+     const gLim = new Date(Date.now() + 9 * 3600000 - 30 * 86400000).toISOString().slice(0, 10); // (S737-7) 서버처럼 30일 지난 안내는 버림
+-    const gs = [r && r.pushFlag, d && d.flag].filter(Boolean).map((x) => ({ at: x.g || '', by: x.gb || '' })).concat(loc ? [loc] : []).filter((x) => String(x.at).slice(0, 10) >= gLim).sort((x, y) => String(y.at).localeCompare(String(x.at)));
+-    if (r && d && !d.flagErr && (d._t0 || 0) > (PFG.listAt || 0)) { f = d.flag || null; if (d.who) who = d.who; }
+-    f = f ? Object.assign({}, f) : null; if (f && gs[0] && gs[0].at && String(gs[0].at) > String(f.g || '')) { f.g = gs[0].at; f.gb = gs[0].by; }
++    const gs = [r && r.pushFlag, d && !d.flagErr && d.flag].filter(Boolean).map((x) => ({ at: x.g || '', by: x.gb || '' })).concat(loc ? [loc] : []).filter((x) => x.at && String(x.at).slice(0, 10) >= gLim).sort((x, y) => String(y.at).localeCompare(String(x.at)));
++    if (f) { f = Object.assign({}, f); delete f.g; delete f.gb; if (gs[0]) { f.g = gs[0].at; f.gb = gs[0].by; } } // (S737-8) 고른 판정의 옛 안내는 지우고 가장 늦은 유효 안내만
+     if (r) { r.pushFlag = f; if (who) r.phone = who.phone; }
+     if (d) { d.flag = f ? Object.assign({}, f) : null; if (who) d.who = { name: who.name, phone: who.phone }; }
+     return { rowCh: !!r && JSON.stringify([r.pushFlag, r.phone]) !== b0, alCh: !!d && JSON.stringify([d.flag, d.who]) !== a0 };
+@@ -4630,7 +4634,7 @@
+     } catch (e) { /* 알림 기록 화면 준비 전 */ }
+   }
+   const PFG = { busy: {}, arm: {}, g: {}, listAt: 0 };
+-  function pfSet(id, at, by) { PFG.g[id] = { at: at, by: by }; let pd = null; try { pd = PL.by[id]; } catch (e) { pd = null; } [all.find((x) => x.id === id), pd].forEach((o) => { const f = o && (o.pushFlag || o.flag); if (f) { f.g = at; f.gb = by; } }); }
++  function pfSet(id, at, by) { const o = PFG.g[id]; if (!o || String(at) > String(o.at)) PFG.g[id] = { at: at, by: by }; try { pfMerge(id); } catch (e) { /* 알림 기록 화면 준비 전 */ } } // (S737-8) 늦게 온 저장 응답이 더 늦은 안내를 덮지 않게 (pfMerge 가 가장 늦은 것을 고름)
+   function pfPaint(id) {
+     if (all.length) renderRows();
+     const pc = $('#alPush'); if (pc && pc.dataset.d === id) pc.innerHTML = alPushHtml(id);
+@@ -4678,7 +4682,7 @@
+     if (sms) {
+       let href = '';
+       try { href = 'sms:' + tel + (pfIOS() ? '&' : '?') + 'body=' + encodeURIComponent(txt); } catch (e) { free(); return toast('문자 앱을 열지 못했습니다 · 다시 눌러 주세요'); }
+-      let c = Promise.resolve(false); try { c = pfCopy(txt); } catch (e) { c = Promise.resolve(false); }
++      let c = Promise.resolve(false); try { c = Promise.resolve(pfCopy(txt)).catch(() => false); } catch (e) { c = Promise.resolve(false); }
+       try { rec(c); } catch (e) { free(); return toast('안내 기록을 남기지 못했습니다.'); }
+       const a = document.createElement('a'); a.href = href;
+       try { document.body.appendChild(a); a.click(); } catch (e) { toast('문자 앱이 안 열리면 복사된 문구를 붙여 넣어 주세요'); } finally { a.remove(); }
+@@ -4697,7 +4701,7 @@
+   let all = [], counts = {}, filter = '전체', tfilter = '', wfilter = '', selectedId = '';
+   function loadList(keepSel) {
+     // 이미 받은 목록이 있으면 그대로 두고 뒤에서 새로 받는다 (메뉴를 누를 때마다 빈 화면으로 기다리지 않게) · 처음이면 이 창에 보관해 둔 것부터
+-    if (!all.length) { const c = admKeep.get('drv') || keepP.get('drv') || (typeof DSB !== 'undefined' && DSB.drv && DSB.drv.length ? { rows: DSB.drv, counts: null } : null); if (c && c.rows && c.rows.length && c.counts) { all = c.rows; counts = c.counts; renderTabs(); renderRows(); } }
++    if (!all.length) { const c = admKeep.get('drv') || keepP.get('drv') || (typeof DSB !== 'undefined' && DSB.drv && DSB.drv.length ? { rows: DSB.drv, counts: null } : null); if (c && c.rows && c.rows.length && c.counts) { all = c.rows; counts = c.counts; pfSync('list'); renderTabs(); renderRows(); } }
+     if (!all.length) $('#rows').innerHTML = '<tr><td colspan="12"><div style="padding:24px"><div class="spin"></div></div></td></tr>';
+     const seq = (PFL.seq = (PFL.seq || 0) + 1), t0 = Date.now(); // (S737-5) 늦게 온 옛 명단 응답은 버림 · (S737-6) 요청 보낸 때
+     const pw = PFL.want; // (S737-4) 이 요청이 시작될 때의 대시보드 요청 (먼저 시작한 요청이 새 요청의 탭 유지를 풀지 않게)
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 6e6ed85..87bfcae 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1968,7 +1968,7 @@ function adm_pushLog(token, driverId) {
+     const devs = readAll_(SH.PPUSH).filter(function (o) { return o.driverId === driverId && o.token; }).map(function (o) { return { device: o.device, model: o.model || '', createdAt: o.createdAt, lastOk: o.lastOk }; });
+     let errs = []; try { errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { return String(x.d || x.driverId || '') === driverId || String(x.name || '') === (driverById_(driverId) || {}).name; }).slice(-5); } catch (e) { errs = []; }
+     let flag = null, who = null, flagErr = false; const sf0 = SOFT_N; try { const dd = driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
+-    if (SOFT_N !== sf0) flagErr = true; // (S737-6) 안에서 넘어간 읽기 실패도 판정 실패로
++    if (SOFT_N !== sf0) { flagErr = true; flag = null; } // (S737-6) 안에서 넘어간 읽기 실패도 판정 실패로 · (S737-8) 불완전한 판정은 안 보냄
+     return { ok: true, rows: rows, devs: devs, errs: errs, flag: flag, who: who, flagErr: flagErr };
+   });
+ }
