@@ -23,7 +23,7 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   await p.fill(S(keys[0], 'p1'), '920'); await p.fill(S(keys[0], 'p2'), '830'); await p.fill(S(keys[0], 'p3'), '850');
   await p.fill(S(keys[1], 'p1'), '1000'); await p.fill(S(keys[1], 'p2'), '880');
   await p.click('#pSave'); await p.waitForTimeout(2000);
-  await p.click('[data-rtv="fee"]'); await p.waitForTimeout(500);
+  await p.evaluate(() => document.querySelector('[data-rtv="fee"]').click()); /* (S749) 탭 줄은 숨김 */ await p.waitForTimeout(500);
   await p.selectOption('#feYear', '2026'); await p.waitForTimeout(4000);
   const rows = await p.evaluate(() => [...document.querySelectorAll('#feRows tr')].map((t) => t.innerText.replace(/\s+/g, ' ')));
   console.log(rows, await p.$eval('#feKpi', (x) => x.innerText.replace(/\n/g, ' / ')));

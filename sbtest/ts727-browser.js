@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
   await p.waitForTimeout(5000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
   await p.$eval('.nav a[data-view="route"]', (a) => a.click()); await p.waitForTimeout(1500); await p.$eval('[data-rtv="perf"]', (a) => a.click());
-  await p.waitForTimeout(1000); await p.$eval('[data-rptab="sla"]', (a) => a.click());
+  await p.waitForTimeout(1000); await p.$eval('.nav a[data-rtv-go="sla"]', (a) => a.click()); /* (S749) SLA 는 왼쪽 메뉴 */
   await p.waitForSelector('.sla-unk', { timeout: 20000 }); await p.waitForTimeout(500);
   const lines = await p.$$eval('.sla-unk', (L) => L.map((d) => ({ code: d.dataset.slu, sel: d.querySelector('select').selectedOptions[0].textContent, sub: d.querySelector('.sub').textContent })));
   const s = lines.find((x) => x.code === 'F_SSG9'), w = lines.find((x) => x.code === 'SWN_9');
