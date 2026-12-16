@@ -18,8 +18,8 @@ import com.google.firebase.messaging.FirebaseMessaging;
  * 채널 소리는 처음 만들 때만 정해진다 → 소리를 바꾸려면 채널 번호(_v1)를 올린다.
  */
 public class RunnerApp extends Application {
-    public static final String CH_URGENT = "runner_urgent_v2";
-    public static final String CH_NORMAL = "runner_normal_v2";
+    public static final String CH_URGENT = "runner_urgent_v3";
+    public static final String CH_NORMAL = "runner_normal_v3";
     public static final String PREF = "runner";
     public static final String K_TOKEN = "fcmToken";
     /** (S760-2) 서버에 등록할 때 쓴 로그인 · 기기 정보 — 앱이 꺼져 있을 때 새 토큰이 오면 앱이 직접 다시 등록 */
@@ -102,7 +102,7 @@ public class RunnerApp extends Application {
     static void makeChannels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        for (String old : new String[]{"runner_urgent_v1", "runner_normal_v1"}) try { nm.deleteNotificationChannel(old); } catch (Exception e) { /* 무시 */ } // (0.6) 소리를 「러너!」 목소리로 바꿈 → 예전 칸은 지움
+        try { for (NotificationChannel o : nm.getNotificationChannels()) { String id = o.getId(); if (id != null && id.startsWith("runner_") && !id.equals(CH_URGENT) && !id.equals(CH_NORMAL)) nm.deleteNotificationChannel(id); } } catch (Exception e) { /* 무시 */ } // 소리를 바꾸면 칸 번호를 올림 → 예전 칸은 지움
         AudioAttributes aa = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
