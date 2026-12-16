@@ -7,11 +7,12 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.waitForSelector('#sbEm', { state: 'visible' }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
   await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
   await p.waitForTimeout(6000);
+  await p.evaluate(() => document.querySelector('#mTab [data-mt="mng"]').click()); await p.waitForTimeout(1500); // (S772) 첫 화면은 오늘 → 스케줄 탭으로 가서 확인
   const f = await p.evaluate(() => ({ first: (document.querySelector('#mTab button.on') || {}).textContent, mode: [...document.querySelectorAll('#smbMode button.on')].map((b) => b.dataset.smb).join(), camp: document.querySelector('#smbCamp') && document.querySelector('#smbCamp').selectedOptions[0].textContent, h2: document.querySelector('#view-sched h2').firstChild.nodeValue }));
   ok(/스케줄/.test(f.first) && f.mode === 'camp' && f.camp && !/관리자|운영자|대표/.test(f.camp), '1 첫 화면 = 스케줄 탭 · 캠프 달력 · 실제 캠프 ' + JSON.stringify(f));
   ok(f.h2.trim() === '스케줄', '2 제목은 PC와 같은 「스케줄」');
   const tabs = await p.$$eval('#mTab button', (L) => L.map((x) => x.lastChild.textContent.trim()));
-  ok(tabs.join(',') === '스케줄,오늘,기사,더보기', '3 아래 탭 ' + tabs.join(','));
+  ok(tabs.join(',') === '오늘,스케줄,기사,더보기', '3 아래 탭 ' + tabs.join(','));
   let hit = null; for (const c of await p.$$eval('#smbCamp option', (L) => L.map((o) => o.value))) { await p.selectOption('#smbCamp', c); await p.waitForTimeout(1200); hit = await p.evaluate(() => { const x = [...document.querySelectorAll('.smb-c')].find((e) => /✅/.test(e.textContent)); return x && x.dataset.smbd; }); if (hit) break; }
   ok(!!hit, '4 품앗이 배차 확정 날 ✅ (' + hit + ')');
   await p.evaluate((d) => document.querySelector('.smb-c[data-smbd="' + d + '"]').click(), hit); await p.waitForTimeout(1500);
