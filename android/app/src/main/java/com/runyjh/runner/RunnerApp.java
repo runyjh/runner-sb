@@ -18,8 +18,13 @@ import com.google.firebase.messaging.FirebaseMessaging;
  * 채널 소리는 처음 만들 때만 정해진다 → 소리를 바꾸려면 채널 번호(_v1)를 올린다.
  */
 public class RunnerApp extends Application {
-    public static final String CH_URGENT = "runner_urgent_v5";
-    public static final String CH_NORMAL = "runner_normal_v5";
+    /* (1.0) 알림음 고르기: 소리마다 알림 칸이 따로 (칸 소리는 만든 뒤 못 바꿈) → 고른 번호의 칸만 두고 나머지는 지움 */
+    public static final int SND_N = 6;
+    public static final String K_SND = "snd";
+    public static volatile String CH_URGENT = "runner_urgent_s1";
+    public static volatile String CH_NORMAL = "runner_normal_s1";
+    public static int snd(Context c) { int k = prefs(c).getInt(K_SND, 1); return k >= 1 && k <= SND_N ? k : 1; }
+    public static void setSnd(Context c, int k) { if (k < 1 || k > SND_N) return; prefs(c).edit().putInt(K_SND, k).apply(); makeChannels(c); }
     public static final String PREF = "runner";
     public static final String K_TOKEN = "fcmToken";
     /** (S760-2) 서버에 등록할 때 쓴 로그인 · 기기 정보 — 앱이 꺼져 있을 때 새 토큰이 오면 앱이 직접 다시 등록 */
@@ -102,6 +107,8 @@ public class RunnerApp extends Application {
     static void makeChannels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
+        final int k = snd(c);
+        CH_URGENT = "runner_urgent_s" + k; CH_NORMAL = "runner_normal_s" + k;
         try { for (NotificationChannel o : nm.getNotificationChannels()) { String id = o.getId(); if (id != null && id.startsWith("runner_") && !id.equals(CH_URGENT) && !id.equals(CH_NORMAL)) nm.deleteNotificationChannel(id); } } catch (Exception e) { /* 무시 */ } // 소리를 바꾸면 칸 번호를 올림 → 예전 칸은 지움
         AudioAttributes aa = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -109,7 +116,7 @@ public class RunnerApp extends Application {
 
         NotificationChannel u = new NotificationChannel(CH_URGENT, c.getString(R.string.ch_urgent), NotificationManager.IMPORTANCE_HIGH);
         u.setDescription(c.getString(R.string.ch_urgent_d));
-        u.setSound(sound(c, "runner_urgent"), aa);
+        u.setSound(sound(c, "snd" + k + "_u"), aa);
         u.enableVibration(true);
         u.setVibrationPattern(new long[]{0, 400, 150, 400, 150, 400});
         u.enableLights(true);
@@ -120,7 +127,7 @@ public class RunnerApp extends Application {
 
         NotificationChannel n = new NotificationChannel(CH_NORMAL, c.getString(R.string.ch_normal), NotificationManager.IMPORTANCE_HIGH);
         n.setDescription(c.getString(R.string.ch_normal_d));
-        n.setSound(sound(c, "runner_normal"), aa);
+        n.setSound(sound(c, "snd" + k + "_n"), aa);
         n.enableVibration(true);
         n.setVibrationPattern(new long[]{0, 120, 60, 120});
         n.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);

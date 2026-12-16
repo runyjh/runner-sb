@@ -1,0 +1,81 @@
+diff --git a/src/Index.html b/src/Index.html
+index 51af730..37c7aef 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -603,6 +603,12 @@
+   .nitem.open .nb { display: block; }
+   .nitem .meta { font-size: 12px; color: var(--sub); padding: 0 16px 12px; margin-top: -10px; }
+   .ntpop b { display: block; font-size: 18px; margin: 8px 0 10px; }
++  /* (S760-6) 러너 앱 알림음 고르기 */
++  .sndlist { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
++  .sndlist button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 14px; border: 1.5px solid #e5e8eb; border-radius: 12px; background: #fff; font: inherit; font-size: 16px; color: #191f28; text-align: left; cursor: pointer; }
++  .sndlist button[aria-checked="true"] { border-color: #1b64da; background: #e8f3ff; font-weight: 700; color: #1b64da; }
++  .sndlist button .ck { margin-left: auto; visibility: hidden; }
++  .sndlist button[aria-checked="true"] .ck { visibility: visible; }
+   .ntpop-body b { display: inline; font-size: inherit; margin: 0; } /* (S539) 중요 공지 창 본문의 굵은 글자가 제목 꾸밈을 받아 따로 큰 줄로 떨어지던 것 */
+   .bib-m p b { display: inline; font-size: inherit; margin: 0; } /* (S551) 배번호 안내 창 본문도 — 「아래 주소로 / 등기 / 로 보내 주세요」처럼 굵은 낱말이 따로 큰 줄로 떨어져 문장이 끊기던 것 */
+   .ntpop-body { white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.7; font-size: 15px; max-height: 50vh; overflow: auto; margin-bottom: 16px; color: #333d4b; }
+@@ -1248,6 +1254,9 @@
+     <span class="nimp" style="background:#e8f3ff;color:#1b64da">정산 안내</span><b id="slPopTitle"></b><div class="ntpop-body" id="slPopBody"></div>
+     <div style="display:flex;gap:8px;margin-top:4px"><button class="btn ghost" type="button" id="slPopNo" style="flex:1">나중에</button><button class="btn" type="button" id="slPopGo" style="flex:2">정산서 보기</button></div></div></div>
+ 
++  <div class="ihelp hidden" id="sndPop" role="dialog" aria-modal="true" aria-labelledby="sndPopT"><div class="ibox ntpop">
++    <b id="sndPopT">알림음</b><div class="sndlist" id="sndList" role="radiogroup" aria-labelledby="sndPopT"></div>
++    <button class="btn ghost" type="button" id="sndClose" style="width:100%;margin-top:8px">닫기</button></div></div>
+   <div class="ihelp hidden" id="pushPop" role="dialog" aria-modal="true"><div class="ibox ntpop">
+     <span class="nimp" style="background:#e8f3ff;color:#1b64da">휴대폰 알림</span><b id="pushPopT"></b><div class="ntpop-body" id="pushPopB"></div>
+     <div class="pg-err hidden" id="pushPopErr" role="alert"></div>
+@@ -1401,6 +1410,7 @@
+         <button type="button" data-my="docs"><span class="ic">📤</span><span class="mylab">러너 사무실 자료 제출</span><em id="myDocCnt"></em></button>
+         <button type="button" data-my="info"><span class="ic">📋</span><span class="mylab">내 정보</span></button>
+         <button type="button" data-my="pw"><span class="ic">🔒</span><span class="mylab">비밀번호 변경</span></button>
++        <button type="button" data-my="snd" id="mySndBtn" class="hidden"><span class="ic">🎵</span><span class="mylab">알림음</span><em id="mySndNow"></em></button>
+         <button type="button" data-my="board" class="hidden"><span class="ic">💬</span><span class="mylab">내가 쓴 게시글</span></button>
+       </div></div>
+     </div>
+@@ -5310,6 +5320,7 @@
+     if (k === 'docs') return openDocs(); // (S695)
+     if (k === 'alerts') return openPmAlerts();
+     if (k === 'pw') return openChangePw(false, '', 'mypage');
++    if (k === 'snd') return sndOpen(); /* (S760-6) */
+     if (k === 'logout') return $('#logoutBtn').click();
+     pmMineKind = k; ssSet('runner.pmKind', k); show('pmmine'); loadPmMine();
+   });
+@@ -6235,6 +6246,37 @@
+   // (S760 · S760-2) 러너 앱: 앱이 받은 알림 토큰을 서버에 등록 · 앱 알림(알림 칸 2개 포함)이 꺼져 있으면 켜는 창 · 절전 앱이면 14일에 한 번 안내
+   const NAT_BAT = 'runner.natBatAsk', NAT_PAIR = 'runner.natPairAsk';
+   let natAgain = false;
++  /* (S760-6) 러너 앱 알림음 고르기 — 소리는 앱 안에 들어 있음 (앱이 snds 개수를 알려 줄 때만 칸이 보임 · 누르면 들려 주고 바로 바뀜) */
++  const SND_NM = ['띠링 러너왔숑', '귀여운 러너왔숑', '밝은 러너왔숑', '남자 러너왔숑', '러너!', '띠링'];
++  const SND = { k: 0, n: 0, busy: false };
++  function sndPaint() {
++    const nm = SND.k >= 1 && SND.k <= SND_NM.length ? SND_NM[SND.k - 1] : '';
++    const em = $('#mySndNow'); if (em) em.textContent = nm;
++    const box = $('#sndList'); if (!box) return;
++    box.innerHTML = SND_NM.slice(0, SND.n).map((t, i) => '<button type="button" role="radio" data-snd="' + (i + 1) + '" aria-checked="' + (SND.k === i + 1) + '"><span>' + t + '</span><span class="ck" aria-hidden="true">✓</span></button>').join('');
++  }
++  async function sndSync() {
++    if (!NAT) return;
++    const S = await natCall('state');
++    SND.n = S && S.snds > 0 ? Math.min(Number(S.snds) || 0, SND_NM.length) : 0; SND.k = S && S.snd > 0 ? Number(S.snd) : 0;
++    const b = $('#mySndBtn'); if (b) b.classList.toggle('hidden', !SND.n);
++    sndPaint();
++  }
++  async function sndOpen() { await sndSync(); if (!SND.n) return; $('#sndPop').classList.remove('hidden'); const c = $('#sndList [aria-checked="true"]') || $('#sndList button'); if (c) c.focus(); }
++  function sndShut() { $('#sndPop').classList.add('hidden'); const b = $('#mySndBtn'); if (b && !b.classList.contains('hidden')) b.focus(); }
++  $('#sndClose').addEventListener('click', sndShut);
++  $('#sndPop').addEventListener('click', (e) => { if (e.target === e.currentTarget) sndShut(); });
++  $('#sndPop').addEventListener('keydown', (e) => { if (e.key === 'Escape') sndShut(); });
++  $('#sndList').addEventListener('click', async (e) => {
++    const b = e.target.closest('button[data-snd]'); if (!b || SND.busy) return;
++    const k = Number(b.dataset.snd); SND.busy = true;
++    try {
++      natCall('sndPlay', { k: k });
++      const r = await natCall('snd', { k: k });
++      if (Number(r) === k) { SND.k = k; sndPaint(); const c = $('#sndList [aria-checked="true"]'); if (c) c.focus(); } else toast('알림음을 바꾸지 못했습니다');
++    } finally { SND.busy = false; }
++  });
++  if (NAT) sndSync();
+   function natAsk(st) { pushPop(PG_TXT[st][0], PG_TXT[st][1], true); PG.st = st; $('#pushPopGo').textContent = PG_TXT[st][2]; }
+   async function natRegister() {
+     const S = await natCall('state');

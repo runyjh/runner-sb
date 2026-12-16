@@ -336,6 +336,21 @@ public class MainActivity extends Activity {
         }
         askOld();
     }
+    /* (1.0) 알림음 미리 듣기 (알림 음량으로) */
+    private android.media.MediaPlayer sndMp;
+    private void sndPlay(int k, boolean urgent) {
+        try {
+            if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; }
+            if (k < 1 || k > RunnerApp.SND_N) return;
+            int id = getResources().getIdentifier("snd" + k + (urgent ? "_u" : "_n"), "raw", getPackageName()); if (id == 0) return;
+            android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(id); if (fd == null) return;
+            try { mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength()); } finally { fd.close(); }
+            mp.setOnCompletionListener(m -> { try { m.release(); } catch (Exception e) { /* 무시 */ } if (sndMp == m) sndMp = null; });
+            mp.prepare(); mp.start(); sndMp = mp;
+        } catch (Exception e) { /* 무시 */ }
+    }
     /* (0.5) 예전 홈 화면 앱(러너S · 크롬/삼성 인터넷이 만든 것)이 남아 있으면 지우기 창 — 아이콘이 둘이 되지 않게 */
     private android.app.AlertDialog oldDlg;
     private long oldLater;
@@ -364,6 +379,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
     @Override protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= 33 && backCb != null) try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); } catch (Exception e) { /* 무시 */ }
+        if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; }
         if (web != null) { web.destroy(); web = null; }
         page = null;
         super.onDestroy();
@@ -412,7 +428,8 @@ public class MainActivity extends Activity {
                 .put("on", app && off == null)
                 .put("off", app ? (off == null ? "" : off) : "app")
                 .put("bat", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()))
-                .put("model", Build.MODEL == null ? "" : Build.MODEL);
+                .put("model", Build.MODEL == null ? "" : Build.MODEL)
+                .put("snd", RunnerApp.snd(this)).put("snds", RunnerApp.SND_N);
     }
 
     /** 화면에서 온 요청 (맨 위 화면 · 러너 주소만) */
@@ -435,6 +452,8 @@ public class MainActivity extends Activity {
                 case "askNotify": askNotify(); reply(px, id, true); break;
                 case "notifySettings": openNotifySettings(); reply(px, id, true); break;
                 case "askBattery": askBattery(); reply(px, id, true); break;
+                case "snd": { int k = a == null ? 0 : a.optInt("k", 0); if (k >= 1 && k <= RunnerApp.SND_N) RunnerApp.setSnd(this, k); reply(px, id, RunnerApp.snd(this)); break; } // (1.0) 알림음 고르기
+                case "sndPlay": { sndPlay(a == null ? 0 : a.optInt("k", 0), a != null && a.optBoolean("u", false)); reply(px, id, true); break; }
                 case "clear": { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.cancelAll(); reply(px, id, true); break; }
                 case "save": {
                     final String d = a == null ? "" : a.optString("d"), n = a == null ? "" : a.optString("n");
