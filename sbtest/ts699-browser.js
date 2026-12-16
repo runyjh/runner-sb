@@ -26,7 +26,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const hd = await p.evaluate(() => [...document.querySelectorAll('#sGrid th.dc .tg-pm')].map((x) => ({ t: x.textContent, hot: x.classList.contains('hot'), col: x.closest('th').dataset.col })));
   ok(hd.length === 1 && hd[0].t === '🤝 2' && hd[0].hot, '4 날짜 머리: 「🤝 2」 (모집 있으면 주황 깜빡) ' + JSON.stringify(hd));
   const chip = await p.evaluate(() => { const x = document.querySelector('#sChk .tpm'); return x && { hot: x.classList.contains('hot'), an: getComputedStyle(x).animationName, t: x.textContent }; });
-  ok(chip && chip.hot && chip.an === 'pmChip' && /모집 1 · 지원 1 · 확정 0/.test(chip.t), '5 표 위 요약 칩: 주황 · 깜빡 ' + JSON.stringify(chip));
+  ok(chip && chip.hot && chip.an === 'pmChip' && /모집 2 \(지원 옴 1\) · 확정 0/.test(chip.t), '5 표 위 요약 칩: 주황 · 깜빡 ' + JSON.stringify(chip));
   if (shots) await p.screenshot({ path: shots + '/S699_스케줄.png', clip: { x: 0, y: 0, width: 1440, height: 900 } });
   // 실시간: 다른 기사가 앱에서 새로 올림 + 지원 → 새로고침 없이
   const before = await p.evaluate(() => { window.__noReload = 1; return document.querySelectorAll('#sGrid td.c[data-pmo]').length; });
