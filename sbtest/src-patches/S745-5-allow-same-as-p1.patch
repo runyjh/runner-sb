@@ -1,0 +1,119 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index eb51c2f..7eec684 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -5365,10 +5365,6 @@ function normMoney_(v) {
+ }
+ /** (S376) 수수료 % : 0~99.9 (소수 첫째 자리까지) → 문자열 (8.0 → 8) · 빈칸 '' · 그 밖 null */
+ function rpFee_(v) { const s = str_(v).replace(/[%\s]/g, ''); if (!s) return ''; return /^\d{1,2}(\.\d)?$/.test(s) ? String(Number(s)) : null; }
+-/** (S745) 원청단가 보호: 이 값이 그 줄의 원청단가와 같은가 (기사에게 나가는 단가가 원청과 같으면 원청이 드러난다) */
+-function rpIsP1_(row, v) { const a = normMoney_(row && row.p1), b = normMoney_(v); return !!a && a === b; }
+-/** (S745) 기사에게 나가는 단가(고정·백업·품앗이·외부용차) 가운데 원청단가와 같은 칸 이름들 */
+-function rpSameAsP1_(row) { return ['p2', 'p3', 'p4', 'p5'].filter(function (k) { return rpIsP1_(row, row[k]); }).map(function (k) { return RP[k]; }); }
+ /** (S376) 고정단가 = 원청 × (100 − 수수료%) ÷ 100 · 원 단위 내림 */
+ function rpFeePrice_(p1, fee) { return String(Math.floor(Number(p1) * (1000 - Math.round(Number(fee) * 10)) / 1000)); } // 소수 계산 오차 없게 10배 정수로
+ function priceView_(o) {
+@@ -5437,17 +5433,11 @@ function priceSaveCore_(a, campId, rows) {
+         if (!o && x.seen) fail_(x.name + ' 단가가 다른 곳에서 지워졌습니다. 새로고침한 뒤 다시 해 주세요.');
+         /* (S502) 수수료 % 가 걸린 줄의 원청단가만 지우면 수수료가 말없이 빠지던 것(전체 단가표) → 구분별 단가 화면처럼 안내로 막음 (줄을 통째로 비우는 것은 그대로 지움) */
+         if (o && x.fee === undefined && rpFee_(o.fee) && !x.p1 && !x.empty) fail_(x.name + ' 줄에는 수수료 ' + rpFee_(o.fee) + '%가 걸려 있어 원청단가를 비울 수 없습니다. 수수료를 빼려면 구분별 단가에서 수수료 칸을 먼저 비워 주세요.');
+-        // (S745-4) 수수료를 보내지 않은 저장: 있던 수수료를 이어받아 고정단가를 먼저 다시 계산 (아래 검사가 저장될 값으로 보게 · 쓰기 전에 모두 검사)
+         if (x.fee === undefined) { // (S376) 수수료를 보내지 않은 저장: 있던 수수료 유지 · 원청이 비면 수수료도 뺌
+           const of = o ? (rpFee_(o.fee) || '') : '';
+           x.fee = of && x.p1 ? of : '';
+           if (x.fee) { x.p2 = rpFeePrice_(x.p1, x.fee); x.empty = false; }
+         }
+-        // (S745) 원청단가 보호: 바뀌는 줄에서 기사 단가(고정·백업·품앗이·외부용차)가 원청단가와 같으면 막는다 (그대로인 줄은 묻지 않음 · 수수료가 바뀌어도 검사)
+-        if (!x.empty && (!o || String(rpFee_(o.fee) || '') !== String(x.fee || '') || RP_PRICE_KEYS.some(function (k) { return String(normMoney_(o[k]) || '') !== String(x[k] || ''); }))) {
+-          const same = rpSameAsP1_(x);
+-          if (same.length) fail_(x.name + ' ' + same.join(' · ') + '가 원청단가와 같습니다. 기사에게 원청단가가 보이게 되므로 저장할 수 없습니다. 다른 금액으로 넣어 주세요.');
+-        }
+       });
+       const now = nowText_(), add = [], del = [];
+       let changed = 0;
+@@ -5505,8 +5495,6 @@ function fixPriceRow_(sh, c, o) {
+   const fee = rpFee_(o.fee), p1 = upd.p1 !== undefined ? upd.p1 : normMoney_(o.p1);
+   if (fee === null) notes.fee = '0~99.9 사이 숫자(%)로 입력해 주세요. (소수 첫째 자리까지)';
+   else { if (fee !== str_(o.fee)) upd.fee = fee; if (fee !== '' && p1) { const p2 = rpFeePrice_(p1, fee); if (p2 !== str_(o.p2)) upd.p2 = p2; } }
+-  // (S745) 기사 단가가 원청과 같으면 안내
+-  { const v = {}; RP_PRICE_KEYS.forEach(function (k) { v[k] = upd[k] !== undefined ? upd[k] : o[k]; }); const same = rpSameAsP1_(v); if (same.length) notes.p1 = same.join(' · ') + '가 원청단가와 같습니다. 기사에게 원청단가가 보이게 되므로 다른 금액으로 바꿔 주세요.'; }
+   upd.updatedAt = now;
+   putCells_(sh, c, o._row, upd);
+   putNote_(sh, c, o._row, 'campName', camp.err || '');
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index e29ed18..44972fa 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -502,10 +502,10 @@ function api_pmPrice(token, campId, route, dt) {
+     let p = '';
+     try {
+       // (S745) 원청단가 보호: 단가 제안은 내 캠프(소속 · 앞으로 60일 출근 캠프 · 같은 상위/서브 묶음)만 · 직함자는 전체.
+-      //  원청단가와 같은 값은 보내지 않는다 (품앗이단가 = 원청단가로 적힌 줄이 있어도 기사앱에 원청이 나가지 않게)
++      //  (S745-5) 원청단가와 같은 값도 그대로 보낸다 (금액만으로는 원청인지 알 수 없음 · 러너 결정 12-16)
+       if (pmPriceCampOk_(u.id, camp.id)) {
+         const f = stlPriceIndex_().find(camp.name, normCode_(route));
+-        if (f.row) { const c = [f.row.p4, f.row.p2].filter(function (v) { return normMoney_(v) && !rpIsP1_(f.row, v); })[0]; p = c || ''; }
++        if (f.row) { const c = [f.row.p4, f.row.p2].filter(function (v) { return normMoney_(v); })[0]; p = c || ''; }
+       }
+     } catch (e) { p = ''; }
+     let qty = ''; // (S163) 전월 정산서 기준 물량 (S212 같은 요일 평균) (라우트 글자마다 더함 · 자료 없으면 빈칸)
+@@ -2760,8 +2760,7 @@ function pmLowPriceNote_(campId, route, price) {
+     let hi = 0;
+     master_().prices.forEach(function (p) {
+       if (p.campId !== campId) return;
+-      // (S745) 원청단가와 같은 값은 기준에서 뺀다 (안내로 원청을 짐작하지 못하게)
+-      units.forEach(function (u) { const m = u.match(/^(\d+)([A-Z])$/); if (m && String(p.num) === m[1] && String(p.value) === m[2]) [p.p2, p.p3].forEach(function (v) { if (!rpIsP1_(p, v)) hi = Math.max(hi, num(v)); }); });
++      units.forEach(function (u) { const m = u.match(/^(\d+)([A-Z])$/); if (m && String(p.num) === m[1] && String(p.value) === m[2]) [p.p2, p.p3].forEach(function (v) { hi = Math.max(hi, num(v)); }); });
+     });
+     const w = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+     // (S142) 너무 높은 단가도 먼저 확인 (예: 1,100 을 11,000 으로 잘못 넣으면 정산에서 맡긴 기사에게 그만큼 청구됨)
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 500bb73..1fd023b 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -1656,32 +1656,6 @@ function stlUnit_(ctx, idx, r, worker) {
+   if (!v) return { u: 0, missing: true, how: type, f: f };
+   return { u: v, how: type };
+ }
+-/** (S745) 일시단가 줄이 원청단가와 같은 노선 이름 (없으면 '') · 노선을 비우면 그 기사 소속 캠프(상위 · 서브 묶음 포함)의 모든 노선 */
+-function stlTmpP1Hit_(o, D) {
+-  const pr = stlNum_(o.price);
+-  if (!(pr > 0)) return '';
+-  const m = master_(), byId = {}; m.camps.forEach(function (c) { byId[c.id] = c; });
+-  const eq = function (p) { return p && Number(normMoney_(p.p1) || 0) === pr; };
+-  const rs = str_(o.routes).toUpperCase().replace(/\s+/g, '').split(',').filter(Boolean);
+-  const me = (D && D.byId && D.byId[o.driverId]) || driverById_(o.driverId) || {};
+-  const home = me.schCampId && byId[me.schCampId] ? byId[me.schCampId] : (me.schCamp ? m.camps.filter(function (c) { return c.name === me.schCamp; })[0] || null : null); // (S745-2) 캠프 ID 없이 이름만 있는 기사도
+-  if (rs.length) {
+-    const idx = stlPriceIndex_();
+-    for (let i = 0; i < rs.length; i++) {
+-      const parts = rs[i].split('|'), code = parts.length > 1 ? parts[1] : parts[0];
+-      const campName = parts.length > 1 ? parts[0] : (home ? home.name : '');
+-      if (!campName) { const any = m.camps.filter(function (c) { const f = idx.find(c.name, code); return f.row && eq(f.row); })[0]; if (any) return stlShort_(any.name) + ' ' + code; continue; }
+-      const f = idx.find(campName, code);
+-      if (f.row && eq(f.row)) return stlShort_(campName) + ' ' + code;
+-    }
+-    return '';
+-  }
+-  if (!home) return '';
+-  const root = home.parent && byId[home.parent] ? home.parent : home.id;
+-  const fam = {}; m.camps.forEach(function (c) { if (c.id === root || c.parent === root) fam[c.id] = 1; });
+-  const p = m.prices.filter(function (x) { return fam[x.campId] && eq(x); })[0];
+-  return p ? stlShort_((byId[p.campId] || {}).name || '') + ' ' + p.num + p.value : '';
+-}
+ /** 기사 일시단가 (stl_tmp): 그 기사·날짜·노선에 맞는 단가, 없으면 0 */
+ function stlTmpFor_(ctx, driverId, r) {
+   const list = driverId ? ctx.tmp[driverId] : null;
+@@ -4562,12 +4536,6 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       rows.forEach(function (r0) { const rr = r0 && r0._row; if (rr == null || rr === '') return; if (seenRow[rr]) fail_('같은 직원 줄이 두 번 왔습니다. 새로고침한 뒤 다시 저장해 주세요.'); seenRow[rr] = 1; byRow[rr] = str_(r0.name).slice(0, 300); });
+       oldS.forEach(function (r) { const n = str_(r.name); if (!n || !payN[n]) return; if (byRow[r._row] !== n) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요. (화면이 오래됐으면 새로고침)'); });
+     }
+-    // (S745) 원청단가 보호: 일시단가가 적용 노선(비우면 그 기사 소속 캠프의 노선)의 원청단가와 같으면 막는다 (정산서에 원청이 그대로 보이므로) · 그대로인 줄은 묻지 않음
+-    if (name === 'tmp') {
+-      const sig = function (o) { return [str_(o.driverId), stlNum_(o.price), str_(o.routes).toUpperCase().replace(/\s+/g, ''), stlYmd_(o.from) || '', stlYmd_(o.to) || ''].join('|'); };
+-      const old = {}; try { stlRead_('stl_tmp').forEach(function (r) { old[sig(r)] = 1; }); } catch (e) { /* 처음 */ }
+-      clean.forEach(function (o, i) { if (!old[sig(o)]) { const hit = stlTmpP1Hit_(o, D); if (hit) fail_((i + 1) + '번째 줄 ' + (o.name || '') + ': 일시단가가 ' + hit + ' 원청단가와 같습니다. 기사 정산서에 원청단가가 보이게 되므로 다른 금액으로 넣어 주세요.'); } });
+-    }
+     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
+     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다
+     if (name === 'split') clean.forEach(function (o, i) { if (o.fromId && o.fromId === o.toId) fail_((i + 1) + '번째 줄: 원 명의자와 받는 명의자가 같습니다. 다른 명의자를 골라 주세요.'); });
