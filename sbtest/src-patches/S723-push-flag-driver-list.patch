@@ -1,0 +1,130 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 79b708c..3263d15 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1289,6 +1289,15 @@
+   .pcnt { color: var(--faint); font-size: 11px; margin-left: 4px; }
+   .tag.ok { background: var(--ok-weak); color: var(--ok); }
+   .tag.gray { background: var(--gray-weak); color: var(--sub); }
++  /* (S723) 알림 못 받는 기사: 빨강 = 못 받음 · 주황 = 미도착 · 누르면 휴대폰 알림 기록 */
++  button.tag { border: 0; font: inherit; font-size: 11px; cursor: pointer; line-height: 1.5; }
++  .tag.pf-off { background: var(--danger-weak); color: var(--danger); font-weight: 700; }
++  .tag.pf-miss { background: #fff7ed; color: #c2410c; font-weight: 700; }
++  button.tag:hover { filter: brightness(.95); text-decoration: underline; }
++  button.tag:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
++  #tabs .tab.pf-tab b { color: var(--danger); }
++  td.dnm { white-space: nowrap; }
++  #alPush.pf-hit { box-shadow: 0 0 0 3px #fdba74; transition: box-shadow .3s; }
+   table.mini td.num, table.mini th.num { text-align: right; }
+   @media (max-width: 900px) {
+     .rfilters input.inp { width: 100%; }
+@@ -4522,6 +4531,7 @@
+   });
+ 
+   // ───── 목록 ─────
++  const PF_TAB = '알림못받음'; // (S723)
+   let all = [], counts = {}, filter = '전체', tfilter = '', wfilter = '', selectedId = '';
+   function loadList(keepSel) {
+     // 이미 받은 목록이 있으면 그대로 두고 뒤에서 새로 받는다 (메뉴를 누를 때마다 빈 화면으로 기다리지 않게) · 처음이면 이 창에 보관해 둔 것부터
+@@ -4555,8 +4565,10 @@
+   function renderTabs() {
+     renderTTabs(); renderWTabs();
+     const items = [['전체', counts.all || 0]].concat(STATUSES.map((s) => [s, counts[s] || 0]));
++    const pfN = all.filter((r) => r.pushFlag).length; if (filter === PF_TAB && !pfN) filter = '전체'; // (S723) 알림 못 받는 기사 모아 보기 (0명이면 안 보임)
+     $('#tabs').innerHTML = items.map(([k, n]) =>
+-      '<button class="tab' + (k === filter ? ' on' : '') + (k === '승인대기' && n ? ' alert' : '') + '" data-f="' + k + '">' + k + '<b>' + n + '</b></button>').join('');
++      '<button class="tab' + (k === filter ? ' on' : '') + (k === '승인대기' && n ? ' alert' : '') + '" data-f="' + k + '">' + k + '<b>' + n + '</b></button>').join('') +
++      (pfN ? '<button class="tab pf-tab' + (filter === PF_TAB ? ' on' : '') + '" data-f="' + PF_TAB + '">🔕 알림<b>' + pfN + '</b></button>' : '');
+   }
+   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (!b) return; filter = b.dataset.f; renderTabs(); renderRows(); });
+   /**
+@@ -4599,6 +4611,7 @@
+       (td.length >= 3 && String(r.phone || '').replace(/\D/g, '').indexOf(td) >= 0); };
+     const out = all.filter((r) => {
+       // 검색할 때는 상태·구분 탭과 상관없이 전체에서 찾는다 (승인대기 탭에 있어도 승인된 기사가 나오도록)
++      if (!qs.length && filter === PF_TAB) return !!r.pushFlag; // (S723) 알림 못 받는 기사만 (다른 탭 조건 없이)
+       if (!qs.length && filter !== '전체' && r.status !== filter) return false;
+       if (!qs.length && tfilter && (tfilter === '미지정' ? r.driverType : r.driverType !== tfilter)) return false;
+       if (!qs.length && wfilter && (r.workStatus || '재직') !== wfilter) return false;
+@@ -4623,9 +4636,10 @@
+     $('#rows').innerHTML = list.map((r) => {
+       const dots = docKeys(r).map((k) => '<i class="dot' + (r.docs[k] ? ' on' : '') + '" title="' + DOCS[k] + '"></i>').join(' ');
+       const tags = (r.mustChange ? '<span class="tag">비번 변경 전</span>' : '') + (!r.hasPw && r.loginId ? '<span class="tag">비밀번호 없음</span>' : '') + (!r.loginId ? '<span class="tag gray">앱 미사용</span>' : '');
++      const pfTag = r.pushFlag ? ' <button type="button" class="tag pf-' + esc(r.pushFlag.k) + '" data-pfgo="' + esc(r.id) + '" title="' + esc(r.pushFlag.t || '') + '">🔕 ' + (r.pushFlag.k === 'off' ? '알림 못 받음' : '알림 미도착') + '</button>' : ''; // (S723) 이름 옆 (맨 끝 칸은 표를 옆으로 밀어야 보여서)
+       return '<tr data-id="' + esc(r.id) + '"' + (r.id === selectedId ? ' class="sel"' : '') + '>' +
+         '<td class="ck"><input type="checkbox" data-dck="' + esc(r.id) + '"' + (dsel.has(r.id) ? ' checked' : '') + ' aria-label="선택"></td>' +
+-        '<td><b>' + esc(r.name) + '</b>' + (r.subOf ? ' <span class="badge subb" title="' + esc(r.subOf) + ' 기사님의 서브아이디">' + esc(r.subOf) + '의 서브</span>' : '') + '</td>' +
++        '<td class="dnm"><b>' + esc(r.name) + '</b>' + pfTag + (r.subOf ? ' <span class="badge subb" title="' + esc(r.subOf) + ' 기사님의 서브아이디">' + esc(r.subOf) + '의 서브</span>' : '') + '</td>' +
+         '<td>' + (r.title ? '<span class="badge t-' + esc(r.title) + '">' + esc(r.title) + '</span>' : '<span class="sub">기사</span>') + '</td>' +
+         '<td>' + (r.driverType ? '<span class="badge t-' + esc(r.driverType) + '">' + esc(r.driverType) + '</span>' : '<span class="badge t-none">미지정</span>') + '</td>' +
+         '<td class="sub">' + esc([r.subId1, r.subId2].filter(Boolean).join(', ')) + '</td>' +
+@@ -4641,6 +4655,7 @@
+   $('#rows').addEventListener('click', (e) => {
+     const cpb = e.target.closest('.dcopy'); // (S198) 쿠팡플렉스 아이디 복사
+     if (cpb) { const v = cpb.dataset.cpid || '', done = () => toast('아이디 「' + v + '」 를 복사했습니다.'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done).catch(() => upCopyFallback(v, done)); else upCopyFallback(v, done); return; }
++    const pfb = e.target.closest('[data-pfgo]'); if (pfb) { pfGo(pfb.dataset.pfgo); return; } // (S723) 알림 태그 → 앱확인 › 기사별 보기 › 🔔 휴대폰 알림 기록
+     if (e.target.closest('td.ck') || e.target.closest('.dtel')) return; // 체크박스 칸은 선택만 · 전화번호는 전화 걸기
+     const tr = e.target.closest('tr[data-id]'); if (tr && tr.dataset.id) openDrawer(tr.dataset.id);
+   });
+@@ -11395,6 +11410,14 @@
+     PL.busy[id] = 1;
+     api('adm_pushLog', id).then((r) => { if (r && r.ok) { r._at = Date.now(); PL.by[id] = r; const pc = $('#alPush'); if (pc && pc.dataset.d === id) pc.innerHTML = alPushHtml(id); } else alPushFail(id); }).catch(() => alPushFail(id)).finally(() => { delete PL.busy[id]; });
+   }
++  // (S723) 기사 명단의 「🔕 알림」 태그 → 앱확인 › 기사별 보기 (그 기사) › 🔔 휴대폰 알림 기록으로 내려감
++  function pfGo(id) {
++    AL.tab = 'drv'; AL.drv = id; AL.pv = id; AL.sel = '';
++    const PL0 = PL.by[id]; if (PL0) PL0._at = 0; // 기록은 새로 받음
++    switchView('applog');
++    let n = 0; const seek = () => { const pc = $('#alPush'); if (pc && pc.dataset.d === id) { pc.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); pc.classList.add('pf-hit'); setTimeout(() => pc.classList.remove('pf-hit'), 2400); return; } if (++n < 40) setTimeout(seek, 150); };
++    setTimeout(seek, 0);
++  }
+   $('#alTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-alt]'); if (!b) return; AL.tab = b.dataset.alt; AL.sel = ''; alRender(); });
+   $('#alReload').addEventListener('click', () => loadAppLog(true));
+   $('#alBody').addEventListener('toggle', (e) => { const k = e.target && e.target.dataset && e.target.dataset.aldet; if (k) AL.det[k] = e.target.open; }, true); // (S97) 접은 칸을 펼친 상태 기억 (30초마다 새로 그려도 유지)
+diff --git a/src/Code.gs b/src/Code.gs
+index 01086aa..3fb846e 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -2236,6 +2236,8 @@ function adm_listDrivers(token) {
+     const subOf = {};
+     list.forEach(function (r) { [r.subId1, r.subId2].forEach(function (x) { if (x) subOf[String(x).toLowerCase()] = r.name; }); });
+     list.forEach(function (r) { if (r.loginId && subOf[String(r.loginId).toLowerCase()]) r.subOf = subOf[String(r.loginId).toLowerCase()]; });
++    // (S723) 휴대폰 알림을 못 받는 기사 (앱 사용 승인 · 아이디 있음 · 퇴사 아님만)
++    try { if (typeof pushFlagMap_ === 'function') { const pf = pushFlagMap_(list.filter(function (r) { return r.status === ST.ACTIVE && r.loginId && r.workStatus !== '퇴사'; }).map(function (r) { return r.id; })); list.forEach(function (r) { if (pf[r.id]) r.pushFlag = pf[r.id]; }); } } catch (e) { softFail_('알림 못 받음 계산 실패', e); }
+     list.sort(function (p, q) { return p.createdAt < q.createdAt ? 1 : p.createdAt > q.createdAt ? -1 : 0; });
+     return { ok: true, rows: list, counts: counts, repaired: repaired };
+   });
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 6fd122f..710f6dc 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1963,6 +1963,29 @@ function adm_pushLog(token, driverId) {
+     return { ok: true, rows: rows, devs: devs, errs: errs };
+   });
+ }
++// (S723) 기사 명단 「알림 못 받음」: 빨강 off = 등록 기기 없음 · 앱이 알려 온 알림 꺼짐(pushOffMap_ 와 같은 판정) · 최근 2건 연속 실패 / 주황 miss = 보낸 지 1시간 지난 최근 5건이 모두 폰 도착 · 누름 없음
++//  안 보냄(매너 시간 · 메뉴 꺼짐 등)은 셈에서 뺌 · 기기 여러 대면 한 대라도 도착하면 정상 · 반환 { 기사ID: { k: 'off'|'miss', t: 짧은 이유 } }
++const PFLAG = { FAIL: 2, MISS: 5, WAIT_MS: 3600000 };
++function pushFlagMap_(ids) {
++  const out = {}; ids = (ids || []).map(String).filter(Boolean); if (!ids.length) return out;
++  const want = {}; ids.forEach(function (id) { want[id] = 1; });
++  let po = {}; try { po = typeof pushOffMap_ === 'function' ? pushOffMap_(ids) : {}; } catch (e) { po = {}; softFail_('알림 꺼짐 상태 읽기 실패', e); }
++  const POW = { ask: '알림 안 켬', denied: '알림 거부함', ios: '아이폰 미설치', nosup: '알림 지원 안 됨' };
++  ids.forEach(function (id) { const x = po[id]; if (x) out[id] = { k: 'off', t: !x.has ? '등록된 기기 없음' : (POW[x.s] || '알림 꺼짐') }; });
++  const lim = Date.now() - PFLAG.WAIT_MS, by = {};
++  readAll_(SH.PLOG).forEach(function (o) {
++    const d = String(o.driverId || ''); if (!want[d] || out[d] || o.why || str_(o.res) === '안 보냄') return;
++    const ms = toMs_(o.at); if (!ms || ms > lim) return;
++    (by[d] = by[d] || []).push({ ms: ms, res: str_(o.res), got: !!(str_(o.rcv) || str_(o.clk)) });
++  });
++  Object.keys(by).forEach(function (d) {
++    const L = by[d].sort(function (a, b) { return b.ms - a.ms; });
++    const fail = function (r) { const m = r.res.match(/^성공 (\d+)/); return !!m && Number(m[1]) === 0 && !r.got; };
++    if (L.length >= PFLAG.FAIL && L.slice(0, PFLAG.FAIL).every(fail)) { out[d] = { k: 'off', t: '최근 ' + PFLAG.FAIL + '건 연속 실패' }; return; }
++    if (L.length >= PFLAG.MISS && L.slice(0, PFLAG.MISS).every(function (r) { return !r.got; })) out[d] = { k: 'miss', t: '최근 ' + PFLAG.MISS + '건 폰 도착 없음' };
++  });
++  return out;
++}
+ function pmLogCleanup_() {
+   const lim = ymd_(addDays_(new Date(), -PLOG_DAYS));
+   const rows = readAll_(SH.PLOG).filter(function (o) { return String(o.at).slice(0, 10) < lim; }).map(function (o) { return o._row; }).sort(function (a, b) { return b - a; });

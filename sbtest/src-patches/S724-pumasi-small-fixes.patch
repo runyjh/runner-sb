@@ -1,0 +1,131 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 79b708c..45ce780 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -14936,7 +14936,7 @@
+     (SD.vendorDays || []).forEach((x) => { if (x.date !== dt) return; const c = SD.camps.find((k) => k.id === x.campId); yc.push({ i: i, t: (c ? shortCamp(c.name) + ' ' : '') + x.code, s: x.name }); });
+     return { mi: at('mi'), du: at('du'), nov: at('nov'), is: at('is'), nt: at('in').concat(at('me')), pm: pm, pmo: pmo, pma: pma, yc: yc, work: work, off: off, bk: bk };
+   }
+-  const pmSumTxt = (T) => ['모집 ' + T.pmo.length, '지원 ' + T.pma.length, '확정 ' + T.pm.length].join(' · '); // (S690) 표 위 요약
++  const pmSumTxt = (T) => ['모집 ' + (T.pmo.length + T.pma.length) + (T.pma.length ? ' (지원 옴 ' + T.pma.length + ')' : ''), '확정 ' + T.pm.length].join(' · '); // (S690) 표 위 요약 · (S724) 모집 = 확정 전 전부 (지원 온 것 포함)
+   /** 점검 칩 · 오늘 카드의 항목을 누르면 표에서 그 날짜(그 기사 칸)로 */
+   function chkGo(b) {
+     const ci = +b.dataset.chkgo, ri = b.dataset.chkrow ? srows.findIndex((x) => (x.key || x.row) === b.dataset.chkrow || String(x.row) === b.dataset.chkrow) : -1;
+diff --git a/src/Index.html b/src/Index.html
+index 416d78c..c411929 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2096,7 +2096,7 @@
+   function hmAblePaint() {
+     const s = document.getElementById('hmPmS'), b = document.getElementById('hmPmN'), l = document.getElementById('hmPmL'); if (!s || !b || !l) return;
+     const on = hmAbleN > 0 && !!store.get(TOKEN) && !menuBlocked('pm', true);
+-    s.classList.toggle('able', on); s.setAttribute('role', on ? 'button' : 'presentation');
++    s.classList.toggle('able', on); s.setAttribute('role', on ? 'button' : 'presentation'); if (on) { s.tabIndex = 0; s.setAttribute('aria-label', '품앗이 지원 가능 ' + hmAbleN + '건 · 품앗이 열기'); } else { s.removeAttribute('tabindex'); s.removeAttribute('aria-label'); } // (S724) 키보드로도
+     const pm = document.getElementById('mPmBdg'), nj = pm && !pm.classList.contains('hidden') ? (parseInt(pm.textContent, 10) || 0) : 0;
+     if (on) { b.textContent = '⚡ ' + hmAbleN + '건'; l.textContent = '품앗이 지원 가능'; } else { b.textContent = (store.get(TOKEN) ? nj : '-') + (store.get(TOKEN) ? '건' : ''); l.textContent = '새 품앗이'; } // (S690 검토) 0건이 되면 숫자도 되돌림
+     if (nj !== hmAbleNj) { hmAbleNj = nj; if (curView === 'home') hmAble(true); } // 새 일감 알림이 오면 다시 셈
+@@ -2109,7 +2109,8 @@
+     hmAbleBusy = true; hmAbleAt = Date.now();
+     api('api_pmList', tok, { onlyAvail: true, q: '' }).then((r) => { if (store.get(TOKEN) !== tok || !r || !r.ok) return; hmAbleN = (r.jobs || []).filter((j) => !j.mine).length; hmAblePaint(); }).catch(() => {}).finally(() => { hmAbleBusy = false; if (hmAbleAgain) { hmAbleAgain = false; hmAble(true); } }); // 서버 「지원 가능만」 결과 수 그대로
+   }
+-  if (document.getElementById('hmPmS')) document.getElementById('hmPmS').addEventListener('click', (e) => { if (!e.currentTarget.classList.contains('able')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); });
++  if (document.getElementById('hmPmS')) { document.getElementById('hmPmS').addEventListener('click', (e) => { if (!e.currentTarget.classList.contains('able')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); });
++    document.getElementById('hmPmS').addEventListener('keydown', (e) => { if (!e.currentTarget.classList.contains('able') || (e.key !== 'Enter' && e.key !== ' ')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); }); } // (S724) Enter · Space
+   function hmStat(r, tm) {
+     const myIds = schIdsOf(r);
+     let work = 0, off = 0;
+@@ -3983,7 +3984,7 @@
+   const PM_STL = { '모집 실패': '모집 실패', '모집 마감': '모집 마감', '취소': '취소된 일감', '완료': '완료', '배차 확정': '배차 확정', '배차 협의중': '배차 협의중' };
+   let pfSeq = 0, pfBusy = 0; /* (S407) 품앗이 일감 양식 사진 줄이기 순번 */
+   let pmFrom = 'home', pmDetFrom = 'pumasi', pmCurId = '', pmMineKind = 'posted', pmFormData = null, pmEditId = '', pmAttach = null, pmRemoveAttach = false;
+-  const won = (v) => (v === '' || v == null) ? '' : Number(v).toLocaleString('ko-KR') + '원';
++  const won = (v) => (v === '' || v == null) ? '' : isFinite(Number(v)) ? Number(v).toLocaleString('ko-KR') + '원' : String(v); // (S724) 숫자가 아니면 그대로 (예전 「NaN원」)
+   // ───── (S719) 당일 할증 안내: 띠(미리 보기 · 서버가 준 날짜별 할증) + 올릴 때 서버가 할증이라고 하면 확인창 ─────
+   const pmUrgDay = (date, today) => { const t = today || new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), n = Math.round((Date.parse(date) - Date.parse(t)) / 86400000); return !(n >= 0) ? '오늘' : n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : n + '일 뒤'; };
+   function pmUrgHtml(date, add, price, by, today) {
+@@ -4034,9 +4035,10 @@
+     });
+   }
+   // (S690) 당일 할증이면 합친 금액 하나로: 「당일 1,500원」 (1,100원 + 당일 +400 이 헷갈려서)
+-  const pmPr = (j) => (j && Number(j.urg) > 0 && Number(j.price) > 0 ? '<i class="pm-urg pm-day">당일</i>' + won(Number(j.price) + Number(j.urg)) : won(j && j.price));
++  const pmUrgWord = (date) => { const t = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), n = Math.round((Date.parse(date) - Date.parse(t)) / 86400000); return n > 1 ? '임박' : '당일'; }; // (S724) 일감 날짜가 모레 이후면 「임박」
++  const pmPr = (j) => (j && Number(j.urg) > 0 && Number(j.price) > 0 ? '<i class="pm-urg pm-day">' + pmUrgWord(j.date) + '</i>' + won(Number(j.price) + Number(j.urg)) : won(j && j.price));
+   // 묶음 카드: 코드마다 합계를 먼저 셈 · 모두 같으면 하나로 · 다르면 대표 단가 + 「일부 당일 최대」 (S690 검토: 다른 코드 할증을 대표 단가에 더하던 것)
+-  const pmPrG = (js, j0) => { const u = js.filter((j) => Number(j.urg) > 0 && Number(j.price) > 0); if (!u.length) return won(j0.price); const tot = u.map((j) => Number(j.price) + Number(j.urg)); const lo = Math.min.apply(null, tot), hi = Math.max.apply(null, tot); return u.length === js.length ? '<i class="pm-urg pm-day">당일</i>' + (lo === hi ? won(lo) : lo.toLocaleString('ko-KR') + '~' + won(hi)) : won(j0.price) + '<i class="pm-urg">일부 당일 ' + won(Math.max.apply(null, tot)) + '</i>'; };
++  const pmPrG = (js, j0) => { const u = js.filter((j) => Number(j.urg) > 0 && Number(j.price) > 0); if (!u.length) return won(j0.price); const tot = u.map((j) => Number(j.price) + Number(j.urg)); const lo = Math.min.apply(null, tot), hi = Math.max.apply(null, tot); const w = pmUrgWord(u[0].date); if (u.length === js.length) return '<i class="pm-urg pm-day">' + w + '</i>' + (lo === hi ? won(lo) : lo.toLocaleString('ko-KR') + '~' + won(hi)); const all = js.map((j) => Number(j.price) + (Number(j.urg) > 0 && Number(j.price) > 0 ? Number(j.urg) : 0)).filter((x) => x > 0), a = Math.min.apply(null, all), b = Math.max.apply(null, all); return (a === b ? won(a) : a.toLocaleString('ko-KR') + '~' + won(b)) + '<i class="pm-urg">일부 ' + w + '</i>'; }; // (S724) 섞인 묶음: 기본 단가 먼저가 아니라 실제 금액 범위
+   const pmDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return d || ''; return (+p[1]) + '/' + (+p[2]) + ' (' + DOWK[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
+   const telOf = (v) => String(v || '').replace(/[^\d+]/g, '');
+   function pmTok() { const t = store.get(TOKEN); if (!t) { clearSession(); goLogin(); } return t; }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 6fd122f..3eb3d45 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -105,6 +105,13 @@ function pmUrgMap_(days) {
+   for (let i = 0; i <= (days || 9); i++) { const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + i)), k = d.toISOString().slice(0, 10); const ug = pmUrgOf_(k, now); if (ug) out[k] = Number(ug.add) || 0; }
+   return out;
+ }
++/** (S724) 할증 붙은 일감 이름: 일감 날짜가 오늘 · 내일이면 「당일」, 그보다 뒤면 「임박」 (할증 시작을 2일 전 이상으로 당긴 경우) */
++function pmUrgWord_(date, today) {
++  const d = pmDate_(date), t = pmDate_(today || todayText_());
++  if (!d || !t) return '당일';
++  const n = Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10))) / 86400000);
++  return n <= 1 ? '당일' : '임박';
++}
+ function pmOfferOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().pmOfferOn)); }
+ /** 배송 아이디: 일감을 받은 기사 아이디로 / 일감을 준 기사 아이디로 / 협의 */
+ const PM_USE_IDS = ['받는 기사 아이디', '주는 기사 아이디', '협의'];
+@@ -1576,7 +1583,7 @@ const PM_ALERT_TEXT = {
+   unaccept: function (j) { return ['⚠️ 배차 확정 취소', pmJobLabel_(j) + ' 일감의 배차 확정이 풀렸습니다.']; },
+   closed: function (j) { return ['모집 마감', pmJobLabel_(j) + ' 일감의 모집이 마감되었습니다.']; },
+   canceled: function (j) { return ['⚠️ 일감 취소', pmJobLabel_(j) + ' 일감이 취소되었습니다.']; },
+-  newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (Number(j.price) > 0 ? (Number(j.urg) > 0 ? ' 당일 ' : ' 건당 ') + String(Number(j.price) + (Number(j.urg) > 0 ? Number(j.urg) : 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; }, // (S690) 할증이면 합친 금액 하나로
++  newjob: function (j, who) { return ['📢 새 품앗이 일감', (who ? who + ' 기사님이 ' : '') + pmJobLabel_(j) + ' (' + (j.kind || '') + (j.time ? ' · ' + j.time : '') + ') 일감을 올렸습니다.' + (Number(j.price) > 0 ? (Number(j.urg) > 0 ? ' ' + pmUrgWord_(j.date) + ' ' : ' 건당 ') + String(Number(j.price) + (Number(j.urg) > 0 ? Number(j.urg) : 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : '')]; }, // (S690) 할증이면 합친 금액 하나로
+   edit: function (j) { return ['✏️ 일감 내용 변경', pmJobLabel_(j) + ' 일감 내용이 바뀌었습니다. 확인해 주세요.']; },
+   office: function (j, how) { return ['🛠 사무실 등록', '사무실에서 기사님 이름으로 ' + pmJobLabel_(j) + ' 품앗이 일감을 ' + (how || '올렸습니다.')]; },
+   reopen: function (j, w) { return w === 'keep' ? ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 기사님의 지원은 그대로 살아 있습니다. 못 하게 되셨으면 지원을 취소해 주세요.'] : ['🔁 다시 모집', pmJobLabel_(j) + ' 일감을 다시 모집합니다. 아직 하실 수 있으면 다시 ' + (pmExtOn_() ? '지원' : '지원') + '해 주세요.']; }, // (S397) keep = 지원이 저절로 되살아난 기사 (눌러서 지원하면 「이미 지원했습니다」였음)
+@@ -1862,7 +1869,7 @@ function pmPushSend_(list) {
+     // (S110) 앱 사용이 「승인」인 기사에게만 (정지 · 반려된 기사 폰에 게시판 댓글 등이 가던 것) — 퇴사 기사도 마지막 정산서 때문에 승인 동안은 받음
+     if (list.length) { const act = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id && o.status === ST.ACTIVE) act[String(o.id)] = 1; }); why(list.filter(function (a) { return a.kind !== 'test' && !act[String(a.driverId)]; }), '앱 사용 정지'); list = list.filter(function (a) { return a.kind === 'test' || act[String(a.driverId)]; }); }
+     // (S110 → S689 매너 설정) 매너 시간: 「나중」으로 고른 종류는 알림함에만 바로 · 휴대폰 알림은 끝나는 시각에 모아서 (pmQuietSend_)
+-    if (list.length && pmQuietNow_()) { const qc = pmCfg_(), q = list.filter(function (a) { return pmQtOf_(a, qc) === '나중'; }); if (q.length) { let qok = true; try { pmQuietAdd_(q); } catch (e) { qok = false; softFail_('매너 시간 알림 모으기 실패', e); } why(q, qok ? '매너 시간 · ' + qc.qtTo + '에 보냄' : '매너 시간 · 모으기 실패 (알림함에만)'); list = list.filter(function (a) { return q.indexOf(a) < 0; }); } }
++    if (list.length && pmQuietNow_()) { const qc = pmCfg_(), q = list.filter(function (a) { return pmQtOf_(a, qc) === '나중'; }); if (q.length) { let qok = true, over = []; try { over = pmQuietAdd_(q) || []; } catch (e) { qok = false; softFail_('매너 시간 알림 모으기 실패', e); } if (!qok) why(q, '매너 시간 · 모으기 실패 (알림함에만)'); else { why(q.filter(function (a) { return over.indexOf(a) < 0; }), '매너 시간 · ' + qc.qtTo + '에 보냄'); why(over, '매너 시간 · 모으기 넘침 (알림함에만)'); } list = list.filter(function (a) { return q.indexOf(a) < 0; }); } } // (S724) 넣지 못한 알림을 「보냄」으로 적던 것
+     if (!list.length) { pmLogPut_(LOG); return 0; }
+     const cfg = pmPushCfg_();
+     if (!cfg.sa || !cfg.web) { why(list, '알림 설정 없음'); pmLogPut_(LOG); return 0; }
+@@ -2030,10 +2037,18 @@ function pmQuietAdd_(list) {
+     let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
+     const by = {};
+     list.forEach(function (a) { const k = str_(a.jobId) + '|' + a.kind + '|' + a.title + '|' + a.text; (by[k] = by[k] || { j: str_(a.jobId), t: pmCut_(a.title, 60), b: pmCut_(a.text, 160), k: a.kind, to: [] }).to.push(String(a.driverId)); });
+-    Object.keys(by).forEach(function (k) { if (pmQBytes_(JSON.stringify(by[k])) <= PUSH_QUIET.MAX / 2) q.push(by[k]); }); // 한 묶음이 너무 크면(받는 사람이 아주 많음) 그 묶음만 알림함에만
++    const mine = [];
++    Object.keys(by).forEach(function (k) { // (S724) 한 묶음이 너무 크면(받는 사람이 아주 많음) 받는 사람을 나눠 여러 묶음으로 (예전: 그 묶음을 통째로 버림)
++      const g = by[k], to = g.to; let cur = [];
++      const put = function (ids) { const x = { j: g.j, t: g.t, b: g.b, k: g.k, to: ids }; q.push(x); mine.push(x); };
++      to.forEach(function (id) { if (cur.length && pmQBytes_(JSON.stringify({ j: g.j, t: g.t, b: g.b, k: g.k, to: cur.concat([id]) })) > PUSH_QUIET.MAX / 2) { put(cur); cur = []; } cur.push(id); });
++      if (cur.length) put(cur);
++    });
+     let j = JSON.stringify(q);
+     while (pmQBytes_(j) > PUSH_QUIET.MAX && q.length > 1) { q.shift(); j = JSON.stringify(q); }
+     if (q.length) sp.setProperty(PUSH_QUIET.PROP, j); _props = null;
++    const kept = {}; q.forEach(function (x) { if (mine.indexOf(x) >= 0) x.to.forEach(function (id) { kept[x.j + '|' + x.k + '|' + x.t + '|' + x.b + '|' + id] = 1; }); });
++    return list.filter(function (a) { return !kept[str_(a.jobId) + '|' + a.kind + '|' + pmCut_(a.title, 60) + '|' + pmCut_(a.text, 160) + '|' + String(a.driverId)]; }); // (S724) 다 못 넣은 알림 (기록에 「모으기 넘침」으로)
+   } finally { lock.releaseLock(); }
+ }
+ /** 예약 작업 07시: 아침 다시 알림 + 매너 시간이 끝났으면 모아 둔 알림 보내기 */
+@@ -2069,13 +2084,13 @@ function pmQuietSendList_(q) {
+     if (nj && x.j && !open[x.j]) return; // 밤사이 마감 · 취소된 새 일감은 안 보냄
+     (x.to || []).forEach(function (d) { const P = per[d] = per[d] || { n: [], o: [] }, L = nj ? P.n : P.o; if (!nj || !x.j || !L.some(function (y) { return y.j === x.j; })) L.push(x); }); // (S354) 밤사이 닫았다 다시 연 일감이 두 번 들어가 「2건」으로 보이던 것
+   });
+-  const list = [];
++  const list = [], qc = pmCfg_(), when = qc.qtFrom > qc.qtTo || qc.qtFrom >= '18:00' || qc.qtTo <= '08:00' ? '밤사이' : '매너 시간 동안'; // (S724) 낮 매너 시간이면 「밤사이」가 아니게
+   Object.keys(per).forEach(function (d) {
+     const xs = per[d].n, os = per[d].o;
+     if (xs.length === 1) list.push({ driverId: d, title: xs[0].t, text: xs[0].b, jobId: xs[0].j, kind: 'newjob' });
+-    else if (xs.length > 1) list.push({ driverId: d, title: '📢 밤사이 새 품앗이 일감 ' + xs.length + '건', text: xs.map(function (x) { return String(x.b || '').replace(/^.*?기사님이 /, '').replace(/ 일감을 올렸습니다\..*$/, ''); }).slice(0, 4).join(' · ') + (xs.length > 4 ? ' 외' : '') + ' — 품앗이에서 확인해 주세요.', jobId: 'PM-LIST', kind: 'newjob' });
++    else if (xs.length > 1) list.push({ driverId: d, title: '📢 ' + when + ' 새 품앗이 일감 ' + xs.length + '건', text: xs.map(function (x) { return String(x.b || '').replace(/^.*?기사님이 /, '').replace(/ 일감을 올렸습니다\..*$/, ''); }).slice(0, 4).join(' · ') + (xs.length > 4 ? ' 외' : '') + ' — 품앗이에서 확인해 주세요.', jobId: 'PM-LIST', kind: 'newjob' });
+     if (os.length && os.length <= 2) os.forEach(function (x) { list.push({ driverId: d, title: x.t, text: x.b, jobId: x.j, kind: x.k }); });
+-    else if (os.length > 2) list.push({ driverId: d, title: '🔔 밤사이 알림 ' + os.length + '건', text: os.map(function (x) { return String(x.t || ''); }).slice(0, 3).join(' · ') + (os.length > 3 ? ' 외' : '') + ' — 앱 알림함에서 확인해 주세요.', jobId: '', kind: 'night' });
++    else if (os.length > 2) list.push({ driverId: d, title: '🔔 ' + when + ' 알림 ' + os.length + '건', text: os.map(function (x) { return String(x.t || ''); }).slice(0, 3).join(' · ') + (os.length > 3 ? ' 외' : '') + ' — 앱 알림함에서 확인해 주세요.', jobId: '', kind: 'night' });
+   });
+   const sent = list.length ? pmPushSend_(list) : 0;
+   return { jobs: q.length, people: Object.keys(per).length, sent: sent };
