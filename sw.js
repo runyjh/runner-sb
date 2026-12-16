@@ -27,7 +27,8 @@ self.addEventListener('push', (e) => {
   const title = d.title || '러너 품앗이', body = d.body || '', jobId = d.jobId || '', kind = d.kind || '';
   const ios = /iPhone|iPad|iPod|Macintosh/.test((self.navigator && self.navigator.userAgent) || '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    const front = list.find((c) => c.visibilityState === 'visible' && c.focused && String(c.url || '').indexOf(self.registration.scope) === 0 && !/\/admin\//.test(String(c.url || '').slice(self.registration.scope.length - 1)));
+    const BASE = new URL('./', self.registration.scope).href;
+    const front = list.find((c) => c.visibilityState === 'visible' && c.focused && String(c.url || '').indexOf(BASE) === 0 && !/\/admin\//.test(String(c.url || '').slice(BASE.length - 1)));
     list.forEach((c) => c.postMessage({ type: 'pm-push', jobId: jobId, kind: kind, title: title, body: body }));
     const rp = rcv(d.mid, front && !ios ? 'f' : 'r');
     // (S302) 앱을 보고 있어도 알림 창을 띄움 (아이폰 · 안드로이드 같게) · 기록에는 「(앱 화면)」으로 남김
@@ -46,8 +47,8 @@ self.addEventListener('notificationclick', (e) => {
   const rc = rcv((e.notification.data || {}).mid, 'c');
   const url = new URL(jobId ? './index.html?pm=' + encodeURIComponent(jobId) : './index.html', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    const app = list.find((c) => new URL(c.url).pathname.indexOf(new URL(self.registration.scope).pathname) === 0 && !/\/admin\//.test(c.url));
-    if (app) { app.postMessage({ type: 'pm-open', jobId: jobId }); return app.focus(); }
-    return self.clients.openWindow(url);
+    const app = list.find((c) => new URL(c.url).pathname.indexOf(new URL('./', self.registration.scope).pathname) === 0 && !/\/admin\//.test(c.url));
+    if (app) { app.postMessage({ type: 'pm-open', jobId: jobId }); return Promise.all([rc, app.focus()]); }
+    return Promise.all([rc, self.clients.openWindow(url)]);
   }));
 });
