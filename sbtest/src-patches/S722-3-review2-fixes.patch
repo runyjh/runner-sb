@@ -1,0 +1,47 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 139d9b2..e229655 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -21268,18 +21268,18 @@
+   { const bx = $('#irCfg'); if (bx) { bx.classList.remove('hidden', 'dc-cfg'); $('#cfgInsBox').appendChild(bx); } }
+   let cfgInsT = 0;
+   function cfgInsLoad() {
+-    const bx = $('#irCfg'); clearInterval(cfgInsT);
++    const bx = $('#irCfg'); clearInterval(cfgInsT); if (!bx) return;
+     if (IR.info) { bx.inert = false; irCfgPaint(); return; }
+     bx.inert = true; loadInsRep(); // 불러오기 전에 고치거나 저장하면 빈 값으로 덮이므로 그동안 상자를 잠금
+-    let n = 0; cfgInsT = setInterval(() => { if (IR.info) { clearInterval(cfgInsT); irCfgPaint(); bx.inert = false; } else if (++n % 40 === 0 && n <= 240) loadInsRep(); else if (n > 480) clearInterval(cfgInsT); }, 250);
++    let n = 0; cfgInsT = setInterval(() => { if (CFGT.tab !== 'ins' || currentView !== 'uiset') return void clearInterval(cfgInsT); /* (S722-3) 탭을 떠나면 멈춤 · 돌아오면 다시 */ if (IR.info) { clearInterval(cfgInsT); irCfgPaint(); bx.inert = false; } else if (++n % 40 === 0 && n <= 240) loadInsRep(); else if (n > 480) clearInterval(cfgInsT); }, 250);
+   }
+   // ── (S722) 설정 › 프레시백: 노선 › 프레시백에 있던 기준 · 단가 · 기사 앱 카드
+-  const CFB = { f: null, busy: false };
++  const CFB = { f: null, busy: false, dirty: false }; // (S722-3) dirty = 고치는 중 (그때만 적던 값을 지킴 · 아니면 들어올 때마다 새로 읽음)
+   function cfgFbLoad() {
+-    const box = $('#cfgFb'); if (CFB.f) return cfgFbPaint(); // 적던 값은 다른 탭에 다녀와도 그대로
+-    box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
+-    const fail = () => { box.innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다.</div>'; };
+-    Promise.resolve(loadFb()).then(() => { if (!FW.loaded) return fail(); CFB.f = Object.assign({}, FW.set); cfgFbPaint(); }).catch(fail);
++    const box = $('#cfgFb'); if (CFB.f && (CFB.dirty || CFB.busy)) return cfgFbPaint(); // 적던 값은 다른 탭에 다녀와도 그대로
++    if (!CFB.f) box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>'; else cfgFbPaint();
++    const fail = () => { if (!CFB.f) box.innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다.</div>'; };
++    Promise.resolve(loadFb(!!CFB.f)).then(() => { if (!FW.loaded || !FW.set) return fail(); if (CFB.dirty || CFB.busy) return; CFB.f = Object.assign({}, FW.set); cfgFbPaint(); }).catch(fail);
+   }
+   function cfgFbPaint() {
+     const f = CFB.f; if (!f) return;
+@@ -21289,13 +21289,13 @@
+       '<div class="cfg-box"><h4>기사앱</h4><div class="cfg-g2"><div class="cfg-it"><div><b>가중요인 카드</b></div>' + cfgSw(f.drvOn, 'data-cfbsw') + '</div></div></div>' +
+       '<div style="max-width:900px;text-align:right"><button type="button" class="btn" id="cfbSave">저장</button></div>';
+   }
+-  $('#cfgFb').addEventListener('input', (e) => { const i = e.target.closest('[data-cfb]'); if (i && CFB.f) CFB.f[i.dataset.cfb] = i.value.trim(); });
++  $('#cfgFb').addEventListener('input', (e) => { const i = e.target.closest('[data-cfb]'); if (i && CFB.f) { CFB.f[i.dataset.cfb] = i.value.trim(); CFB.dirty = true; } });
+   $('#cfgFb').addEventListener('click', (e) => {
+     if (!CFB.f) return;
+-    if (e.target.closest('[data-cfbsw]')) { CFB.f.drvOn = !CFB.f.drvOn; cfgFbPaint(); return; }
++    if (e.target.closest('[data-cfbsw]')) { CFB.f.drvOn = !CFB.f.drvOn; CFB.dirty = true; cfgFbPaint(); return; }
+     if (e.target.closest('#cfbSave')) {
+       if (CFB.busy) return; CFB.busy = true; const f = CFB.f, box = $('#cfgFb'); box.inert = true;
+-      api('adm_fbSet', { th1: f.th1, th2: f.th2, won1: f.won1, won2: f.won2, drvOn: !!f.drvOn }).then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.'); FW.set = r.set; CFB.f = Object.assign({}, r.set); cfgFbPaint(); toast('저장했습니다.'); }).catch(() => { toast('저장하지 못했습니다.'); }).finally(() => { CFB.busy = false; box.inert = false; });
++      api('adm_fbSet', { th1: f.th1, th2: f.th2, won1: f.won1, won2: f.won2, drvOn: !!f.drvOn }).then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.'); FW.set = r.set; CFB.f = Object.assign({}, r.set); CFB.dirty = false; cfgFbPaint(); toast('저장했습니다.'); }).catch(() => { toast('저장하지 못했습니다.'); }).finally(() => { CFB.busy = false; box.inert = false; });
+     }
+   });
+   // ── (S722) 설정 › 화면: 글자 크기 3단계 · 표 간격 2단계 (이 브라우저에만 저장)

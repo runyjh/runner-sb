@@ -1501,6 +1501,7 @@ function adm_bankSave(token, p) {
       }
     } finally { lock.releaseLock(); }
     try { logAdmin_(a, '통장 내역 올림', bankName, rows.length + '줄 (새로 ' + res.saved + ' · 덮어씀 ' + res.replaced + ' · 입금체크 ' + res.pay + ' · 지출 기록 ' + res.expense + ')'); } catch (e) { /* 무시 */ }
+    try { uploadMemo_(a, '통장 내역 올림', rows.length + '줄', false); } catch (e) { /* (S726) 올린 기록 실패는 무시 */ }
     return res;
   });
 }
@@ -16533,6 +16534,7 @@ function adm_payFileUp(token, month, f) {
       list.push({ id: file.getId(), name: fn, mime: mime, size: blob.length, at: nowText_() });
       all[month] = list; payFilesWrite_(all);
       logAdmin_(a, '급여대장 올림', month, fn);
+      try { uploadMemo_(a, Number(String(month).slice(5, 7)) + '월 급여대장 올림', fn, false); } catch (e) { /* (S726) 올린 기록 실패는 무시 */ }
     } finally { lock.releaseLock(); }
     return { ok: true };
   });
@@ -27349,7 +27351,7 @@ function adm_stlPaySet(token, month, list) {
  */
 function adm_stlTaxCheck(token, month, rows, dry) {
   return run_(function () {
-    try { return stlTaxCheck_(token, month, rows, dry); }
+    try { const o = stlTaxCheck_(token, month, rows, dry); if (o && o.ok && !dry) { try { uploadMemo_(requireAdmin_(token), Number(String(month).slice(5, 7)) + '월 홈택스 계산서 대조', (Array.isArray(rows) ? rows.length : 0) + '줄', false); } catch (e2) { /* (S726) 올린 기록 실패는 무시 */ } } return o; }
     catch (e) { if (e && e.userMsg) throw e; console.error(e && e.stack); return { ok: false, msg: '홈택스 대조 오류: ' + (e && e.message) + ' · ' + String(e && e.stack || '').split('\n').slice(1, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200) }; }
   });
 }
