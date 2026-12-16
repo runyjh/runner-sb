@@ -33,6 +33,6 @@ JSON.stringify(out);`);
   const W = await run(b, S, false);
   ok(W.length >= 1 && W[0].args[1] === 'web' && !/러너앱/.test(W[0].args[2]), '3 브라우저는 그대로 ' + JSON.stringify(W.map((c) => c.args.slice(1, 3))));
   const adm = fs.readFileSync((process.env.SB_OUT || '/tmp/outb') + '/admin/index.html', 'utf8');
-  ok(/data-apsn="' \+ esc\(String\(x\.name \|\| ''\) \+ ' ' \+ \(x\.camp \|\| ''\) \+ ' ' \+ \(x\.worker \|\| ''\) \+ ' ' \+ \(t\.dev \|\| ''\)/.test(adm), '4 관리자 앱확인 찾기 글자에 기기 포함 (코드 확인)');
+  ok(adm.includes("(t.app && /^러너앱/.test(t.app.dev || '') ? ' 러너앱' : '')") && !adm.includes("(x.worker || '') + ' ' + (t.dev || '')"), '4 관리자 앱확인 찾기 글자에 러너 앱 기사만 「러너앱」 (기기 글자 전체는 넣지 않음 · 코드 확인)');
   await b.close();
 })();
