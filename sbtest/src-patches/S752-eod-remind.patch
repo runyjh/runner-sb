@@ -1,0 +1,156 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c1f041c..7e90e47 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -22734,6 +22734,7 @@
+       '<div class="cfg-box"><h4>메뉴 켜기 · 끄기</h4><p class="sub">끈 메뉴는 기사앱에서 「준비 중입니다」로 보이고, 그 메뉴의 미리 받기 · 휴대폰 알림도 멈춥니다. 기사가 앱을 다시 열면 바로 적용됩니다.</p>' +
+       '<div class="cfg-g2">' + menu + '</div>' + warn +
+       '<div class="cfg-ex"><b>꺼도 그대로 쓰는 사람</b> <span class="sub">준비 중인 메뉴를 미리 써 볼 기사 · 직원</span><div class="cfg-chips">' + exs + '</div></div></div>' +
++      cfgEodRmHtml(r) +
+       '<div class="cfg-box"><h4>정산서 공개</h4><p class="sub">정산관리 › ⚙ 설정의 「기사 앱」 설정과 같습니다.</p><div class="cfg-g2">' +
+       '<div class="cfg-it"><div><b>마감 전 달도 보이기</b><small>확정 전 · 세금계산서 발행 정보는 숨김</small></div>' + cfgSw(r.appShow, 'data-stlshow="1"') + '</div>' +
+       '<div class="cfg-it"><div><b style="white-space:nowrap">보여 줄 기간</b></div><select class="inp" id="cfgRange">' + r.ranges.map((x) => '<option' + (x === r.appRange ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div></div></div>' +
+@@ -22760,12 +22761,22 @@
+       : api('adm_peakSet', { drvOn: on }).then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.'); PK.set = r.set; toast('기사앱 피크 예상 물량을 ' + (r.set.drvOn ? '켰습니다.' : '껐습니다.')); });
+     call.catch(() => { toast('저장하지 못했습니다. 다시 눌러 주세요.'); }).finally(() => { CRT.busy = ''; cfgRtPaint(); });
+   });
++  const EOD_RM_MAX = '19:25'; /* (S752) 서버는 19:30 전까지 받음 · 5분 단위 */
++  /** (S752) 업무 마감 보고 미제출 알림: 켜기 · 끄기 + 보낼 시각 (마감 20:00 전) */
++  function cfgEodRmHtml(r) {
++    const c = r.eodRemind || { on: false, hm: '07:30' }, menuOn = !!r.menu.eod || (r.ex || []).length > 0;
++    const st = !c.on ? '<span class="cfg-st off">꺼짐</span>' : r.eodRemindDay && r.eodRemindDay === r.today ? '<span class="cfg-st on">오늘 보냄</span>' : '<span class="cfg-st on">매일 ' + esc(c.hm) + '</span>';
++    return '<div class="cfg-box" id="cfgEodRm"><h4>📝 업무 마감 보고 미제출 알림</h4><p class="sub">고른 시각에 하루 한 번, 그날 근무인데 아직 보고하지 않은 기사에게 알림함 · 휴대폰 알림을 보냅니다. 보고 마감은 20:00 입니다.</p><div class="cfg-g2">' +
++      '<div class="cfg-it"><div><b>알림 보내기</b><small>스케줄이 근무인 날만 · 이미 보고한 기사는 빠짐</small></div><div class="cfg-r">' + st + cfgSw(!!c.on, 'data-eodrm="1"') + '</div></div>' +
++      '<div class="cfg-it"><div><b style="white-space:nowrap">보낼 시각</b><small>' + esc(EOD_RM_MAX) + '까지 · 5분 단위</small></div><input type="time" class="inp" id="cfgEodHm" step="300" min="00:00" max="' + EOD_RM_MAX + '" value="' + esc(c.hm) + '"' + (c.on ? '' : ' disabled') + '></div></div>' +
++      (c.on && !menuOn ? '<div class="cfg-warn">⚠ 「업무 마감」 메뉴가 꺼져 있어(시범 기사도 없음) 알림을 보내지 않습니다.</div>' : '') + '</div>';
++  }
+   /** 저장. pk 가 있으면 스위치(이미 화면에 반영함): 이 기기에 적어 두고 보냄 · 실패하면 undo 로 되돌림 */
+   function cfgAppSave(patch, pk, val, undo, okMsg) {
+     if (CFGT.busy) { if (undo) undo(); cfgAppPaint(); return; } CFGT.busy = true; /* (S458) 스위치가 아닌 저장(예외 기사 고르기)도 안 됐으면 다시 그림 — 고른 이름이 고르기 칸에 남던 것 */
+     const p = pk ? PQ.send('cfg:' + pk, 'adm_appCfgSet', [patch], val) : api('adm_appCfgSet', patch);
+-    return p.then((x) => { if (!x.ok) { if (undo) undo(); cfgAppPaint(); return toast(x.msg); } CFGT.app.menu = x.menu; CFGT.app.ex = x.ex; try { eodNavLoad(); } catch (e) { /* (S663) */ } if (patch.appShow !== undefined) CFGT.app.appShow = !!patch.appShow; cfgAppPaint(); toast(okMsg || '저장했습니다 · 기사앱을 다시 열면 적용'); })
+-      .catch(() => { if (!pk) cfgAppPaint(); }).finally(() => { CFGT.busy = false; });
++    return p.then((x) => { if (!x.ok) { if (undo) undo(); cfgAppPaint(); return toast(x.msg); } CFGT.app.menu = x.menu; CFGT.app.ex = x.ex; if (x.eodRemind) CFGT.app.eodRemind = x.eodRemind; try { eodNavLoad(); } catch (e) { /* (S663) */ } if (patch.appShow !== undefined) CFGT.app.appShow = !!patch.appShow; cfgAppPaint(); toast(okMsg || '저장했습니다 · 기사앱을 다시 열면 적용'); })
++      .catch(() => { if (!pk) { if (undo) undo(); cfgAppPaint(); } }).finally(() => { CFGT.busy = false; }); /* (S752) 연결이 끊겨도 되돌림 */
+   }
+   $('#cfgApp').addEventListener('click', (e) => {
+     const r = CFGT.app; if (!r) return;
+@@ -22784,9 +22795,17 @@
+       return PQ.send('cfg:' + (offer ? 'offer' : 'post'), 'adm_pmPostSet', offer ? [on, 'offer'] : [on], on).then((x) => { if (!x.ok) { if (offer) r.offerOn = !on; else r.postOn = !on; cfgAppPaint(); return toast(x.msg); } r.postOn = x.postOn; r.offerOn = x.offerOn; cfgAppPaint(); toast((offer ? '일감 제안을 ' : '일감 올리기를 ') + (on ? '켰습니다.' : '껐습니다.')); }).catch(() => {});
+     }
+     if (st) { const was = r.appShow, on = !was; r.appShow = on; cfgAppPaint(); return cfgAppSave({ appShow: on }, 'show', on, () => { r.appShow = was; }, on ? '마감 전 달도 기사앱에 「확정 전」으로 보입니다.' : '마감한 달만 기사앱에 보입니다.'); }
++    const er = e.target.closest('[data-eodrm]');
++    if (er) { if (CFGT.busy) return; const was = r.eodRemind || { on: false, hm: '07:30' }, v = { on: !was.on, hm: was.hm }; r.eodRemind = v; cfgAppPaint(); return cfgAppSave({ eodRemind: v }, '', null, () => { r.eodRemind = was; }, v.on ? '매일 ' + v.hm + '에 미제출 기사에게 알림을 보냅니다.' : '마감 보고 미제출 알림을 껐습니다.'); }
+   });
+   $('#cfgApp').addEventListener('change', (e) => {
+     const r = CFGT.app; if (!r) return;
++    if (e.target.id === 'cfgEodHm') { /* (S752) */
++      const hm = e.target.value, was = r.eodRemind || { on: false, hm: '07:30' };
++      if (!/^\d\d:\d\d$/.test(hm) || hm > EOD_RM_MAX) { e.target.value = was.hm; return toast('보낼 시각은 ' + EOD_RM_MAX + '까지 골라 주세요 (마감 20:00).'); }
++      if (hm === was.hm || CFGT.busy) { e.target.value = was.hm; return; }
++      r.eodRemind = { on: was.on, hm: hm }; return cfgAppSave({ eodRemind: r.eodRemind }, '', null, () => { r.eodRemind = was; }, '매일 ' + hm + '에 미제출 기사에게 알림을 보냅니다.');
++    }
+     if (e.target.id === 'cfgExAdd' && e.target.value) return cfgAppSave({ ex: r.ex.concat([e.target.value]) }, '', null, null, '추가했습니다.');
+     if (e.target.id === 'cfgRange') { const v = e.target.value; api('adm_stlAppRangeSet', v).then((x) => { if (!x.ok) return toast(x.msg); r.appRange = v; toast('기사앱에 보이는 달: ' + (x.months.length ? x.months.join(', ') : '없음')); }, () => null).then((x) => { if (!(x && x.ok) && r.appRange !== v) { const el = $('#cfgRange'); if (el && el.value === v) el.value = r.appRange; } }); /* (S394) 저장이 안 됐는데 고른 값이 그대로 보이던 것 */ }
+   });
+diff --git a/src/AppCfg.gs b/src/AppCfg.gs
+index 816d057..3102eb7 100644
+--- a/src/AppCfg.gs
++++ b/src/AppCfg.gs
+@@ -52,7 +52,7 @@ function menuGate_(driverId, k) {
+ }
+ /** 알림 받을 사람 걸러내기: 그 알림의 메뉴가 꺼진 기사는 뺌 (정산 알림 = settle · 나머지 품앗이 알림 = pm) */
+ /** 알림이 어느 메뉴 것인가: 정산서 · 기사스케줄(처음 가는 노선) · 게시판('') · 그 밖은 품앗이 */
+-function alertMenuOf_(a) { return a.kind === 'bib' || a.kind === 'doc' || a.kind === 'night' || a.kind === 'fake' || a.kind === 'seen' || a.kind === 'test' ? '' : a.kind === 'slip' ? 'settle' : a.kind === 'first' || a.kind === 'peak' || a.kind === 'route' ? 'sched' : String(a.jobId || '').indexOf('BD-') === 0 ? '' : 'pm'; }
++function alertMenuOf_(a) { return a.kind === 'bib' || a.kind === 'doc' || a.kind === 'night' || a.kind === 'fake' || a.kind === 'seen' || a.kind === 'test' ? '' : a.kind === 'slip' ? 'settle' : a.kind === 'eod' ? 'eod' : a.kind === 'first' || a.kind === 'peak' || a.kind === 'route' ? 'sched' : String(a.jobId || '').indexOf('BD-') === 0 ? '' : 'pm'; }
+ function menuAlertFilter_(list) {
+   const c = appMenuCfg_();
+   const left = {}, isLeft = function (id) { id = String(id || ''); if (!(id in left)) left[id] = appLeftNow_(id); return left[id]; };
+@@ -88,7 +88,8 @@ function adm_appCfg(token) {
+     return {
+       ok: true, menus: APP_MENUS, menu: c.menu, ex: c.ex, drivers: drivers, exNames: exNames, offMsg: APP_MENU_OFF_MSG,
+       postOn: pmPostOn_(), offerOn: pmOfferOn_(), extOn: pmExtOn_(), pmDone: pmDone,
+-      appShow: !!cfg.appOpen, appRange: str_(cfg.appRange || '전부'), ranges: typeof STL_APP_RANGES !== 'undefined' ? STL_APP_RANGES : []
++      appShow: !!cfg.appOpen, appRange: str_(cfg.appRange || '전부'), ranges: typeof STL_APP_RANGES !== 'undefined' ? STL_APP_RANGES : [],
++      eodRemind: eodRemindCfg_(), eodRemindDay: str_(PropertiesService.getScriptProperties().getProperty(EOD_REMIND_DAY)), today: today // (S752)
+     };
+   });
+ }
+@@ -121,8 +122,15 @@ function adm_appCfgSet(token, patch) {
+       } finally { lock.releaseLock(); }
+       done.push('정산서 ' + v);
+     }
++    if (patch.eodRemind) { // (S752) 마감보고 미제출 알림 { on, hm } — 마감(20:00) 전 시각만
++      const hm = str_(patch.eodRemind.hm);
++      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hm) || hm >= EOD_REMIND_MAX) fail_('알림 시각은 ' + EOD_REMIND_MAX + ' 전으로 골라 주세요 (마감 20:00).');
++      const v = { on: !!patch.eodRemind.on, hm: hm };
++      appSetPut_('eodRemind', JSON.stringify(v), '업무 마감 보고 미제출 알림 (on · 시각) — 올인원 설정 › 기사앱');
++      done.push('마감보고 알림 ' + (v.on ? v.hm : '끔'));
++    }
+     logAdmin_(a, '기사앱 메뉴 설정', done.join(', ').slice(0, 200), '');
+     const n = appMenuCfg_();
+-    return { ok: true, menu: n.menu, ex: n.ex };
++    return { ok: true, menu: n.menu, ex: n.ex, eodRemind: eodRemindCfg_() };
+   });
+ }
+diff --git a/src/Eod.gs b/src/Eod.gs
+index 867c759..65f6465 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -310,6 +310,32 @@ function eodDays_(dates) {
+     return { date: d, closed: eodClosed_(d), rows: rows, items: items, baseMonth: base.month };
+   });
+ }
++// ───── (S752) 미제출 알림: 올인원 설정 › 기사앱에서 고른 시각에 하루 한 번 (cafeAdTick 5분마다 → eodRemindTick_) ─────
++const EOD_REMIND_DAY = 'EOD_REMIND_DAY', EOD_REMIND_LATE = 60, EOD_REMIND_MAX = '19:30'; // 보낸 날 · 늦어도 고른 시각 60분 안에만 · 마감(20:00) 30분 전까지
++function eodRemindCfg_() {
++  let o = {}; try { o = JSON.parse(appSet_().eodRemind || '{}') || {}; } catch (e) { o = {}; }
++  const hm = /^([01]\d|2[0-3]):[0-5]\d$/.test(str_(o.hm)) && str_(o.hm) < EOD_REMIND_MAX ? str_(o.hm) : '07:30';
++  return { on: !!o.on, hm: hm };
++}
++/** 고른 시각이 지났고(60분 안) 오늘 아직 안 보냈으면: 그날 근무인데 보고가 없는 기사(메뉴를 보는 기사만)에게 알림함 + 휴대폰 알림 */
++function eodRemindTick_() {
++  const c = eodRemindCfg_();
++  if (!c.on || !eodMenuOn_()) return { due: 0 };
++  const today = todayText_(), hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
++  const mins = function (t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }, late = mins(hm) - mins(c.hm);
++  if (late < 0 || late > EOD_REMIND_LATE || eodClosed_(today)) return { due: 0 };
++  const P = PropertiesService.getScriptProperties();
++  if (str_(P.getProperty(EOD_REMIND_DAY)) === today) return { due: 0 };
++  P.setProperty(EOD_REMIND_DAY, today); _props = null; // 먼저 적어 두고 보냄 → 겹쳐 돌거나 실패해도 하루 두 번 가지 않음
++  const day = eodDays_([today])[0];
++  const miss = day.rows.filter(function (r) { return !r.report && !r.offSched && !r.noMenu && r.driverId; });
++  if (!miss.length) return { due: 1, sent: 0 };
++  const md = Number(today.slice(5, 7)) + '/' + Number(today.slice(8, 10));
++  const list = miss.map(function (r) { return { driverId: String(r.driverId), name: r.name, jobId: 'EOD-' + today, kind: 'eod', title: '📝 ' + md + ' 업무 마감 보고', text: '아직 보고하지 않았어요. 오늘 20:00까지 마감 수량을 적어 주세요.' }; });
++  try { const lock = scriptLock_(); if (lock.tryLock(10000)) { try { pmAlertAdd_(list); } finally { lock.releaseLock(); } } } catch (e) { softFail_('마감보고 미제출 알림함 기록 실패', e); }
++  let pushed = 0; try { pushed = pmPushSend_(list) || 0; } catch (e) { softFail_('마감보고 미제출 휴대폰 알림 실패', e); }
++  return { due: 1, sent: list.length, pushed: pushed };
++}
+ /** 관리자: 업무 마감 보고 메뉴가 켜져 있나 (관리자 메뉴도 같은 스위치로 숨김 · 예외 기사가 있으면 시범 중으로 보고 보임) */
+ function eodMenuOn_() { const c = appMenuCfg_(); return !!c.menu.eod || (c.ex || []).length > 0; }
+ function adm_eodOn(token) { return run_(function () { requireAdmin_(token); const on = eodMenuOn_(); return { ok: true, on: on, adjWait: on ? eodAdjWait_() : 0 }; }); }
+diff --git a/src/Index.html b/src/Index.html
+index a7a1c92..2035ef2 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -6295,6 +6295,7 @@
+     if (String(id).indexOf('SC-') === 0) return openSched(); // 처음 가는 노선 알림 → 내 스케줄
+     if (String(id).indexOf('FK-') === 0) { openMyPage(); const b = $('#myFkBtn'), bx = $('#myFk'); if (b && bx) { myGrpOpen('st'); b.classList.remove('hidden'); bx.classList.remove('hidden'); b.classList.add('open'); myStatMenuPaint(); setTimeout(() => b.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300); } return; } // (S65) 허위배송 안내 → 마이페이지 허위 배송완료
+     if (String(id).indexOf('DOC-') === 0) return openDocs(); // (S695) 자료 요청 알림 → 자료 제출
++    if (String(id).indexOf('EOD-') === 0) return openEod(); // (S752) 마감보고 미제출 알림 → 업무 마감 보고
+     if (String(id).indexOf('BIB-') === 0) { show('home'); return bibBoot(true); } // (S57) 배번호 안내 → 홈에서 안내 창
+     if (String(id).indexOf('BD-') === 0) return openBdPost(String(id).slice(3), from === 'alerts' ? 'alerts' : 'board'); openPmDetail(id, from); }
+   let bfSeq = 0, bfBusy = 0; /* (S407) 게시판 글쓰기 사진 줄이기 순번 */
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index 7cfb71c..1e76d38 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -301,6 +301,7 @@ function adm_ncAdNow(token, id) {
+ function cafeAdTick() {
+   try { if (typeof docTick_ === 'function') docTick_(); } catch (e) { softFail_('자료 제출 정리 실패', e); } // (S695) 보관 기간 지난 파일 지우기 · 기한 다시 알림
+   try { if (typeof pmQuietTick_ === 'function') pmQuietTick_(); } catch (e) { softFail_('매너 시간 알림 보내기 실패', e); } // (S689) 5분마다: 매너 시간이 끝났으면 모아 둔 알림 보냄
++  try { if (typeof eodRemindTick_ === 'function') eodRemindTick_(); } catch (e) { softFail_('마감보고 미제출 알림 실패', e); } // (S752) 정한 시각에 하루 한 번: 그날 근무인데 보고 안 한 기사
+   const L = ncAds_().filter(function (x) { return x.on && x.times && x.times.length; });
+   if (!L.length || !props_()[NC.RT]) return { due: 0 };
+   const now = new Date(), today = todayText_(), hm = Utilities.formatDate(now, CFG.TZ, 'HH:mm'), dow = '월화수목금토일'.indexOf(Utilities.formatDate(now, CFG.TZ, 'E').charAt(0)) + 1; // 1 = 월 … 7 = 일
