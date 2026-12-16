@@ -1,6 +1,6 @@
 // S745 원청단가 보호: 기사앱으로 원청단가가 나가거나 거꾸로 셀 수 있는 길 막기
-//  ① 품앗이 단가 제안(api_pmPrice): 내 캠프만 · 원청과 같은 값은 안 보냄  ② 원청과 같은 기사 단가 저장 막기(단가표 · 일시단가)
-//  ③ 수수료 % 자동 계산 끔  ④ 정산 방식 「원청단가」는 대표만 · 대표 아닌 기사에게 원청 정산서 안 보냄  ⑤ 낮은 단가 안내에 노선 단가 숫자 없음
+//  ① 품앗이 단가 제안(api_pmPrice): 내 캠프만  ② (S745-5 로 풀림) 원청과 같은 기사 단가도 저장 · 그대로 보냄 (러너 결정 12-16)
+//  ③ 수수료 % 그대로 (0% 도 됨)  ④ 정산 방식 「원청단가」는 대표만 · 대표 아닌 기사에게 원청 정산서 안 보냄  ⑤ 낮은 단가 안내에 노선 단가 숫자 없음
 //  준비: SB_OUT=<out> node sbtest/_uisrv.js 를 띄운 뒤 실행
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const ev = async (src) => { const t = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text(); let d = JSON.parse(t); if (typeof d === 'string') d = JSON.parse(d); return d; };
@@ -34,6 +34,7 @@ try {
   priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '10' }]);
   out.fee0 = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '0' }]); });
   priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '' }]);
+  out.fee0P2 = readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id && String(o.num) === '951'; }).map(function (o) { return String(o.p2); })[0];
   out.feeEmpty = err(function () { priceSaveCore_(A1, cA.id, [{ num: '951', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 900, p5: 950, fee: '' }]); });
   // 예전부터 품앗이단가 = 원청인 줄 (시트에 직접 있던 것처럼)
   var row = readAll_(SH.PRICES).filter(function (o) { return o.campId === cA.id && String(o.num) === '951'; })[0];
@@ -57,6 +58,7 @@ try {
   // 낮은 단가 안내: 숫자 없음
   out.low = pmLowPriceNote_(cA.id, '951A', 500);
   out.high = pmLowPriceNote_(cA.id, '951A', 5000);
+  out.min = pmBelowMinMsg_(900); out.pmMin = PM_MIN;
   // 정산 방식 원청단가
   out.modeDrv = err(function () { driverFields_({ stlMode: '원청단가' }, { title: '', driverType: '고정' }); });
   out.modeCeo = err(function () { driverFields_({ stlMode: '원청단가' }, { title: '대표' }); });
@@ -64,13 +66,7 @@ try {
   out.modeNone = err(function () { driverFields_({ stlMode: '' }, { title: '' }); });
   // 일시단가
   var D = stlDrivers_();
-  out.tmpHit = stlTmpP1Hit_({ driverId: drv.id, price: '1000', routes: '951A' }, D);
-  out.tmpCamp = stlTmpP1Hit_({ driverId: drv.id, price: '1100', routes: stlShort_(cB.name) + '|951A' }, D);
-  out.tmpAll = stlTmpP1Hit_({ driverId: drv.id, price: '1000', routes: '' }, D);
-  writeFields_(SH.DRIVERS, drv._row, { schCampId: '' }); forgetDriver_(drv);
-  out.tmpName = stlTmpP1Hit_({ driverId: drv.id, price: '1000', routes: '' }, stlDrivers_()); // (S745-2) 캠프 이름만 있는 기사
-  writeFields_(SH.DRIVERS, drv._row, { schCampId: cA.id }); forgetDriver_(drv);
-  out.tmpOk = stlTmpP1Hit_({ driverId: drv.id, price: '990', routes: '951A' }, D);
+  out.tmpFn = typeof stlTmpP1Hit_ + typeof rpIsP1_ + typeof rpSameAsP1_; // (S745-5) 같은 값 검사 함수 없앰
   out.tmpSave = (function () { var r = adm_stlTableSave('t', 'tmp', '', stlRead_('stl_tmp').map(function (r) { return { name: r.name, driverId: r.driverId, from: r.from, to: r.to, price: r.price, routes: r.routes, memo: r.memo }; }).concat([{ name: drv.name, driverId: drv.id, from: '2026-12-01', to: '2026-12-31', price: '1000', routes: '951A' }])); return r && r.ok === false ? String(r.msg) : 'saved'; })();
   // 정산서
   out.slip = [stlHasP1_({ row: { ceo: true } }), stlHasP1_({ row: {}, routes: { a: { how: '고정' } } }), stlHasP1_({ row: {}, routes: { a: { how: '원청' } } }), stlHasP1_({ row: { mode: '원청단가' } })];
@@ -81,32 +77,29 @@ JSON.stringify(out);`);
   if (a.err) { console.log(a.err); ok(false, '실행 오류'); return; }
   ok(a.camps[0] && a.camps[1], '캠프 둘');
   ok(a.save1 === '', '보통 단가 저장 ' + a.save1);
-  ok(/원청단가와 같습니다/.test(a.same) && /품앗이단가/.test(a.same), '품앗이단가 = 원청이면 저장 막음: ' + a.same);
-  ok(/원청단가와 같습니다/.test(a.sameNew) && /고정단가/.test(a.sameNew), '새 줄도 고정단가 = 원청이면 막음');
+  ok(a.same === '', '(S745-5) 품앗이단가 = 원청이어도 저장됨: ' + a.same);
+  ok(a.sameNew === '', '(S745-5) 새 줄 고정단가 = 원청이어도 저장됨: ' + a.sameNew);
   ok(a.fee === '' && a.feeP2[0] === '900' && a.feeP2[1] === '10', '(S745-3) 수수료 % 는 그대로: 고정단가 = 원청 × 90% ' + JSON.stringify(a.feeP2));
   ok(a.feeLower === '' && a.feeLowerP2 === '810', '(S745-4) 수수료 줄 원청을 옛 고정단가로 내려도 다시 계산된 값으로 검사: ' + a.feeLower + ' ' + a.feeLowerP2);
-  ok(/원청단가와 같습니다/.test(a.partial) && a.partialSame, '(S745-4) 막히면 앞 줄도 저장 안 됨');
-  ok(/원청단가와 같습니다/.test(a.fee0), '수수료 0% (고정단가 = 원청) 는 막음: ' + a.fee0);
+  ok(a.partial === '' && !a.partialSame, '(S745-5) 원청과 같은 줄이 섞여도 두 줄 모두 저장: ' + a.partial);
+  ok(a.fee0 === '' && a.fee0P2 === '800', '(S745-5) 수수료 0% 도 막지 않음 (0% = 수수료 없음 · 보낸 고정단가 그대로, S745 이전과 같음): ' + a.fee0 + ' ' + a.fee0P2);
   ok(a.feeEmpty === '', '수수료 칸이 비어 있으면 그대로 저장');
-  ok(a.p.ok && a.p.price === '800', '품앗이단가 = 원청이면 안 보내고 고정단가 800: ' + JSON.stringify(a.p));
+  ok(a.p.ok && a.p.price === '1000', '(S745-5) 품앗이단가 = 원청이어도 품앗이단가 그대로: ' + JSON.stringify(a.p));
   ok(a.pOther.ok && a.pOther.price === '', '다른 캠프 단가는 안 줌: ' + JSON.stringify(a.pOther));
   ok(a.keepOk === '', '원청과 같은 줄이 있어도 다른 줄 저장은 됨 ' + a.keepOk);
   ok(a.keepRow === '', '안 바뀐 줄은 묻지 않음 ' + a.keepRow);
-  ok(a.pBoth.price === '', '품앗이 · 고정 둘 다 원청이면 빈칸');
+  ok(a.pBoth.price === '1000', '(S745-5) 둘 다 원청과 같아도 그대로: ' + a.pBoth.price);
   ok(a.pNormal.price === '900', '보통은 품앗이단가 900: ' + a.pNormal.price);
   ok(a.pStaff.price === '990', '직함자는 다른 캠프도: ' + a.pStaff.price);
   ok(a.pWork.price === '990', '스케줄 출근 캠프도: ' + a.pWork.price);
-  ok(/낮습니다/.test(a.low) && !/850|800/.test(a.low), '낮은 단가 안내에 노선 단가 숫자 없음: ' + a.low);
-  ok(/두 배/.test(a.high) && !/850|800/.test(a.high), '높은 단가 안내에도 숫자 없음');
+  ok(a.low === '', '(S745-6) 노선 단가와 견주는 낮은 단가 안내 없음: ' + a.low);
+  ok(/너무 높습니다/.test(a.high) && !/850|800|1,100/.test(a.high), '(S745-6) 너무 높은 단가 확인만 · 노선 단가 숫자 없음: ' + a.high);
+  ok(a.min === '건당 단가 900원: 1,000원보다 낮게 올릴 수 없어요.' && a.pmMin === 1000, '(S745-6) 최저 1,000원 안내: ' + a.min);
   ok(/대표/.test(a.modeDrv), '기사에게 원청단가 정산 방식 막음');
   ok(a.modeCeo === '', '대표는 됨');
   ok(/대표/.test(a.titleOff), '원청단가 정산인 대표의 직함을 빼면 막음');
   ok(a.modeNone === '', '기본 정산은 그대로');
-  ok(/951A/.test(a.tmpHit), '일시단가 = 그 노선 원청 → 걸림: ' + a.tmpHit);
-  ok(/951A/.test(a.tmpCamp), '캠프|노선 으로 적은 것도: ' + a.tmpCamp);
-  ok(/951A/.test(a.tmpAll), '노선을 비우면 소속 캠프 노선 전체: ' + a.tmpAll);
-  ok(/951A/.test(a.tmpName), '(S745-2) 캠프 ID 없이 이름만 있는 기사도: ' + a.tmpName);
-  ok(a.tmpOk === '', '다른 금액은 통과');
-  ok(/원청단가와 같습니다/.test(a.tmpSave), '일시단가 표 저장도 막음: ' + a.tmpSave.slice(0, 80));
+  ok(a.tmpFn === 'undefinedundefinedundefined', '(S745-5) 같은 값 검사 함수 없음: ' + a.tmpFn);
+  ok(a.tmpSave === 'saved', '(S745-5) 일시단가 = 원청이어도 표 저장됨: ' + a.tmpSave.slice(0, 80));
   ok(JSON.stringify(a.slip) === '[true,false,true,true]', '원청 정산서 판별 ' + JSON.stringify(a.slip));
 })();

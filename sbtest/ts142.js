@@ -52,7 +52,7 @@ ok(/퇴사 처리된 기사가 맡은 품앗이/.test(hm) && /11\/28 기사B/.te
 // 6) 너무 높은 단가는 먼저 확인
 call('adm_priceSave', [tok, CAMP, [{ num: '212', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 1100, p5: 1200 }]]);
 r = call('api_pmSave', [T.P, Object.assign({}, job, { date: '2026-11-29', price: 11000, okLow: false })]);
-ok(!r.ok && r.code === 'LOW' && /두 배/.test(r.msg), '6 평소 단가 두 배 넘는 단가는 확인 (' + (r.ok ? '올라감' : r.msg.split('\n')[0]) + ')');
+ok(!r.ok && r.code === 'LOW' && /너무 높습니다/.test(r.msg), '6 너무 높은 단가는 확인 (S745-6: 노선 단가 대신 기본 단가 3배 기준) (' + (r.ok ? '올라감' : r.msg.split('\n')[0]) + ')');
 r = call('api_pmSave', [T.P, Object.assign({}, job, { date: '2026-11-29', price: 1100, okLow: false })]);
 ok(r.ok, '6b 보통 단가는 그대로 (' + (r.ok ? '올라감' : r.msg) + ')');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과');

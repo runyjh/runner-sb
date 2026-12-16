@@ -48,8 +48,8 @@ rep(/단톡/.test(jinfo.guide || ''), '2', '일감 정보에 캠프 「기사 �
 let low = call('api_pmGive', [T.A, { date: DT, codes: ['212A'], price: 1100 }]);
 rep(low.ok === false && /이미 맡/.test(low.msg || ''), '3', '이미 맡긴 노선 다시 맡기기 막힘: ' + (low.msg || '').slice(0, 40));
 call('adm_schSave', [tok, [{ row: D.A, date: '2026-11-21', value: '212A', old: '' }]]);
-low = call('api_pmGive', [T.A, { date: '2026-11-21', codes: ['212A'], price: 900 }]);
-rep(low.ok === false && low.code === 'LOW', '3b', '1,100원보다 낮으면 먼저 확인: ' + (low.msg || '').replace(/\n/g, ' ').slice(0, 60));
+low = call('api_pmGive', [T.A, { date: '2026-11-21', codes: ['212A'], price: 1050 }]);
+rep(low.ok === false && low.code === 'LOW', '3b', '1,100원보다 낮으면 먼저 확인 (1,000원 이상): ' + (low.msg || '').replace(/\n/g, ' ').slice(0, 60));
 // 3 기사관리 연동: 퇴사 예정 기사는 그날 못 맡음
 ev("writeFields_(SH.DRIVERS, driverById_('" + D.C + "')._row, { workStatus: '퇴사', leaveDate: '2026-11-15' }); forgetDriver_(driverById_('" + D.C + "')); 1");
 let r = call("api_pmApplyMany", [T.C, [JA], ""]); const r4 = r;

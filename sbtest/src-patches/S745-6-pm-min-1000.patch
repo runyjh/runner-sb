@@ -1,0 +1,65 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 44972fa..e6a0470 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -658,6 +658,7 @@ function api_pmSave(token, job) {
+     f.desc = t(job.desc, 3000, '상세 설명');
+     f.secret = t(job.secret, 1500, '비공개 정보');
+     // 단가가 평소 단가보다 낮으면 먼저 확인받는다 (okLow 로 다시 보내면 그대로 등록)
++    if (f.price < PM_MIN) fail_(pmBelowMinMsg_(f.price)); // (S745-6) 1,000원보다 낮게는 못 올림 (러너 결정 12-16 · 높게는 자유)
+     if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (!ext && f.price < pmBase_()) low = '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(f.price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : ''); if (low) return { ok: false, code: 'LOW', msg: low }; } // (S169) 내부용은 1,100원 아래도 확인
+     if (!job.id) { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, pmUrgOf_(f.date), job.okUrgBy || ''); if (ua) return ua; } // (S719) 당일 할증 구간이면 올리기 전에 확인 (처음 올릴 때만)
+     // 첨부 (이미지 1장) — 잠금 밖에서 올린다
+@@ -855,7 +856,8 @@ function api_pmGive(token, g) {
+     const price = str_(g.price) === '' ? pmBase_() : pmMoney_(g.price);
+     if (price === null || !(price > 0)) fail_('건당 단가를 숫자로 입력해 주세요.');
+     // (S168) 기본 단가(1,100원)보다 낮으면 먼저 확인 (노선관리 평소 단가보다 낮을 때 안내도 같이)
+-    if (!g.okLow && price < pmBase_()) { const low = pmLowPriceNote_(c.id, want.join(','), price); return { ok: false, code: 'LOW', msg: '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : '') }; }
++    if (price < PM_MIN) fail_(pmBelowMinMsg_(price)); // (S745-6) 1,000원보다 낮게는 못 맡김
++    if (!g.okLow && price < pmBase_()) return { ok: false, code: 'LOW', msg: '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' };
+     { const ua = pmUrgAsk_(dt, price, g.okUrg, pmUrgOf_(dt), g.okUrgBy || ''); if (ua) return ua; } // (S719) 당일 할증 구간이면 맡기기 전에 확인
+     const lock = scriptLock_(), out = [], ids = [];
+     lock.waitLock(20000);
+@@ -2751,25 +2753,18 @@ function pmGiveOffNext_(o, cur, base, store, subs) {
+  * 정산은 낮은 단가를 평소 단가로 올려 지급하므로(추가지급·공제 0) 등록할 때 미리 알린다. 단가를 못 찾으면 묻지 않는다.
+  */
+ function pmLowPriceNote_(campId, route, price) {
++  // (S745-6) 노선 단가와 견주지 않는다 (아무 노선이나 넣어 노선 단가를 짐작하지 못하게) · 낮은 단가는 1,000원(PM_MIN) 아래를 아예 막음
+   try {
+     const pr = Number(String(price == null ? '' : price).replace(/[^\d.]/g, ''));
+-    if (!(pr > 0) || !campId || !route) return '';
+-    const units = issExpand_(normCode_(route));
+-    if (!units.length) return '';
+-    const num = function (v) { return Number(String(v == null ? '' : v).replace(/[^\d.]/g, '')) || 0; };
+-    let hi = 0;
+-    master_().prices.forEach(function (p) {
+-      if (p.campId !== campId) return;
+-      units.forEach(function (u) { const m = u.match(/^(\d+)([A-Z])$/); if (m && String(p.num) === m[1] && String(p.value) === m[2]) [p.p2, p.p3].forEach(function (v) { hi = Math.max(hi, num(v)); }); });
+-    });
+-    const w = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+-    // (S142) 너무 높은 단가도 먼저 확인 (예: 1,100 을 11,000 으로 잘못 넣으면 정산에서 맡긴 기사에게 그만큼 청구됨)
+-    // (S745) 안내에 그 노선 단가 숫자는 쓰지 않는다 (아무 노선이나 넣어 단가를 캐내지 못하게) · 내가 넣은 금액만
+-    if ((hi && pr > hi * 2) || (!hi && pr > pmBase_() * 3)) return '건당 단가 ' + w(pr) + '원이 ' + (hi ? '이 노선 평소 단가의 두 배가 넘습니다.' : '너무 높습니다.') + '\n정산에서 이 단가 × 물량이 맡긴 기사에게 청구됩니다. 단가를 다시 확인해 주세요.';
+-    if (!hi || pr >= hi) return '';
+-    return '건당 단가 ' + w(pr) + '원이 이 노선 평소 단가보다 낮습니다.\n정산에서는 평소 단가로만 지급됩니다 (추가지급·맡긴 기사 공제 0원 · 당일 할증은 따로).';
++    if (!(pr > 0)) return '';
++    // (S142) 너무 높은 단가는 먼저 확인 (예: 1,100 을 11,000 으로 잘못 넣으면 정산에서 맡긴 기사에게 그만큼 청구됨) · 확인하면 그대로 올림
++    if (pr > pmBase_() * 3) return '건당 단가 ' + pmWon_(pr) + '원이 너무 높습니다.\n정산에서 이 단가 × 물량이 맡긴 기사에게 청구됩니다. 단가를 다시 확인해 주세요.';
++    return '';
+   } catch (e) { return ''; }
+ }
++/** (S745-6) 품앗이 최저 단가 (러너 결정 12-16: 기본 단가 1,100원 · 아파트 등은 1,000원까지만 내릴 수 있음) */
++const PM_MIN = 1000;
++function pmBelowMinMsg_(price) { return '건당 단가 ' + pmWon_(Number(price) || 0) + '원: ' + pmWon_(PM_MIN) + '원보다 낮게 올릴 수 없어요.'; }
+ /** 배차 확정 품앗이가 적힌 품앗이 줄 칸 (잠금): { 'PM기사ID': { 날짜: [{ id, text, from, to }] } } */
+ function pmSchLocks_(dates) {
+   const set = {}, out = {};
+@@ -2898,7 +2893,7 @@ function adm_pmCreate(token, job) {
+     { const ug = pmUrgOf_(f.date), has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
+       if (v === null || v < 0 || v > 100000) fail_('당일 할증은 0 ~ 100,000원 사이 숫자로 입력해 주세요.');
+       f.urg = v > 0 ? v : ''; f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
+-    if (!job.okLow) { const low = pmLowPriceNote_(f.campId, f.route, f.price); if (low) return { ok: false, code: 'LOW', msg: low }; }
++    if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (f.price && f.price < PM_MIN) low = '건당 단가 ' + pmWon_(f.price) + '원은 ' + pmWon_(PM_MIN) + '원보다 낮습니다 (기사앱에서는 올릴 수 없는 단가).'; if (low) return { ok: false, code: 'LOW', msg: low }; } // (S745-6) 사무실은 확인 후 그대로
+     let tgt = null;
+     if (mode !== 'open') {
+       tgt = driverById_(str_(job.toId));
