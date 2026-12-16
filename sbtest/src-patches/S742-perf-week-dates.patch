@@ -1,0 +1,29 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index bd88925..95ff0b7 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1156,6 +1156,7 @@
+   .rp-trend i.g1 { height: 18px; background: #12a150; } .rp-trend i.g2 { height: 14px; background: #2f6fed; } .rp-trend i.g3 { height: 9px; background: #f59e0b; } .rp-trend i.g4 { height: 5px; background: #e5484d; } .rp-trend i.g0 { height: 3px; }
+   .rp-table td.wkc { text-align: center; white-space: nowrap; } .rp-table td.wkc small { display: block; font-size: 10px; color: var(--sub); margin-top: 1px; }
+   .rp-table tr.bad td { background: #fff8f0; } .rp-table tr.imp td { background: #fff1f1; }
++  .rp-table th.wkh { white-space: normal; text-align: center; line-height: 1.3; } .rp-table th.wkh .wkd { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 500; } /* (S742) 주차 옆 날짜 · 좁으면 아래 줄로 */
+   .rp-table .spn-end { border-right: 2px solid #64748b; } .rp-table th.spn { background: #eef2f7; }
+   .rp-table tr.grp th { height: 26px; padding: 3px 10px; box-sizing: border-box; text-align: center; font-weight: 700; white-space: nowrap; } .rp-table tr.grp + tr th { top: 26px; } .rp-table tr.grp th.spn { color: #334155; }
+   .rp-adj { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; } .rp-adj.near { background: #fff; color: #b45309; box-shadow: inset 0 0 0 1px #f59e0b; }
+@@ -10706,6 +10707,7 @@
+     const cnt = (g) => lrows.filter((r) => r.grade === g).length;
+     const bad = lrows.filter((r) => r.grade >= 3).length, imp = lrows.filter((r) => r.improve).length;
+     const live = [...RP.map.values()].filter((x) => !LN.ended.has(rpKey(x.camp, x.code))), adj = live.filter((x) => rpAdjN(x) >= 3).length, near = live.filter((x) => rpAdjN(x) === 2).length;
++    const wkD = new Map(); RP.rows.forEach((r) => { if (r.from && r.to && !wkD.has(r.week)) wkD.set(r.week, r); }); // (S742) 머리글 주차 옆 날짜 (일~토)
+     const N = rpSpanN(), inSp = new Set(rpLastWks(N)), shown = wks.filter((w) => inSp.has(w)), sn = shown.length, sf = sn && sn < wks.length ? shown[sn - 1] : ''; // 구간 안 보이는 열 · 끝선은 그중 가장 오래된 열 (표 끝이면 선 없음)
+     box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="xp-head"><h4 style="margin:0">주간 수행률</h4><span class="xp-sum">' + (lw ? esc(rpWkLabel(lw)) + ' (' + rpMd(lrows[0].from) + '~' + rpMd(lrows[0].to) + ') · 이력 ' + RP.totalWeeks + '주' : '아직 올린 자료가 없습니다') + '</span></div>' +
+       (lw ? '<div class="rp-sum"><span>라우트<b>' + lrows.length + '</b></span><span>1등급<b>' + cnt(1) + '</b></span><span>2등급<b>' + cnt(2) + '</b></span><span class="' + (bad ? 'bad' : '') + '">3~4등급<b>' + bad + '</b></span><span class="' + (imp ? 'bad' : '') + '">개선 요청<b>' + imp + '</b></span><span class="' + (adj ? 'bad' : '') + '">위탁조정<b>' + adj + '</b></span><span class="' + (near ? 'warn' : '') + '">주의<b>' + near + '</b></span>' +
+@@ -10716,7 +10718,7 @@
+         '<input class="inp" id="rpQ" placeholder="캠프·라우트 검색" value="' + esc(RP.f.q) + '" autocomplete="off" style="width:150px">' + '<label class="check" style="align-self:center"><input type="checkbox" id="rpEnded"' + (RP.f.ended ? ' checked' : '') + '> 종료 포함</label>' +
+         '</div>' +
+       '<div class="table-wrap rt-table rp-table"><table><thead>' + (sn ? '<tr class="grp"><th rowspan="2">캠프</th><th rowspan="2">라우트</th><th rowspan="2">최신 등급</th><th rowspan="2">추세 (8주)</th><th rowspan="2">개선 요청 · 위탁조정</th><th colspan="' + sn + '" class="spn' + (sf ? ' spn-end' : '') + '">최근 ' + N + '주</th>' + (wks.length > sn ? '<th colspan="' + (wks.length - sn) + '"></th>' : '') + '</tr><tr>' : '<tr><th>캠프</th><th>라우트</th><th>최신 등급</th><th>추세 (8주)</th><th>개선 요청 · 위탁조정</th>') +
+-        wks.map((w) => '<th title="' + esc(w) + '" class="' + (inSp.has(w) ? 'spn' : '') + (w === sf ? ' spn-end' : '') + '">' + esc(rpWkLabel(w)) + '</th>').join('') + '</tr></thead><tbody id="rpRows"></tbody></table><div class="empty hidden" id="rpEmpty"></div></div>' +
++        wks.map((w) => { const d = wkD.get(w), dt = d ? rpMd(d.from) + '~' + rpMd(d.to) : ''; return '<th title="' + esc(w + (dt ? ' (' + dt + ')' : '')) + '" class="wkh' + (inSp.has(w) ? ' spn' : '') + (w === sf ? ' spn-end' : '') + '">' + esc(rpWkLabel(w)) + (dt ? ' <small class="wkd">(' + esc(dt) + ')</small>' : '') + '</th>'; }).join('') + '</tr></thead><tbody id="rpRows"></tbody></table><div class="empty hidden" id="rpEmpty"></div></div>' +
+       '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">등급: <span class="gr g1">1</span> <span class="gr g2">2</span> 95% 초과 · <span class="gr g3">3</span> <span class="gr g4">4</span> 95% 미만. 칸의 작은 숫자는 배송 수행률(%). 라우트를 누르면 전체 이력. 매주 쿠팡 파일을 「자료 올리기」로 올리면 이력이 쌓입니다 (같은 주차는 덮어씀 · 한 주 시작은 일요일).</p></div>');
+     rpRenderRows();
+   }
