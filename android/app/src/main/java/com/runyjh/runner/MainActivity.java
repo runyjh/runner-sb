@@ -328,6 +328,12 @@ public class MainActivity extends Activity {
         super.onResume(); FRONT = true; CUR = new WeakReference<>(this);
         if (RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, "").isEmpty()) RunnerApp.fetchToken(this);
         send("resume", null); // 설정에서 돌아오면 화면이 알림 상태를 다시 봄
+        /* (0.6) 처음 열 때 휴대폰의 알림 허용 창을 바로 띄움 (한 번만) → 「허용」 한 번이면 끝 · 거부했으면 화면의 「알림 켜기」 창이 이어받음 */
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !RunnerApp.prefs(this).getBoolean("notiAsked", false)) {
+            RunnerApp.prefs(this).edit().putBoolean("notiAsked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, RQ_NOTI);
+            return;
+        }
         askOld();
     }
     /* (0.5) 예전 홈 화면 앱(러너S · 크롬/삼성 인터넷이 만든 것)이 남아 있으면 지우기 창 — 아이콘이 둘이 되지 않게 */
