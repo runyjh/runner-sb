@@ -15,6 +15,7 @@ out.none = ncAdClean_(Object.assign(${JSON.stringify(AD)}, { pst: null }), null)
 out.bad = ncPst_({ title: 'ㄱ'.repeat(500), main: 'red', accent: '#12345', img: 'javascript:alert(1)', text: false, extra: 'x', regions: Array.from({ length: 14 }, function (_, i) { return { name: i + '<b>', map: 'http://x/a.jpg', hack: 1, facts: Array.from({ length: 20 }, function () { return { l: 'l'.repeat(50), v: 1, s: null, z: 9 }; }) }; }) });
 out.junk = [ncPst_(null), ncPst_('x'), ncPst_(7)];
 out.a = ncAdBody_(ad, 'a').html; out.c = ncAdBody_(ad, 'c').html; out.d = ncAdBody_(ad, 'd');
+out.lnk = ncRich_(${JSON.stringify('<p><a href="' + MAP + '" target="_blank"><img src="' + MAP + '" style="width:100%"></a></p>')});
 out.old = ncRich_('<table><tr><td onclick="x" style="padding:6px;position:fixed;border:9px solid red;display:none;border-radius:8px">가</td></tr></table><table border="0" cellpadding="999">');
 out.keep = ncAdClean_(Object.assign({}, ad, { boards: ${JSON.stringify(AD.boards)} }), ad);
 JSON.stringify(out)`);
@@ -30,6 +31,7 @@ JSON.stringify(out)`);
   ok(r.a.indexOf(MAP) > 0 && />강서1캠프</.test(r.a) && /background-color:#0F2747/.test(r.a), '8 올릴 본문(원본 그대로): 꾸밈 · 글자 · 지도');
   ok(r.c.indexOf('<img') < 0 && />강서1캠프</.test(r.c) && /<table/.test(r.c), '9 「그림 빼고」 방식: 지도만 빠지고 글자 · 표는 남음');
   ok(r.d.html.indexOf('<img') < 0 && !/<\/?(table|tr|td)/.test(r.d.html) && /모집지역.*강서1캠프/.test(r.d.html) && !/🚚/.test(r.d.subject), '10 「글자만」 방식: 표를 풀어도 글자는 남음 · 이모지 없음');
+  ok(r.lnk === "<p><a href='" + MAP + "' target='_blank'><img src='" + MAP + "' style='width:100%'></a></p>", '13 (S747) 지도를 감싼 링크(누르면 크게 보기)가 서버 정리 뒤에도 남음');
   ok(r.old === "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse'><tr><td style='padding:6px;border-radius:8px'>가</td></tr></table><table border='0' cellpadding='6' cellspacing='0' style='border-collapse:collapse'>", '12 꾸밈 검사: 숫자 없는 표는 예전처럼 테두리 1 · 여백 6 · 위치 고정/숨김/굵은 빨간 테두리/on… 은 뺌');
   ok(JSON.stringify(r.keep.pst) === JSON.stringify(PST) && r.keep.id === ad.id && r.keep.content === ad.content, '11 다시 저장해도 포스터 값 · 내용 그대로');
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

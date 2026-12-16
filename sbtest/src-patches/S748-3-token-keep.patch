@@ -1,0 +1,114 @@
+diff --git a/src/Index.html b/src/Index.html
+index f8518cb..a7a1c92 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5806,9 +5806,9 @@
+   }
+   function clearShownNotifications() {
+     if (!('serviceWorker' in navigator) || document.hidden) return;
+-    // (S748-2) 옮기는 중에 옛 등록에 남은 알림도 같이 (관리자 화면 등록은 빼고)
+-    const adm = new URL('./admin/', location.href).href;
+-    navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.filter((reg) => reg && reg.getNotifications && String(reg.scope).indexOf(adm) !== 0).map((reg) => reg.getNotifications().then((list) => list.forEach((x) => x.close())).catch(() => {})))).catch(() => {});
++    // (S748-2 · S748-3) 옮기는 중에 옛 등록에 남은 알림도 같이 · 기사앱 등록(…/ · …/index.html)만 (같은 주소의 다른 앱 · 관리자 화면 제외)
++    const mine = [new URL('./', location.href).href, new URL('./index.html', location.href).href];
++    navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.filter((reg) => reg && reg.getNotifications && mine.indexOf(String(reg.scope)) >= 0).map((reg) => reg.getNotifications().then((list) => list.forEach((x) => x.close())).catch(() => {})))).catch(() => {});
+   }
+   let bannerTimer = 0, bannerJob = '';
+   function showBanner(title, body, jobId) {
+@@ -6047,8 +6047,9 @@
+   // (S748) 안드로이드: 알림 등록(서비스 워커) 범위를 앱 범위(index.html) 안으로 → 설치한 앱(WebAPK)에서 알림이 「Chrome」이 아니라 「러너S」로 옴
+   //  아이폰 · PC 는 예전 그대로 (등록 범위를 바꾸면 기기 토큰을 다시 받아야 함)
+   //  (S748-2) 삼성인터넷은 예전 그대로 (설치 앱이 크롬 것만 해당)
+-  var SW_IDX = /Android/i.test(navigator.userAgent) && !/SamsungBrowser/i.test(navigator.userAgent), SW_K = 'runner.swIdx'; // var · function: 위쪽 코드가 먼저 불러도 되게
+-  function swIdxOn() { return /Android/i.test(navigator.userAgent) && !/SamsungBrowser/i.test(navigator.userAgent); }
++  //  (S748-3) 안드로이드 크롬만 (삼성인터넷 · 엣지 · 오페라 · 웨일 · 파이어폭스 · 앱 안 화면은 예전 그대로)
++  function swIdxOn() { const u = navigator.userAgent || ''; return /Android/i.test(u) && /Chrome\//.test(u) && !/SamsungBrowser|EdgA|OPR\/|Whale|; wv\)|Firefox/i.test(u); }
++  var SW_IDX = swIdxOn(), SW_K = 'runner.swIdx', PUSH_PEND = 'runner.pushPend'; // var · function: 위쪽 코드가 먼저 불러도 되게 · PUSH_PEND = 새 토큰을 받았는데 서버 저장을 아직 못 함
+   // (S748-2) 안드로이드는 앱 범위 등록만 정확히 (getRegistration 은 가장 가까운 상위 등록 …/ 도 돌려줌)
+   async function swReg() {
+     if (!swIdxOn()) return navigator.serviceWorker.getRegistration();
+@@ -6062,14 +6063,17 @@
+       const root = new URL('./', location.href).href, list = await navigator.serviceWorker.getRegistrations();
+       for (const r of list) {
+         if (r.scope !== root) continue;
+-        try { const sub = r.pushManager && await r.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* 등록을 지우면 구독도 없어짐 */ }
+-        if (!(await r.unregister())) return false;
++        const lim = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res('to'), 5000))]); // (S748-3) 폰이 답이 없어도 멈추지 않게 5초
++        try { const sub = r.pushManager && await lim(r.pushManager.getSubscription()); if (sub && sub !== 'to') await lim(sub.unsubscribe()); } catch (e) { /* 아래 등록 지우기가 구독도 같이 끝냄 */ }
++        if ((await lim(r.unregister())) !== true) return false;
+       }
+       return true;
+     } catch (e) { return false; } // 다음에 다시
+   }
+   async function swMoved() { if (SW_IDX && lsGet(SW_K) !== '1' && await swOldDrop()) lsSet(SW_K, '1'); } // (S748-2) 옛 등록을 다 지웠을 때만 「옮김」 표시 → 실패하면 다음에 다시
+-  async function fbToken(cfg) {
++  var fbTokP = null; // (S748-3) 토큰 받기는 한 번에 하나만 (시간 초과 뒤 다시 불러도 겹치지 않게)
++  function fbToken(cfg) { if (!fbTokP) fbTokP = fbToken1(cfg).finally(() => { fbTokP = null; }); return fbTokP; }
++  async function fbToken1(cfg) {
+     // Firestore(읽기 사본)가 firebase 앱을 먼저 불러 둘 수 있다 → 알림(messaging) 도구는 따로 확인해서 불러온다
+     if (!window.firebase) await loadScript('https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-app-compat.js');
+     if (typeof firebase.messaging !== 'function') await loadScript('https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-messaging-compat.js');
+@@ -6082,10 +6086,11 @@
+     const reg = await swRegister();
+     // (S748) 이 페이지를 맡지 않는 범위여도 기다릴 수 있게 (ready 는 이 페이지 범위만 봄) · (S748-2) 「켜짐」까지 확인, 못 켜지면 실패로
+     if (!(reg.active && reg.active.state === 'activated')) await new Promise((ok, no) => {
+-      const w = reg.installing || reg.waiting || reg.active; if (!w) return no(new Error('알림 도구(서비스 워커)가 없음'));
+-      const t = setTimeout(() => no(new Error('알림 도구(서비스 워커) 켜기 10초 초과')), 10000);
+-      const on = () => { if (w.state === 'activated') { clearTimeout(t); ok(); } else if (w.state === 'redundant') { clearTimeout(t); no(new Error('알림 도구(서비스 워커) 켜기 실패')); } };
+-      w.addEventListener('statechange', on); on();
++      const ws = [reg.active, reg.waiting, reg.installing].filter(Boolean); if (!ws.length) return no(new Error('알림 도구(서비스 워커)가 없음'));
++      const done = (f, a) => { clearTimeout(t); ws.forEach((w) => w.removeEventListener('statechange', on)); f(a); };
++      const t = setTimeout(() => done(no, new Error('알림 도구(서비스 워커) 켜기 10초 초과')), 10000);
++      const on = () => { if (reg.active && reg.active.state === 'activated') done(ok); else if (ws.every((w) => w.state === 'redundant') && !reg.installing && !reg.waiting) done(no, new Error('알림 도구(서비스 워커) 켜기 실패')); }; // (S748-3) 어느 것이든 켜지면 됨
++      ws.forEach((w) => w.addEventListener('statechange', on)); on();
+     });
+     return fbMsg.getToken({ vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg });
+   }
+@@ -6102,19 +6107,33 @@
+   let pushBusy = false, pushShown = false, pushDone = false, pushOff = false; // pushDone = 이번에 연 앱에서 기기 등록을 마침(홈에 올 때마다 다시 하지 않음) · pushOff = 사무실 설정 전
+   async function pushRegister(cfg) {
+     // (S114) 이 폰이 3일 안에 등록했고 기기 번호도 보냈으면 알림 도구(약 100KB)를 다시 받지 않음 — 서버가 등록을 지웠으면 알림 확인 때 알려 줘서 다시 함(ptGone)
+-    { let me0 = ''; try { me0 = (JSON.parse(store.get(USER) || '{}') || {}).loginId || ''; } catch (e) { me0 = ''; } const s0 = lsGet(PUSH_AT) || ''; if (lsGet(PUSH_TOK) && me0 && s0.split('|')[1] === me0 && Date.now() - (+s0.split('|')[0] || 0) < 3 * 864e5 && lsGet('runner.devIdSent') === devIdOf() && (!SW_IDX || lsGet(SW_K) === '1')) return; } // (S748) 안드로이드는 새 범위로 한 번 다시 등록
++    { let me0 = ''; try { me0 = (JSON.parse(store.get(USER) || '{}') || {}).loginId || ''; } catch (e) { me0 = ''; } const s0 = lsGet(PUSH_AT) || ''; if (lsGet(PUSH_TOK) && me0 && s0.split('|')[1] === me0 && Date.now() - (+s0.split('|')[0] || 0) < 3 * 864e5 && lsGet('runner.devIdSent') === devIdOf() && (!SW_IDX || lsGet(SW_K) === '1') && !lsGet(PUSH_PEND)) return; } // (S748) 안드로이드는 새 범위로 한 번 다시 등록 · (S748-3) 저장 못 한 새 토큰이 있으면 다시
+     const lim = /Android|iPhone|iPad/.test(navigator.userAgent) ? 20000 : 45000; // (S112) PC 는 처음 받을 때 오래 걸려 45초까지
+-    const t = await Promise.race([fbToken(cfg), new Promise((_, rej) => setTimeout(() => rej(new Error('기기 토큰 받기 ' + lim / 1000 + '초 초과')), lim))]);
++    // (S748-3) 시간 초과는 화면 기다림만 끝냄 · 토큰 받기 → 서버 저장은 끝까지 이어서 (예전: 늦게 받은 새 토큰을 버려 서버엔 옛 토큰만 남을 수 있었음)
++    if (!pushJob) pushJob = pushJob1(cfg).finally(() => { pushJob = null; });
++    const job = pushJob; job.catch(() => {});
++    return Promise.race([job, new Promise((_, rej) => setTimeout(() => rej(new Error('기기 토큰 받기 ' + lim / 1000 + '초 초과')), lim))]);
++  }
++  var pushJob = null; // var: 위쪽 코드가 먼저 불러도 되게
++  async function pushJob1(cfg) {
++    const t = await fbToken(cfg);
+     if (!t) throw new Error('기기 토큰이 비어 있음');
++    if (t !== lsGet(PUSH_TOK)) lsSet(PUSH_PEND, '1'); // (S748-3) 서버에 저장할 때까지 「저장 못 함」 표시 → 실패하면 다음에 앱을 열거나 화면으로 돌아올 때 다시
+     // 같은 기사가 같은 기기 토큰을 3일 안에 이미 서버에 등록했으면 다시 보내지 않는다 (앱을 열 때마다 시트에 쓰지 않게)
+     let me = ''; try { me = (JSON.parse(store.get(USER) || '{}') || {}).loginId || ''; } catch (e) { me = ''; }
+     const seen = lsGet(PUSH_AT) || '', seenAt = +seen.split('|')[0] || 0, seenWho = seen.split('|')[1] || '';
+     const dv = devIdOf(), dvSent = lsGet('runner.devIdSent') === dv;
+-    if (t === lsGet(PUSH_TOK) && me && seenWho === me && dvSent && Date.now() - seenAt < 3 * 864e5) { await swMoved(); return; }
+-    const r = await api('api_pmPushSave', store.get(TOKEN), t, deviceName(), dv, await devModel());
++    if (t === lsGet(PUSH_TOK) && me && seenWho === me && dvSent && Date.now() - seenAt < 3 * 864e5 && (!SW_IDX || lsGet(SW_K) === '1') && !lsGet(PUSH_PEND)) return; // (S748-3) 옮기는 중이면 같은 토큰이어도 서버 저장을 먼저 확인
++    const md = await devModel();
++    let r = null;
++    for (let i = 0; i < 3; i++) { // (S748-3) 저장은 2초 · 5초 뒤 두 번 더
++      if (i) await new Promise((res) => setTimeout(res, i === 1 ? 2000 : 5000));
++      try { r = await api('api_pmPushSave', store.get(TOKEN), t, deviceName(), dv, md); } catch (e) { r = { ok: false, msg: String((e && e.message) || e) }; }
++      if (r && r.ok) break;
++    }
+     if (r && r.ok) lsSet('runner.devIdSent', dv);
+     if (!r || !r.ok) throw new Error((r && r.msg) || '기기 등록에 실패했습니다.');
+-    lsSet(PUSH_TOK, t); lsSet(PUSH_AT, Date.now() + '|' + me);
++    lsSet(PUSH_TOK, t); lsSet(PUSH_AT, Date.now() + '|' + me); lsSet(PUSH_PEND, null);
+     await swMoved(); // (S748) 새 토큰을 서버에 등록한 뒤에만 옛 등록을 지움 (같은 기기 번호의 옛 토큰은 서버가 지움) · 등록 실패 땐 표시 안 함 → 다음에 앱을 열면 다시
+   }
+   function pushFail(e) {
+@@ -6257,6 +6276,8 @@
+   });
+   // (S72) 설정에서 켜고 돌아오면 바로 다시 확인 (거부함 · 아이폰 화면)
+   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && PG.st && PG.st !== 'ask') { pushShown = false; pushAuto(); } });
++  // (S748-3) 새 토큰을 서버에 못 넣었거나 새 범위로 옮기기를 못 끝냈으면 화면으로 돌아올 때 다시 (1분에 한 번까지)
++  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || pushBusy || PG.st || !(lsGet(PUSH_PEND) || (SW_IDX && lsGet(PUSH_TOK) && lsGet(SW_K) !== '1'))) return; if (Date.now() - (pushAuto.retryAt || 0) < 60000) return; pushAuto.retryAt = Date.now(); pushDone = false; pushAuto(); });
+   // (S116) 서비스 워커는 알림을 켜지 않아도 등록 (인터넷이 끊겼을 때 안내 화면 · 설치) — 예전엔 알림을 허용해야만 등록
+   try { if ('serviceWorker' in navigator && window.RUNNER_CONFIG && !PVT) setTimeout(() => { swReg().then((r) => { if (!r) swRegister().catch(() => {}); }).catch(() => {}); }, 4000); } catch (e) { /* 무시 */ }
+   // 알림을 눌러 앱이 열렸을 때 (?pm=일감ID) / 앱이 열려 있을 때 서비스 워커가 보낸 소식
