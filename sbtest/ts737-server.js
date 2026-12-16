@@ -1,4 +1,4 @@
-// S736 알림 켜기 안내 기록(adm_pushGuide) · 명단 pushFlag 의 r(까닭) · g(안내한 때) · 대시보드 「휴대폰 알림 점검」이 명단과 같은 숫자
+// S737 알림 켜기 안내 기록(adm_pushGuide) · 명단 pushFlag 의 r(까닭) · g(안내한 때) · 대시보드 「휴대폰 알림 점검」이 명단과 같은 숫자
 //  준비: SB_OUT=<out> node sbtest/_uisrv.js 를 띄우고 ts723-server.js 를 먼저 실행 (자료 그대로 씀)
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const ev = async (src) => { const t = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text(); let d = JSON.parse(t); if (typeof d === 'string') d = JSON.parse(d); return d; };
