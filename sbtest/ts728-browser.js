@@ -1,5 +1,5 @@
-// (S725) 메일 자동 수집 칸을 노선관리 › 수행률 에서 설정 › 올인원 설정 › 🔗 자동 연결 로 옮김
-//  사용: SB_OUT=<SB_URL 로 만든 폴더> node sbtest/_uisrv.js 를 켠 뒤 node sbtest/ts725-browser.js
+// (S728) 메일 자동 수집 칸을 노선관리 › 수행률 에서 설정 › 올인원 설정 › 🔗 자동 연결 로 옮김
+//  사용: SB_OUT=<SB_URL 로 만든 폴더> node sbtest/_uisrv.js 를 켠 뒤 node sbtest/ts728-browser.js
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 (async () => {
@@ -32,7 +32,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   if (hasBtn) { await p.click('#hqSetup'); await p.waitForTimeout(2500); }
   const v = await p.evaluate(() => ({ set: !document.querySelector('#view-uiset').classList.contains('hidden'), link: !document.querySelector('#cfgLink').classList.contains('hidden'), box: !!document.querySelector('#mlBox h4') }));
   ok(!!hasBtn && v.set && v.link && v.box, '4 본사 메일 [수집기 설정 열기] → 설정 › 자동 연결 ' + JSON.stringify(v));
-  // 6 (S725-2) 설정 방법을 접으면 다시 그려도 접힌 채 · 불러오는 중에는 켜기/끄기 막음
+  // 6 (S728) 설정 방법을 접으면 다시 그려도 접힌 채 · 불러오는 중에는 켜기/끄기 막음
   await p.$eval('#mlSetup', (x) => { x.open = false; }); await p.waitForTimeout(300);
   await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(800); await p.click('#cfgTabs [data-cfgt="link"]'); await p.waitForTimeout(2500);
   const st = await p.evaluate(() => ({ open: document.querySelector('#mlSetup').open, dis: (document.querySelector('[data-mlset]') || {}).disabled }));

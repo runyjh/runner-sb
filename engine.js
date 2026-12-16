@@ -1501,6 +1501,7 @@ function adm_bankSave(token, p) {
       }
     } finally { lock.releaseLock(); }
     try { logAdmin_(a, '통장 내역 올림', bankName, rows.length + '줄 (새로 ' + res.saved + ' · 덮어씀 ' + res.replaced + ' · 입금체크 ' + res.pay + ' · 지출 기록 ' + res.expense + ')'); } catch (e) { /* 무시 */ }
+    try { uploadMemo_(a, '통장 내역 올림', rows.length + '줄', false); } catch (e) { /* (S726) 올린 기록 실패는 무시 */ }
     return res;
   });
 }
@@ -16523,6 +16524,7 @@ function adm_payFileUp(token, month, f) {
     if (!data || !/^[A-Za-z0-9+\/=]+$/.test(data)) fail_('파일을 읽지 못했습니다. 다시 올려 주세요.');
     if (data.length * 3 / 4 > PAY_FILE_BYTES) fail_('파일이 너무 큽니다. (한 개 최대 8MB)');
     const blob = Utilities.base64Decode(data);
+    let upFn = '';
     const lock = scriptLock_(); lock.waitLock(20000);
     try {
       const all = payFilesRead_(), list = all[month] || [];
@@ -16532,8 +16534,9 @@ function adm_payFileUp(token, month, f) {
       const file = payFolder_().createFile(Utilities.newBlob(blob, mime, fn));
       list.push({ id: file.getId(), name: fn, mime: mime, size: blob.length, at: nowText_() });
       all[month] = list; payFilesWrite_(all);
-      logAdmin_(a, '급여대장 올림', month, fn);
+      logAdmin_(a, '급여대장 올림', month, fn); upFn = fn;
     } finally { lock.releaseLock(); }
+    try { uploadMemo_(a, Number(String(month).slice(5, 7)) + '월 급여대장 올림', upFn, false); } catch (e) { /* (S726) 올린 기록 실패는 무시 · 잠금을 푼 뒤에 */ }
     return { ok: true };
   });
 }
@@ -27349,7 +27352,7 @@ function adm_stlPaySet(token, month, list) {
  */
 function adm_stlTaxCheck(token, month, rows, dry) {
   return run_(function () {
-    try { return stlTaxCheck_(token, month, rows, dry); }
+    try { const o = stlTaxCheck_(token, month, rows, dry); if (o && o.ok && !dry) { try { uploadMemo_(requireAdmin_(token), Number(String(month).slice(5, 7)) + '월 홈택스 계산서 대조', (Array.isArray(rows) ? rows.length : 0) + '줄', false); } catch (e2) { /* (S726) 올린 기록 실패는 무시 */ } } return o; }
     catch (e) { if (e && e.userMsg) throw e; console.error(e && e.stack); return { ok: false, msg: '홈택스 대조 오류: ' + (e && e.message) + ' · ' + String(e && e.stack || '').split('\n').slice(1, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200) }; }
   });
 }

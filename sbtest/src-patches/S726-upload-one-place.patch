@@ -1,0 +1,164 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e229655..016f36b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1546,6 +1546,15 @@
+   #view-settle.st-setm :is(#stSteps, #stFinG, #stBanks, #stRecalc, #stFcBtn, #stInfo, #cpsBar, #stSubDesc, #stMob) { display: none !important; }
+   #irCfg[inert], #cfgFb[inert] { opacity: .55; }
+   #cfgInsBox .db-note, #cfgInsBox .ud-tx span { display: none; } #cfgInsBox #irCfg { max-width: 760px; }
++  /* (S726) 자료 올리기 */
++  html.m #fhNav { display: none; }
++  .fh-g { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
++  .fh-gh { display: flex; align-items: center; gap: 8px; } .fh-gh b { font-size: 14.5px; } .fh-gh .sp { flex: 1; }
++  .fh-f { display: flex; align-items: center; gap: 8px; padding: 6px 0 0; font-size: 13.5px; } .fh-f span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .fh-f select.inp { height: 32px; width: auto; font-size: 13px; }
++  .fh-f button.x { border: 0; background: none; color: var(--sub); font-size: 18px; cursor: pointer; padding: 0 4px; }
++  #fhLog .fh-lh { font-size: 13px; font-weight: 700; color: var(--sub); margin: 14px 0 4px; }
++  .fh-l { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 13px; } .fh-l .t { color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; } .fh-l .f { flex: 1; min-width: 0; overflow-wrap: anywhere; } .fh-l .w { color: var(--sub); white-space: nowrap; }
++  .fh-l .s { white-space: nowrap; font-weight: 700; } .fh-l .s.ok { color: #12a150; } .fh-l .s.no { color: #d92d20; }
+   /* (S722) 설정 › 화면: 글자 크기 · 표 간격 */
+   html.fs-s body { font-size: 13px; } html.fs-l body { font-size: 15.5px; }
+   html.fs-s :where(.inp, .btn) { font-size: 12.5px; } html.fs-s :where(th) { font-size: 11.5px; } html.fs-l :where(.inp, .btn) { font-size: 15px; } html.fs-l :where(th) { font-size: 13px; }
+@@ -2510,6 +2519,7 @@
+     <button type="button" class="navbtn" id="navBtn" aria-label="메뉴 열기" aria-expanded="false"><span id="navCur">기사명단</span><i>☰</i></button>
+     <nav class="nav">
+       <a class="dashnav" data-view="dash"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg></i>오늘 현황</a>
++      <a class="dashnav" id="fhNav" role="button" tabindex="0"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 13V3.5M6.5 7 10 3.5 13.5 7"/><path d="M3.5 12.5v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3"/></svg></i>자료 올리기<em class="nbdg hidden" id="fhNavB"></em></a>
+       <div class="ng g-drv"><button type="button" class="ngh" aria-expanded="false"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="6.5" r="3.2"/><path d="M3.5 17c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/></svg></i><span class="ngt">기사관리</span><i class="ngc" aria-hidden="true"></i></button><div class="ngb">
+         <a data-view="drivers">기사명단</a>
+         <a data-view="sched">스케줄</a>
+@@ -3767,6 +3777,18 @@
+   </div>
+ </div>
+ 
++<!-- ───────────── (S726) 자료 올리기: 파일 종류를 알아서 가려 각 자리로 ───────────── -->
++<div class="modal hidden" id="fhModal">
++  <div class="m-box" style="width:min(720px,100%)">
++    <h3>자료 올리기</h3>
++    <div class="updrop" data-up="#fhFile"><span class="ud-ic">↑</span><span class="ud-tx"><b>파일을 여기에 놓기</b></span><button class="btn" type="button" data-upfind>파일 찾기</button></div>
++    <input type="file" id="fhFile" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png" multiple class="hidden">
++    <div id="fhList"></div>
++    <div id="fhLog"></div>
++    <div class="m-actions"><button type="button" class="btn ghost" id="fhClose">닫기</button></div>
++  </div>
++</div>
++
+ <!-- ───────────── 스케줄: 기사 스케줄 설정 ───────────── -->
+ <div class="modal hidden" id="sdModal">
+   <form class="m-box" id="sdForm" novalidate style="width:min(520px,100%)">
+@@ -11794,6 +11816,79 @@
+     if (c) { const v = ($('#mlCode') || {}).value || ''; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('코드를 복사했습니다.'), () => { const ta = $('#mlCode'); if (ta) { ta.select(); toast('코드를 선택했습니다. Ctrl+C 로 복사해 주세요.'); } }); }
+     if (t) { t.disabled = true; api('adm_mailSet', t.dataset.mlset === '1').then((r) => { if (!r.ok) return toast(r.msg); if (ML.d) ML.d.on = r.on; rpRender(); toast('자동 수집을 ' + (r.on ? '켰습니다.' : '껐습니다.')); }).catch(() => {}).finally(() => { t.disabled = false; }); }
+   });
++  // ───── (S726) 자료 올리기 한 곳: 파일을 넣으면 종류를 가려, 원래 그 파일을 올리던 자리의 처리로 그대로 넘긴다 (확인 창 · 저장 규칙은 그 자리 것 그대로) ─────
++  const FH = { items: [], busy: false, seq: 0 };
++  const FH_K = [['st', '쿠팡 정산서'], ['bank', '통장 내역'], ['rp', '수행률 · SLA · 가중요인 · 피크'], ['ht', '홈택스 계산서'], ['pay', '급여대장']];
++  const fhName = (k) => (FH_K.find((x) => x[0] === k) || ['', '종류 고르기'])[1];
++  async function fhDetect(f) {
++    const n = String(f.name || '');
++    if (/\.(jpe?g|png)$/i.test(n) || /\.xls$/i.test(n)) return 'pay';
++    if (/\.pdf$/i.test(n)) return /급여|급상여|임금|대장/.test(n) ? 'pay' : 'bank';
++    if (/\.csv$/i.test(n)) return impIsBank(f) ? 'bank' : 'st';
++    if (!/\.xlsx$/i.test(n)) return '';
++    if (/급여|급상여|임금/.test(n)) return 'pay';
++    try { const U = await rpDetect(f); if (U && U.kind) return 'rp'; } catch (e) { /* 수행률류 아님 */ }
++    try { const r = await htParse(f); if (r && r.length) return 'ht'; } catch (e) { /* 홈택스 아님 */ }
++    return impIsBank(f) ? 'bank' : 'st';
++  }
++  function fhBadge() { const b = $('#fhNavB'), n = FH.items.length; if (b) { b.textContent = n || ''; b.classList.toggle('hidden', !n); } }
++  function fhPaint() {
++    fhBadge();
++    const box = $('#fhList'); if (!box) return;
++    if (FH.busy) { box.innerHTML = '<div class="fh-g"><div class="spin"></div></div>'; return; }
++    const ks = FH_K.map((x) => x[0]).concat(['']).filter((k) => FH.items.some((it) => it.kind === k));
++    box.innerHTML = ks.map((k) => { const L = FH.items.filter((it) => it.kind === k);
++      return '<div class="fh-g"><div class="fh-gh"><b>' + esc(fhName(k)) + '</b><small class="sub">' + L.length + '개</small><span class="sp"></span>' + (k ? '<button type="button" class="btn sm" data-fhgo="' + k + '">올리기</button>' : '') + '</div>' +
++        L.map((it) => '<div class="fh-f"><span>' + esc(it.f.name) + '</span><select class="inp" data-fhk="' + it.id + '" aria-label="종류">' + (k ? '' : '<option value="">종류 고르기</option>') + FH_K.map((x) => '<option value="' + x[0] + '"' + (x[0] === k ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select><button type="button" class="x" data-fhx="' + it.id + '" aria-label="빼기">×</button></div>').join('') + '</div>'; }).join('');
++  }
++  function fhLogPaint() {
++    const box = $('#fhLog'), D = ML.d; if (!box) return;
++    const rows = D && D.rows ? D.rows.slice(0, 12) : [];
++    box.innerHTML = rows.length ? '<div class="fh-lh">올린 기록</div>' + rows.map((r) => { const bad = r.status === '확인 필요' || r.status === '실패' || String(r.detail || '').indexOf('\u26A0') === 0;
++      return '<div class="fh-l"><span class="t">' + esc(alT(r.at)) + '</span><span class="f">' + esc(String(r.file || r.subject || '').replace(/\s*#[A-Za-z0-9+\/=]{16}$/, '')) + (r.period ? ' <small class="sub">' + esc(r.period) + '</small>' : '') + '</span><span class="w">' + esc(String(r.from || '').indexOf('직접 올림') === 0 ? String(r.from).replace('직접 올림 · ', '') : '메일') + '</span><span class="s ' + (bad ? 'no' : 'ok') + '">' + esc(r.status || '') + '</span></div>'; }).join('') : '';
++  }
++  function fhOpen() { $('#fhModal').classList.remove('hidden'); fhPaint(); fhLogPaint(); try { loadMail(true).then(fhLogPaint); } catch (e) { /* 기록 없이 */ } }
++  function fhClose() { $('#fhModal').classList.add('hidden'); }
++  const fhGive = (sel, files) => { const inp = $(sel); if (!inp) return false; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); return true; };
++  const fhWait = (ok, ms) => new Promise((res) => { const t0 = Date.now(); const t = setInterval(() => { let v = false; try { v = ok(); } catch (e) { v = false; } if (v || Date.now() - t0 > (ms || 6000)) { clearInterval(t); res(!!v); } }, 120); });
++  /** 한 종류를 제자리로: 한 번에 하나만 받는 자리(정산서 · 통장 · 홈택스 · 급여대장)는 첫 파일만 넘기고 나머지는 목록에 남김 */
++  async function fhGo(k) {
++    const L = FH.items.filter((it) => it.kind === k); if (!L.length || FH.going) return;
++    const take = k === 'rp' ? L : L.slice(0, 1), files = take.map((it) => it.f);
++    FH.going = true; fhClose();
++    let ok = false;
++    try {
++      if (k === 'rp') { navGo('perf'); ok = currentView === 'route' && fhGive('#rpFile', files); }
++      else if (k === 'st') { navGo('settle', ''); ok = currentView === 'settle' && await fhWait(() => !STX.fin && !!STX.month) && fhGive('#stFile', files); }
++      else if (k === 'bank') { navGo('settle', 'pnl'); if (currentView === 'settle') { await fhWait(() => !!STX.month); stGo('pnl:bank'); ok = await fhWait(() => STX.tab === 'pnl' && STX.pnlT === 'bank' && !!$('#bkFile') && BK && typeof BK.onFile === 'function'); if (ok) BK.onFile(files[0]); } }
++      else if (k === 'ht') { navGo('taxinv'); const b = $('#view-taxinv [data-txv="einv"]'); if (b) b.click(); ok = await fhWait(() => currentView === 'einv' && !!(EV.month || ($('#evMonth') || {}).value)) && fhGive('#stHtFile', files); }
++      else if (k === 'pay') { navGo('payroll'); ok = currentView === 'payroll' && await fhWait(() => !!PR.month && !!PR.d) && fhGive('#prFile', files); }
++    } catch (e) { ok = false; }
++    FH.going = false;
++    if (!ok) { toast('그 화면을 열지 못해 올리지 못했습니다. 파일은 「자료 올리기」에 그대로 있습니다.'); fhBadge(); return; }
++    FH.items = FH.items.filter((it) => !take.includes(it)); fhBadge();
++    if (FH.items.length) toast('남은 파일 ' + FH.items.length + '개는 「자료 올리기」에 있습니다.');
++  }
++  $('#fhNav').addEventListener('click', fhOpen);
++  $('#fhNav').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fhOpen(); } });
++  $('#fhClose').addEventListener('click', fhClose);
++  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#fhModal').classList.contains('hidden')) fhClose(); });
++  $('#fhFile').addEventListener('change', async (e) => {
++    const fs = Array.from(e.target.files || []); e.target.value = ''; if (!fs.length || FH.busy) return;
++    const big = fs.filter((f) => f.size > 20 * 1024 * 1024); if (big.length) toast('20MB 넘는 파일은 뺐습니다: ' + big.map((f) => f.name).join(', '));
++    FH.busy = true; fhPaint();
++    const add = [];
++    for (const f of fs.filter((x) => x.size <= 20 * 1024 * 1024)) { let k = ''; try { k = await fhDetect(f); } catch (x) { k = ''; } add.push({ id: ++FH.seq, f: f, kind: k }); }
++    FH.busy = false; const was = FH.items.length; FH.items = FH.items.concat(add); fhPaint();
++    // 한 종류뿐이고(전에 남은 것도 없고) 다 알아봤으면 묻지 않고 바로 그 자리로
++    const kinds = [...new Set(add.map((it) => it.kind))];
++    if (!was && add.length && kinds.length === 1 && kinds[0] && (kinds[0] === 'rp' || add.length === 1)) fhGo(kinds[0]);
++  });
++  $('#fhList').addEventListener('click', (e) => {
++    const g = e.target.closest('[data-fhgo]'); if (g) return void fhGo(g.dataset.fhgo);
++    const x = e.target.closest('[data-fhx]'); if (x) { FH.items = FH.items.filter((it) => String(it.id) !== x.dataset.fhx); fhPaint(); }
++  });
++  $('#fhList').addEventListener('change', (e) => { const sl = e.target.closest('[data-fhk]'); if (!sl) return; const it = FH.items.find((y) => String(y.id) === sl.dataset.fhk); if (it) { it.kind = sl.value; fhPaint(); } });
+   // ───── SLA 점수 (쿠팡 '[QF] Vendor SLA' 월간 파일 · route_sla) ─────
+   const SL = { rows: [], periods: [], th: { good: 95, warn: 90 }, campMap: {}, loaded: false, loading: null, f: { camp: '', mode: '', q: '' } };
+   const slaCls = (t) => t == null ? '' : t >= SL.th.good ? 'ok' : t >= SL.th.warn ? 'warn' : 'bad';
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index a9f2a0c..9c9973b 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -262,6 +262,7 @@ function adm_bankSave(token, p) {
+       }
+     } finally { lock.releaseLock(); }
+     try { logAdmin_(a, '통장 내역 올림', bankName, rows.length + '줄 (새로 ' + res.saved + ' · 덮어씀 ' + res.replaced + ' · 입금체크 ' + res.pay + ' · 지출 기록 ' + res.expense + ')'); } catch (e) { /* 무시 */ }
++    try { uploadMemo_(a, '통장 내역 올림', rows.length + '줄', false); } catch (e) { /* (S726) 올린 기록 실패는 무시 */ }
+     return res;
+   });
+ }
+diff --git a/src/Payroll.gs b/src/Payroll.gs
+index 8ce754c..3c16330 100644
+--- a/src/Payroll.gs
++++ b/src/Payroll.gs
+@@ -225,6 +225,7 @@ function adm_payFileUp(token, month, f) {
+       list.push({ id: file.getId(), name: fn, mime: mime, size: blob.length, at: nowText_() });
+       all[month] = list; payFilesWrite_(all);
+       logAdmin_(a, '급여대장 올림', month, fn);
++      try { uploadMemo_(a, Number(String(month).slice(5, 7)) + '월 급여대장 올림', fn, false); } catch (e) { /* (S726) 올린 기록 실패는 무시 */ }
+     } finally { lock.releaseLock(); }
+     return { ok: true };
+   });
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 28c1771..ef4c8b4 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -4103,7 +4103,7 @@ function adm_stlPaySet(token, month, list) {
+  */
+ function adm_stlTaxCheck(token, month, rows, dry) {
+   return run_(function () {
+-    try { return stlTaxCheck_(token, month, rows, dry); }
++    try { const o = stlTaxCheck_(token, month, rows, dry); if (o && o.ok && !dry) { try { uploadMemo_(requireAdmin_(token), Number(String(month).slice(5, 7)) + '월 홈택스 계산서 대조', (Array.isArray(rows) ? rows.length : 0) + '줄', false); } catch (e2) { /* (S726) 올린 기록 실패는 무시 */ } } return o; }
+     catch (e) { if (e && e.userMsg) throw e; console.error(e && e.stack); return { ok: false, msg: '홈택스 대조 오류: ' + (e && e.message) + ' · ' + String(e && e.stack || '').split('\n').slice(1, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200) }; }
+   });
+ }

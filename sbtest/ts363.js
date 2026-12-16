@@ -27,7 +27,7 @@ for (const [nm, sig, V, sel] of [["계산서 연간", "function loadEinvYear(yea
   ok(!!mf && lf.split("mlFail()").length === 3, "메일 수집: 거절 · 끊김 둘 다 mlFail");
   if (mf && mr) {
     let loads = 0, renders = 0; const html = []; const ML = { d: null }, box = { insertAdjacentHTML: (p, h) => html.push(h) };
-    const E = new Function("ML", "RP", "rpViewOn", "mlRepaint", "loadMail", /* (S725) 설정 화면으로 옮겨 rpRender 대신 mlRepaint */ mf + "\n" + mr.replace(/const kc = [\s\S]*$/, "box.painted = 1; }") + "\nreturn { mlFail, mailRender };")(ML, { tab: "mail" }, () => true, () => { renders++; E.mailRender(box); }, () => { loads++; });
+    const E = new Function("ML", "RP", "rpViewOn", "mlRepaint", "loadMail", /* (S728) 설정 화면으로 옮겨 rpRender 대신 mlRepaint */ mf + "\n" + mr.replace(/const kc = [\s\S]*$/, "box.painted = 1; }") + "\nreturn { mlFail, mailRender };")(ML, { tab: "mail" }, () => true, () => { renders++; E.mailRender(box); }, () => { loads++; });
     E.mailRender(box); ok(loads === 1 && /spin/.test(html[0]), "메일 수집: 처음엔 빙글빙글 + 받기");
     E.mlFail(); ok(renders === 1 && /불러오지 못했습니다/.test(html[1]) && loads === 1, "메일 수집: 실패하면 안내 글");
     E.mailRender(box); ok(loads === 2, "메일 수집: 탭을 다시 누르면 다시 받음");
