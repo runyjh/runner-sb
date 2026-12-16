@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0f0fd809","vat":1797393461884,"upd":"S731 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-783b5590","vat":1797393496923,"upd":"S731 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2768,7 +2768,7 @@
         <span style="flex:1"></span><button class="btn" id="ncSend">테스트 글 올리기</button></div>
       <div id="ncRes"></div>
     </details>
-    <div class="nc-box"><h4>최근 기록</h4><div id="ncLog" class="sub">-</div></div>
+    <div class="nc-box"><h4 style="display:flex;align-items:center;gap:8px">최근 기록<span style="flex:1"></span><button type="button" class="btn ghost sm hidden" id="ncLogAll">모두 지우기</button></h4><div id="ncLog" class="sub">-</div></div>
    </section>
    <section id="view-payroll" class="hidden"><!-- (S643) 직원 급여: 세무사 급상여대장 금액 그대로 · 지난달 복사 → 확정 → 대장 보관 → 대량이체 → 지급 완료 -->
     <div class="head">
@@ -11038,7 +11038,8 @@
     $('#ncOldBox').classList.toggle('hidden', !(r.ok && r.connected)); // (S623)
     if (r.ok && r.connected) ncAdLoad();
     const L = (r.log || []);
-    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
+    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td><td style="width:1%;white-space:nowrap">' + (x.k ? '<button type="button" class="btn ghost sm" data-nclk="' + esc(x.k) + '" title="이 기록 지우기">지우기</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
+    $('#ncLogAll').classList.toggle('hidden', !L.length); // (S736)
   }
   function loadCafeAd() {
     let cb = null;
@@ -11050,6 +11051,10 @@
       .catch(() => { NCV.r = { ok: false, msg: '불러오지 못했습니다.' }; }).finally(ncPaint);
   }
   $('#ncReload').addEventListener('click', () => loadCafeAd());
+  // (S736) 최근 기록 지우기 (한 줄 · 모두)
+  const ncLogDel = (keys, all, btn) => { if (btn) btn.disabled = true; call('adm_ncLogDel', store.get(), keys, !!all).then((r) => { if (!r || !r.ok) { if (btn) btn.disabled = false; return toast(r ? r.msg : '지우지 못했습니다.'); } NCV.r = r; ncPaint(); toast(all ? '최근 기록을 모두 지웠습니다.' : '기록을 지웠습니다.'); }).catch(() => { if (btn) btn.disabled = false; }); };
+  $('#ncLog').addEventListener('click', (e) => { const b = e.target.closest('[data-nclk]'); if (b) ncLogDel([b.dataset.nclk], false, b); });
+  $('#ncLogAll').addEventListener('click', (e) => { if (confirm('최근 기록을 모두 지울까요? 카페에 올린 글은 그대로입니다.')) ncLogDel([], true, e.currentTarget); });
   $('#ncConn').addEventListener('click', (e) => {
     if (e.target.closest('#ncGo')) {
       e.target.disabled = true;

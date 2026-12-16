@@ -1,0 +1,63 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 76a870d..f3d26d4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2756,7 +2756,7 @@
+         <span style="flex:1"></span><button class="btn" id="ncSend">테스트 글 올리기</button></div>
+       <div id="ncRes"></div>
+     </details>
+-    <div class="nc-box"><h4>최근 기록</h4><div id="ncLog" class="sub">-</div></div>
++    <div class="nc-box"><h4 style="display:flex;align-items:center;gap:8px">최근 기록<span style="flex:1"></span><button type="button" class="btn ghost sm hidden" id="ncLogAll">모두 지우기</button></h4><div id="ncLog" class="sub">-</div></div>
+    </section>
+    <section id="view-payroll" class="hidden"><!-- (S643) 직원 급여: 세무사 급상여대장 금액 그대로 · 지난달 복사 → 확정 → 대장 보관 → 대량이체 → 지급 완료 -->
+     <div class="head">
+@@ -11026,7 +11026,8 @@
+     $('#ncOldBox').classList.toggle('hidden', !(r.ok && r.connected)); // (S623)
+     if (r.ok && r.connected) ncAdLoad();
+     const L = (r.log || []);
+-    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
++    $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td><td style="width:1%;white-space:nowrap">' + (x.k ? '<button type="button" class="btn ghost sm" data-nclk="' + esc(x.k) + '" title="이 기록 지우기">지우기</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
++    $('#ncLogAll').classList.toggle('hidden', !L.length); // (S736)
+   }
+   function loadCafeAd() {
+     let cb = null;
+@@ -11038,6 +11039,10 @@
+       .catch(() => { NCV.r = { ok: false, msg: '불러오지 못했습니다.' }; }).finally(ncPaint);
+   }
+   $('#ncReload').addEventListener('click', () => loadCafeAd());
++  // (S736) 최근 기록 지우기 (한 줄 · 모두)
++  const ncLogDel = (keys, all, btn) => { if (btn) btn.disabled = true; call('adm_ncLogDel', store.get(), keys, !!all).then((r) => { if (!r || !r.ok) { if (btn) btn.disabled = false; return toast(r ? r.msg : '지우지 못했습니다.'); } NCV.r = r; ncPaint(); toast(all ? '최근 기록을 모두 지웠습니다.' : '기록을 지웠습니다.'); }).catch(() => { if (btn) btn.disabled = false; }); };
++  $('#ncLog').addEventListener('click', (e) => { const b = e.target.closest('[data-nclk]'); if (b) ncLogDel([b.dataset.nclk], false, b); });
++  $('#ncLogAll').addEventListener('click', (e) => { if (confirm('최근 기록을 모두 지울까요? 카페에 올린 글은 그대로입니다.')) ncLogDel([], true, e.currentTarget); });
+   $('#ncConn').addEventListener('click', (e) => {
+     if (e.target.closest('#ncGo')) {
+       e.target.disabled = true;
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index f39597c..b73fd36 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -67,7 +67,23 @@ function ncStatus_() {
+   const k = ncKeys_(), info = ncInfo_();
+   let log = [];
+   try { log = JSON.parse(props_()[NC.LOG] || '[]') || []; } catch (e) { log = []; }
+-  return { ok: true, keys: !!(k.id && k.secret), idSet: !!k.id, secretSet: !!k.secret, connected: !!props_()[NC.RT], info: info, log: log };
++  return { ok: true, keys: !!(k.id && k.secret), idSet: !!k.id, secretSet: !!k.secret, connected: !!props_()[NC.RT], info: info, log: log.map(function (x) { return Object.assign({}, x, { k: ncLogKey_(x) }); }) }; // (S736) k = 지우기용 열쇠
++}
++/** (S736) 최근 기록 지우기: keys = 지울 기록의 열쇠(ncLogKey_) 목록 · all = 모두 지우기 → 남은 상태 */
++function ncLogKey_(x) { x = x || {}; return [x.at, x.ad, x.subject, x.ok ? 1 : 0, x.url, String(x.err || '').slice(0, 60)].map(function (v) { return String(v == null ? '' : v); }).join('|'); }
++function adm_ncLogDel(token, keys, all) {
++  return run_(function () {
++    const a = requireAdmin_(token), lock = scriptLock_();
++    lock.waitLock(20000);
++    try {
++      let L = [];
++      try { L = JSON.parse(props_()[NC.LOG] || '[]') || []; } catch (e) { L = []; }
++      const del = {}; (Array.isArray(keys) ? keys : []).slice(0, 50).forEach(function (k) { del[String(k)] = 1; });
++      const keep = all ? [] : L.filter(function (x) { return !del[ncLogKey_(x)]; });
++      if (keep.length !== L.length) { ncSetProps_({ NC_LOG: JSON.stringify(keep) }); logAdmin_(a, '카페 모집광고 기록 지움', all ? '모두' : (L.length - keep.length) + '건', ''); }
++    } finally { lock.releaseLock(); }
++    return ncStatus_();
++  });
+ }
+ /** [네이버 연결] 누르기 전: 로그인 화면 주소에 넣을 client_id · state */
+ function adm_ncStatus(token) {
