@@ -68,6 +68,13 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   await p.click('#hqRows tr[data-hq="c4"]'); await p.waitForTimeout(2000);
   await p.click('#hqNoDue'); await p.waitForTimeout(1500);
   ok(/기한 없음/.test(await p.$eval('#hqDueHint', (x) => x.textContent)), '14 기한 없음 저장');
+  // (S720-5) 메모 초안: 다른 저장(묶음)을 해도 적던 글은 그대로 · 저장 안 하고 닫았다 다시 열면 서버 메모
+  await p.evaluate(() => { const x = document.querySelector('#hqMemo'); x.value = '적는 중'; x.dispatchEvent(new Event('input')); }); await p.evaluate(() => document.querySelector('#hqGrp [data-hqg="w"]').click()); /* 칸을 떠나면 저장(change)되므로 글만 넣음 */ await p.waitForTimeout(1500);
+  const d1 = await p.$eval('#hqMemo', (x) => x.value);
+  await p.evaluate(() => { document.querySelector('#hqClose').click(); }); await p.waitForTimeout(300);
+  await p.click('#hqRows tr[data-hq="c4"]'); await p.waitForTimeout(2000);
+  const d2 = await p.$eval('#hqMemo', (x) => x.value);
+  ok(d1 === '적는 중' && d2 === '', '17 메모 초안: 다른 저장 뒤에도 그대로 · 버리고 다시 열면 서버 값 (' + JSON.stringify([d1, d2]) + ')');
   await p.click('#hqClose');
   // 휴대폰 더 보기
   ok(await p.$('#mMore [data-mmv="clsmail"]') !== null, '15 휴대폰 더 보기에도 본사 메일');
