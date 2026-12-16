@@ -35,7 +35,12 @@ let c0 = call('adm_appCfg', [tok]);
 t(c0.ok && c0.eodRemind && c0.eodRemind.on === false && c0.eodRemind.hm === '07:30', '1 기본: 꺼짐 · 07:30 ' + JSON.stringify(c0.eodRemind));
 clock('2026-12-11T09:05:00');
 t(tick().due === 0 && !alerts().length, '2 꺼져 있으면 안 보냄');
-t(!call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '19:30' } }]).ok, '3 19:30 이후 시각은 막음');
+t(!call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '19:30' } }]).ok && !call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '19:29' } }]).ok, '3 19:25 넘는 시각 · 5분 단위 아닌 시각 막음');
+t(!call('adm_appCfgSet', [tok, { eodRemind: { on: 'false', hm: '09:30' } }]).ok, '3c 켜기 값이 글자면 막음');
+const bad1 = call('adm_appCfgSet', [tok, { menu: { eod: false }, eodRemind: { on: true, hm: '19:40' } }]);
+t(!bad1.ok && call('adm_appCfg', [tok]).menu.eod, '3d 시각이 틀리면 같이 보낸 메뉴 설정도 저장 안 함');
+ev("appSetPut_('eodRemind', JSON.stringify({ on: true, hm: '25:00' }), 'x'); 1");
+t(JSON.stringify(call('adm_appCfg', [tok]).eodRemind) === '{"on":false,"hm":"07:30"}', '3e 저장값이 이상하면 꺼진 것으로 봄');
 t(!call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '9:00' } }]).ok, '3b 형식이 틀리면 막음');
 const s1 = call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '09:30' } }]);
 t(s1.ok && s1.eodRemind.on && s1.eodRemind.hm === '09:30', '4 켜기 · 09:30 저장 ' + JSON.stringify(s1.eodRemind || s1.msg));
@@ -54,16 +59,28 @@ clock('2026-12-12T10:31:00');
 t(tick().due === 0 && alerts().length === 1, '10 고른 시각 60분이 지나면 그날은 건너뜀');
 clock('2026-12-12T09:30:00');
 t(tick().sent === 1 && alerts().length === 2, '11 다음 날 다시 보냄');
+// 대상 0명이면 「보냄」을 적지 않음 → 나중에 근무가 생기면 그 창 안에서 보냄
+clock('2026-12-14T09:31:00');
+t(tick().sent === 0 && call('adm_appCfg', [tok]).eodRemindDay !== '2026-12-14', '11b 대상 0명이면 「오늘 보냄」 안 적음');
+call('adm_schSave', [tok, [{ row: D['박하늘'], date: '2026-12-14', value: '405AB', old: '' }]]);
+clock('2026-12-14T09:36:00');
+t(tick().sent === 1 && alerts().length === 3, '11c 근무가 생기면 다음 5분에 보냄');
+// 19:25 설정 → 20:00 이후는 안 보냄
+call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '19:25' } }]);
+call('adm_schSave', [tok, [{ row: D['박하늘'], date: '2026-12-15', value: '405AB', old: '' }]]);
+clock('2026-12-15T20:01:00');
+t(tick().due === 0 && alerts().length === 3, '11d 마감(20:00) 뒤에는 안 보냄');
+call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '09:30' } }]);
 // 메뉴가 꺼져 있으면 안 보냄
 call('adm_schSave', [tok, [{ row: D['박하늘'], date: '2026-12-13', value: '405AB', old: '' }]]);
 call('adm_appCfgSet', [tok, { menu: { eod: false } }]);
 clock('2026-12-13T09:31:00');
-t(tick().due === 0 && alerts().length === 2, '12 업무 마감 메뉴가 꺼져 있으면 안 보냄');
+t(tick().due === 0 && alerts().length === 3, '12 업무 마감 메뉴가 꺼져 있으면 안 보냄');
 // 시범 기사(예외)만: 예외 기사만 받음
 call('adm_appCfgSet', [tok, { ex: [D['김러너']] }]);
 call('adm_schSave', [tok, [{ row: D['김러너'], date: '2026-12-13', value: '404D', old: '' }]]);
 const r3 = tick(), a3 = alerts();
-t(r3.sent === 1 && a3.length === 3 && a3[2] === D['김러너'] + '|EOD-2026-12-13', '13 시범 중이면 시범 기사만 ' + JSON.stringify(r3) + JSON.stringify(a3));
+t(r3.sent === 1 && a3.length === 4 && a3[3] === D['김러너'] + '|EOD-2026-12-13', '13 시범 중이면 시범 기사만 ' + JSON.stringify(r3) + JSON.stringify(a3));
 // 끄기
 t(call('adm_appCfgSet', [tok, { eodRemind: { on: false, hm: '09:30' } }]).eodRemind.on === false, '14 끄기 저장');
 // 알림이 메뉴 eod 로 잡힘

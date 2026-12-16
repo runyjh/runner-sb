@@ -13,13 +13,18 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(2500);
   const st = () => p.evaluate(() => { const bx = document.querySelector('#cfgEodRm'); if (!bx) return null; const sw = bx.querySelector('[data-eodrm]'), hm = bx.querySelector('#cfgEodHm'); return { txt: bx.innerText, sw: sw.outerHTML, hm: hm.value, dis: hm.disabled }; });
   let s = await st();
-  ok(s && /미제출 알림/.test(s.txt) && /꺼짐/.test(s.txt) && s.hm === '07:30' && s.dis, '1 상자 보임 · 기본 꺼짐 · 07:30 · 시각 칸 잠김 ' + JSON.stringify(s && [s.hm, s.dis]));
+  ok(s && /미제출 알림/.test(s.txt) && /꺼짐/.test(s.txt) && s.hm === '07:30' && !s.dis, '1 상자 보임 · 기본 꺼짐 · 07:30 · 꺼져 있어도 시각 고를 수 있음 ' + JSON.stringify(s && [s.hm, s.dis]));
+  await p.fill('#cfgEodHm', '08:10'); await p.dispatchEvent('#cfgEodHm', 'change'); await p.waitForTimeout(2000);
+  s = await st();
+  ok(s.hm === '08:10' && /꺼짐/.test(s.txt) && JSON.stringify(await evq('JSON.stringify(eodRemindCfg_())')) === '{"on":false,"hm":"08:10"}', '1b 꺼진 채로 시각 먼저 저장 (켜지지 않음)');
+  await p.fill('#cfgEodHm', '08:12'); await p.dispatchEvent('#cfgEodHm', 'change'); await p.waitForTimeout(1500);
+  ok((await st()).hm === '08:10', '1c 5분 단위 아니면 막고 되돌림');
   await p.click('#cfgEodRm [data-eodrm]'); await p.waitForTimeout(2000);
   s = await st();
-  ok(/매일 07:30/.test(s.txt) && !s.dis, '2 켜면 「매일 07:30」 · 시각 칸 열림');
+  ok(/매일 08:10/.test(s.txt) && /시범 기사|보내지 않습니다/.test(s.txt), '2 켜면 「매일 08:10」 · 메뉴 꺼짐 경고');
   await p.fill('#cfgEodHm', '19:50'); await p.dispatchEvent('#cfgEodHm', 'change'); await p.waitForTimeout(1500);
   s = await st();
-  ok(s.hm === '07:30', '3 마감 가까운 시각(19:50)은 막고 되돌림 ' + s.hm);
+  ok(s.hm === '08:10', '3 마감 가까운 시각(19:50)은 막고 되돌림 ' + s.hm);
   await p.fill('#cfgEodHm', '06:45'); await p.dispatchEvent('#cfgEodHm', 'change'); await p.waitForTimeout(2000);
   await p.click('#cfgTabs [data-cfgt="pm"]'); await p.waitForTimeout(800); await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(2500);
   s = await st();
@@ -28,5 +33,5 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(sv && sv.on === true && sv.hm === '06:45', '5 서버에도 저장 ' + JSON.stringify(sv));
   await p.click('#cfgEodRm [data-eodrm]'); await p.waitForTimeout(2000);
   s = await st();
-  ok(/꺼짐/.test(s.txt) && s.dis && s.hm === '06:45', '6 끄기 · 시각은 남음');
+  ok(/꺼짐/.test(s.txt) && !s.dis && s.hm === '06:45', '6 끄기 · 시각은 남음');
   ok(!errs.length, '7 오류 없음 ' + errs.slice(0, 2).join('|')); await b.close(); })();

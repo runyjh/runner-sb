@@ -1207,6 +1207,11 @@ function adm_appCfgSet(token, patch) {
     const a = requireAdmin_(token);
     patch = patch || {};
     const c = appMenuCfg_(), done = [];
+    if (patch.eodRemind) { /* (S752-2) 다른 설정을 쓰기 전에 검증 */
+      const e = patch.eodRemind, hm = str_(e && e.hm);
+      if (typeof e !== 'object' || typeof e.on !== 'boolean') fail_('켜기 · 끄기 값이 이상합니다. 화면을 새로 고쳐 주세요.');
+      if (!EOD_REMIND_RE.test(hm) || hm > EOD_REMIND_MAX) fail_('보낼 시각은 ' + EOD_REMIND_MAX + '까지, 5분 단위로 골라 주세요 (마감 20:00).');
+    }
     if (patch.menu) {
       const m = {};
       APP_MENUS.forEach(function (x) { m[x[0]] = patch.menu[x[0]] === undefined ? (c.menu[x[0]] ? 1 : 0) : (patch.menu[x[0]] ? 1 : 0); });
@@ -1230,10 +1235,8 @@ function adm_appCfgSet(token, patch) {
       } finally { lock.releaseLock(); }
       done.push('정산서 ' + v);
     }
-    if (patch.eodRemind) { // (S752) 마감보고 미제출 알림 { on, hm } — 마감(20:00) 전 시각만
-      const hm = str_(patch.eodRemind.hm);
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hm) || hm >= EOD_REMIND_MAX) fail_('알림 시각은 ' + EOD_REMIND_MAX + ' 전으로 골라 주세요 (마감 20:00).');
-      const v = { on: !!patch.eodRemind.on, hm: hm };
+    if (patch.eodRemind) { // (S752) 마감보고 미제출 알림 { on, hm } — 5분 단위 · 19:25 까지 (검증은 위에서 먼저)
+      const v = { on: patch.eodRemind.on, hm: str_(patch.eodRemind.hm) };
       appSetPut_('eodRemind', JSON.stringify(v), '업무 마감 보고 미제출 알림 (on · 시각) — 올인원 설정 › 기사앱');
       done.push('마감보고 알림 ' + (v.on ? v.hm : '끔'));
     }
@@ -13365,28 +13368,36 @@ function eodDays_(dates) {
   });
 }
 // ───── (S752) 미제출 알림: 올인원 설정 › 기사앱에서 고른 시각에 하루 한 번 (cafeAdTick 5분마다 → eodRemindTick_) ─────
-const EOD_REMIND_DAY = 'EOD_REMIND_DAY', EOD_REMIND_LATE = 60, EOD_REMIND_MAX = '19:30'; // 보낸 날 · 늦어도 고른 시각 60분 안에만 · 마감(20:00) 30분 전까지
+const EOD_REMIND_DAY = 'EOD_REMIND_DAY', EOD_REMIND_LATE = 60, EOD_REMIND_MAX = '19:25', EOD_REMIND_RE = /^([01]\d|2[0-3]):[0-5][05]$/; // 보낸 날 · 고른 시각 60분 안에만 · 5분 단위 · 마감(20:00) 35분 전까지
+/** 저장된 설정 { on, hm } — 값이 이상하면 꺼진 것으로 봄 (S752-2: 예전엔 07:30 으로 켜진 채 보냄) */
 function eodRemindCfg_() {
-  let o = {}; try { o = JSON.parse(appSet_().eodRemind || '{}') || {}; } catch (e) { o = {}; }
-  const hm = /^([01]\d|2[0-3]):[0-5]\d$/.test(str_(o.hm)) && str_(o.hm) < EOD_REMIND_MAX ? str_(o.hm) : '07:30';
-  return { on: !!o.on, hm: hm };
+  let o = null; try { o = JSON.parse(appSet_().eodRemind || 'null'); } catch (e) { o = null; }
+  if (!o || typeof o !== 'object') return { on: false, hm: '07:30' };
+  const hm = str_(o.hm), good = EOD_REMIND_RE.test(hm) && hm <= EOD_REMIND_MAX;
+  return { on: o.on === true && good, hm: good ? hm : '07:30' };
 }
-/** 고른 시각이 지났고(60분 안) 오늘 아직 안 보냈으면: 그날 근무인데 보고가 없는 기사(메뉴를 보는 기사만)에게 알림함 + 휴대폰 알림 */
+/** 고른 시각이 지났고(60분 안 · 20:00 전) 오늘 아직 안 보냈으면: 그날 근무인데 보고가 없는 기사(메뉴를 보는 기사만)에게 알림함 + 휴대폰 알림
+ *  (S752-2) 잠금 안에서 다시 확인 → 대상 계산 → 알림함 기록 → 그다음에 「보냄」 기록. 잠금 실패 · 계산 실패 · 대상 0명이면 기록하지 않음 → 다음 5분에 다시 */
 function eodRemindTick_() {
   const c = eodRemindCfg_();
   if (!c.on || !eodMenuOn_()) return { due: 0 };
-  const today = todayText_(), hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
+  const now = new Date(), today = Utilities.formatDate(now, CFG.TZ, 'yyyy-MM-dd'), hm = Utilities.formatDate(now, CFG.TZ, 'HH:mm');
   const mins = function (t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }, late = mins(hm) - mins(c.hm);
-  if (late < 0 || late > EOD_REMIND_LATE || eodClosed_(today)) return { due: 0 };
+  if (late < 0 || late > EOD_REMIND_LATE || hm >= String(EOD_CLOSE_H).padStart(2, '0') + ':00') return { due: 0 };
   const P = PropertiesService.getScriptProperties();
   if (str_(P.getProperty(EOD_REMIND_DAY)) === today) return { due: 0 };
-  P.setProperty(EOD_REMIND_DAY, today); _props = null; // 먼저 적어 두고 보냄 → 겹쳐 돌거나 실패해도 하루 두 번 가지 않음
-  const day = eodDays_([today])[0];
-  const miss = day.rows.filter(function (r) { return !r.report && !r.offSched && !r.noMenu && r.driverId; });
-  if (!miss.length) return { due: 1, sent: 0 };
-  const md = Number(today.slice(5, 7)) + '/' + Number(today.slice(8, 10));
-  const list = miss.map(function (r) { return { driverId: String(r.driverId), name: r.name, jobId: 'EOD-' + today, kind: 'eod', title: '📝 ' + md + ' 업무 마감 보고', text: '아직 보고하지 않았어요. 오늘 20:00까지 마감 수량을 적어 주세요.' }; });
-  try { const lock = scriptLock_(); if (lock.tryLock(10000)) { try { pmAlertAdd_(list); } finally { lock.releaseLock(); } } } catch (e) { softFail_('마감보고 미제출 알림함 기록 실패', e); }
+  const lock = scriptLock_(); if (!lock.tryLock(10000)) return { due: 1, busy: 1 };
+  let list = [];
+  try {
+    if (str_(PropertiesService.getScriptProperties().getProperty(EOD_REMIND_DAY)) === today) return { due: 0 };
+    const day = eodDays_([today])[0];
+    const miss = day.rows.filter(function (r) { return !r.report && !r.offSched && !r.noMenu && r.driverId; });
+    if (!miss.length) return { due: 1, sent: 0 };
+    const md = Number(today.slice(5, 7)) + '/' + Number(today.slice(8, 10));
+    list = miss.map(function (r) { return { driverId: String(r.driverId), name: r.name, jobId: 'EOD-' + today, kind: 'eod', title: '📝 ' + md + ' 업무 마감 보고', text: '아직 보고하지 않았어요. 오늘 20:00까지 마감 수량을 적어 주세요.' }; });
+    pmAlertAdd_(list);
+    P.setProperty(EOD_REMIND_DAY, today); _props = null;
+  } finally { lock.releaseLock(); }
   let pushed = 0; try { pushed = pmPushSend_(list) || 0; } catch (e) { softFail_('마감보고 미제출 휴대폰 알림 실패', e); }
   return { due: 1, sent: list.length, pushed: pushed };
 }
