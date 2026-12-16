@@ -1,0 +1,26 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 9a16716..4a244c8 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -8195,10 +8195,10 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+   const nameOf = {}, ownerOf = {}; // 아이디 주인: 메인 아이디가 먼저 · 같은 아이디면 앞 기사 (subOf 와 같게)
+   (data.drivers || []).forEach(function (d) { const k = low(d.loginId); if (k && !ownerOf[k]) { ownerOf[k] = d.id; nameOf[k] = d.name; } });
+   (data.drivers || []).forEach(function (d) { (d.subIds || []).forEach(function (x) { const k = low(x); if (k && !ownerOf[k]) { ownerOf[k] = d.id; nameOf[k] = d.name; } }); });
+-  let sentM = null; const sentOf = function (key) { if (!sentM) { try { sentM = typeof cmSent_ === 'function' ? cmSent_() : {}; } catch (e) { sentM = {}; res.runErr = res.runErr || '신규입차 Commit 공유 기록을 못 읽음'; } } return +sentM[key] || 0; }; // S731-5: 한 번만 읽음 · 못 읽으면 표시
++  let sentM = null; const sentOf = function (key) { if (!sentM) { try { sentM = (typeof cmSent_ === 'function' ? cmSent_() : null) || {}; } catch (e) { sentM = {}; softFail_('7일 연속 공유 기록', e); } } return +sentM[key] || 0; }; // S731-5/6: 한 번만 읽음 · 못 읽으면 복귀 표시를 그대로 둠 (업로드 계산은 그대로 씀)
+   const idw = function (id, name) { const k = low(id), w = W[k] || (W[k] = { id: id, name: nameOf[k] || name || '', d: {}, cp: {} }); if (!w.name && name) w.name = name; return w; }; // 이름 = 그 아이디 주인 (칸을 적은 기사 이름이 아님)
+   const put = function (id, name, dt, camp) { if (!id) return; const w = idw(id, name); w.d[dt] = 1; if (camp) (w.cp[dt] = w.cp[dt] || {})[camp] = 1; };
+-  (data.drivers || []).forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length && !subOf[low(d.loginId)]) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
++  (data.drivers || []).forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length && !subOf[low(d.loginId)] && (!ownerOf[low(d.loginId)] || ownerOf[low(d.loginId)] === d.id)) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
+   // 칸 글자로 그날 어느 아이디인지 — '(아이디) 업무등록' = 그 아이디 · 품앗이 줄 · 근무 칸 = 본인 아이디
+   const cellId = function (r0, dt, subs) {
+     const v = str_((r0.cells || {})[dt]).trim(); if (!v) return '';
+@@ -8263,7 +8263,7 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+           delete W[k].d[x]; sw.d[x] = 1; delete L[sk]; if (W[k].cp[x]) { sw.cp[x] = W[k].cp[x]; delete W[k].cp[x]; }
+           (rowsOf[k + '|' + x] || []).forEach(function (e) { e.row[4] = sub; res.subMoved.push([x, e.row[2], W[k].id, sub, W[k].name, e.row[7]]); });
+           // 그 서브가 바로 앞 14일 안에 입차가 없으면 → 쿠팡 ACM 에 「2주 미입차 후 복귀」 공유가 필요 (앞 기간 15일을 읽어 둠)
+-          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) { const ow = [ownerOf[k], ownerOf[sk]].filter(function (v, i, a) { return v && a.indexOf(v) === i; }); if (!ow.some(function (v) { return sentOf(String(v) + '~' + sk + '|' + x); })) res.subBack.push([x, sub, W[k].name]); } } // S731-4/5: 이미 공유한 복귀 건은 뺌 (옮긴 기사 · 서브 주인 둘 다 봄) // S731-4: 신규입차 Commit 창에서 이미 공유한 건 뺌
++          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) { const ow = [ownerOf[k], ownerOf[sk]].filter(function (v, i, a) { return v && a.indexOf(v) === i; }); if (!ow.some(function (v) { return sentOf(String(v) + '~' + sk + '|' + x); })) res.subBack.push([x, sub, W[k].name]); } } // S731-4/5: 이미 공유한 복귀 건은 뺌 (옮긴 기사 · 서브 주인 둘 다 봄)
+           rowsOf[sk + '|' + x] = (rowsOf[sk + '|' + x] || []).concat(rowsOf[k + '|' + x] || []); delete rowsOf[k + '|' + x];
+           n = back(k, dt);
+         }

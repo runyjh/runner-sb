@@ -118,4 +118,24 @@ c = JSON.parse(ev(`(function () {
 })()`));
 const b2 = c.items.find((x) => x.loginId === 'main02'), n3 = c.items.find((x) => x.driverId === 'D3');
 t(c.upErr && b2 && b2.date === '2026-12-20' && b2.last === '2026-12-01' && n3 && n3.kind === 'new' && n3.date === '2026-12-18', '18 계산 실패여도 칸으로 · 다른 칸의 (main02) = 기사나 12/01 · 아이디 없는 신규 12/18 ' + JSON.stringify([b2, n3, c.upErr]));
+// 19) (3차 검토) 신규입차 Commit 창에서 이미 공유한 복귀 건은 업로드 제목 subBack 에서 뺌
+ev(`PropertiesService.getScriptProperties().setProperty(CM.PROP, JSON.stringify({ 'D1~sub01|2026-12-22': 1765900000000 }))`);
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
+t(!r.subBack.length && r.sub.length === 1, '19 이미 공유한 복귀는 subBack 에서 빠짐 ' + JSON.stringify(r.subBack));
+ev(`PropertiesService.getScriptProperties().deleteProperty(CM.PROP)`);
+// 20) (3차 검토) 다른 기사 품앗이 줄에 적은 '(main01) 업무등록' 이 있는 날은 옮기지 않음
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' }, PMD2: { '2026-12-22': '인천7 919C (main01) 업무등록' } }`);
+t(!r.sub.length && r.over7.some((x) => x[4] === 'main01'), '20 다른 기사 품앗이 줄의 명시 아이디도 안 바뀜 ' + JSON.stringify(r.sub));
+// 21) (3차 검토) 정적: 앞으로 칸은 적힌 아이디로 판단 · runErr 면 업로드 줄 안 씀 · 이름 채우기 · 자료 점검은 줄별 안내
+const HG = fs.readFileSync(path.join(SRC, 'Home.gs'), 'utf8'), CG = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8'), PG = fs.readFileSync(path.join(SRC, 'Perf.gs'), 'utf8');
+t(/if \(d >= today && (!upErr|hasUp) && !\/\^#\/\.test\(id\)\) return;/.test(HG) && /if \(r\.runErr\) upErr = r\.runErr;[^\n]*\n    else \(r\.weeks/.test(HG) && /if \(!w\.name && name\) w\.name = name;/.test(CG) && /str_\(x\[8\]\) \|\| x\[7\]/.test(PG), '21 적힌 아이디 · runErr 칸만 · 이름 채움 · 점검 안내');
+// 22) (4차 검토) 업로드 줄을 쓸지는 기사 돌기 전에 정함 · 품앗이 실패는 따로 · 공유 기록은 한 번 읽음 · 주인 = 메인 먼저
+t(/const hasUp = !upErr; let pmErr = '';/.test(HG) && /d >= today && hasUp &&/.test(HG) && /if \(pmErr\) upErr = upErr \|\| pmErr;/.test(HG) && /catch \(e\) \{ up = \{\};/.test(HG) && /let sentM = null; const sentOf/.test(CG) && /\[ownerOf\[k\], ownerOf\[sk\]\]/.test(CG), '22 hasUp 고정 · pmErr 따로 · sentOf 한 번 · 옮긴 기사/서브 주인 둘 다');
+ev(`PropertiesService.getScriptProperties().setProperty(CM.PROP, JSON.stringify({ 'D1~sub01|2026-12-22': 1765900000000 }))`);
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
+t(!r.subBack.length, '22b 공유 기록 그대로 빠짐');
+ev(`PropertiesService.getScriptProperties().deleteProperty(CM.PROP)`);
+// 23) (5차 검토) 공유 기록을 못 읽어도 업로드 계산(runErr)은 그대로 · 복귀 표시는 남김
+r = JSON.parse(ev(`(function () { var __cs = cmSent_; cmSent_ = function () { throw new Error('기록 실패'); }; try { var r = schBuildUpload_(${DATA(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`)}, { bizNo: '1', wave: 'WAVE1', target: '2026-12-13', maxDays: 6 }); return JSON.stringify({ runErr: r.runErr || '', subBack: r.subBack, sub: r.subMoved }); } finally { cmSent_ = __cs; } })()`));
+t(!r.runErr && r.subBack.length === 1 && r.sub.length === 1, '23 공유 기록 실패 → runErr 없음 · 복귀 표시 남김 ' + JSON.stringify(r));
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);

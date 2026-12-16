@@ -10729,10 +10729,13 @@ function schRunFix_(data, info, weekEnts, res, opt) {
   const first = (data.dates || [])[0], lastD = (data.dates || [])[(data.dates || []).length - 1];
   if (!first) return;
   const W = {}, pmD = {}, ownD = {}, subOf = {}, rowsOf = {};
-  const nameOf = {}; (data.drivers || []).forEach(function (d) { if (d.loginId) nameOf[low(d.loginId)] = d.name; (d.subIds || []).forEach(function (x) { if (!nameOf[low(x)]) nameOf[low(x)] = d.name; }); });
-  const idw = function (id, name) { const k = low(id); return W[k] || (W[k] = { id: id, name: nameOf[k] || name || '', d: {}, cp: {} }); }; // 이름 = 그 아이디 주인 (칸을 적은 기사 이름이 아님)
+  const nameOf = {}, ownerOf = {}; // 아이디 주인: 메인 아이디가 먼저 · 같은 아이디면 앞 기사 (subOf 와 같게)
+  (data.drivers || []).forEach(function (d) { const k = low(d.loginId); if (k && !ownerOf[k]) { ownerOf[k] = d.id; nameOf[k] = d.name; } });
+  (data.drivers || []).forEach(function (d) { (d.subIds || []).forEach(function (x) { const k = low(x); if (k && !ownerOf[k]) { ownerOf[k] = d.id; nameOf[k] = d.name; } }); });
+  let sentM = null; const sentOf = function (key) { if (!sentM) { try { sentM = (typeof cmSent_ === 'function' ? cmSent_() : null) || {}; } catch (e) { sentM = {}; softFail_('7일 연속 공유 기록', e); } } return +sentM[key] || 0; }; // S731-5/6: 한 번만 읽음 · 못 읽으면 복귀 표시를 그대로 둠 (업로드 계산은 그대로 씀)
+  const idw = function (id, name) { const k = low(id), w = W[k] || (W[k] = { id: id, name: nameOf[k] || name || '', d: {}, cp: {} }); if (!w.name && name) w.name = name; return w; }; // 이름 = 그 아이디 주인 (칸을 적은 기사 이름이 아님)
   const put = function (id, name, dt, camp) { if (!id) return; const w = idw(id, name); w.d[dt] = 1; if (camp) (w.cp[dt] = w.cp[dt] || {})[camp] = 1; };
-  (data.drivers || []).forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length && !subOf[low(d.loginId)]) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
+  (data.drivers || []).forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length && !subOf[low(d.loginId)] && (!ownerOf[low(d.loginId)] || ownerOf[low(d.loginId)] === d.id)) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
   // 칸 글자로 그날 어느 아이디인지 — '(아이디) 업무등록' = 그 아이디 · 품앗이 줄 · 근무 칸 = 본인 아이디
   const cellId = function (r0, dt, subs) {
     const v = str_((r0.cells || {})[dt]).trim(); if (!v) return '';
@@ -10749,8 +10752,8 @@ function schRunFix_(data, info, weekEnts, res, opt) {
       dates.forEach(function (dt) {
         const id = cellId(r0, dt, subs); if (!id) return;
         if (past) put(id, low(id) === low(r0.id) ? r0.name : '', dt); // 이미 올린 날: 칸 그대로 (옮겨 올렸는지 알 수 없으니 옮기지 않은 것으로 · 경고가 더 나는 쪽)
-        if (!isPm) ownD[low(id) + '|' + dt] = 1; // 품앗이 줄이 아닌 칸(본인 근무 · 다른 기사 칸에 적은 이 아이디)이 있는 날 → 옮기지 않음
-        else if (low(id) === low(r0.id)) pmD[low(id) + '|' + dt] = 1;
+        if (!isPm || low(id) !== low(r0.id)) ownD[low(id) + '|' + dt] = 1; // 품앗이 줄이 아닌 칸 · 다른 기사 줄에 적은 이 아이디가 있는 날 → 옮기지 않음 (S731-4: 다른 기사 품앗이 줄 포함)
+        else pmD[low(id) + '|' + dt] = 1;
       });
     });
   };
@@ -10797,7 +10800,7 @@ function schRunFix_(data, info, weekEnts, res, opt) {
           delete W[k].d[x]; sw.d[x] = 1; delete L[sk]; if (W[k].cp[x]) { sw.cp[x] = W[k].cp[x]; delete W[k].cp[x]; }
           (rowsOf[k + '|' + x] || []).forEach(function (e) { e.row[4] = sub; res.subMoved.push([x, e.row[2], W[k].id, sub, W[k].name, e.row[7]]); });
           // 그 서브가 바로 앞 14일 안에 입차가 없으면 → 쿠팡 ACM 에 「2주 미입차 후 복귀」 공유가 필요 (앞 기간 15일을 읽어 둠)
-          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) res.subBack.push([x, sub, W[k].name]); }
+          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) { const ow = [ownerOf[k], ownerOf[sk]].filter(function (v, i, a) { return v && a.indexOf(v) === i; }); if (!ow.some(function (v) { return sentOf(String(v) + '~' + sk + '|' + x); })) res.subBack.push([x, sub, W[k].name]); } } // S731-4/5: 이미 공유한 복귀 건은 뺌 (옮긴 기사 · 서브 주인 둘 다 봄)
           rowsOf[sk + '|' + x] = (rowsOf[sk + '|' + x] || []).concat(rowsOf[k + '|' + x] || []); delete rowsOf[k + '|' + x];
           n = back(k, dt);
         }
@@ -14486,12 +14489,13 @@ function cmList_() {
   // (S731) 아이디별 입차일 — 예전: 사람 단위라 서브아이디의 2주 미입차가 안 잡혔음
   //  · 오늘부터: 실제 쿠팡 업로드 줄의 아이디 (서브로 옮겨 올리는 품앗이 날 · '(서브) 업무등록' 칸 포함)
   //  · 지난 날: 칸 글자 ('(아이디) 업무등록' = 그 아이디 · 그 밖의 근무 칸 · 받은 품앗이 = 본인 아이디)
-  const up = {}; let upErr = '';
+  let up = {}, upErr = '';
   try {
     const r = schBuildUpload_(s, { bizNo: '', wave: 'WAVE1', target: today, maxDays: schMaxDays_() });
-    (r.weeks || []).forEach(function (w) { (w || []).forEach(function (row) { const k = low(row[4]); if (k && row[0] >= today) (up[k] = up[k] || {})[row[0]] = homeShort_(row[2]); }); });
-    if (r.runErr) upErr = r.runErr;
-  } catch (e) { upErr = String(e && e.message || e).slice(0, 120); softFail_('신규입차 Commit 아이디별', e); }
+    if (r.runErr) upErr = r.runErr; // S731-4: 계산이 중간에 실패하면 업로드 줄(일부만 옮겨졌을 수 있음)은 안 쓰고 칸으로만
+    else (r.weeks || []).forEach(function (w) { (w || []).forEach(function (row) { const k = low(row[4]); if (k && row[0] >= today) (up[k] = up[k] || {})[row[0]] = homeShort_(row[2]); }); });
+  } catch (e) { up = {}; upErr = String(e && e.message || e).slice(0, 120); softFail_('신규입차 Commit 아이디별', e); }
+  const hasUp = !upErr; let pmErr = ''; // S731-5: 업로드 줄을 쓸지는 기사를 돌기 전에 정함 (품앗이 실패가 도중에 바꾸지 않게)
   const items = [], idle = [], warn = [];
   const idOfCell = function (v, own) { const m = /업무등록/.test(v) && !/추가업무등록/.test(v) ? v.match(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/) : null; return m && !/^[DF]\d$/i.test(m[1]) ? m[1] : own; };
   // 칸으로 아이디별 입차일 (모든 기사 칸 · 받은 품앗이 줄): 지난 날은 늘 · 앞으로는 업로드 계산이 실패했을 때만 (또는 쿠팡 아이디가 아직 없을 때 → 기사ID 로)
@@ -14500,16 +14504,18 @@ function cmList_() {
     if (dr.ex) return;
     const o = D[String(dr.id)] || {}, own = str_(o.loginId) || '#' + dr.id;
     let mine = s.cells[dr.id] || {}, got = s.cells[SCH_PM_PREFIX + dr.id] || {};
-    try { mine = pmGaveCells_(dr, mine); got = pmNoUp_(dr.id, got); } catch (e) { /* 품앗이 없음 */ } // 맡긴 날 · 맡긴 기사 아이디로 뛴 품앗이는 이 기사 입차가 아님 (업로드 표와 같게)
+    try { mine = pmGaveCells_(dr, mine); } catch (e) { if (!pmErr) softFail_('신규입차 Commit 품앗이', e); pmErr = pmErr || '품앗이 맡긴 날 계산 실패'; }
+    try { got = pmNoUp_(dr.id, got); } catch (e) { if (!pmErr) softFail_('신규입차 Commit 품앗이', e); pmErr = pmErr || '품앗이 받은 날 계산 실패'; } // 맡긴 날 · 맡긴 기사 아이디로 뛴 품앗이는 이 기사 입차가 아님 (업로드 표와 같게)
     [mine, got].forEach(function (row) {
       s.dates.forEach(function (d) {
         const v = str_(row[d]); if (homeKind_(v) !== 'work') return;
         const id = idOfCell(v, own), k = low(id);
-        if (d >= today && !upErr && str_(o.loginId) && !/^#/.test(id)) return;
+        if (d >= today && hasUp && !/^#/.test(id)) return; // S731-4: 칸 주인이 아니라 적힌 아이디로 (아이디 없는 기사 칸의 '(B) 업무등록' = 업로드 줄에서 셈)
         (cellDays[k] = cellDays[k] || {})[d] = cellDays[k][d] || camps.filter(function (x) { return v.indexOf(x) >= 0; })[0] || homeShort_(dr.camp) || '';
       });
     });
   });
+  if (pmErr) upErr = upErr || pmErr;
   s.drivers.forEach(function (dr) {
     const o = D[String(dr.id)] || {};
     if (dr.ex || dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || isStaffCamp_(dr.camp) || isStaff_(o)) return;
@@ -17266,7 +17272,7 @@ function dataCheck_() {
   try {
     if (props_().SCH_DB_ID) {
       const sun = sundayOf_(parseYmd_(today)), r7 = schBuildUpload_(schRead_(sun, addDays_(sun, 27)), { bizNo: '', wave: 'WAVE1', target: today, maxDays: schMaxDays_() });
-      add('run7', '같은 아이디 7일 연속 (쿠팡 업로드 안 됨)', (r7.over7 || []).map(function (x) { return str_(x[10]) + ' ' + x[4] + ' · ' + x[7]; }), '기사스케줄에서 그중 하루를 서브아이디로 바꾸거나 휴무로 바꾸세요.');
+      add('run7', '같은 아이디 7일 연속 (쿠팡 업로드 안 됨)', (r7.over7 || []).map(function (x) { return str_(x[10]) + ' ' + x[4] + ' · ' + (str_(x[8]) || x[7]); }), '기사스케줄에서 적힌 날 중 하루를 서브아이디로 바꾸거나 휴무로 바꾸세요.');
       if (r7.runErr) add('run7err', '7일 연속 검사 일부를 못 함', [r7.runErr], '프로그램 쪽 문제입니다. 개발 쪽에 알려 주세요.');
     }
   } catch (e) { softFail_('자료 점검 7일 연속', e); add('run7err', '7일 연속 검사를 끝내지 못함', [String(e && e.message || e).slice(0, 200)], '프로그램 쪽 문제입니다. 개발 쪽에 알려 주세요.'); }
