@@ -58,8 +58,11 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.click('#fhNav'); await p.waitForTimeout(600);
   await p.evaluate(() => { const r = document.querySelector('#fhList [data-fhx]'); if (r) r.click(); }); await p.waitForTimeout(300);
   await p.evaluate(() => { window.__got = []; });
-  await give([['급상여대장_12월.xlsx', 'PK']]); await p.waitForTimeout(5000); s = await st();
-  ok(!s.open && /payroll/.test(s.view) && /prFile:급상여대장_12월\.xlsx/.test(s.got) && s.badgeHid, '7 한 개만 넣으면 바로 그 자리로 (' + s.view + ' · ' + s.got + ')');
+  await give([['자료.csv', 'a,b\n1,2\n']]); await p.waitForTimeout(2500); s = await st();
+  ok(s.open && /쿠팡 정산서=자료\.csv/.test(s.groups) && !s.got, '7 이름으로 분명히 알 수 없는 파일은 바로 넘기지 않고 목록에 둠 (' + s.groups + ')');
+  await p.evaluate(() => { const r = document.querySelector('#fhList [data-fhx]'); if (r) r.click(); }); await p.waitForTimeout(300);
+  await give([['급상여대장_12월.pdf', '%PDF-1.4 z']]); await p.waitForTimeout(5000); s = await st();
+  ok(!s.open && /payroll/.test(s.view) && /prFile:급상여대장_12월\.pdf/.test(s.got) && s.badgeHid, '7-2 분명한 파일 한 개는 바로 그 자리로 (' + s.view + ' · ' + s.got + ')');
   await p.waitForTimeout(2000);
   await p.evaluate(() => document.querySelectorAll('.modal:not(.hidden)').forEach((m) => { const c = m.querySelector('.m-actions .btn.ghost, [id$="Cancel"], [id$="Close"]'); if (c) c.click(); })); await p.waitForTimeout(500);
 

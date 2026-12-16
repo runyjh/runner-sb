@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-30be87b9","vat":1797384445389,"upd":"S726 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c5d068be","vat":1797384957324,"upd":"S726 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -11834,13 +11834,16 @@
   const fhName = (k) => (FH_K.find((x) => x[0] === k) || ['', '종류 고르기'])[1];
   async function fhDetect(f) {
     const n = String(f.name || '');
-    if (/\.(jpe?g|png)$/i.test(n) || /\.xls$/i.test(n)) return 'pay';
-    if (/\.pdf$/i.test(n)) return /급여|급상여|임금|대장/.test(n) ? 'pay' : 'bank';
+    // (S726-2) 이름 · 내용으로 분명히 알아본 것만 sure — 나머지는 목록에 두고 [올리기]를 눌러야 넘어간다
+    const pay = /급여|급상여|임금/.test(n), bank = /거래내역|거래실적|입출금|통장/.test(n);
+    if (/\.(jpe?g|png)$/i.test(n)) return pay ? 'pay!' : 'pay';
+    if (/\.xls$/i.test(n)) return pay && !bank ? 'pay' : '';
+    if (/\.pdf$/i.test(n)) return pay && !bank ? 'pay!' : bank && !pay ? 'bank!' : 'bank';
     if (/\.csv$/i.test(n)) return impIsBank(f) ? 'bank' : 'st';
     if (!/\.xlsx$/i.test(n)) return '';
-    if (/급여|급상여|임금/.test(n)) return 'pay';
-    try { const U = await rpDetect(f); if (U && U.kind) return 'rp'; } catch (e) { /* 수행률류 아님 */ }
-    try { const r = await htParse(f); if (r && r.length) return 'ht'; } catch (e) { /* 홈택스 아님 */ }
+    try { const U = await rpDetect(f); if (U && U.kind) return 'rp!'; } catch (e) { /* 수행률류 아님 */ }
+    try { const r = await htParse(f); if (r && r.length) return 'ht!'; } catch (e) { /* 홈택스 아님 */ }
+    if (pay && !bank) return 'pay';
     return impIsBank(f) ? 'bank' : 'st';
   }
   function fhBadge() { const b = $('#fhNavB'), n = FH.items.length; if (b) { b.textContent = n || ''; b.classList.toggle('hidden', !n); } }
@@ -11859,7 +11862,7 @@
     box.innerHTML = rows.length ? '<div class="fh-lh">올린 기록</div>' + rows.map((r) => { const bad = r.status === '확인 필요' || r.status === '실패' || String(r.detail || '').indexOf('\u26A0') === 0;
       return '<div class="fh-l"><span class="t">' + esc(alT(r.at)) + '</span><span class="f">' + esc(String(r.file || r.subject || '').replace(/\s*#[A-Za-z0-9+\/=]{16}$/, '')) + (r.period ? ' <small class="sub">' + esc(r.period) + '</small>' : '') + '</span><span class="w">' + esc(String(r.from || '').indexOf('직접 올림') === 0 ? String(r.from).replace('직접 올림 · ', '') : '메일') + '</span><span class="s ' + (bad ? 'no' : 'ok') + '">' + esc(r.status || '') + '</span></div>'; }).join('') : '';
   }
-  function fhOpen() { $('#fhModal').classList.remove('hidden'); fhPaint(); fhLogPaint(); try { loadMail(true).then(fhLogPaint); } catch (e) { /* 기록 없이 */ } }
+  function fhOpen() { $('#fhModal').classList.remove('hidden'); fhPaint(); fhLogPaint(); try { Promise.resolve(loadMail(true)).then(fhLogPaint).catch(() => {}); } catch (e) { /* 기록 없이 */ } }
   function fhClose() { $('#fhModal').classList.add('hidden'); }
   const fhGive = (sel, files) => { const inp = $(sel); if (!inp) return false; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); return true; };
   const fhWait = (ok, ms) => new Promise((res) => { const t0 = Date.now(); const t = setInterval(() => { let v = false; try { v = ok(); } catch (e) { v = false; } if (v || Date.now() - t0 > (ms || 6000)) { clearInterval(t); res(!!v); } }, 120); });
@@ -11869,16 +11872,17 @@
     const take = k === 'rp' ? L : L.slice(0, 1), files = take.map((it) => it.f);
     FH.going = true; fhClose();
     let ok = false;
+    const at = (v) => currentView === v, stAt = (fin) => at('settle') && stMode() === (fin ? 'pnl' : ''), can = (sel) => { const i = $(sel); return !!i && !i.disabled && !i.closest('[inert]'); };
     try {
-      if (k === 'rp') { navGo('perf'); ok = currentView === 'route' && fhGive('#rpFile', files); }
-      else if (k === 'st') { navGo('settle', ''); ok = currentView === 'settle' && await fhWait(() => !STX.fin && !!STX.month) && fhGive('#stFile', files); }
-      else if (k === 'bank') { navGo('settle', 'pnl'); if (currentView === 'settle') { await fhWait(() => !!STX.month); stGo('pnl:bank'); ok = await fhWait(() => STX.tab === 'pnl' && STX.pnlT === 'bank' && !!$('#bkFile') && BK && typeof BK.onFile === 'function'); if (ok) BK.onFile(files[0]); } }
-      else if (k === 'ht') { navGo('taxinv'); const b = $('#view-taxinv [data-txv="einv"]'); if (b) b.click(); ok = await fhWait(() => currentView === 'einv' && !!(EV.month || ($('#evMonth') || {}).value)) && fhGive('#stHtFile', files); }
-      else if (k === 'pay') { navGo('payroll'); ok = currentView === 'payroll' && await fhWait(() => !!PR.month && !!PR.d) && fhGive('#prFile', files); }
+      if (k === 'rp') { navGo('perf'); ok = at('route') && !$('#view-perf').classList.contains('hidden') && can('#rpFile') && fhGive('#rpFile', files); }
+      else if (k === 'st') { navGo('settle', ''); ok = stAt(false) && await fhWait(() => !!STX.month) && stAt(false) && can('#stFile') && fhGive('#stFile', files); }
+      else if (k === 'bank') { navGo('settle', 'pnl'); if (stAt(true) && await fhWait(() => !!STX.month) && stAt(true)) { stGo('pnl:bank'); ok = await fhWait(() => STX.tab === 'pnl' && STX.pnlT === 'bank' && !!$('#bkFile') && BK && typeof BK.onFile === 'function') && stAt(true); if (ok) BK.onFile(files[0]); } }
+      else if (k === 'ht') { navGo('taxinv'); if (at('taxinv') || at('einv')) { if (!at('einv')) navGo('einv'); ok = await fhWait(() => at('einv') && !!(EV.month || ($('#evMonth') || {}).value)) && at('einv') && can('#stHtFile') && fhGive('#stHtFile', files); } }
+      else if (k === 'pay') { navGo('payroll'); ok = at('payroll') && await fhWait(() => !!PR.month && !!PR.d) && at('payroll') && can('#prFile') && fhGive('#prFile', files); }
     } catch (e) { ok = false; }
     FH.going = false;
-    if (!ok) { toast('그 화면을 열지 못해 올리지 못했습니다. 파일은 「자료 올리기」에 그대로 있습니다.'); fhBadge(); return; }
-    FH.items = FH.items.filter((it) => !take.includes(it)); fhBadge();
+    if (!ok) { toast('그 화면에 넘기지 못했습니다. 파일은 「자료 올리기」에 그대로 있습니다.'); fhPaint(); return; }
+    FH.items = FH.items.filter((it) => !take.includes(it)); fhPaint();
     if (FH.items.length) toast('남은 파일 ' + FH.items.length + '개는 「자료 올리기」에 있습니다.');
   }
   $('#fhNav').addEventListener('click', fhOpen);
@@ -11886,21 +11890,21 @@
   $('#fhClose').addEventListener('click', fhClose);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#fhModal').classList.contains('hidden')) fhClose(); });
   $('#fhFile').addEventListener('change', async (e) => {
-    const fs = Array.from(e.target.files || []); e.target.value = ''; if (!fs.length || FH.busy) return;
+    const fs = Array.from(e.target.files || []); e.target.value = ''; if (!fs.length) return; if (FH.busy || FH.going) return void toast('앞의 파일을 살피는 중입니다. 잠시 뒤 다시 넣어 주세요.');
     const big = fs.filter((f) => f.size > 20 * 1024 * 1024); if (big.length) toast('20MB 넘는 파일은 뺐습니다: ' + big.map((f) => f.name).join(', '));
     FH.busy = true; fhPaint();
     const add = [];
-    for (const f of fs.filter((x) => x.size <= 20 * 1024 * 1024)) { let k = ''; try { k = await fhDetect(f); } catch (x) { k = ''; } add.push({ id: ++FH.seq, f: f, kind: k }); }
+    for (const f of fs.filter((x) => x.size <= 20 * 1024 * 1024)) { let k = ''; try { k = await fhDetect(f); } catch (x) { k = ''; } add.push({ id: ++FH.seq, f: f, kind: k.replace('!', ''), sure: /!$/.test(k) }); }
     FH.busy = false; const was = FH.items.length; FH.items = FH.items.concat(add); fhPaint();
     // 한 종류뿐이고(전에 남은 것도 없고) 다 알아봤으면 묻지 않고 바로 그 자리로
     const kinds = [...new Set(add.map((it) => it.kind))];
-    if (!was && add.length && kinds.length === 1 && kinds[0] && (kinds[0] === 'rp' || add.length === 1)) fhGo(kinds[0]);
+    if (!was && add.length && kinds.length === 1 && kinds[0] && add.every((it) => it.sure) && (kinds[0] === 'rp' || add.length === 1)) fhGo(kinds[0]);
   });
   $('#fhList').addEventListener('click', (e) => {
     const g = e.target.closest('[data-fhgo]'); if (g) return void fhGo(g.dataset.fhgo);
     const x = e.target.closest('[data-fhx]'); if (x) { FH.items = FH.items.filter((it) => String(it.id) !== x.dataset.fhx); fhPaint(); }
   });
-  $('#fhList').addEventListener('change', (e) => { const sl = e.target.closest('[data-fhk]'); if (!sl) return; const it = FH.items.find((y) => String(y.id) === sl.dataset.fhk); if (it) { it.kind = sl.value; fhPaint(); } });
+  $('#fhList').addEventListener('change', (e) => { const sl = e.target.closest('[data-fhk]'); if (!sl) return; const it = FH.items.find((y) => String(y.id) === sl.dataset.fhk); if (it) { it.kind = sl.value; it.sure = false; fhPaint(); } });
   // ───── SLA 점수 (쿠팡 '[QF] Vendor SLA' 월간 파일 · route_sla) ─────
   const SL = { rows: [], periods: [], th: { good: 95, warn: 90 }, campMap: {}, loaded: false, loading: null, f: { camp: '', mode: '', q: '' } };
   const slaCls = (t) => t == null ? '' : t >= SL.th.good ? 'ok' : t >= SL.th.warn ? 'warn' : 'bad';

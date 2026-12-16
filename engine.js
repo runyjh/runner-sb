@@ -16524,6 +16524,7 @@ function adm_payFileUp(token, month, f) {
     if (!data || !/^[A-Za-z0-9+\/=]+$/.test(data)) fail_('파일을 읽지 못했습니다. 다시 올려 주세요.');
     if (data.length * 3 / 4 > PAY_FILE_BYTES) fail_('파일이 너무 큽니다. (한 개 최대 8MB)');
     const blob = Utilities.base64Decode(data);
+    let upFn = '';
     const lock = scriptLock_(); lock.waitLock(20000);
     try {
       const all = payFilesRead_(), list = all[month] || [];
@@ -16533,9 +16534,9 @@ function adm_payFileUp(token, month, f) {
       const file = payFolder_().createFile(Utilities.newBlob(blob, mime, fn));
       list.push({ id: file.getId(), name: fn, mime: mime, size: blob.length, at: nowText_() });
       all[month] = list; payFilesWrite_(all);
-      logAdmin_(a, '급여대장 올림', month, fn);
-      try { uploadMemo_(a, Number(String(month).slice(5, 7)) + '월 급여대장 올림', fn, false); } catch (e) { /* (S726) 올린 기록 실패는 무시 */ }
+      logAdmin_(a, '급여대장 올림', month, fn); upFn = fn;
     } finally { lock.releaseLock(); }
+    try { uploadMemo_(a, Number(String(month).slice(5, 7)) + '월 급여대장 올림', upFn, false); } catch (e) { /* (S726) 올린 기록 실패는 무시 · 잠금을 푼 뒤에 */ }
     return { ok: true };
   });
 }
