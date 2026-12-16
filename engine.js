@@ -2363,7 +2363,7 @@ function clsMine_(subject) { return /러너/.test(String(subject || '')); }
  * 본문 · 제목에서 회신 기한 찾기 → 'yyyy-MM-dd' 또는 ''
  *  1순위: 「기한 · 마감 · 회신일」 바로 뒤 날짜 (회신 기한: 12.22 · 마감 2026-12-22)
  *  2순위: 「까지」가 붙은 날짜 (12/22(화)까지 · 12월 22일 18시까지) — 앞뒤 30자 안에 회신 · 제출 같은 말이 있을 때만 (S720-3: 「12/18까지 정상 운행」 은 기한 아님)
- *  3순위: 「~12/22」 — 제목에 회신 · 제출 · 요청이 있을 때만
+ *  3순위: 「~12/22」 — 제목에 회신 · 제출 · 요청이 있고 앞뒤 30자 안에 회신 같은 말이 있을 때만 (S720-4)
  *  같은 순위 안에서는 가장 빠른 날 · 메일 날짜보다 앞선 날 · 120일 넘게 뒤인 날은 버림
  *  연도: 적혀 있으면 그대로 · 없으면 메일 연도 (11~12월 메일의 1~2월 날짜만 다음 해)
  */
@@ -2382,7 +2382,7 @@ function clsDue_(subject, body, mailAt) {
     const re = tiers[i]; if (!re) continue;
     const hits = []; let m;
     while ((m = re.exec(t)) !== null) {
-      if (i === 1 && !CLS_DUE_CTX.test(t.slice(Math.max(0, m.index - 30), re.lastIndex + 30))) continue;
+      if (i >= 1 && !CLS_DUE_CTX.test(t.slice(Math.max(0, m.index - 30), re.lastIndex + 30))) continue;
       const mo = +m[2], d = +m[3]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
       let y = m[1] ? +m[1] : y0;
       if (!m[1] && m0 >= 11 && mo <= 2) y = y0 + 1; // 연말 메일의 1~2월 = 다음 해

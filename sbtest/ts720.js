@@ -127,3 +127,11 @@ ok(!/\(\?<[=!]/.test(adm.slice(adm.indexOf('<script'))), '53 관리자 화면 �
   ok(run('oops') === true && sent === 3, '54 수집기: 올인원이 3번 연속 답하지 않으면 멈추고 답장 보내기도 다음 번에 (보낸 수 ' + sent + ')');
   sent = 0; ok(run('{"ok":true}') === false && sent === 4 && JSON.parse(P.v.done3).length === 4, '55 수집기: 잘 받으면 계속 · 기록 4개');
   ok(/n < 3 && !stop && Date\.now\(\) - t0 < 280000/.test(code), '56 답장 보내기도 한 통마다 시간 확인'); }
+// (S720-4) 3차 검토 반영
+ok(due('회신 요청', '아래 명단을 확인해 주시기 바랍니다. 이번 달 안내 사항입니다. 운영 기간 ~12/18까지', '2026-12-16 10:00') === '' && due('회신 요청', '~12/20 회신', '2026-12-16 10:00') === '2026-12-20', '57 「~날짜」도 가까이에 회신 같은 말이 있어야 기한');
+{ const a = adm.indexOf('  const HQ_LAB'), b = adm.indexOf("  $('#hqToNt').addEventListener"); let nb = null;
+  try { nb = new Function(adm.slice(a, b) + '; return hqNtBody;')(); } catch (e) { nb = () => 'ERR ' + e.message; }
+  const cs = [['연락처 010 - 1234 - 5678', ''], ['(02) 1234-5678 로 문의', '로 문의'], ['차감 1500-2000원 사이', '차감 1500-2000원 사이'], ['1990-2026 기간', '1990-2026 기간'], ['1500 2000 건', '1500 2000 건'], ['이메일: <a@coupangls.com>', ''], ['대표 1588-1234', ''], ['+82 10 1234 5678 담당', ''], ['안내\n--\n아래 본문', '안내\n아래 본문']];
+  const bad = cs.filter(([i, o]) => nb(i) !== o).map(([i]) => i + '→' + JSON.stringify(nb(i)));
+  ok(!bad.length, '58 공지 초안: 전화번호(공백 · 괄호 · +82 · 대표번호)만 지우고 금액 · 연도 · 구분선 아래 본문은 남김 ' + bad.join(' | ')); }
+ok(!/hqPut\(r\.mail\); return; \}/.test(adm) && /mi\.value !== \(mi\._base \|\| ''\)/.test(adm) && !/const typed = \$\('#hqMemo'\)/.test(adm), '59 메모: 적던 글만 지키고 아니면 서버 값 · 늦은 조회 답은 목록에 안 넣음');

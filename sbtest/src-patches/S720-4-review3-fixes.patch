@@ -1,0 +1,95 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 94c852c..286d7e5 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11521,7 +11521,10 @@
+     $('#hqWho').textContent = m.status === '처리 끝' ? m.doneBy + ' ' + String(m.doneAt).slice(5, 16).replace('-', '/') + ' 처리' : m.status === '확인' && m.seenBy ? m.seenBy + ' ' + String(m.seenAt).slice(5, 16).replace('-', '/') + ' 확인' : '';
+     $('#hqDue').value = m.due || '';
+     $('#hqDueHint').textContent = m.noDue ? '기한 없음으로 정함' : m.dueAuto && m.due === m.dueAuto ? '메일에서 찾은 날짜 · 다르면 고쳐 주세요' : !m.due ? '메일에서 날짜를 못 찾음' : '';
+-    $('#hqMemo').value = m.memo || '';
++    { // (S720-4) 메모: 적고 있던 글(지난번 그린 값과 다름)은 그대로 · 아니면 서버 값 (다른 관리자가 고친 메모도 보임) · 같은 값이면 건드리지 않음 (한글 조합 안 끊김)
++      const mi = $('#hqMemo'), mv = m.memo || '', dirty = mi._id === m.id && mi.value !== (mi._base || '') && mi.value.trim() !== mv.trim();
++      if (!dirty && mi.value !== mv) mi.value = mv;
++      mi._base = mv; mi._id = m.id; }
+     $('#hqBody').textContent = m._loading ? '불러오는 중…' : m._err ? '본문을 불러오지 못했습니다. 창을 닫고 다시 열어 주세요.' : (m.body || '(본문 글자가 없습니다 · Gmail 원본을 열어 주세요)');
+     $('#hqToNt').disabled = !!(m._loading || m._err);
+     $('#hqAtt').innerHTML = (m.files.length ? '<span class="sub">첨부</span>' + m.files.map((f) => '<span class="f">📎 ' + esc(f) + '</span>').join('') : '<span class="sub">첨부 없음</span>') + '<span style="flex:1"></span>' +
+@@ -11536,7 +11539,7 @@
+     const m0 = HQ.d && HQ.d.rows.find((x) => x.id === id); if (!m0) return;
+     const sq = ++HQ.oseq; HQ.cur = Object.assign({}, m0, { body: '', _loading: true }); hqPaint(); $('#hqModal').classList.remove('hidden');
+     api('adm_clsGet', id).then((r) => {
+-      if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== id) { const L0 = r && r.ok && HQ.d && HQ.d.rows.find((x) => x.id === id); if (L0 && L0.status === '새 메일') hqPut(r.mail); return; } // (S720-3) 버려도 목록의 '새 메일' 표시는 '확인' 으로 · (S720-2) 그 사이 다른 메일을 열었거나 저장했으면 늦게 온 답은 버림
++      if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== id) return; // (S720-4) 늦게 온 답은 목록에도 넣지 않음 (그 사이 바뀐 값을 되돌리지 않게) · (S720-2) 그 사이 다른 메일을 열었거나 저장했으면 늦게 온 답은 버림
+       if (!r.ok) { HQ.cur._loading = false; HQ.cur._err = 1; hqPaint(); return toast(r.msg); }
+       if (HQ.cur._saved) { HQ.cur.body = r.mail.body; HQ.cur._loading = false; hqPaint(); return; } // 불러오는 사이 저장한 값이 더 새것
+       HQ.cur = r.mail; hqPaint(); hqPut(r.mail);
+@@ -11552,7 +11555,7 @@
+   function hqSave(p, msg) {
+     const m = HQ.cur; if (!m) return Promise.resolve();
+     // (S720-2) 저장은 하나씩 차례로 (메모 저장 중 [처리 끝] 등) · 결과 = 성공 여부
+-    const run = () => api('adm_clsSave', m.id, p).then((r) => { if (!r.ok) { toast(r.msg); return false; } if (HQ.cur && HQ.cur.id === m.id) { const typed = $('#hqMemo').value, body = HQ.cur.body; HQ.cur = Object.assign(HQ.cur, r.mail, { body: body, _saved: true }); hqPaint(); if (p.memo === undefined) $('#hqMemo').value = typed; /* (S720-3) 적고 있던 메모는 그대로 둠 */ } hqPut(r.mail); if (msg) toast(msg); return true; }).catch(() => false);
++    const run = () => api('adm_clsSave', m.id, p).then((r) => { if (!r.ok) { toast(r.msg); return false; } if (HQ.cur && HQ.cur.id === m.id) { const body = HQ.cur.body; HQ.cur = Object.assign(HQ.cur, r.mail, { body: body, _saved: true }); hqPaint(); /* (S720-4) 적고 있던 메모는 hqPaint 가 지킴 */ } hqPut(r.mail); if (msg) toast(msg); return true; }).catch(() => false);
+     const pr = HQ.chain.then(run, run); HQ.chain = pr; return pr;
+   }
+   const hqClose = () => { $('#hqModal').classList.add('hidden'); HQ.cur = null; };
+@@ -11571,14 +11574,14 @@
+     hqSave(p).then((ok) => { if (ok && HQ.cur && HQ.cur.id === m.id) hqClose(); });
+   });
+   /** 기사 공지로 옮기기: 공지 쓰기 창을 제목 · 본문을 채워 연다 (본사 담당자 서명 · 메일 주소 · 전화는 빼고) */
+-  const HQ_LAB = /^[\s,·/|:：.()-]*(?:(?:tel|phone|mobile|fax|e-?mail|전화|팩스|연락처|휴대폰|이메일|메일|대표|담당자?)(?:\s*번호)?[\s,·/|:：.()-]*)+$/i; // 이름(전화 · 담당 …)과 기호만 남은 줄
++  const HQ_LAB = /^[\s,·/|:：.()<>-]*(?:(?:tel|phone|mobile|fax|e-?mail|전화|팩스|연락처|휴대폰|이메일|메일|대표|담당자?)(?:\s*번호)?[\s,·/|:：.()<>-]*)+$/i; // 이름(전화 · 담당 …)과 기호만 남은 줄
+   function hqNtBody(t) {
+     // (S720-2) 줄을 통째로 지우지 않고 메일 주소 · 전화번호만 지움 · 서명(GRP_… 줄 · 「전화:」 줄 · -- 아래)은 뺌
+     const L = String(t || '').replace(/\r/g, '').split('\n'), out = [];
+     for (const l0 of L) {
+       if (/^\s*-{2,}\s*$/.test(l0) || /^\s*GRP_\w*\s*$/i.test(l0)) continue; // (S720-3) 구분선 · GRP_ 줄만 뺌 (그 아래 본문은 남김)
+-      // (S720-3) 뒤돌아보기 정규식은 쓰지 않음 (옛 사파리) · 전화번호는 - . 공백 으로 나뉜 것만 (+82 · 0507 · 1588 포함)
+-      const l = l0.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '').replace(/(^|[^\d])(?:(?:\+82[-.\s]?0?\d{1,3}|0\d{1,3})[-.\s)]\s?\d{3,4}|1[5-9]\d{2})[-.\s]\d{4}(?!\d)/g, '$1').replace(/[ \t]+$/, '');
++      // (S720-3) 뒤돌아보기 정규식은 쓰지 않음 (옛 사파리) · 전화번호는 - . ) 공백 으로 나뉜 것만 (+82 · 0507 · 대표번호 15xx·16xx·18xx · 구분자 앞뒤 공백 · 「원」이 붙으면 금액이라 남김)
++      const l = l0.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '').replace(/(^|[^\d])\(?\s*(?:(?:\+82\s*[-.]?\s*0?\d{1,3}|0\d{1,3})\s*(?:[-.)]\s*|\s)\d{3,4}|1(?:5[4-9]|6\d|8\d)\d)\s*[-.\s]\s*\d{4}(?![\d원,])/g, '$1').replace(/<\s*>|\(\s*\)/g, '').replace(/[ \t]+$/, '');
+       if (l0.trim() && (!l.trim() || HQ_LAB.test(l))) continue; // 주소 · 번호만 있던 줄 · 「전화:」 처럼 이름만 남은 줄 (전화 문의는 사무실로 같은 줄은 남김)
+       out.push(l);
+     }
+@@ -11587,7 +11590,7 @@
+   $('#hqToNt').addEventListener('click', () => {
+     const m = HQ.cur; if (!m || m._loading || m._err) return;
+     const sq = HQ.oseq;
+-    const go = () => { if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== m.id) return; /* (S720-3) 기다리는 사이 창을 닫았거나 다른 메일을 열었음 */ hqClose(); openNotice(null); ntCls = m.id; $('#ntTitle').value = (m.title + ' (본사 안내)').slice(0, 100); $('#ntBody').value = hqNtBody(m.body); if ($('#ntBody')._ntPaint) $('#ntBody')._ntPaint(); $('#ntTitleH').textContent = '새 공지 · 본사 메일에서 옮김'; };
++    const go = () => { if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== m.id) return; /* (S720-3) 기다리는 사이 창을 닫았거나 다른 메일을 열었음 */ if (HQ.cur.grp !== 'w') return toast('주의·협조 묶음 메일만 기사 공지로 옮길 수 있습니다.'); /* (S720-4) 기다리는 사이 분류가 바뀜 */ hqClose(); openNotice(null); ntCls = m.id; $('#ntTitle').value = (m.title + ' (본사 안내)').slice(0, 100); $('#ntBody').value = hqNtBody(m.body); if ($('#ntBody')._ntPaint) $('#ntBody')._ntPaint(); $('#ntTitleH').textContent = '새 공지 · 본사 메일에서 옮김'; };
+     if (NT.camps.length || NT.notices.length) return go();
+     api('adm_noticeList').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '공지 대상 목록을 불러오지 못했습니다. 다시 눌러 주세요.'); NT = r; go(); }).catch(() => {});
+   });
+@@ -11687,10 +11690,10 @@
+     "      const th = ths[i], ms = th.getMessages(); let link = '';",
+     '      for (let j = 0; j < ms.length && !stop; j++) {',
+     '        const m = ms[j], id = m.getId();',
++    '        if (Date.now() - t0 > 230000 || Date.now() - t1 > 120000) { stop = true; break; } // (S720-4) 시간 확인을 맨 앞에',
+     '        if (seen[id] || m.getDate().getTime() < old) continue;',
+     "        const fr = m.getFrom(), mm = fr.match(/<([^<>\\s]+)>\\s*$/), addr = (mm ? mm[1] : fr).trim().toLowerCase();",
+     "        if (!/^[^\\s@<>]+@coupangls\\.com$/.test(addr)) continue; // 쿠팡LS 주소가 보낸 메일만 (우리 답장 등은 안 보냄)",
+-    '        if (Date.now() - t0 > 230000 || Date.now() - t1 > 120000) { stop = true; break; }',
+     '        try {',
+     '          if (!link) link = th.getPermalink();',
+     "          const res = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,",
+diff --git a/src/ClsMail.gs b/src/ClsMail.gs
+index c27d4c3..0bc4d1e 100644
+--- a/src/ClsMail.gs
++++ b/src/ClsMail.gs
+@@ -55,7 +55,7 @@ function clsMine_(subject) { return /러너/.test(String(subject || '')); }
+  * 본문 · 제목에서 회신 기한 찾기 → 'yyyy-MM-dd' 또는 ''
+  *  1순위: 「기한 · 마감 · 회신일」 바로 뒤 날짜 (회신 기한: 12.22 · 마감 2026-12-22)
+  *  2순위: 「까지」가 붙은 날짜 (12/22(화)까지 · 12월 22일 18시까지) — 앞뒤 30자 안에 회신 · 제출 같은 말이 있을 때만 (S720-3: 「12/18까지 정상 운행」 은 기한 아님)
+- *  3순위: 「~12/22」 — 제목에 회신 · 제출 · 요청이 있을 때만
++ *  3순위: 「~12/22」 — 제목에 회신 · 제출 · 요청이 있고 앞뒤 30자 안에 회신 같은 말이 있을 때만 (S720-4)
+  *  같은 순위 안에서는 가장 빠른 날 · 메일 날짜보다 앞선 날 · 120일 넘게 뒤인 날은 버림
+  *  연도: 적혀 있으면 그대로 · 없으면 메일 연도 (11~12월 메일의 1~2월 날짜만 다음 해)
+  */
+@@ -74,7 +74,7 @@ function clsDue_(subject, body, mailAt) {
+     const re = tiers[i]; if (!re) continue;
+     const hits = []; let m;
+     while ((m = re.exec(t)) !== null) {
+-      if (i === 1 && !CLS_DUE_CTX.test(t.slice(Math.max(0, m.index - 30), re.lastIndex + 30))) continue;
++      if (i >= 1 && !CLS_DUE_CTX.test(t.slice(Math.max(0, m.index - 30), re.lastIndex + 30))) continue;
+       const mo = +m[2], d = +m[3]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
+       let y = m[1] ? +m[1] : y0;
+       if (!m[1] && m0 >= 11 && mo <= 2) y = y0 + 1; // 연말 메일의 1~2월 = 다음 해
