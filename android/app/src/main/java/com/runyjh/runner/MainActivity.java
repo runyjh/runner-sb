@@ -328,6 +328,31 @@ public class MainActivity extends Activity {
         super.onResume(); FRONT = true; CUR = new WeakReference<>(this);
         if (RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, "").isEmpty()) RunnerApp.fetchToken(this);
         send("resume", null); // 설정에서 돌아오면 화면이 알림 상태를 다시 봄
+        askOld();
+    }
+    /* (0.5) 예전 홈 화면 앱(러너S · 크롬/삼성 인터넷이 만든 것)이 남아 있으면 지우기 창 — 아이콘이 둘이 되지 않게 */
+    private android.app.AlertDialog oldDlg;
+    private long oldLater;
+    private String oldPkg() {
+        try {
+            Intent q = new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.appUrl)).addCategory(Intent.CATEGORY_BROWSABLE);
+            for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(q, PackageManager.MATCH_ALL)) {
+                String n = r.activityInfo == null ? null : r.activityInfo.packageName;
+                if (n != null && !n.equals(getPackageName()) && n.contains(".webapk")) return n;
+            }
+        } catch (Exception e) { /* 무시 */ }
+        return null;
+    }
+    private void askOld() {
+        if (oldDlg != null && oldDlg.isShowing()) { if (oldPkg() == null) try { oldDlg.dismiss(); } catch (Exception e) { /* 무시 */ } return; }
+        if (isFinishing() || System.currentTimeMillis() < oldLater) return;
+        final String pk = oldPkg(); if (pk == null) return;
+        try {
+            oldDlg = new android.app.AlertDialog.Builder(this).setTitle("예전 러너S 지우기")
+                    .setPositiveButton("지우기", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pk))); } catch (Exception e) { Toast.makeText(this, "홈 화면의 러너S를 길게 눌러 삭제해 주세요", Toast.LENGTH_LONG).show(); oldLater = System.currentTimeMillis() + 86400000L; } })
+                    .setNegativeButton("나중에", (d, w) -> oldLater = System.currentTimeMillis() + 86400000L)
+                    .setOnCancelListener(d -> oldLater = System.currentTimeMillis() + 86400000L).show();
+        } catch (Exception e) { /* 무시 */ }
     }
     @Override protected void onPause() { super.onPause(); FRONT = false; }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
