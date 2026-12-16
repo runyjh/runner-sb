@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.selectOption('#rpCamp', '강서1'); // 시험 자료의 캠프 (화면은 마지막에 고른 캠프를 기억함)
   await p.waitForSelector('#rpRows tr', { timeout: 20000 });
   await p.waitForTimeout(500);
-  const th = await p.$$eval('.rp-table thead th', (L) => L.map((t) => [t.textContent, t.className]));
+  const th = await p.$$eval('.rp-table thead th', (L) => L.map((t) => [t.textContent.replace(/ \(.*\)$/, ''), t.className])); // (S742) 주차 옆 날짜는 빼고 비교
   const endTh = th.filter((x) => /spn-end/.test(x[1])).map((x) => x[0]), spn = th.filter((x) => /\bspn\b/.test(x[1])).map((x) => x[0]);
   ok(endTh.join() === '최근 4주,WK47', '1 세로선은 「최근 4주」 묶음 머리글 · WK47 머리글 오른쪽 ' + endTh.join());
   ok(spn.join() === '최근 4주,WK50,WK49,WK48,WK47', '2 평균 구간 머리글 WK50~WK47 ' + spn.join());
