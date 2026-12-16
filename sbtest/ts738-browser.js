@@ -94,11 +94,21 @@ function scanPage(rootSel) {
     await measure('창 ' + id, '#' + id);
     await p.evaluate((id) => document.getElementById(id).classList.add('hidden'), id);
   }
+  // (S738-2) 넓힌 칸: 내용이 짧아지면 다시 줄어듦 · 창 안에서는 창 밖으로 나가지 않음
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.evaluate(() => document.querySelector('.nav a[data-view="sched"]').click()); await p.waitForTimeout(2500);
+  const cw = () => p.evaluate(() => document.getElementById('sCamp').offsetWidth);
+  await p.evaluate(() => { const c = document.getElementById('sCamp'); window.__opt = c.innerHTML; c.innerHTML = '<option>캠프 전체</option><option>아주아주아주 긴 이름의 캠프 하나</option>'; }); await p.waitForTimeout(900); const w1 = await cw();
+  await p.evaluate(() => { document.getElementById('sCamp').innerHTML = '<option>전체</option>'; }); await p.waitForTimeout(900); const w2 = await cw();
+  await p.evaluate(() => { document.getElementById('sCamp').innerHTML = window.__opt; }); await p.waitForTimeout(600);
+  const inBox = await p.evaluate(async () => { const m = document.getElementById('sdModal'); m.classList.remove('hidden'); const s = document.getElementById('sdPlan'); s.options[0].text = '아주 '.repeat(60) + '긴 항목'; await new Promise((r) => setTimeout(r, 900)); const a = s.getBoundingClientRect(), b = m.querySelector('.m-box').getBoundingClientRect(); m.classList.add('hidden'); return Math.round(a.right) + '<=' + Math.round(b.right) + ' ' + (a.right <= b.right + 1 && a.width > 100); });
   const keys = Object.keys(found), hard = keys.filter((k) => !/^cell/.test(k));
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(found, null, 1));
   hard.slice(0, 60).forEach((k) => console.log('  잘림 ' + k + ' @' + found[k].where + ' [' + found[k].need + '>' + found[k].have + '] ' + [...new Set(found[k].at)].join(',')));
   ok(states > 60, '1 살펴본 화면 ' + states + '개 × 폭 ' + WIDTHS.length + ' × 글자 크기 3');
   ok(hard.length === 0, '2 고르는 칸 · 입력 칸 · 단추 · 탭 · 머리글 · 라벨 글자 잘림 ' + hard.length + '곳');
+  ok(w1 > w2 + 60, '4 넓힌 칸은 내용이 짧아지면 다시 줄어듦 (' + w1 + '→' + w2 + ')');
+  ok(/true$/.test(inBox), '5 창 안의 칸은 창 밖으로 넓어지지 않음 (' + inBox + ')');
   ok(errs.length === 0, '3 화면 오류 없음 ' + errs.slice(0, 3).join(' / '));
   await b.close();
 })();

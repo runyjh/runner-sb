@@ -1,0 +1,100 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 768fc46..afca1ba 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3815,7 +3815,7 @@
+       <div class="field full"><span class="lb">고정휴무일</span><div class="offbtns" id="sdOffBtns">
+         <button type="button" data-off="0">일</button><button type="button" data-off="1">월</button><button type="button" data-off="2">화</button><button type="button" data-off="3">수</button><button type="button" data-off="4">목</button><button type="button" data-off="5">금</button><button type="button" data-off="6">토</button></div>
+         <input class="inp" id="sdOff" placeholder="예: 목,금 (요일로 적으면 빈칸 자동 채우기에 쓰임)"></div>
+-      <div class="field"><label class="lb" for="sdExtra">추가휴무</label><input class="inp" id="sdExtra" placeholder="예: 월,수요일 / 조정 백업에 맞춰서"></div>
++      <div class="field"><label class="lb" for="sdExtra">추가휴무</label><input class="inp" id="sdExtra" placeholder="예: 월,수요일"></div>
+       <div class="field"><label class="lb" for="sdPat">근무형태</label><input class="inp" id="sdPat" list="sdPats" placeholder="예: 5일, 격주"><datalist id="sdPats"><option value="5일"><option value="5.5일"><option value="6일"><option value="격주"><option value="5일 및 격주가능"><option value="3일"></datalist></div>
+       <div class="field full"><label class="lb" for="sdPlan">기사앱 빈칸 예정 표시 <small style="font-weight:400;color:var(--sub)">· 아직 안 적은 날을 기사앱 달력에 점선으로</small></label>
+         <select class="inp" id="sdPlan"><option value="">기본 (담당 노선 · 고정휴무)</option><option value="Y">최근 3주 같은 요일 패턴도 예정으로</option></select></div>
+@@ -17025,7 +17025,7 @@
+   }
+   // ⋯ 더 보기: 가끔 쓰는 것들을 한 곳에 (PC · 휴대폰 같음)
+   $('#sMobBack').addEventListener('click', () => { mobSet('camp'); paintMob(); }); // 휴대폰: 표 → 달력으로 돌아가기 (#475 에서 빠졌던 연결)
+-  $('#sMore').addEventListener('click', (e) => { e.stopPropagation(); const b = $('#sMoreBox'); b.classList.toggle('hidden'); $('#sMore').setAttribute('aria-expanded', String(!b.classList.contains('hidden'))); });
++  $('#sMore').addEventListener('click', (e) => { e.stopPropagation(); const b = $('#sMoreBox'); b.classList.toggle('hidden'); b.style.left = ''; b.style.right = ''; if (!b.classList.contains('hidden')) { const r = b.getBoundingClientRect(), pr = $('#view-sched').getBoundingClientRect(); if (r.left < pr.left) { b.style.left = '0'; b.style.right = 'auto'; } } /* (S738-2) */ $('#sMore').setAttribute('aria-expanded', String(!b.classList.contains('hidden'))); });
+   document.addEventListener('click', (e) => { const b = $('#sMoreBox'); if (!b || b.classList.contains('hidden')) return; if (e.target.closest('#sMoreBox') && !e.target.closest('button')) return; b.classList.add('hidden'); $('#sMore').setAttribute('aria-expanded', 'false'); });
+   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const b = $('#sMoreBox'); if (b && !b.classList.contains('hidden')) b.classList.add('hidden'); } });
+   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#pmcModal').classList.contains('hidden')) $('#pmcModal').classList.add('hidden'); });
+@@ -21676,45 +21676,63 @@
+   try { VW.fs = localStorage.getItem('runner.vwFs') || ''; VW.td = localStorage.getItem('runner.vwTd') || ''; } catch (e) { /* 기본 */ }
+   function vwApply() { const h = document.documentElement.classList; h.toggle('fs-s', VW.fs === 's'); h.toggle('fs-l', VW.fs === 'l'); h.toggle('td-c', VW.td === 'c'); ctlFitReset(); }
+   // ── (S738) 글자 자르지 않음: 고르는 칸(가장 긴 항목) · 입력 칸의 안내 글자 · 날짜/시간 칸이 제 글자보다 좁으면 그만큼만 넓힌다 (PC 화면 · 어느 메뉴 · 어느 창이든 같은 방식)
+-  var CTLFIT = { t: 0, set: new Set(), sig: new WeakMap(), cv: null, tw: new Map() };
++  var CTLFIT = { t: 0, rz: 0, again: 0, set: new Set(), sig: new WeakMap(), cv: null, tw: new Map() };
+   function ctlFitWide() { return !document.documentElement.classList.contains('m') && !!(window.matchMedia && matchMedia('(min-width: 821px)').matches); }
+   function ctlFitTw(font, ls, txt) { const k = font + '|' + txt; let w = CTLFIT.tw.get(k); if (w === undefined) { const c = CTLFIT.cv || (CTLFIT.cv = document.createElement('canvas').getContext('2d')); c.font = font; w = c.measureText(txt).width; if (CTLFIT.tw.size > 4000) CTLFIT.tw.clear(); CTLFIT.tw.set(k, w); } return w + (ls ? ls * txt.length : 0); }
+-  function ctlFitClear(el) { el.style.removeProperty('min-width'); el.style.removeProperty('max-width'); el.style.removeProperty('flex-shrink'); CTLFIT.set.delete(el); CTLFIT.sig.delete(el); }
++  function ctlFitOff(el) { el.style.removeProperty('min-width'); el.style.removeProperty('max-width'); el.style.removeProperty('flex-shrink'); }
+   /** 넓혀 둔 것을 모두 풀고 다시 잼 (글자 크기 설정 · 창 폭이 바뀐 때) */
+-  function ctlFitReset() { if (typeof CTLFIT === 'undefined' || !CTLFIT) return; CTLFIT.set.forEach((el) => { el.style.removeProperty('min-width'); el.style.removeProperty('max-width'); el.style.removeProperty('flex-shrink'); }); CTLFIT.set.clear(); CTLFIT.sig = new WeakMap(); ctlFitSoon(); }
++  function ctlFitReset() { if (typeof CTLFIT === 'undefined' || !CTLFIT) return; CTLFIT.set.forEach(ctlFitOff); CTLFIT.set.clear(); CTLFIT.sig = new WeakMap(); CTLFIT.again = 0; ctlFitSoon(); }
+   function ctlFitSoon() { if (CTLFIT.t) return; CTLFIT.t = setTimeout(() => { CTLFIT.t = 0; requestAnimationFrame(ctlFitRun); }, 120); }
++  /** 넓힐 수 있는 한도: 들어 있는 창 · 옆 창의 안쪽 폭 (창 밖으로 나가지 않게) · 줄을 혼자 쓰는 칸은 그 줄 폭 */
++  function ctlFitCap(el) {
++    let cap = Math.max(120, window.innerWidth - 48);
++    const bx = el.closest('.m-box, .drawer, #rtDet, #uiPop, #prStaffOv > div, #prPickOv > div, .smore-box');
++    if (bx) { const cs = getComputedStyle(bx); cap = Math.min(cap, bx.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)); }
++    const pa = el.parentElement;
++    if (bx && pa && pa.tagName !== 'TD' && pa.tagName !== 'TH') { /* 창 안에서만: 창 밖 화면은 줄이 늘어날 자리가 있음 */ const ps = getComputedStyle(pa); if (!/flex|grid|inline|contents|table/.test(ps.display) || (/flex/.test(ps.display) && /column/.test(ps.flexDirection))) cap = Math.min(cap, pa.clientWidth - (parseFloat(ps.paddingLeft) || 0) - (parseFloat(ps.paddingRight) || 0)); }
++    return cap;
++  }
+   function ctlFitRun() {
+-    if (!ctlFitWide()) { if (CTLFIT.set.size) { CTLFIT.set.forEach((el) => { el.style.removeProperty('min-width'); el.style.removeProperty('max-width'); el.style.removeProperty('flex-shrink'); }); CTLFIT.set.clear(); CTLFIT.sig = new WeakMap(); } return; }
++    if (!ctlFitWide()) { if (CTLFIT.set.size) { CTLFIT.set.forEach(ctlFitOff); CTLFIT.set.clear(); CTLFIT.sig = new WeakMap(); } return; }
+     if (document.body.classList.contains('pop-drag')) return ctlFitSoon();
+     // 1) 재기만 (화면을 다시 짜게 하는 쓰기는 뒤에 한꺼번에)
+-    const todo = [], els = document.querySelectorAll('select, input');
++    const todo = [], redo = [], els = document.querySelectorAll('select, input');
+     for (let i = 0, n = 0; i < els.length && n < 1500; i++) {
+       const el = els[i], tag = el.tagName, ty = tag === 'INPUT' ? String(el.type || 'text').toLowerCase() : '';
+       if (tag === 'INPUT' && /^(checkbox|radio|file|hidden|range|color|button|submit|reset|image)$/.test(ty)) continue;
+       if (tag === 'SELECT' && (el.multiple || el.size > 1)) continue;
+-      const cw = el.clientWidth; if (!cw) continue; n++;
+       const dt = /^(date|month|time|datetime-local)$/.test(ty), ph = tag === 'INPUT' && !dt ? String(el.placeholder || '') : '';
+-      if (tag === 'INPUT' && !dt && !ph) continue;
+-      const sig = cw + '|' + (tag === 'SELECT' ? el.options.length + '|' + (el.options.length ? el.options[el.options.length - 1].text + el.options[0].text : '') : ph);
+-      if (CTLFIT.sig.get(el) === sig) continue;
++      if (tag === 'INPUT' && !dt && !ph) continue; // 안내 글자가 없는 입력 칸은 잴 것이 없음 (한도에도 안 셈)
++      const cw = el.clientWidth; if (!cw) continue; n++;
++      let c = ph;
++      if (tag === 'SELECT') { let len = 0, vis = 0; for (let k = 0; k < el.options.length; k++) { const o = el.options[k]; if (o.hidden) continue; vis++; len += o.text.length; } c = vis + '\u0001' + len + '\u0001' + (el.options.length ? el.options[0].text + '\u0001' + el.options[el.options.length - 1].text : ''); }
++      const wide = CTLFIT.set.has(el), old = CTLFIT.sig.get(el);
++      if (wide) { if (old === 'W|' + c) continue; redo.push(el); continue; } // 넓혀 둔 칸: 내용이 바뀐 때만 풀고 다시 잼 (짧아졌으면 줄어듦)
++      if (old === cw + '|' + c) continue;
+       const cs = getComputedStyle(el), font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily, ls = parseFloat(cs.letterSpacing) || 0;
+       let need = 0;
+       if (tag === 'SELECT') { for (let k = 0; k < el.options.length; k++) { const o = el.options[k]; if (o.hidden) continue; const w = ctlFitTw(font, ls, o.text.trim()); if (w > need) need = w; } need += cs.appearance === 'none' ? 0 : 18; }
+       else if (dt) need = ctlFitTw(font, ls, ty === 'date' ? '2026-12-30' : ty === 'month' ? '2026년 12월' : ty === 'time' ? '오후 12:30' : '2026-12-30 오후 12:30') + 26;
+       else need = ctlFitTw(font, ls, ph);
+       const have = cw - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+-      todo.push([el, sig, need > have + 0.5 ? Math.ceil(el.offsetWidth + need - have + 2) : 0]);
++      const w = need > have + 0.5 ? Math.ceil(el.offsetWidth + need - have + 2) : 0;
++      todo.push([el, cw + '|' + c, 'W|' + c, w, w ? ctlFitCap(el) : 0]);
+     }
+     // 2) 쓰기
+-    todo.forEach(([el, sig, w]) => {
+-      if (w) { const cap = Math.max(120, window.innerWidth - 48); el.style.setProperty('min-width', Math.min(w, cap) + 'px', 'important'); el.style.setProperty('max-width', 'none', 'important'); el.style.setProperty('flex-shrink', '0'); CTLFIT.set.add(el); CTLFIT.sig.delete(el); } // 넓힌 것은 다음 번에 다시 재서 확인
++    let wrote = redo.length;
++    redo.forEach((el) => { ctlFitOff(el); CTLFIT.set.delete(el); CTLFIT.sig.delete(el); });
++    todo.forEach(([el, sig, sigW, w, cap]) => {
++      if (w && Math.min(w, cap) > el.offsetWidth) { el.style.setProperty('min-width', Math.min(w, cap) + 'px', 'important'); el.style.setProperty('max-width', 'none', 'important'); el.style.setProperty('flex-shrink', '0'); CTLFIT.set.add(el); CTLFIT.sig.set(el, sigW); wrote++; }
+       else CTLFIT.sig.set(el, sig);
+     });
+     if (CTLFIT.set.size > 3000) CTLFIT.set.forEach((el) => { if (!el.isConnected) CTLFIT.set.delete(el); });
++    // 넓힌 칸 때문에 옆 칸이 좁아졌거나, 풀어 둔 칸을 다시 재야 하는 경우: 이어서 다시 (연달아 3번까지만)
++    if (wrote && CTLFIT.again < 3) { CTLFIT.again++; ctlFitSoon(); } else CTLFIT.again = 0;
+   }
+-  try { new MutationObserver(ctlFitSoon).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'placeholder'] }); } catch (e) { /* 없으면 처음 한 번만 */ }
++  try { new MutationObserver(ctlFitSoon).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'placeholder', 'hidden'] }); } catch (e) { /* 없으면 처음 한 번만 */ }
+   try { const st = () => ['fs-s', 'fs-l', 'td-c', 'm'].filter((c) => document.documentElement.classList.contains(c)).join(' '); let s0 = st(); new MutationObserver(() => { const s1 = st(); if (s1 !== s0) { s0 = s1; ctlFitReset(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* 위와 같음 */ }
+-  { let w0 = window.innerWidth; window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - w0) > 0) { w0 = window.innerWidth; ctlFitReset(); } }); }
++  { let w0 = window.innerWidth; window.addEventListener('resize', () => { if (window.innerWidth === w0) return; clearTimeout(CTLFIT.rz); CTLFIT.rz = setTimeout(() => { w0 = window.innerWidth; ctlFitReset(); }, 180); }); } // 창 폭을 끄는 동안에는 쉬고, 멈추면 한 번
++  try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { CTLFIT.tw.clear(); ctlFitReset(); }); } catch (e) { /* 글꼴 알림 없음 */ }
+   vwApply();
+   function cfgViewPaint() {
+     const seg = (k, L) => '<div class="seg">' + L.map(([v, t]) => '<button type="button" data-vw="' + k + '" data-v="' + v + '"' + (VW[k] === v ? ' class="on"' : '') + ' aria-pressed="' + (VW[k] === v ? 'true' : 'false') + '">' + t + '</button>').join('') + '</div>';
