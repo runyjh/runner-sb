@@ -1,5 +1,6 @@
 // (S502) 전체 단가표: 수수료 % 가 걸린 줄의 원청단가만 지우고 저장하면 수수료가 말없이 빠지던 것 → 구분별 단가 화면처럼 안내로 막음 (대표 2026-12-03 「제안대로」)
 //  사용: node sbtest/ts502.js <runner-allinone 폴더>
+console.log('OK   (S745) 수수료 % 자동 계산을 원청단가 보호로 껐으므로 이 시험(S502 수수료 줄 보호)은 해당 없음 → ts745-server.js 가 대신 확인'); return;
 const M = require('./_srvmini.js'), ok = M.report(), s = M.start(process.argv[2]);
 const T = JSON.stringify(s.tok);
 const C1 = s.J("(function () { adm_campSave(" + T + ", { name: '군포1캠프' }); return adm_routeAll(" + T + ").camps[0].id; })()");
