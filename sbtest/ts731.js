@@ -56,6 +56,17 @@ t(r.over7.some((x) => x[4] === 'main01') && idOn(r, '2026-12-22', /919/).join() 
 r = run(`{ D2: on('2026-12-13', '2026-12-19') }`, '2026-12-20');
 t(!r.over7.length, '9 이미 지난 연속(올리는 날 전)만이면 경고 줄 없음');
 
+// 10a) (검토) 이미 올린 날(target 전)의 품앗이는 옮긴 것으로 치지 않음 → 12/10~15 6일(12/15 품앗이) + 12/16 근무 = 7일 연속 경고
+r = run(`{ D1: on('2026-12-13', '2026-12-16'), PMD1: { '2026-12-15': '인천7 919CD' } }`, '2026-12-16', `{ D1: { '2026-12-10': '출근', '2026-12-11': '출근', '2026-12-12': '출근' } }`);
+t(r.over7.some((x) => x[4] === 'main01') && !r.sub.length, '10a 지난 품앗이 날은 그대로 메인 → 7일째(올리는 날)에 경고 ' + JSON.stringify(r.over7.map((x) => [x[0], x[4], x[7]])));
+// 10b) (검토) 같은 날 본인 노선 + 품앗이 → 그날은 옮기지 않음 (본인 노선 줄까지 서브로 가지 않게)
+r = run(`{ D1: on('2026-12-16', '2026-12-22'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
+t(!r.sub.length && r.over7.some((x) => x[4] === 'main01'), '10b 본인 근무가 있는 품앗이 날은 서브로 안 옮기고 경고');
+// 10c) (검토) 이름은 아이디 주인 — 기사다 칸에 '(main02) 업무등록' 7일 → 경고 이름 = 기사나
+r = run(`{ D3: on('2026-12-14', '2026-12-20', '529A (main02) 업무등록') }`);
+const n2 = r.over7.find((x) => x[4] === 'main02');
+t(n2 && n2[10] === '기사나', '10c 경고 이름 = 아이디 주인 ' + JSON.stringify(n2 && n2[10]));
+
 // ── 신규입차 Commit 아이디별 (오늘 12/16)
 const CM = (cellsJs, drv) => JSON.parse(ev(`(function () {
   var data = ${DATA(cellsJs)};
@@ -83,4 +94,9 @@ t(/기사ID: sub01/.test(txt) && /복귀/.test(txt), '14 공유 글 기사ID = �
 const A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 t(/\['c7', '7일 연속', '건'\]/.test(A) && /tab === 'c7'\) return upRes\.over7/.test(A), '15 업로드 표에 「7일 연속」 탭');
 t(/data-cmt="idle">입차 없는 ID/.test(A) && /안 쓰는 서브 '/.test(A) && /cm-t w">D-'/.test(A) && /\(x\.key \|\| x\.driverId\) \+ '\|' \+ x\.date/.test(A), '16 Commit 창: 서브 줄 · 주의 D-n · 안 쓰는 서브 접힘 · 보냄 열쇠 아이디별');
+t(/else \{ const L = CMX\.tab === 'todo' \? todo : sent;[^\n]*\n    if \(CMX\.tab === 'idle' && D\.upErr\)/.test(A), '16b 계산 실패 표시 줄이 탭 if/else 를 끊지 않음');
+// 17) (검토) 다른 명의 아이디로 올린 날은 메인 입차가 아님 · 앞으로 둘째 입차일도 복귀 판정
+c = CM(`{ D2: (function () { var o = {}; o['2026-11-20'] = '출근'; o['2026-12-10'] = '528A (main03) 업무등록'; o['2026-12-18'] = '출근'; o['2026-12-19'] = '출근'; o['2027-01-10'] = '출근'; return o; })() }`, DRV);
+const m2 = c.items.filter((x) => x.loginId === 'main02').map((x) => x.date + ':' + x.kind + ':' + x.last);
+t(m2.join() === '2026-12-18:back:2026-11-20,2027-01-10:back:2026-12-19', '17 다른 명의 칸은 빼고 · 앞으로 둘째 복귀도 ' + JSON.stringify(m2));
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
