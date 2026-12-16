@@ -19361,9 +19361,9 @@ function adm_pushLog(token, driverId) {
 const PFLAG = { FAIL: 2, MISS: 5, WAIT_MS: 3600000 };
 // (S736) 기사마다 알림 못 받는 까닭(r) + 「알림 켜기」 안내를 마지막으로 보낸 때(g · 누가 gb) — 명단 · 대시보드 · 알림 기록이 같이 씀
 //  r: none 기기 없음 · ios 아이폰 홈 화면 · off 알림 거부/안 켬 · fail 연속 실패 · miss 미도착 / i: 아이폰으로 보임
-const PGUIDE = { PROP: 'PUSH_GUIDE', KEEP_DAYS: 30, MAX_CHARS: 8000 };
+const PGUIDE = { PROP: 'PUSH_GUIDE', KEEP_DAYS: 30, MAX_BYTES: 8000 }; // (S736-3) 속성 한 칸 9KB = UTF-8 바이트 기준
 // (S736-2 검토) 읽기 실패와 「아직 없음」을 나눔 (읽기 실패 때 저장하면 다른 기사 기록이 지워짐) · 30일 지난 기록은 안 보임
-function pushGuideRead_() { const v = PropertiesService.getScriptProperties().getProperty(PGUIDE.PROP); if (!v) return {}; const o = JSON.parse(v); if (!o || typeof o !== 'object') throw new Error('안내 기록 형식이 이상합니다'); return o; }
+function pushGuideRead_() { const v = PropertiesService.getScriptProperties().getProperty(PGUIDE.PROP); if (!v) return {}; const o = JSON.parse(v); if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('안내 기록 형식이 이상합니다'); return o; }
 function pushGuideMap_() { try { return pushGuideRead_(); } catch (e) { softFail_('알림 안내 기록 읽기 실패', e); return {}; } }
 function pushFlagMap_(ids) {
   const out = pushFlagCore_(ids), G = pushGuideMap_(), lim = Date.now() - PGUIDE.KEEP_DAYS * 86400000;
@@ -19382,12 +19382,14 @@ function adm_pushGuide(token, driverId, force) {
       if (old && !force && String(old.at || '').slice(0, 10) === now.slice(0, 10)) return { ok: false, code: 'DUP', at: old.at, by: old.by || '' };
       const lim = Date.now() - PGUIDE.KEEP_DAYS * 86400000;
       Object.keys(G).forEach(function (k) { if (!G[k] || (toMs_(G[k].at) || 0) < lim) delete G[k]; });
+      const prev = old && String(old.at || '').slice(0, 10) === now.slice(0, 10) ? { at: old.at, by: old.by || '' } : null; // 오늘 먼저 안내한 사람 (다른 관리자일 수 있음)
       G[driverId] = { at: now, by: String(a.name || '').slice(0, 20) };
-      // 속성 한 칸 크기 한도: 넘으면 오래된 것부터 뺌
+      // 속성 한 칸 크기 한도(UTF-8 바이트): 넘으면 오래된 것부터 뺌
+      const bytes = function (t) { return unescape(encodeURIComponent(t)).length; };
       let txt = JSON.stringify(G);
-      if (txt.length > PGUIDE.MAX_CHARS) { const ks = Object.keys(G).sort(function (x, y) { return String(G[x].at).localeCompare(String(G[y].at)); }); while (txt.length > PGUIDE.MAX_CHARS && ks.length > 1) { const k = ks.shift(); if (k !== driverId) delete G[k]; txt = JSON.stringify(G); } }
+      if (bytes(txt) > PGUIDE.MAX_BYTES) { const ks = Object.keys(G).sort(function (x, y) { return String(G[x].at).localeCompare(String(G[y].at)); }); while (bytes(txt) > PGUIDE.MAX_BYTES && ks.length > 1) { const k = ks.shift(); if (k !== driverId) delete G[k]; txt = JSON.stringify(G); } }
       PropertiesService.getScriptProperties().setProperty(PGUIDE.PROP, txt); _props = null;
-      return { ok: true, at: now, by: G[driverId].by };
+      return { ok: true, at: now, by: G[driverId].by, prev: prev };
     } finally { lock.releaseLock(); }
   });
 }

@@ -1,0 +1,132 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2d54ebb..3380f9a 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4583,43 +4583,54 @@
+   const pfIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
+   const pfMobile = () => pfIOS() || /Android/i.test(navigator.userAgent || '');
+   const pfAgo = (t) => { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return ''; const d0 = new Date(+m[1], +m[2] - 1, +m[3]), n = new Date(), g = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - d0) / 86400000); return g <= 0 ? '오늘' : g === 1 ? '어제' : g + '일 전'; };
+-  const pfAppUrl = () => location.origin + location.pathname.replace(/\/admin(\/.*)?$/, '/').replace(/[^/]*$/, '');
+-  const pfTel = (v) => { const m = String(v || '').match(/\+?\d[\d\s.-]{7,}\d/); if (!m) return ''; const t = m[0].replace(/[\s.-]/g, ''); return t.replace(/\D/g, '').length >= 9 ? t : ''; };
++  const pfAppUrl = () => location.origin + location.pathname.replace(/\/admin(\/.*)?$/i, '/').replace(/[^/]*$/, '');
++  // (S736-3) 휴대폰 번호 하나만: 01X 휴대폰 먼저 · 괄호 · 하이픈 · 공백 · 점 허용 · 여러 번호면 첫 번호 (일반 전화는 그다음)
++  const pfTel = (v) => {
++    const s = String(v || ''), mob = s.match(/(?:\+?82[\s.-]?\(?0?\)?|\(?0)1[016789]\)?[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)/);
++    const m = mob || s.match(/(?:\+?82[\s.-]?|\(?0)\d{1,2}\)?[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)/); if (!m) return '';
++    let t = m[0].replace(/[^\d+]/g, ''); if (/^\+?82/.test(t)) t = '0' + t.replace(/^\+?82/, '').replace(/^0/, '');
++    return /^0\d{8,10}$/.test(t) ? t : '';
++  };
+   function pfText(f) {
+     const U = pfAppUrl(), r = (f && f.r) || (f && f.k === 'miss' ? 'miss' : 'none');
++    const st = (f && f.s) || ''; // (S736-3) 앱이 알린 상태가 먼저: 차단 = 설정에서 허용 · 미지원 = 크롬 · 사파리로 열기
++    if (st === 'denied') return '[러너] 휴대폰에서 기사앱 알림이 차단돼 있어 배차 · 품앗이 알림을 못 받고 계십니다. 휴대폰 설정 › 알림(또는 크롬 · 사파리 사이트 설정)에서 기사앱 알림을 허용한 뒤 아래 주소로 기사앱을 열어 주세요.\n' + U;
++    if (st === 'nosup') return '[러너] 지금 여는 곳(카카오톡 · 네이버 앱 안 등)에서는 기사앱 알림을 받을 수 없습니다. 아래 주소를 안드로이드는 크롬, 아이폰은 사파리에서 열고 「알림 켜기」를 눌러 주세요.\n' + U + '\n(아이폰은 사파리 공유 → 홈 화면에 추가 → 그 아이콘으로 열어 주세요)';
+     if (r === 'ios' || (r === 'none' && f && f.i)) return '[러너] 아이폰은 기사앱을 홈 화면에 추가해야 알림이 옵니다. 사파리로 아래 주소를 열고 공유 → 「홈 화면에 추가」 → 추가된 아이콘으로 열어 「알림 켜기」를 눌러 주세요.\n' + U;
+     if (r === 'fail') return '[러너] 기사앱 알림 보내기가 연속으로 실패했습니다. 아래 주소로 기사앱을 다시 열고 「알림 켜기」를 눌러 주세요. 휴대폰 설정에서 알림이 허용돼 있는지도 확인해 주세요.\n' + U;
+     if (r === 'miss') return '[러너] 기사앱 알림이 휴대폰에 도착했는지 확인되지 않고 있습니다. 아래 주소로 기사앱을 한 번 열어 주세요. 안드로이드는 휴대폰 설정의 배터리(절전)에서 크롬을 절전 제외로 바꿔 주세요.\n' + U;
+-    if (r === 'off' && (f.s === 'denied' || f.s === 'nosup')) return '[러너] 휴대폰에서 기사앱 알림이 차단돼 있어 배차 · 품앗이 알림을 못 받고 계십니다. 휴대폰 설정 › 알림(또는 크롬 · 사파리 사이트 설정)에서 기사앱 알림을 허용한 뒤 아래 주소로 기사앱을 열어 주세요.\n' + U;
+     return '[러너] 휴대폰 알림이 꺼져 있어 배차 · 품앗이 알림을 못 받고 계십니다. 아래 주소로 기사앱을 열고 「알림 켜기」를 눌러 허용해 주세요.\n' + U + (r === 'none' ? '\n(아이폰은 사파리로 열고 공유 → 홈 화면에 추가 → 그 아이콘으로 열어 주세요)' : '');
+   }
+-  const pfOf = (id) => { const r = all.find((x) => x.id === id); if (r && r.pushFlag) return r.pushFlag; const d = PL.by[id]; return d && d.flag ? d.flag : null; }; // 명단 또는 알림 기록 응답
+-  const pfWho = (id) => { const r = all.find((x) => x.id === id); if (r) return { name: r.name, phone: r.phone }; const d = PL.by[id]; return (d && d.who) || null; };
++  // (S736-3) 알림 기록 응답(기사 한 명 · 방금 받음)이 있으면 그것을 먼저, 없으면 명단
++  const pfOf = (id) => { const d = PL.by[id]; if (d && 'flag' in d) return d.flag || null; const r = all.find((x) => x.id === id); return r && r.pushFlag ? r.pushFlag : null; };
++  const pfWho = (id) => { const d = PL.by[id]; if (d && d.who) return d.who; const r = all.find((x) => x.id === id); return r ? { name: r.name, phone: r.phone } : null; };
+   const PFG = { busy: {} };
+   function pfSet(id, at, by) { [all.find((x) => x.id === id), PL.by[id]].forEach((o) => { const f = o && (o.pushFlag || o.flag); if (f) { f.g = at; f.gb = by; } }); }
+   function pfPaint(id) {
+-    renderRows();
++    if (all.length) renderRows();
+     const pc = $('#alPush'); if (pc && pc.dataset.d === id) pc.innerHTML = alPushHtml(id);
+-    const b = document.querySelector('#rows [data-pfmsg="' + id + '"]') || document.querySelector('#alPush [data-pfmsg="' + id + '"]'); if (b && document.activeElement === document.body) b.focus({ preventScroll: true });
++    const vis = (b) => b.offsetParent !== null, b = [...document.querySelectorAll('#alPush [data-pfmsg], #rows [data-pfmsg]')].find((x) => x.dataset.pfmsg === id && vis(x));
++    if (b && document.activeElement === document.body) b.focus({ preventScroll: true });
+   }
++  function pfBusy(id, on) { document.querySelectorAll('[data-pfmsg]').forEach((x) => { if (x.dataset.pfmsg === id) { x.disabled = on; x.setAttribute('aria-busy', on ? 'true' : 'false'); } }); }
++  // (S736-3 검토) 문자 앱 열기 · 복사는 누른 그 순간에 바로 (서버 응답을 기다리면 휴대폰 · 사파리가 막음) → 그다음 서버에 기록
++  //  휴대폰도 문구를 같이 복사 (아이폰 문자 앱이 본문을 안 넣거나 문자가 안 되는 태블릿이어도 붙여넣기)
+   function pfGuide(id) {
+     const f = pfOf(id), w = pfWho(id); if (!f || !w) return toast('기사 명단을 새로 불러와 주세요.');
+     if (PFG.busy[id]) return;
+     const tel = pfTel(w.phone), txt = pfText(f), mob = pfMobile();
+-    if (mob && !tel) return toast(w.name + ' 기사님의 전화번호가 없습니다.');
+-    const go = (force) => {
+-      PFG.busy[id] = 1;
+-      return api('adm_pushGuide', id, !!force).then((x) => {
+-        if (x && x.code === 'DUP') { delete PFG.busy[id]; if (!confirm(w.name + ' 기사님께 오늘 이미 안내했습니다 (' + String(x.at).slice(11, 16) + (x.by ? ' · ' + x.by : '') + '). 다시 보낼까요?')) return; return go(true); }
+-        delete PFG.busy[id];
+-        if (!x || !x.ok) return toast((x && x.msg) || '안내 기록을 남기지 못했습니다.');
+-        pfSet(id, x.at, x.by);
+-        if (mob) { const a = document.createElement('a'); a.href = 'sms:' + tel + (pfIOS() ? '&' : '?') + 'body=' + encodeURIComponent(txt); document.body.appendChild(a); a.click(); a.remove(); }
+-        else { const all2 = (tel ? tel + '\n' : '') + txt, done = () => toast(w.name + ' 기사님 ' + (tel ? '번호와 ' : '') + '안내 문구를 복사했습니다.' + (tel ? '' : ' (전화번호 없음)')); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(all2).then(done).catch(() => upCopyFallback(all2, done)); else upCopyFallback(all2, done); }
+-        pfPaint(id);
+-      }).catch(() => { delete PFG.busy[id]; toast('안내 기록을 남기지 못했습니다.'); });
+-    };
+-    go(false); // 기록 먼저(오늘 이미 보냈는지 서버가 확인) → 문자 앱 열기 / 복사
++    if (f.g && pfAgo(f.g) === '오늘' && !confirm(w.name + ' 기사님께 오늘 이미 안내했습니다 (' + String(f.g).slice(11, 16) + (f.gb ? ' · ' + f.gb : '') + '). 다시 보낼까요?')) return;
++    const clip = (mob ? '' : (tel ? tel + '\n' : '')) + txt;
++    let copied = false; const fin = () => { copied = true; };
++    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(clip).then(fin).catch(() => upCopyFallback(clip, fin)); else upCopyFallback(clip, fin); } catch (e) { /* 복사 못 해도 문자 앱은 염 */ }
++    if (mob && tel) { const a = document.createElement('a'); a.href = 'sms:' + tel + (pfIOS() ? '&' : '?') + 'body=' + encodeURIComponent(txt); document.body.appendChild(a); a.click(); a.remove(); }
++    PFG.busy[id] = 1; pfBusy(id, true);
++    api('adm_pushGuide', id, true).then((x) => {
++      if (!x || !x.ok) return toast((x && x.msg) || '안내 기록을 남기지 못했습니다.');
++      pfSet(id, x.at, x.by); pfPaint(id);
++      const pv = x.prev && x.prev.by && x.prev.by !== x.by ? ' · 오늘 ' + String(x.prev.at).slice(11, 16) + ' ' + x.prev.by + '님도 안내' : '';
++      setTimeout(() => toast(w.name + ' 기사님 ' + (mob ? (tel ? '문자 앱을 열었습니다 (문구 복사됨)' : '전화번호가 없어 안내 문구만 복사했습니다') : (tel ? '번호와 ' : '') + '안내 문구를 복사했습니다' + (tel ? '' : ' (전화번호 없음)')) + (copied || (mob && tel) ? '' : ' · 복사가 안 됐으면 다시 눌러 주세요') + pv), 300);
++    }).catch(() => toast('안내 기록을 남기지 못했습니다.')).finally(() => { delete PFG.busy[id]; pfBusy(id, false); });
+   }
+   // (S736) 대시보드 「휴대폰 알림 점검」 → 기사 명단의 🔕 알림 탭 (새 명단이 올 때까지 탭 유지)
+   const PFL = { want: false };
+@@ -4642,7 +4653,7 @@
+       if (!keepSel && filter === '전체' && counts['승인대기'] > 0) filter = '승인대기';
+       PFL.want = false; // (S736-2) 대시보드에서 왔으면 새 명단을 받은 뒤에 0명인지 판단
+       renderTabs(); renderRows();
+-    }).catch(drvFail);
++    }).catch(drvFail).finally(() => { if (PFL.want) { PFL.want = false; renderTabs(); } }); // (S736-3) 실패해도 탭 고착 X
+   }
+   function renderTTabs() {
+     const n = (t) => all.filter((r) => (t === '미지정' ? !r.driverType : r.driverType === t)).length;
+@@ -4661,7 +4672,7 @@
+   function renderTabs() {
+     renderTTabs(); renderWTabs();
+     const items = [['전체', counts.all || 0]].concat(STATUSES.map((s) => [s, counts[s] || 0]));
+-    const pfN = all.filter((r) => r.pushFlag).length; if (filter === PF_TAB && !pfN && all.length && !PFL.want) filter = '전체'; // (S723) 알림 못 받는 기사 모아 보기 (0명이면 안 보임)
++    const pfN = all.filter((r) => r.pushFlag).length; if (filter === PF_TAB && !pfN && !PFL.want) filter = '전체'; // (S723) 알림 못 받는 기사 모아 보기 (0명이면 안 보임)
+     $('#tabs').innerHTML = items.map(([k, n]) =>
+       '<button class="tab' + (k === filter ? ' on' : '') + (k === '승인대기' && n ? ' alert' : '') + '" data-f="' + k + '">' + k + '<b>' + n + '</b></button>').join('') +
+       (pfN ? '<button class="tab pf-tab' + (filter === PF_TAB ? ' on' : '') + '" data-f="' + PF_TAB + '" aria-label="알림 못 받는 기사 ' + pfN + '명"><span aria-hidden="true">🔕</span> 알림<b>' + pfN + '</b></button>' : '');
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index b4c9242..1f9685f 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1976,9 +1976,9 @@ function adm_pushLog(token, driverId) {
+ const PFLAG = { FAIL: 2, MISS: 5, WAIT_MS: 3600000 };
+ // (S736) 기사마다 알림 못 받는 까닭(r) + 「알림 켜기」 안내를 마지막으로 보낸 때(g · 누가 gb) — 명단 · 대시보드 · 알림 기록이 같이 씀
+ //  r: none 기기 없음 · ios 아이폰 홈 화면 · off 알림 거부/안 켬 · fail 연속 실패 · miss 미도착 / i: 아이폰으로 보임
+-const PGUIDE = { PROP: 'PUSH_GUIDE', KEEP_DAYS: 30, MAX_CHARS: 8000 };
++const PGUIDE = { PROP: 'PUSH_GUIDE', KEEP_DAYS: 30, MAX_BYTES: 8000 }; // (S736-3) 속성 한 칸 9KB = UTF-8 바이트 기준
+ // (S736-2 검토) 읽기 실패와 「아직 없음」을 나눔 (읽기 실패 때 저장하면 다른 기사 기록이 지워짐) · 30일 지난 기록은 안 보임
+-function pushGuideRead_() { const v = PropertiesService.getScriptProperties().getProperty(PGUIDE.PROP); if (!v) return {}; const o = JSON.parse(v); if (!o || typeof o !== 'object') throw new Error('안내 기록 형식이 이상합니다'); return o; }
++function pushGuideRead_() { const v = PropertiesService.getScriptProperties().getProperty(PGUIDE.PROP); if (!v) return {}; const o = JSON.parse(v); if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('안내 기록 형식이 이상합니다'); return o; }
+ function pushGuideMap_() { try { return pushGuideRead_(); } catch (e) { softFail_('알림 안내 기록 읽기 실패', e); return {}; } }
+ function pushFlagMap_(ids) {
+   const out = pushFlagCore_(ids), G = pushGuideMap_(), lim = Date.now() - PGUIDE.KEEP_DAYS * 86400000;
+@@ -1997,12 +1997,14 @@ function adm_pushGuide(token, driverId, force) {
+       if (old && !force && String(old.at || '').slice(0, 10) === now.slice(0, 10)) return { ok: false, code: 'DUP', at: old.at, by: old.by || '' };
+       const lim = Date.now() - PGUIDE.KEEP_DAYS * 86400000;
+       Object.keys(G).forEach(function (k) { if (!G[k] || (toMs_(G[k].at) || 0) < lim) delete G[k]; });
++      const prev = old && String(old.at || '').slice(0, 10) === now.slice(0, 10) ? { at: old.at, by: old.by || '' } : null; // 오늘 먼저 안내한 사람 (다른 관리자일 수 있음)
+       G[driverId] = { at: now, by: String(a.name || '').slice(0, 20) };
+-      // 속성 한 칸 크기 한도: 넘으면 오래된 것부터 뺌
++      // 속성 한 칸 크기 한도(UTF-8 바이트): 넘으면 오래된 것부터 뺌
++      const bytes = function (t) { return unescape(encodeURIComponent(t)).length; };
+       let txt = JSON.stringify(G);
+-      if (txt.length > PGUIDE.MAX_CHARS) { const ks = Object.keys(G).sort(function (x, y) { return String(G[x].at).localeCompare(String(G[y].at)); }); while (txt.length > PGUIDE.MAX_CHARS && ks.length > 1) { const k = ks.shift(); if (k !== driverId) delete G[k]; txt = JSON.stringify(G); } }
++      if (bytes(txt) > PGUIDE.MAX_BYTES) { const ks = Object.keys(G).sort(function (x, y) { return String(G[x].at).localeCompare(String(G[y].at)); }); while (bytes(txt) > PGUIDE.MAX_BYTES && ks.length > 1) { const k = ks.shift(); if (k !== driverId) delete G[k]; txt = JSON.stringify(G); } }
+       PropertiesService.getScriptProperties().setProperty(PGUIDE.PROP, txt); _props = null;
+-      return { ok: true, at: now, by: G[driverId].by };
++      return { ok: true, at: now, by: G[driverId].by, prev: prev };
+     } finally { lock.releaseLock(); }
+   });
+ }

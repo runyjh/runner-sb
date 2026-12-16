@@ -23,6 +23,6 @@ out;`);
   ok(a.todo && a.todo.n === a.n && a.todo.go === 'drvpf', '6 대시보드 줄 = 명단 숫자 · 명단 🔕 탭으로 ' + JSON.stringify(a.todo));
   ok(a.todo && /못 받음 \d+/.test(a.todo.label) && /미도착 1/.test(a.todo.label), '7 대시보드 줄 못 받음 · 미도착 나눠 ' + (a.todo || {}).label);
   ok(a.dup && a.dup.ok === false && a.dup.code === 'DUP' && a.dup.at, '8 오늘 또 보내면 DUP ' + JSON.stringify(a.dup));
-  ok(a.force && a.force.ok === true, '9 force 면 다시 기록');
+  ok(a.force && a.force.ok === true && a.force.prev && a.force.prev.at === a.g1.at, '9 force 면 다시 기록 · 오늘 먼저 안내한 때(prev) ' + JSON.stringify(a.force));
   ok(a.plFlag && a.plFlag.k && a.plFlag.g && a.plWho && a.plWho.name, '10 알림 기록 응답에 flag · who ' + JSON.stringify({ f: a.plFlag, w: a.plWho && a.plWho.name }));
 })();
