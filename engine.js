@@ -1207,9 +1207,9 @@ function adm_appCfgSet(token, patch) {
     const a = requireAdmin_(token);
     patch = patch || {};
     const c = appMenuCfg_(), done = [];
-    if (patch.eodRemind) { /* (S752-2) 다른 설정을 쓰기 전에 검증 */
+    if (patch.eodRemind !== undefined) { /* (S752-2) 다른 설정을 쓰기 전에 검증 · (S752-3) null · false 도 막음 */
       const e = patch.eodRemind, hm = str_(e && e.hm);
-      if (typeof e !== 'object' || typeof e.on !== 'boolean') fail_('켜기 · 끄기 값이 이상합니다. 화면을 새로 고쳐 주세요.');
+      if (!e || typeof e !== 'object' || typeof e.on !== 'boolean') fail_('켜기 · 끄기 값이 이상합니다. 화면을 새로 고쳐 주세요.');
       if (!EOD_REMIND_RE.test(hm) || hm > EOD_REMIND_MAX) fail_('보낼 시각은 ' + EOD_REMIND_MAX + '까지, 5분 단위로 골라 주세요 (마감 20:00).');
     }
     if (patch.menu) {
@@ -1235,7 +1235,7 @@ function adm_appCfgSet(token, patch) {
       } finally { lock.releaseLock(); }
       done.push('정산서 ' + v);
     }
-    if (patch.eodRemind) { // (S752) 마감보고 미제출 알림 { on, hm } — 5분 단위 · 19:25 까지 (검증은 위에서 먼저)
+    if (patch.eodRemind !== undefined) { // (S752) 마감보고 미제출 알림 { on, hm } — 5분 단위 · 19:25 까지 (검증은 위에서 먼저)
       const v = { on: patch.eodRemind.on, hm: str_(patch.eodRemind.hm) };
       appSetPut_('eodRemind', JSON.stringify(v), '업무 마감 보고 미제출 알림 (on · 시각) — 올인원 설정 › 기사앱');
       done.push('마감보고 알림 ' + (v.on ? v.hm : '끔'));
@@ -13391,8 +13391,9 @@ function eodRemindTick_() {
   try {
     if (str_(PropertiesService.getScriptProperties().getProperty(EOD_REMIND_DAY)) === today) return { due: 0 };
     const day = eodDays_([today])[0];
-    const miss = day.rows.filter(function (r) { return !r.report && !r.offSched && !r.noMenu && r.driverId; });
-    if (!miss.length) return { due: 1, sent: 0 };
+    if (day.closed) return { due: 0 };
+    const elig = day.rows.filter(function (r) { return !r.offSched && !r.noMenu && r.driverId; }), miss = elig.filter(function (r) { return !r.report; });
+    if (!miss.length) { if (elig.length) { P.setProperty(EOD_REMIND_DAY, today); _props = null; } return { due: 1, sent: 0 }; } // (S752-3) 받을 기사가 있는데 모두 보고함 → 오늘은 끝 · 받을 기사가 없으면(근무 없음 · 메뉴) 적지 않고 다음 5분에 다시
     const md = Number(today.slice(5, 7)) + '/' + Number(today.slice(8, 10));
     list = miss.map(function (r) { return { driverId: String(r.driverId), name: r.name, jobId: 'EOD-' + today, kind: 'eod', title: '📝 ' + md + ' 업무 마감 보고', text: '아직 보고하지 않았어요. 오늘 20:00까지 마감 수량을 적어 주세요.' }; });
     pmAlertAdd_(list);

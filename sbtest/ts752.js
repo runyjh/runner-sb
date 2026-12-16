@@ -36,7 +36,7 @@ t(c0.ok && c0.eodRemind && c0.eodRemind.on === false && c0.eodRemind.hm === '07:
 clock('2026-12-11T09:05:00');
 t(tick().due === 0 && !alerts().length, '2 꺼져 있으면 안 보냄');
 t(!call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '19:30' } }]).ok && !call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '19:29' } }]).ok, '3 19:25 넘는 시각 · 5분 단위 아닌 시각 막음');
-t(!call('adm_appCfgSet', [tok, { eodRemind: { on: 'false', hm: '09:30' } }]).ok, '3c 켜기 값이 글자면 막음');
+t(!call('adm_appCfgSet', [tok, { eodRemind: { on: 'false', hm: '09:30' } }]).ok && !call('adm_appCfgSet', [tok, { eodRemind: null }]).ok && !call('adm_appCfgSet', [tok, { eodRemind: false }]).ok, '3c 켜기 값이 글자 · null · false 면 막음');
 const bad1 = call('adm_appCfgSet', [tok, { menu: { eod: false }, eodRemind: { on: true, hm: '19:40' } }]);
 t(!bad1.ok && call('adm_appCfg', [tok]).menu.eod, '3d 시각이 틀리면 같이 보낸 메뉴 설정도 저장 안 함');
 ev("appSetPut_('eodRemind', JSON.stringify({ on: true, hm: '25:00' }), 'x'); 1");
@@ -51,6 +51,7 @@ const r1 = tick(), a1 = alerts();
 t(r1.due === 1 && r1.sent === 1 && a1.length === 1 && a1[0] === D['박하늘'] + '|EOD-2026-12-11', '7 시각 지나면 미제출 박하늘만 (보고한 김러너 · 휴무 최바다 빠짐) ' + JSON.stringify(r1) + JSON.stringify(a1));
 clock('2026-12-11T09:37:00');
 t(tick().due === 0 && alerts().length === 1, '8 하루 한 번만');
+t(ev("PropertiesService.getScriptProperties().getProperty('EOD_REMIND_DAY')") === '2026-12-11', '8b 보낸 뒤 「보냄」 기록');
 const c1 = call('adm_appCfg', [tok]);
 t(c1.eodRemindDay === '2026-12-11' && c1.today === '2026-12-11', '9 설정 화면에 「오늘 보냄」 정보');
 // 다음 날: 60분 넘게 지나서 켜도 그날은 안 보냄
@@ -71,6 +72,11 @@ call('adm_schSave', [tok, [{ row: D['박하늘'], date: '2026-12-15', value: '40
 clock('2026-12-15T20:01:00');
 t(tick().due === 0 && alerts().length === 3, '11d 마감(20:00) 뒤에는 안 보냄');
 call('adm_appCfgSet', [tok, { eodRemind: { on: true, hm: '09:30' } }]);
+// 받을 기사가 모두 보고했으면 「보냄」 적고 끝
+call('adm_schSave', [tok, [{ row: D['김러너'], date: '2026-12-16', value: '404D', old: '' }]]);
+clock('2026-12-16T09:00:00'); call('api_eodSave', [TA, { date: '2026-12-16', qty: 100, items: [] }]);
+clock('2026-12-16T09:31:00');
+t(tick().sent === 0 && call('adm_appCfg', [tok]).eodRemindDay === '2026-12-16', '11e 모두 보고했으면 오늘은 끝으로 기록');
 // 메뉴가 꺼져 있으면 안 보냄
 call('adm_schSave', [tok, [{ row: D['박하늘'], date: '2026-12-13', value: '405AB', old: '' }]]);
 call('adm_appCfgSet', [tok, { menu: { eod: false } }]);
