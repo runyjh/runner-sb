@@ -16230,7 +16230,9 @@ function ncPst_(p) {
       mapTitle: s(R.mapTitle, 40), mapNote: s(R.mapNote, 80), advTitle: s(R.advTitle, 60), adv: s(R.adv, 1500), map: url(R.map) };
   });
   return { v: 1, badge: s(p.badge, 30), camp: s(p.camp, 60), title: s(p.title, 200), intro: s(p.intro, 300), regions: regions, telLabel: s(p.telLabel, 20), telSub: s(p.telSub, 40), tels: s(p.tels, 200),
-    main: col(p.main, '#0F2747'), accent: col(p.accent, '#FFB400') };
+    main: col(p.main, '#0F2747'), accent: col(p.accent, '#FFB400'),
+    // (S755) 시안: y 그림 옐로 · n 그림 네이비 · e 글 구분선·이모지 · h 글 형광펜·체크 (없으면 '' → 화면이 본문을 보고 정함)
+    style: /^[yneh]$/.test(str_(p.style)) ? str_(p.style) : '' };
 }
 /** 화면에서 받은 광고 → 검사 · 정리 */
 function ncAdClean_(o, old) {
