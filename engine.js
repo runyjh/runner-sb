@@ -10317,7 +10317,7 @@ function schBuildUpload_(data, opt) {
   const weeks = [];
   for (let i = 0; i < data.dates.length; i += 7) weeks.push(data.dates.slice(i, i + 7));
   while (weeks.length < 2) weeks.push([]);
-  const res = { bizNo: opt.bizNo, wave: opt.wave, target: opt.target, dates: data.dates, weeks: weeks.map(function () { return []; }), keys: weeks.map(function () { return []; }), missing: [], dups: [], over7: [], badId: [], subMoved: [] };
+  const res = { bizNo: opt.bizNo, wave: opt.wave, target: opt.target, dates: data.dates, weeks: weeks.map(function () { return []; }), keys: weeks.map(function () { return []; }), missing: [], dups: [], over7: [], badId: [], subMoved: [], subBack: [] };
 
   const weekEnts = [];
   weeks.forEach(function (dates, widx) {
@@ -10708,7 +10708,7 @@ function schBuildUpload_(data, opt) {
  *    (서브가 그날 안 쓰이고 서브도 7일 연속이 되지 않을 때만) — 지난 날도 같은 규칙으로 계산해(올릴 때 이 규칙으로 올렸다고 봄) 기간을 어떻게 잡아도 같은 답
  *  · 그래도 넘으면 res.over7 줄 (업무상태 '7일 연속') — 고칠 수 있는 날(target 이후)이 든 연속만
  */
-const SCH_RUN_LOOK = 13;
+const SCH_RUN_LOOK = 15; // 7일 연속(6일) + 서브 복귀 Commit(14일 쉼) 판정에 필요한 만큼
 /** 스케줄 칸만 가볍게 읽기 { 행ID: { 날짜: 칸 } } (없는 날짜 · 스케줄 DB 없음 → 빈 것) */
 function schCellsAt_(dates) {
   const out = {};
@@ -10731,7 +10731,7 @@ function schRunFix_(data, info, weekEnts, res, opt) {
   const W = {}, pmD = {}, ownD = {}, subOf = {}, rowsOf = {};
   const nameOf = {}; (data.drivers || []).forEach(function (d) { if (d.loginId) nameOf[low(d.loginId)] = d.name; (d.subIds || []).forEach(function (x) { if (!nameOf[low(x)]) nameOf[low(x)] = d.name; }); });
   const idw = function (id, name) { const k = low(id); return W[k] || (W[k] = { id: id, name: nameOf[k] || name || '', d: {}, cp: {} }); }; // 이름 = 그 아이디 주인 (칸을 적은 기사 이름이 아님)
-  const put = function (id, name, dt, camp) { if (!id) return; const w = idw(id, name); w.d[dt] = 1; if (camp) w.cp[dt] = camp; };
+  const put = function (id, name, dt, camp) { if (!id) return; const w = idw(id, name); w.d[dt] = 1; if (camp) (w.cp[dt] = w.cp[dt] || {})[camp] = 1; };
   (data.drivers || []).forEach(function (d) { if (d.loginId && d.subIds && d.subIds.length && !subOf[low(d.loginId)]) subOf[low(d.loginId)] = d.subIds.filter(function (x) { return low(x) !== low(d.loginId); }); });
   // 칸 글자로 그날 어느 아이디인지 — '(아이디) 업무등록' = 그 아이디 · 품앗이 줄 · 근무 칸 = 본인 아이디
   const cellId = function (r0, dt, subs) {
@@ -10748,8 +10748,9 @@ function schRunFix_(data, info, weekEnts, res, opt) {
       const dv = byKey[r0.key], subs = dv ? (dv.subIds || []) : [], isPm = /^PM/.test(String(r0.key));
       dates.forEach(function (dt) {
         const id = cellId(r0, dt, subs); if (!id) return;
-        if (past) put(id, r0.name, dt); // 이미 올린 날: 칸 그대로 (옮겨 올렸는지 알 수 없으니 옮기지 않은 것으로 · 경고가 더 나는 쪽)
-        if (low(id) === low(r0.id)) { if (isPm) pmD[low(id) + '|' + dt] = 1; else ownD[low(id) + '|' + dt] = 1; }
+        if (past) put(id, low(id) === low(r0.id) ? r0.name : '', dt); // 이미 올린 날: 칸 그대로 (옮겨 올렸는지 알 수 없으니 옮기지 않은 것으로 · 경고가 더 나는 쪽)
+        if (!isPm) ownD[low(id) + '|' + dt] = 1; // 품앗이 줄이 아닌 칸(본인 근무 · 다른 기사 칸에 적은 이 아이디)이 있는 날 → 옮기지 않음
+        else if (low(id) === low(r0.id)) pmD[low(id) + '|' + dt] = 1;
       });
     });
   };
@@ -10793,15 +10794,18 @@ function schRunFix_(data, info, weekEnts, res, opt) {
           const sub = subs.filter(function (sid) { const sk = low(sid), w = W[sk]; if (!w) return true; if (w.d[x]) return false; return back(sk, nextD(x, -1)) + fwd(sk, nextD(x, 1)) + 1 <= maxD; })[0];
           if (!sub) continue;
           const sk = low(sub), sw = idw(sub, W[k].name);
-          delete W[k].d[x]; sw.d[x] = 1; if (W[k].cp[x]) sw.cp[x] = W[k].cp[x];
+          delete W[k].d[x]; sw.d[x] = 1; delete L[sk]; if (W[k].cp[x]) { sw.cp[x] = W[k].cp[x]; delete W[k].cp[x]; }
           (rowsOf[k + '|' + x] || []).forEach(function (e) { e.row[4] = sub; res.subMoved.push([x, e.row[2], W[k].id, sub, W[k].name, e.row[7]]); });
+          // 그 서브가 바로 앞 14일 안에 입차가 없으면 → 쿠팡 ACM 에 「2주 미입차 후 복귀」 공유가 필요 (앞 기간 15일을 읽어 둠)
+          { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) res.subBack.push([x, sub, W[k].name]); }
           rowsOf[sk + '|' + x] = (rowsOf[sk + '|' + x] || []).concat(rowsOf[k + '|' + x] || []); delete rowsOf[k + '|' + x];
           n = back(k, dt);
         }
       }
       if (!W[k].d[dt]) { delete L[k]; return; }
-      L[k] = { d: dt, n: n };
-      if (n > maxD) { let s0 = dt; for (let i = 1; i < n; i++) s0 = nextD(s0, -1); bad[k + '|' + s0] = { k: k, s0: s0 }; }
+      const s0 = L[k] && L[k].d === prev && n === L[k].n + 1 ? L[k].s0 : (function () { let a = dt; for (let i = 1; i < n; i++) a = nextD(a, -1); return a; })();
+      L[k] = { d: dt, n: n, s0: s0 };
+      if (n > maxD) bad[k + '|' + s0] = { k: k, s0: s0 };
     });
   });
   Object.keys(bad).forEach(function (bk) {
@@ -10809,10 +10813,9 @@ function schRunFix_(data, info, weekEnts, res, opt) {
     for (let d = b.s0; w.d[d]; d = nextD(d, 1)) ds.push(d);
     const fix = ds.filter(function (d) { return d >= opt.target && d <= lastD; });
     if (ds.length <= maxD || !fix.length) return;
-    const cps = {}; ds.forEach(function (d) { if (w.cp[d]) cps[w.cp[d]] = 1; });
-    const need = Math.floor(ds.length / (maxD + 1)); // 끊어야 하는 날 수 (7일마다 하루)
+    const cps = {}; ds.forEach(function (d) { Object.keys(w.cp[d] || {}).forEach(function (c) { cps[c] = 1; }); });
     res.over7.push([fix[0], opt.bizNo, Object.keys(cps).sort().join(','), opt.wave, w.id, '7일 연속', '', md(ds[0]) + '~' + md(ds[ds.length - 1]),
-      '연속 ' + ds.length + '일 · ' + (need > 1 ? need + '일 이상을' : '하루를') + ' 서브 아이디로 바꾸거나 휴무', '', w.name]);
+      '연속 ' + ds.length + '일 · ' + md(fix[0]) + (fix.length > 1 ? '~' + md(fix[fix.length - 1]) : '') + ' 중에서 서브 아이디로 바꾸거나 휴무', '', w.name]);
   });
 }
 /** 아이디 확인: 출근 줄의 아이디가 정산관리 아이디 관리에 없거나(벤더 미등록) 정지면 막는다 */
@@ -14489,21 +14492,34 @@ function cmList_() {
     if (r.runErr) upErr = r.runErr;
   } catch (e) { upErr = String(e && e.message || e).slice(0, 120); softFail_('신규입차 Commit 아이디별', e); }
   const items = [], idle = [], warn = [];
+  const idOfCell = function (v, own) { const m = /업무등록/.test(v) && !/추가업무등록/.test(v) ? v.match(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/) : null; return m && !/^[DF]\d$/i.test(m[1]) ? m[1] : own; };
+  // 칸으로 아이디별 입차일 (모든 기사 칸 · 받은 품앗이 줄): 지난 날은 늘 · 앞으로는 업로드 계산이 실패했을 때만 (또는 쿠팡 아이디가 아직 없을 때 → 기사ID 로)
+  const cellDays = {}; // low(아이디 또는 '#기사ID') → { 날짜: 캠프 }
+  s.drivers.forEach(function (dr) {
+    if (dr.ex) return;
+    const o = D[String(dr.id)] || {}, own = str_(o.loginId) || '#' + dr.id;
+    let mine = s.cells[dr.id] || {}, got = s.cells[SCH_PM_PREFIX + dr.id] || {};
+    try { mine = pmGaveCells_(dr, mine); got = pmNoUp_(dr.id, got); } catch (e) { /* 품앗이 없음 */ } // 맡긴 날 · 맡긴 기사 아이디로 뛴 품앗이는 이 기사 입차가 아님 (업로드 표와 같게)
+    [mine, got].forEach(function (row) {
+      s.dates.forEach(function (d) {
+        const v = str_(row[d]); if (homeKind_(v) !== 'work') return;
+        const id = idOfCell(v, own), k = low(id);
+        if (d >= today && !upErr && str_(o.loginId) && !/^#/.test(id)) return;
+        (cellDays[k] = cellDays[k] || {})[d] = cellDays[k][d] || camps.filter(function (x) { return v.indexOf(x) >= 0; })[0] || homeShort_(dr.camp) || '';
+      });
+    });
+  });
   s.drivers.forEach(function (dr) {
     const o = D[String(dr.id)] || {};
     if (dr.ex || dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || isStaffCamp_(dr.camp) || isStaff_(o)) return;
-    const row = s.cells[dr.id] || {}, pmRow = s.cells[SCH_PM_PREFIX + dr.id] || {}, main = str_(o.loginId);
+    const main = str_(o.loginId);
     const subs = schSubIdsOf_(o).filter(function (x, i, a) { return low(x) !== low(main) && a.map(low).indexOf(low(x)) === i; });
-    const idOfCell = function (v) { const m = /업무등록/.test(v) && !/추가업무등록/.test(v) ? v.match(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/) : null; return m && !/^[DF]\d$/i.test(m[1]) ? m[1] : main; };
-    const campOf = function (d) { const v = str_(row[d]); const c = camps.filter(function (x) { return v.indexOf(x) >= 0; })[0]; return c || homeShort_(dr.camp) || ''; };
-    const ids = [main].concat(subs), days = {}; ids.forEach(function (id) { days[low(id)] = {}; });
-    s.dates.forEach(function (d) {
-      if (d >= today) return;
-      const v = str_(row[d]);
-      if (homeKind_(v) === 'work') { const k = low(idOfCell(v)); if (days[k]) days[k][d] = campOf(d); } // 다른 명의 아이디로 올린 날은 이 기사 아이디 입차가 아님
-      if (str_(pmRow[d]).trim() && homeKind_(pmRow[d]) === 'work' && days[low(main)]) days[low(main)][d] = days[low(main)][d] || campOf(d);
+    const campOf = function (d) { const v = str_((s.cells[dr.id] || {})[d]); const c = camps.filter(function (x) { return v.indexOf(x) >= 0; })[0]; return c || homeShort_(dr.camp) || ''; };
+    const ids = [main].concat(subs), days = {};
+    ids.forEach(function (id, ix) {
+      const k = low(id), dd = days[k] = {};
+      [ix || id ? cellDays[k] : null, !id && !ix ? cellDays['#' + low(dr.id)] : null, k ? up[k] : null].forEach(function (m) { Object.keys(m || {}).forEach(function (d) { dd[d] = m[d]; }); });
     });
-    ids.forEach(function (id) { const k = low(id); if (k) Object.keys(up[k] || {}).forEach(function (d) { days[k][d] = up[k][d]; }); });
     ids.forEach(function (id, ix) {
       const isSub = ix > 0, dd = days[low(id)] || {}, work = Object.keys(dd).sort();
       if (!id && isSub) return;
@@ -17234,7 +17250,7 @@ function dataCheck_() {
     if (props_().SCH_DB_ID) {
       const sun = sundayOf_(parseYmd_(today)), r7 = schBuildUpload_(schRead_(sun, addDays_(sun, 27)), { bizNo: '', wave: 'WAVE1', target: today, maxDays: schMaxDays_() });
       add('run7', '같은 아이디 7일 연속 (쿠팡 업로드 안 됨)', (r7.over7 || []).map(function (x) { return str_(x[10]) + ' ' + x[4] + ' · ' + x[7]; }), '기사스케줄에서 그중 하루를 서브아이디로 바꾸거나 휴무로 바꾸세요.');
-      if (r7.runErr) add('run7err', '7일 연속 검사 일부를 못 함', [r7.runErr], '');
+      if (r7.runErr) add('run7err', '7일 연속 검사 일부를 못 함', [r7.runErr], '프로그램 쪽 문제입니다. 개발 쪽에 알려 주세요.');
     }
   } catch (e) { softFail_('자료 점검 7일 연속', e); add('run7err', '7일 연속 검사를 끝내지 못함', [String(e && e.message || e).slice(0, 200)], '프로그램 쪽 문제입니다. 개발 쪽에 알려 주세요.'); }
   // ⑫ 자료 크기 · 한도에 가까움

@@ -25,7 +25,7 @@ const DATA = (cellsJs) => `(function () {
     dates: ds, issues: [], cells: cells, pmRows: Object.keys(cells).filter(function (k) { return /^PM/.test(k); }).map(function (k) { return { id: k, driverId: k.slice(2) }; }) };
 })()`;
 const run = (cellsJs, target, pre) => JSON.parse(ev(`(function () { var r = schBuildUpload_(${DATA(cellsJs)}, { bizNo: '1', wave: 'WAVE1', target: '${target || '2026-12-13'}', maxDays: 6${pre ? ', preCells: ' + pre : ''} });
-  return JSON.stringify({ rows: [].concat.apply([], r.weeks), over7: r.over7, sub: r.subMoved }); })()`));
+  return JSON.stringify({ rows: [].concat.apply([], r.weeks), over7: r.over7, sub: r.subMoved, subBack: r.subBack }); })()`));
 const idOn = (r, d, re) => r.rows.filter((x) => x[0] === d && re.test(x[7])).map((x) => x[4]);
 
 // 1) 주를 넘어가는 7일 연속: 수~토 4일 + 일~화 3일 (예전 일~토 셈으로는 못 잡음)
@@ -67,6 +67,15 @@ r = run(`{ D3: on('2026-12-14', '2026-12-20', '529A (main02) 업무등록') }`);
 const n2 = r.over7.find((x) => x[4] === 'main02');
 t(n2 && n2[10] === '기사나', '10c 경고 이름 = 아이디 주인 ' + JSON.stringify(n2 && n2[10]));
 
+// 10d) (2차 검토) 다른 기사 칸에 적은 '(main01) 업무등록' 이 있는 날은 품앗이라도 옮기지 않음 (그 줄까지 서브로 가지 않게)
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' }, D2: { '2026-12-22': '528A (main01) 업무등록' } }`);
+t(!r.sub.length && r.over7.some((x) => x[4] === 'main01'), '10d 다른 칸이 명시한 아이디 줄은 안 바뀜 · 경고 ' + JSON.stringify(r.sub));
+// 10e) (2차 검토) 서브로 옮긴 날 그 서브가 14일 안에 입차 없으면 복귀 Commit 필요 (subBack)
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
+t(r.subBack.length === 1 && r.subBack[0][0] === '2026-12-22' && r.subBack[0][1] === 'sub01', '10e 옮긴 날 복귀 Commit 필요 표시 ' + JSON.stringify(r.subBack));
+r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`, '2026-12-13', `{ D3: { '2026-12-10': '529A (sub01) 업무등록' } }`);
+t(!r.subBack.length && r.sub.length === 1, '10f 12일 전에 쓴 서브면 복귀 필요 없음 ' + JSON.stringify(r.subBack));
+
 // ── 신규입차 Commit 아이디별 (오늘 12/16)
 const CM = (cellsJs, drv) => JSON.parse(ev(`(function () {
   var data = ${DATA(cellsJs)};
@@ -94,9 +103,19 @@ t(/기사ID: sub01/.test(txt) && /복귀/.test(txt), '14 공유 글 기사ID = �
 const A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 t(/\['c7', '7일 연속', '건'\]/.test(A) && /tab === 'c7'\) return upRes\.over7/.test(A), '15 업로드 표에 「7일 연속」 탭');
 t(/data-cmt="idle">입차 없는 ID/.test(A) && /안 쓰는 서브 '/.test(A) && /cm-t w">D-'/.test(A) && /\(x\.key \|\| x\.driverId\) \+ '\|' \+ x\.date/.test(A), '16 Commit 창: 서브 줄 · 주의 D-n · 안 쓰는 서브 접힘 · 보냄 열쇠 아이디별');
-t(/else \{ const L = CMX\.tab === 'todo' \? todo : sent;[^\n]*\n    if \(CMX\.tab === 'idle' && D\.upErr\)/.test(A), '16b 계산 실패 표시 줄이 탭 if/else 를 끊지 않음');
+t(/else \{ const L = CMX\.tab === 'todo' \? todo : sent;[^\n]*\n    if \(D\.upErr\)/.test(A), '16b 계산 실패 표시 줄이 탭 if/else 를 끊지 않음');
 // 17) (검토) 다른 명의 아이디로 올린 날은 메인 입차가 아님 · 앞으로 둘째 입차일도 복귀 판정
 c = CM(`{ D2: (function () { var o = {}; o['2026-11-20'] = '출근'; o['2026-12-10'] = '528A (main03) 업무등록'; o['2026-12-18'] = '출근'; o['2026-12-19'] = '출근'; o['2027-01-10'] = '출근'; return o; })() }`, DRV);
 const m2 = c.items.filter((x) => x.loginId === 'main02').map((x) => x.date + ':' + x.kind + ':' + x.last);
 t(m2.join() === '2026-12-18:back:2026-11-20,2027-01-10:back:2026-12-19', '17 다른 명의 칸은 빼고 · 앞으로 둘째 복귀도 ' + JSON.stringify(m2));
+// 18) (2차 검토) 업로드 계산이 실패해도 앞으로 입차일은 칸으로 · 쿠팡 아이디 없는 신규 기사도 · 다른 기사 칸의 '(main02)' 는 기사나 이력으로
+c = JSON.parse(ev(`(function () {
+  var data = ${DATA(`{ D1: { '2026-12-01': '527B (main02) 업무등록' }, D2: { '2026-12-20': '출근' }, D3: { '2026-12-18': '출근' } }`)};
+  data.dates = []; for (var i = -42; i <= 42; i++) data.dates.push(ymd_(addDays_(parseYmd_('2026-12-16'), i)));
+  schRead_ = function () { return data; }; var B0 = schBuildUpload_; schBuildUpload_ = function () { throw new Error('시험 실패'); };
+  var R0 = readAll_; readAll_ = function (sh) { return sh === SH.DRIVERS ? [{ id: 'D1', name: '기사가', loginId: 'main01', status: ST.ACTIVE, createdAt: '2026-01-01' }, { id: 'D2', name: '기사나', loginId: 'main02', status: ST.ACTIVE, createdAt: '2026-01-01' }, { id: 'D3', name: '기사다', loginId: '', status: ST.ACTIVE, createdAt: '2026-12-10' }] : R0(sh); };
+  try { return JSON.stringify(cmList_()); } finally { readAll_ = R0; schBuildUpload_ = B0; }
+})()`));
+const b2 = c.items.find((x) => x.loginId === 'main02'), n3 = c.items.find((x) => x.driverId === 'D3');
+t(c.upErr && b2 && b2.date === '2026-12-20' && b2.last === '2026-12-01' && n3 && n3.kind === 'new' && n3.date === '2026-12-18', '18 계산 실패여도 칸으로 · 다른 칸의 (main02) = 기사나 12/01 · 아이디 없는 신규 12/18 ' + JSON.stringify([b2, n3, c.upErr]));
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
