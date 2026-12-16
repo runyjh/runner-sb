@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
         s.setSupportMultipleWindows(false);
-        s.setUserAgentString(s.getUserAgentString() + " RunnerApp/" + BuildConfig.VERSION_NAME);
+        s.setUserAgentString(s.getUserAgentString() + (BuildConfig.ADMIN ? " RunnerAdmin/" : " RunnerApp/") + BuildConfig.VERSION_NAME); // (S765) 관리자 앱은 RunnerAdmin
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "RunnerApp", Collections.singleton("https://" + BuildConfig.appHost), (v, msg, origin, main, proxy) -> onPage(v, msg, main, proxy));
         } else { // (S760-3) 아주 오래된 화면 부품(WebView) → 앱 알림을 못 씀
@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
                 String g = seg[i].trim();
                 if (g.equals(".") || g.equals("..") || (g.isEmpty() && i < seg.length - 1)) return false;
             }
-            return !seg[0].trim().toLowerCase(Locale.ROOT).equals("admin");
+            return BuildConfig.ADMIN == seg[0].trim().toLowerCase(Locale.ROOT).equals("admin"); // (S765) 관리자 앱은 관리자 화면만 · 기사 앱은 관리자 화면 빼고
         } catch (Exception e) { return false; }
     }
 
@@ -264,9 +264,35 @@ public class MainActivity extends Activity {
         return !own.equals(u.getAuthority()) || u.equals(camUri);
     }
 
+    /* (S765) 관리자 앱 잠금: 켜 두면 앱을 처음 열 때와 5분 넘게 다른 앱을 보다 돌아올 때 휴대폰 화면 잠금(지문 · 얼굴 · PIN)으로 확인 */
+    private static final String K_LOCK = "lock";
+    private static final int RQ_LOCK = 13;
+    private static final long LOCK_MS = 5 * 60 * 1000L;
+    private long lockAt = 0; // 마지막으로 앱을 떠난 때 (0 = 처음 엶)
+    private boolean lockOk = false, lockAsking = false;
+    private boolean lockSecure() { android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class); return k != null && k.isDeviceSecure(); }
+    @SuppressWarnings("deprecation")
+    private boolean lockNeed() {
+        if (!BuildConfig.ADMIN || !RunnerApp.prefs(this).getBoolean(K_LOCK, false) || lockAsking) return lockAsking;
+        if (lockOk && lockAt > 0 && System.currentTimeMillis() - lockAt < LOCK_MS) return false;
+        android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
+        Intent it = k == null || !k.isDeviceSecure() ? null : k.createConfirmDeviceCredentialIntent(getString(R.string.app_name), "잠금을 풀면 관리자 화면이 열립니다");
+        if (it == null) { lockOk = true; return false; } // 휴대폰에 화면 잠금이 없으면 그냥 엶
+        lockOk = false; lockAsking = true;
+        if (web != null) web.setVisibility(android.view.View.INVISIBLE);
+        try { startActivityForResult(it, RQ_LOCK); } catch (Exception e) { lockAsking = false; lockOk = true; if (web != null) web.setVisibility(android.view.View.VISIBLE); return false; }
+        return true;
+    }
+
     @Override
     protected void onActivityResult(int rq, int rs, Intent data) {
         super.onActivityResult(rq, rs, data);
+        if (rq == RQ_LOCK) {
+            lockAsking = false;
+            if (rs == RESULT_OK) { lockOk = true; lockAt = System.currentTimeMillis(); if (web != null) web.setVisibility(android.view.View.VISIBLE); }
+            else { lockAt = 0; moveTaskToBack(true); } // 못 풀면 화면을 보이지 않고 뒤로
+            return;
+        }
         if (rq != RQ_FILE || fileCb == null) return;
         List<Uri> res = new ArrayList<>();
         if (rs == RESULT_OK) {
@@ -326,6 +352,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); FRONT = true; CUR = new WeakReference<>(this);
+        if (lockNeed()) return; // (S765) 관리자 앱 잠금: 화면 잠금(지문 · PIN)을 풀어야 보임
         if (RunnerApp.prefs(this).getString(RunnerApp.K_TOKEN, "").isEmpty()) RunnerApp.fetchToken(this);
         send("resume", null); // 설정에서 돌아오면 화면이 알림 상태를 다시 봄
         /* (0.6) 처음 열 때 휴대폰의 알림 허용 창을 바로 띄움 (한 번만) → 「허용」 한 번이면 끝 · 거부했으면 화면의 「알림 켜기」 창이 이어받음 */
@@ -373,13 +400,13 @@ public class MainActivity extends Activity {
         if (isFinishing() || System.currentTimeMillis() < oldLater) return;
         final String pk = oldPkg(); if (pk == null) return;
         try {
-            oldDlg = new android.app.AlertDialog.Builder(this).setTitle("예전 러너S 지우기")
+            oldDlg = new android.app.AlertDialog.Builder(this).setTitle(getString(R.string.old_title))
                     .setPositiveButton("지우기", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pk))); } catch (Exception e) { Toast.makeText(this, "홈 화면의 러너S를 길게 눌러 삭제해 주세요", Toast.LENGTH_LONG).show(); oldLater = System.currentTimeMillis() + 86400000L; } })
                     .setNegativeButton("나중에", (d, w) -> oldLater = System.currentTimeMillis() + 86400000L)
                     .setOnCancelListener(d -> oldLater = System.currentTimeMillis() + 86400000L).show();
         } catch (Exception e) { /* 무시 */ }
     }
-    @Override protected void onPause() { super.onPause(); FRONT = false; if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
+    @Override protected void onPause() { super.onPause(); FRONT = false; if (!lockAsking) lockAt = System.currentTimeMillis(); if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); }
     @Override protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= 33 && backCb != null) try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb); } catch (Exception e) { /* 무시 */ }
@@ -433,7 +460,8 @@ public class MainActivity extends Activity {
                 .put("off", app ? (off == null ? "" : off) : "app")
                 .put("bat", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()))
                 .put("model", Build.MODEL == null ? "" : Build.MODEL)
-                .put("snd", RunnerApp.snd(this)).put("snds", RunnerApp.SND_N);
+                .put("snd", RunnerApp.snd(this)).put("snds", RunnerApp.SND_N)
+                .put("lock", BuildConfig.ADMIN && RunnerApp.prefs(this).getBoolean(K_LOCK, false)).put("lockOk", BuildConfig.ADMIN && lockSecure()); // (S765)
     }
 
     /** 화면에서 온 요청 (맨 위 화면 · 러너 주소만) */
@@ -458,6 +486,11 @@ public class MainActivity extends Activity {
                 case "askBattery": askBattery(); reply(px, id, true); break;
                 case "snd": { int k = a == null ? 0 : a.optInt("k", 0); if (k >= 1 && k <= RunnerApp.SND_N) RunnerApp.setSnd(this, k); reply(px, id, RunnerApp.snd(this)); break; } // (1.0) 알림음 고르기
                 case "sndPlay": { sndPlay(a == null ? 0 : a.optInt("k", 0), a != null && a.optBoolean("u", false)); reply(px, id, true); break; }
+                case "lock": { // (S765) 관리자 앱 잠금 켜기 · 끄기 (켤 때는 화면 잠금이 있어야)
+                    boolean on = a != null && a.optBoolean("on", false);
+                    if (on && !lockSecure()) { reply(px, id, false); break; }
+                    RunnerApp.prefs(this).edit().putBoolean(K_LOCK, on).apply(); lockOk = true; reply(px, id, on); break;
+                }
                 case "clear": { NotificationManager nm = getSystemService(NotificationManager.class); if (nm != null) nm.cancelAll(); reply(px, id, true); break; }
                 case "save": {
                     final String d = a == null ? "" : a.optString("d"), n = a == null ? "" : a.optString("n");

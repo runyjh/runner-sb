@@ -1,0 +1,511 @@
+diff --git b/src/AdmPush.gs b/src/AdmPush.gs
+new file mode 100644
+index 0000000..bca4cc3
+--- /dev/null
++++ b/src/AdmPush.gs
+@@ -0,0 +1,249 @@
++// ───── AdmPush.gs ─────
++/**
++ * (S765) 관리자 휴대폰 알림 — 「러너 관리자」 앱(안드로이드 APK)
++ *  - 관리자가 앱에서 로그인하면 그 로그인(세션)에 폰을 묶어 등록 (속성 ADM_PUSH · 관리자 수가 적어 탭 대신 속성 한 칸)
++ *  - 보낼 때마다 확인: 계정 「사용」 · 그 로그인이 살아 있음(로그아웃 · 만료 · 비밀번호 변경 뒤면 안 보냄) · 그 관리자가 켠 종류
++ *  - 로그아웃하면 그 로그인에 묶인 폰을 바로 지움 · 없어진 폰(앱 삭제)은 보낸 결과로 지움 (pmPushResult_)
++ *  - 알림 글에는 금액 · 단가를 넣지 않음 · 잠금 화면에는 「러너 관리자 · 새 알림」만 (앱이 가림)
++ *  - 밤 시간(관리자마다): 급한 알림만 소리 · 나머지는 소리 없이 (pri lo → 앱의 조용한 칸)
++ */
++const ADMP = {
++  PROP: 'ADM_PUSH', MAX_DEV: 24, MAX_BYTES: 8500,
++  KINDS: [
++    { k: 'pm', label: '🤝 품앗이 지원 · 취소 · 확정', d: '러너 · 사무실 등록 일감 · 입차 임박 확정 취소 · 지원자 없음은 급한 알림', on: true, view: 'pumasi' },
++    { k: 'eod', label: '📋 마감보고 처리 대기', d: '협업 · 물량조율 줄이 올라오면 (급한 알림)', on: true, view: 'eod' },
++    { k: 'doc', label: '📄 기사 자료 제출', d: '진료확인서 등 요청한 서류를 올리면', on: true, view: 'docs' },
++    { k: 'bib', label: '🔢 배번호 서류 제출', d: '배번호 신청 서류를 올리면', on: true, view: 'bib' },
++    { k: 'join', label: '🙋 새 기사 가입 신청', d: '승인 대기가 생기면', on: true, view: 'drivers' }
++  ],
++  NIGHT: { from: 22, to: 7 }
++};
++function admPushKind_(k) { return ADMP.KINDS.filter(function (x) { return x.k === k; })[0] || null; }
++/** 저장된 값 { d: [{ t 토큰, a 관리자ID, s 로그인 지문, m 기종, at 등록, ok 마지막 성공 }], c: { 관리자ID: { off: { 종류: 1 }, night: 0|1 } } } */
++function admPushRead_() {
++  let o = null;
++  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(ADMP.PROP) || '{}'); } catch (e) { o = null; }
++  if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
++  if (!Array.isArray(o.d)) o.d = [];
++  if (!o.c || typeof o.c !== 'object' || Array.isArray(o.c)) o.c = {};
++  o.d = o.d.filter(function (x) { return x && typeof x.t === 'string' && x.t && x.a; });
++  return o;
++}
++function admPushWrite_(o) {
++  o.d.sort(function (x, y) { return String(y.at || '').localeCompare(String(x.at || '')); });
++  if (o.d.length > ADMP.MAX_DEV) o.d = o.d.slice(0, ADMP.MAX_DEV); // 오래된 등록부터 버림
++  let txt = JSON.stringify(o);
++  while (txt.length > ADMP.MAX_BYTES && o.d.length) { o.d.pop(); txt = JSON.stringify(o); } // (한글 없이 영문 · 숫자만이라 글자 수 ≈ 바이트)
++  PropertiesService.getScriptProperties().setProperty(ADMP.PROP, txt);
++}
++function admPushCfgOf_(o, adminId) {
++  const c = o.c[String(adminId)] || {}, off = c.off && typeof c.off === 'object' ? c.off : {};
++  return { off: off, night: c.night === 0 ? 0 : 1 };
++}
++/** 그 로그인(지문)이 지금도 이 관리자의 살아 있는 로그인인지 (로그아웃 · 만료 · 비밀번호 변경 뒤 = false) */
++function admPushSessOk_(th, a) {
++  if (!th || !a) return false;
++  let s = null;
++  try { const hit = cache_().get('ss:' + th); if (hit) s = JSON.parse(hit); } catch (e) { s = null; }
++  if (!s) {
++    const row = findRow_(SH.SESSIONS, 'tokenHash', th);
++    if (!row) return false;
++    const r = readObj_(SH.SESSIONS, row);
++    if (!r) return false;
++    s = { d: r.driverId, c: toMs_(r.createdAt) + 999, e: toMs_(r.expiresAt) };
++  }
++  if (String(s.d) !== ADMIN_SESSION + a.id) return false;
++  if (!(Number(s.e) > Date.now())) return false;
++  return sessionAfterPw_(Number(s.c) || 0, a.pwChangedAt);
++}
++function admPushTokOk_(t) { return /^[\w:\-]{20,400}$/.test(String(t || '')); }
++
++/** 관리자 화면: 내 알림 설정 + 이 계정에 등록된 폰 */
++function adm_pushMe(token, fcmToken) {
++  return run_(function () {
++    const a = requireAdmin_(token), o = admPushRead_(), c = admPushCfgOf_(o, a.id), cfg = pmPushCfg_();
++    const mine = o.d.filter(function (x) { return String(x.a) === String(a.id); });
++    return {
++      ok: true, ready: !!cfg.sa,
++      kinds: ADMP.KINDS.map(function (x) { return { k: x.k, label: x.label, d: x.d, on: !c.off[x.k] }; }),
++      night: c.night, nightText: ADMP.NIGHT.from + '시 ~ 아침 ' + ADMP.NIGHT.to + '시',
++      devs: mine.map(function (x) { return { m: x.m || '', at: x.at || '', ok: x.ok || '', me: !!fcmToken && x.t === String(fcmToken) }; })
++    };
++  });
++}
++/** 앱: 이 폰을 지금 로그인한 관리자에게 등록 (같은 폰이 다른 관리자로 로그인하면 그 관리자로 바뀜) */
++function adm_pushReg(token, fcmToken, model) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    fcmToken = str_(fcmToken);
++    if (!admPushTokOk_(fcmToken)) fail_('기기 정보를 확인할 수 없습니다.');
++    const lock = scriptLock_(); lock.waitLock(20000);
++    try {
++      const o = admPushRead_(), now = nowText_();
++      o.d = o.d.filter(function (x) { return x.t !== fcmToken; });
++      o.d.push({ t: fcmToken, a: String(a.id), s: tokenHash_(token), m: str_(model).replace(/[^\w .()+-]/g, '').trim().slice(0, 40), at: now, ok: '' });
++      admPushWrite_(o);
++    } finally { lock.releaseLock(); }
++    return { ok: true };
++  });
++}
++/** 앱: 이 폰 알림 그만 (앱 알림을 껐을 때 · 로그아웃 직전) — 내 계정에 묶인 것만 */
++function adm_pushUnreg(token, fcmToken) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    fcmToken = str_(fcmToken);
++    const lock = scriptLock_(); lock.waitLock(20000);
++    try {
++      const o = admPushRead_(), n = o.d.length;
++      o.d = o.d.filter(function (x) { return !(x.t === fcmToken && String(x.a) === String(a.id)); });
++      if (o.d.length !== n) admPushWrite_(o);
++    } finally { lock.releaseLock(); }
++    return { ok: true };
++  });
++}
++/** 관리자 화면: 받을 알림 종류 · 밤 시간 저장 (내 것만) */
++function adm_pushSet(token, set) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    set = set || {};
++    const lock = scriptLock_(); lock.waitLock(20000);
++    try {
++      const o = admPushRead_(), c = admPushCfgOf_(o, a.id), off = {};
++      ADMP.KINDS.forEach(function (x) {
++        const v = set.on && Object.prototype.hasOwnProperty.call(set.on, x.k) ? !!set.on[x.k] : !c.off[x.k];
++        if (!v) off[x.k] = 1;
++      });
++      o.c[String(a.id)] = { off: off, night: set.night === undefined ? c.night : (set.night ? 1 : 0) };
++      admPushWrite_(o);
++    } finally { lock.releaseLock(); }
++    return { ok: true };
++  });
++}
++/** 관리자 화면: 내 폰들로 시험 알림 (바로 보내고 결과를 바로 알려 줌) */
++function adm_pushTest(token) {
++  return run_(function () {
++    const a = requireAdmin_(token), o = admPushRead_(), cfg = pmPushCfg_();
++    if (!cfg.sa) return { ok: false, msg: '알림 서버 설정이 없습니다.' };
++    const mine = o.d.filter(function (x) { return String(x.a) === String(a.id) && admPushSessOk_(x.s, a); });
++    if (!mine.length) return { ok: false, msg: '이 계정에 알림 받을 폰이 없습니다. 러너 관리자 앱에서 로그인해 주세요.' };
++    const res = admPushFetch_(mine, { kind: 'test', title: '🔔 시험 알림', body: '러너 관리자 앱 알림이 잘 옵니다.', view: '', pri: '' });
++    const ok = res.filter(function (x) { return x.code === 200; }).length;
++    admPushBook_(mine.map(function (x) { return x.t; }), res);
++    return { ok: true, sent: ok, n: mine.length };
++  });
++}
++/** FCM 요청 묶음 (kind test 가 아니면 저장이 끝난 뒤 서버가 보냄 → 결과는 pmPushResult_) */
++function admPushFetch_(devs, m) {
++  const cfg = pmPushCfg_();
++  if (!cfg.sa || !devs.length) return [];
++  const at = pmFcmToken_(cfg.sa), url = 'https://fcm.googleapis.com/v1/projects/' + (cfg.sa.project_id || (cfg.web && cfg.web.projectId)) + '/messages:send';
++  const res = UrlFetchApp.fetchAll(devs.map(function (x) {
++    return {
++      url: url, method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + at },
++      payload: JSON.stringify({ message: { token: x.t, data: { title: String(m.title || '').slice(0, 80), body: String(m.body || '').slice(0, 300), jobId: String(m.view || ''), kind: m.kind === 'test' ? 'test' : 'adm_' + m.kind, mid: '', pri: m.pri || '', adm: '1' }, android: { priority: 'HIGH', ttl: '43200s' } } })
++    };
++  }));
++  return res.map(function (x) { try { return { code: x.getResponseCode(), text: x.getContentText(), later: pmPushLaterRes_(x) }; } catch (e) { return { code: 0, text: '' }; } });
++}
++/** 바로 받은 결과(시험 알림): 성공 시각 · 없어진 폰 지우기 */
++function admPushBook_(toks, res) {
++  const okT = {}, dead = {};
++  res.forEach(function (x, i) {
++    if (!toks[i] || x.later) return;
++    if (x.code === 200) okT[toks[i]] = 1;
++    else if (x.code === 404 || (x.code === 400 && /UNREGISTERED|not a valid FCM registration token/i.test(String(x.text || '')))) dead[toks[i]] = 1;
++    else if (x.code === 401) cache_().remove('fcm:at');
++  });
++  if (!Object.keys(okT).length && !Object.keys(dead).length) return;
++  const lock = scriptLock_();
++  if (!lock.tryLock(5000)) return;
++  try {
++    const o = admPushRead_(), now = nowText_();
++    o.d = o.d.filter(function (x) { return !dead[x.t]; });
++    o.d.forEach(function (x) { if (okT[x.t]) x.ok = now; });
++    admPushWrite_(o);
++  } finally { lock.releaseLock(); }
++}
++/** (pmPushResult_ 에서) 저장 뒤 실제로 보낸 결과 중 관리자 폰 → 성공 시각 · 없어진 폰 지우기 */
++function admPushResult_(R) {
++  try {
++    const o = admPushRead_(); if (!o.d.length) return;
++    const mine = {}; o.d.forEach(function (x) { mine[x.t] = 1; });
++    const L = (R || []).filter(function (x) { return x && mine[x.token]; });
++    if (L.length) admPushBook_(L.map(function (x) { return x.token; }), L.map(function (x) { return { code: x.code, text: x.text }; }));
++  } catch (e) { softFail_('관리자 알림 결과 정리 실패', e); }
++}
++/** 로그아웃: 그 로그인에 묶인 폰을 지움 */
++function admPushDropSess_(token) {
++  try {
++    const th = tokenHash_(token), o = admPushRead_(), n = o.d.length;
++    o.d = o.d.filter(function (x) { return x.s !== th; });
++    if (o.d.length !== n) admPushWrite_(o);
++  } catch (e) { softFail_('관리자 알림 폰 지우기 실패', e); }
++}
++function admPushNight_() {
++  const h = Number(Utilities.formatDate(new Date(), CFG.TZ, 'H'));
++  return ADMP.NIGHT.from > ADMP.NIGHT.to ? (h >= ADMP.NIGHT.from || h < ADMP.NIGHT.to) : (h >= ADMP.NIGHT.from && h < ADMP.NIGHT.to);
++}
++/**
++ * 관리자에게 알림 (실패해도 하던 일은 그대로 · 조용히 넘어감)
++ *  kind = ADMP.KINDS 의 k · urgent = 급한 알림 · 같은 알림은 10분 안에 한 번 (key)
++ */
++function admPush_(kind, title, body, urgent, key) {
++  try {
++    const K = admPushKind_(kind); if (!K) return 0;
++    const o = admPushRead_(); if (!o.d.length) return 0;
++    if (key) { const ck = 'admp:' + kind + ':' + String(key).slice(0, 120); if (cache_().get(ck)) return 0; cache_().put(ck, '1', 600); }
++    const night = admPushNight_(), aOk = {};
++    const devs = o.d.filter(function (x) {
++      if (!(String(x.a) in aOk)) { const a = adminInfo_(String(x.a)); aOk[String(x.a)] = a && a.status === AST.ACTIVE ? a : null; }
++      const a = aOk[String(x.a)];
++      if (!a || admPushCfgOf_(o, a.id).off[kind]) return false;
++      return admPushSessOk_(x.s, a);
++    });
++    if (!devs.length) return 0;
++    const byA = {}; devs.forEach(function (x) { byA[x.a] = admPushCfgOf_(o, x.a).night; });
++    const hi = devs.filter(function (x) { return urgent || !(night && byA[x.a]); }), lo = devs.filter(function (x) { return hi.indexOf(x) < 0; });
++    let n = 0;
++    if (hi.length) n += admPushFetch_(hi, { kind: kind, title: title, body: body, view: K.view, pri: urgent ? 'hi' : '' }).length;
++    if (lo.length) n += admPushFetch_(lo, { kind: kind, title: title, body: body, view: K.view, pri: 'lo' }).length;
++    return n;
++  } catch (e) { softFail_('관리자 휴대폰 알림 실패', e); return 0; }
++}
++
++// ── 알림을 만드는 곳 ──
++/** 품앗이: 러너 · 사무실 등록 일감에 기사가 지원 · 취소 · 확정 / 지원자 없음 (pmAfter_ 에서) */
++const ADMP_PM = { apply: 0, cancel: 0, cancelOk: 1, offerCancel: 1, offerNo: 0, offerOk: 0, autoOk: 0, nobody: 1 };
++function admPushPm_(list) {
++  try {
++    const seen = {};
++    (list || []).forEach(function (a) {
++      if (!a || !Object.prototype.hasOwnProperty.call(ADMP_PM, a.kind) || !a.jobId) return;
++      let j = null; try { j = pmJobById_(a.jobId); } catch (e) { j = null; }
++      if (!j) return;
++      const office = !!j.byOffice || !str_(j.posterId) || str_(j.posterId) === PM_RUNNER_ID;
++      if (!office && a.kind !== 'nobody') return; // 기사끼리 맡긴 일감은 맡긴 기사가 처리 (지원자 없음만 사무실도)
++      const k = a.kind === 'nobody' ? 'nobody|' + a.jobId : a.kind + '|' + a.jobId + '|' + (a.w || '');
++      if (seen[k]) return; seen[k] = 1;
++      let urgent = !!ADMP_PM[a.kind];
++      if (urgent && a.kind !== 'nobody') { const lim = ymd_(addDays_(parseYmd_(todayText_()), 1)); urgent = !!j.date && pmDate_(j.date) <= lim; } // 확정 취소는 오늘 · 내일 배차일만 급함
++      const title = a.kind === 'nobody' ? '⚠ 품앗이 지원자 없음' : String(a.title || '품앗이');
++      admPush_('pm', title, String(a.text || ''), urgent, k);
++    });
++  } catch (e) { softFail_('관리자 품앗이 알림 실패', e); }
++}
++/** 마감보고: 기사가 협업 · 물량조율 줄을 새로 올리거나 바꿈 (api_eodSave 끝에서) */
++function admPushEod_(name, n) {
++  if (!(n > 0)) return;
++  admPush_('eod', '📋 마감보고 처리 대기 ' + n + '줄', str_(name) + ' 기사님이 협업 · 물량조율을 올렸습니다. 일일 마감보고에서 확인해 주세요.', true, '');
++}
++/** 자료 제출 · 배번호 서류 (api_docUp 끝에서) */
++function admPushDoc_(o, name) {
++  if (!o) return;
++  const bib = !!o.bibId;
++  admPush_(bib ? 'bib' : 'doc', bib ? '🔢 배번호 서류 제출' : '📄 자료 제출', str_(name) + ' 기사님이 ' + str_(o.type) + '를 올렸습니다. 확인해 주세요.', false, '');
++}
++/** 새 기사 가입 신청 (api_signup 끝에서) */
++function admPushJoin_(name) {
++  admPush_('join', '🙋 새 기사 가입 신청', str_(name) + ' 님이 가입을 신청했습니다. 기사 명단에서 승인해 주세요.', false, '');
++}
+diff --git a/src/Admin.html b/src/Admin.html
+index 83cf666..fea2468 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -870,6 +870,11 @@
+     body.print-report .rp-grid { grid-template-columns: 1fr 1fr; }
+   }
+   /* 모달 */
++  .an-st { border-radius: 10px; padding: 9px 12px; margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; } .an-st.ok { background: #e9f7ef; color: #11804a; } .an-st.no { background: #fff4e5; color: #a15c00; } .an-st .btn { margin-top: 6px; }
++  .an-ct { font-size: 13px; color: var(--sub); font-weight: 600; margin: 12px 0 2px; }
++  .an-it { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f0f1f3; cursor: pointer; }
++  .an-it small { display: block; color: var(--sub); font-size: 12px; font-weight: 400; } .an-it input { width: 20px; height: 20px; flex: none; }
++  .an-devs { margin-top: 10px; font-size: 12.5px; color: var(--sub); line-height: 1.6; }
+   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; }
+   .m-box { background: #fff; border-radius: 14px; width: min(420px, 100%); padding: 20px; }
+   .m-x { display: none; }
+@@ -2585,7 +2590,7 @@
+         <a data-view="settle" data-st-go="pnlcfg">매입·매출 설정</a>
+       </div></div>
+     </nav>
+-    <div class="me"><button type="button" class="ainst hidden" id="aInst" title="바탕화면·홈 화면에 관리자 앱 바로가기를 만듭니다">📲 관리자 앱 설치</button><b id="meName">관리자</b><a id="apOpen">비밀번호 변경</a> · <a id="logoutBtn">로그아웃</a><br><a id="uiSw"></a> · <a id="pfOpen">⏱ 속도 측정</a><span id="updNo" title="지금 화면의 프로그램 업데이트 번호"></span></div>
++    <div class="me"><button type="button" class="ainst hidden" id="aInst" title="바탕화면·홈 화면에 관리자 앱 바로가기를 만듭니다">📲 관리자 앱 설치</button><b id="meName">관리자</b><a id="apOpen">비밀번호 변경</a> · <a id="anOpen" class="hidden">🔔 휴대폰 알림</a><span id="anSep" class="hidden"> · </span><a id="logoutBtn">로그아웃</a><br><a id="uiSw"></a> · <a id="pfOpen">⏱ 속도 측정</a><span id="updNo" title="지금 화면의 프로그램 업데이트 번호"></span></div>
+   </aside>
+ 
+   <main>
+@@ -3323,6 +3328,7 @@
+       <button type="button" data-mmc="#uiSw">🖥 PC 화면으로 보기</button>
+       <button type="button" data-mmc="#apOpen">🔑 비밀번호 변경</button>
+       <button type="button" data-mmc="#pfOpen">⏱ 속도 측정</button>
++      <button type="button" data-mmc="#anOpen" id="anMm" class="hidden">🔔 휴대폰 알림</button>
+       <button type="button" data-mmc="#logoutBtn">🚪 로그아웃</button>
+     </div>
+     <div class="mm-me" id="mmMe"></div>
+@@ -3648,6 +3654,30 @@
+   </form>
+ </div>
+ 
++<!-- ───────────── (S765) 러너 관리자 앱: 휴대폰 알림 ───────────── -->
++<div class="modal hidden" id="anModal">
++  <div class="m-box" style="width:min(460px,100%)">
++    <h3>🔔 휴대폰 알림 <small class="sub">러너 관리자 앱</small></h3>
++    <div id="anState" class="an-st"></div>
++    <div class="an-ct">받을 알림 <small class="sub">(나만 · 다른 관리자는 따로 정함)</small></div>
++    <div id="anKinds"></div>
++    <div class="an-ct">밤 시간</div>
++    <label class="an-it"><span><b id="anNightT">밤 10시 ~ 아침 7시</b><small>급한 알림만 소리 · 나머지는 소리 없이 알림만</small></span><input type="checkbox" id="anNight"></label>
++    <div class="an-ct an-app hidden">이 폰</div>
++    <label class="an-it an-app hidden"><span><b>🔒 앱 잠금</b><small>앱을 열 때 지문 · 화면 잠금으로 확인 (5분 넘게 나갔다 돌아올 때도)</small></span><input type="checkbox" id="anLock"></label>
++    <div id="anDevs" class="an-devs"></div>
++    <div class="m-actions"><button type="button" class="btn ghost" id="anTest">시험 알림 보내기</button><button type="button" class="btn" id="anClose">닫기</button></div>
++  </div>
++</div>
++<!-- (S765) 러너 관리자 앱: 새 버전 -->
++<div class="modal hidden" id="anUpd">
++  <div class="m-box" style="width:min(380px,100%)">
++    <h3>📲 새 버전이 나왔습니다</h3>
++    <p id="anUpdT" style="margin:0 0 12px;line-height:1.6"></p>
++    <div class="m-actions"><button type="button" class="btn ghost" id="anUpdNo">나중에</button><button type="button" class="btn" id="anUpdGo">받기</button></div>
++  </div>
++</div>
++
+ <!-- ───────────── 관리자 본인 비밀번호 변경 ───────────── -->
+ <div class="modal hidden" id="apModal">
+   <form class="m-box" id="apForm" novalidate>
+@@ -4453,6 +4483,7 @@
+   // ───── 관리자 앱 설치 (깃허브 페이지에서 열렸을 때만) ─────
+   // PC 크롬·엣지 / 안드로이드: 설치 창 / 아이폰·아이패드: 사파리 '공유 → 홈 화면에 추가' 안내
+   (function adminInstaller() {
++    if (/RunnerAdmin\//.test(navigator.userAgent || '')) return; // (S765) 러너 관리자 앱 안: 설치 버튼 없음
+     const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+     // 설치했다고 본 기기 (S32): 설치한 앱으로 한 번이라도 열었거나 설치 완료 신호를 받은 기기 → 브라우저로 열어도 설치 버튼을 안 보임
+     //   (안드로이드는 설치 앱과 브라우저가 기억을 같이 씀 · 다시 설치 창 신호가 오면 = 지운 것 → 다시 보임)
+@@ -4548,6 +4579,7 @@
+     setTimeout(() => { try { clsBadgeLoad(); } catch (e) { /* (S720) 본사 메일 새 메일 수 */ } }, 2500);
+     try { if (document.documentElement.classList.contains('m')) $('#q').placeholder = '이름 · 아이디 · 연락처 · 차량'; } catch (e) { /* 무시 */ }
+     setTimeout(() => { try { liveStart(); } catch (e) {} }, 3000); // 실시간 갱신 구독 (Firestore pub/meta)
++    if (AN.nat) setTimeout(() => { anSync().then(() => anOpenView()).catch(() => {}); anUpdCheck(); }, 1200); // (S765) 러너 관리자 앱: 알림 등록 · 알림 눌러 연 화면 · 새 버전
+     // 새로고침하면 보던 메뉴 그대로 (이 창을 닫으면 잊음)
+     // (S621) 네이버 로그인에서 돌아옴 (?code=…&state=nc…) → 주소에서 지우고 카페 모집광고 화면에서 이어 받기
+     try { const q = new URLSearchParams(location.search), st = q.get('state') || ''; if (/^nc[0-9a-f]{20}$/.test(st) && (q.get('code') || q.get('error'))) { sessionStorage.setItem('runner.ncCb', JSON.stringify({ code: q.get('code') || '', state: st, err: q.get('error_description') || q.get('error') || '' })); sessionStorage.setItem('runner.admView', 'cafead'); history.replaceState(null, '', location.pathname + location.hash); } } catch (e) { /* 무시 */ }
+@@ -4596,8 +4628,111 @@
+   $('#logoutBtn').addEventListener('click', () => {
+     const t = store.get(); store.del(); showLogin(); fsSignOut();
+     if (t) call('adm_logout', t).catch(() => {});
++    try { if (AN.nat) natA('reg', null); } catch (e) { /* 무시 */ }
+   });
+ 
++  // ───── (S765) 러너 관리자 앱 (안드로이드 APK): 앱 알림 등록 · 내 알림 설정 · 알림 눌러 열기 · 새 버전 ─────
++  //  앱 안에서만 window.RunnerApp (러너 주소 · 맨 위 화면) · UA 「RunnerAdmin/버전」 — 로그인 · 권한은 웹과 같음 (앱은 화면만 띄움)
++  const AN = { nat: false, q: {}, n: 0, st: null, reged: '', me: null };
++  try { AN.nat = !!window.RunnerApp && /RunnerAdmin\//.test(navigator.userAgent || '') && typeof window.RunnerApp.postMessage === 'function'; } catch (e) { AN.nat = false; }
++  AN.ver = ((navigator.userAgent || '').match(/RunnerAdmin\/([\d.]+)/) || [])[1] || '';
++  function natA(c, a) {
++    return new Promise((res) => {
++      if (!AN.nat) return res(null);
++      const id = 'a' + (++AN.n), tm = setTimeout(() => { delete AN.q[id]; res(null); }, 4000);
++      AN.q[id] = (r) => { clearTimeout(tm); res(r); };
++      try { window.RunnerApp.postMessage(JSON.stringify({ c: c, id: id, a: a || null })); } catch (e) { clearTimeout(tm); delete AN.q[id]; res(null); }
++    });
++  }
++  if (AN.nat) {
++    try {
++      window.RunnerApp.onmessage = (e) => {
++        let m = null; try { m = JSON.parse(e.data); } catch (x) { m = null; } if (!m) return;
++        if (m.id) { const f = AN.q[m.id]; if (f) { delete AN.q[m.id]; f(m.r); } return; }
++        const ev = String(m.ev || '');
++        if (ev === 'open') anOpenView();
++        else if (ev === 'token' || ev === 'resume') { if (store.get()) anSync(); }
++      };
++    } catch (e) { /* 무시 */ }
++    ['#anOpen', '#anSep', '#anMm'].forEach((q) => { const b = $(q); if (b) b.classList.remove('hidden'); });
++  }
++  const AN_VIEW = { pumasi: 1, eod: 1, docs: 1, bib: 1, drivers: 1 };
++  async function anOpenView() {
++    if (!store.get()) return;
++    const v = String((await natA('takeOpen')) || '');
++    if (!AN_VIEW[v]) return;
++    try { $('#anModal').classList.add('hidden'); navGo(v); } catch (e) { /* 메뉴가 꺼져 있으면 그대로 */ }
++  }
++  /** 앱 상태를 보고 알림이 켜져 있으면 이 폰을 지금 로그인한 계정에 등록 · 꺼졌으면 등록을 지움 */
++  async function anSync() {
++    if (!AN.nat) return;
++    const t = store.get(); if (!t) return;
++    const st = await natA('state'); AN.st = st;
++    if (!st) return anPaint();
++    natA('reg', { tk: t, dv: '', md: String(st.model || '') });
++    const key = t + '|' + (st.tok || '');
++    if (st.tok && st.on) {
++      if (AN.reged !== key) { const r = await call('adm_pushReg', t, st.tok, String(st.model || '')).catch(() => null); if (r && r.ok) AN.reged = key; }
++    } else if (st.tok && AN.reged) { call('adm_pushUnreg', t, st.tok).catch(() => {}); AN.reged = ''; }
++    anPaint();
++  }
++  function anPaint() {
++    const box = $('#anState'); if (!box) return;
++    const st = AN.st;
++    { const lk = !!(AN.nat && st && Object.prototype.hasOwnProperty.call(st, 'lock')); $$('#anModal .an-app').forEach((x) => x.classList.toggle('hidden', !lk)); if (lk) $('#anLock').checked = !!st.lock; }
++    if (!AN.nat) { box.className = 'an-st no'; box.textContent = '휴대폰 알림은 안드로이드 「러너 관리자」 앱에서 받을 수 있습니다.'; return; }
++    if (!st) { box.className = 'an-st no'; box.textContent = '앱 상태를 확인하지 못했습니다. 앱을 다시 열어 주세요.'; return; }
++    if (!st.ready) { box.className = 'an-st no'; box.textContent = '이 앱은 알림 설정이 빠져 있습니다. 새 버전을 받아 주세요.'; return; }
++    if (!st.on) { box.className = 'an-st no'; box.innerHTML = '이 폰의 앱 알림이 꺼져 있습니다.<br><button type="button" class="btn sm" id="anAsk">알림 켜기</button>'; return; }
++    if (!st.tok) { box.className = 'an-st no'; box.textContent = '알림 준비 중입니다. 잠시 뒤 다시 열어 주세요.'; return; }
++    box.className = 'an-st ok'; box.textContent = '✓ 이 폰(' + (st.model || '안드로이드') + ')에서 알림을 받고 있습니다.';
++  }
++  async function anLoad() {
++    const st = AN.st, r = await api('adm_pushMe', st && st.tok ? st.tok : '').catch(() => null);
++    if (!r || !r.ok) return toast((r && r.msg) || '알림 설정을 불러오지 못했습니다.');
++    AN.me = r;
++    $('#anKinds').innerHTML = r.kinds.map((k) => '<label class="an-it"><span><b>' + esc(k.label) + '</b><small>' + esc(k.d) + '</small></span><input type="checkbox" data-ank="' + esc(k.k) + '"' + (k.on ? ' checked' : '') + '></label>').join('');
++    $('#anNight').checked = !!r.night; $('#anNightT').textContent = r.nightText || '';
++    $('#anDevs').innerHTML = r.devs.length ? '알림 받는 폰: ' + r.devs.map((d) => esc(d.m || '안드로이드') + (d.me ? ' (이 폰)' : '') + (d.ok ? ' · 마지막 도착 ' + esc(String(d.ok).slice(5, 16)) : '')).join(' / ') : '이 계정에 알림 받는 폰이 아직 없습니다.';
++  }
++  $('#anOpen').addEventListener('click', async () => {
++    $('#anModal').classList.remove('hidden'); anPaint();
++    if (AN.nat) await anSync();
++    anLoad();
++  });
++  $('#anClose').addEventListener('click', () => $('#anModal').classList.add('hidden'));
++  $('#anModal').addEventListener('click', (e) => { if (e.target.id === 'anAsk') natA('askNotify'); });
++  $('#anModal').addEventListener('change', (e) => {
++    if (e.target.id === 'anLock') { // 앱 잠금 (이 폰만 · 앱이 기억)
++      const want = e.target.checked;
++      natA('lock', { on: want }).then((r) => { if (want && r !== true) { e.target.checked = false; toast('휴대폰에 화면 잠금(지문 · PIN · 패턴)을 먼저 설정해 주세요.'); } else { if (AN.st) AN.st.lock = !!r; toast(r ? '앱 잠금을 켰습니다.' : '앱 잠금을 껐습니다.'); } });
++      return;
++    }
++    const k = e.target.dataset && e.target.dataset.ank, on = {};
++    if (!k && e.target.id !== 'anNight') return;
++    if (k) on[k] = e.target.checked;
++    api('adm_pushSet', k ? { on: on } : { night: e.target.checked }).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); anLoad(); } else toast('저장했습니다.'); }).catch(() => anLoad());
++  });
++  $('#anTest').addEventListener('click', () => {
++    const b = $('#anTest'); b.disabled = true;
++    api('adm_pushTest').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '보내지 못했습니다.'); toast(r.sent ? '시험 알림을 보냈습니다 (' + r.sent + '/' + r.n + '대).' : '보내지 못했습니다. 앱을 다시 열어 주세요.'); anLoad(); }).catch(() => {}).finally(() => { b.disabled = false; });
++  });
++  /** 새 버전: ../download/admin.json { ver, url, must } 과 앱 버전(UA) 비교 → 받기 = 휴대폰 브라우저로 내려받기 */
++  const anVerN = (v) => String(v || '').split('.').map((x) => Number(x) || 0);
++  const anNewer = (a, b) => { const x = anVerN(a), y = anVerN(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
++  async function anUpdCheck() {
++    if (!AN.nat || !AN.ver) return;
++    let j = null; try { const r = await fetch('../download/admin.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) { j = null; }
++    if (!j || !j.ver || !j.url || !/^[\w./-]+\.apk$/.test(String(j.url)) || !anNewer(j.ver, AN.ver)) return;
++    const skipK = 'runner.anUpdSkip', must = !!j.must;
++    try { if (!must && sessionStorage.getItem(skipK) === String(j.ver)) return; } catch (e) { /* 무시 */ }
++    $('#anUpdT').innerHTML = '러너 관리자 <b>' + esc(j.ver) + '</b> (지금 ' + esc(AN.ver) + ')<br>[받기]를 누르고 내려받은 파일을 열어 <b>설치</b>를 누르면 됩니다. 로그인과 설정은 그대로 남습니다.';
++    $('#anUpdNo').classList.toggle('hidden', must);
++    $('#anUpd').classList.remove('hidden');
++    $('#anUpdNo').onclick = () => { try { sessionStorage.setItem(skipK, String(j.ver)); } catch (e) { /* 무시 */ } $('#anUpd').classList.add('hidden'); };
++    $('#anUpdGo').onclick = () => { $('#anUpd').classList.add('hidden'); location.href = new URL('../download/' + String(j.url).replace(/^.*\//, ''), location.href).href; };
++  }
++
+   // ───── 목록 ─────
+   const PF_TAB = '알림못받음'; // (S723)
+   // (S737) 「알림 켜기」 안내: 휴대폰 = 문자 앱 열기(번호 · 문구 넣어서) / PC = 번호 · 문구 복사 → 보낸 때를 서버에 기록
+diff --git a/src/Code.gs b/src/Code.gs
+index 6db7bcb..e5892ef 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1379,6 +1379,7 @@ function api_logout(token) {
+     const th = tokenHash_(token);
+     cache_().remove('ss:' + th);
+     writeByKey_(SH.SESSIONS, 'tokenHash', th, 0, { expiresAt: nowText_() });
++    if (typeof admPushDropSess_ === 'function') admPushDropSess_(token); // (S765) 그 로그인에 묶인 러너 관리자 앱 폰도 지움
+     return { ok: true };
+   });
+ }
+@@ -1458,6 +1459,7 @@ function api_signup(form, files) {
+       lock.releaseLock();
+     }
+     cache_().put(hk, String(Number(cache_().get(hk) || 0) + 1), 3700);
++    if (typeof admPushJoin_ === 'function') admPushJoin_(f.name); // (S765) 러너 관리자 앱 알림
+     return { ok: true, msg: '가입 신청이 완료되었습니다. 관리자 승인 후 로그인할 수 있습니다.' };
+   });
+ }
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index d6678ae..9eabefc 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -354,6 +354,7 @@ function api_docUp(token, id, files, consent) {
+       writeFields_(SH.DREQ, o._row, { files: JSON.stringify(urls), status: DOC_ST.SUB, subAt: now, consentAt: o.sens === 'Y' ? now : '', upAt: now, ver: (Number(o.ver) || 0) + 1, trash: docTrashAdd_(o, old) });
+       if (bapp) { const bf = docBibField_(o); if (bf) { const w = { updatedAt: now }; w[bf] = urls[0]; writeFields_(SH.BIB, bapp._row, w); } } // 배번호 신청서 칸도 새 파일로 (쿠팡 메일 · 배번호 화면)
+       o = readObj_(SH.DREQ, o._row);
++      if (typeof admPushDoc_ === 'function') admPushDoc_(o, d.name); // (S765) 러너 관리자 앱 알림
+     } finally { lock.releaseLock(); }
+     return { ok: true, item: docView_(o) };
+   });
+diff --git a/src/Eod.gs b/src/Eod.gs
+index 2f2702f..454575a 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -196,6 +196,7 @@ function api_eodSave(token, p) {
+         appendObj_(SH.EOD, Object.assign({ id: repId, date: t.date, driverId: u.id, name: str_(me.name), login: str_(me.loginId), at: now, upAt: '', edits: '0' }, fields));
+       }
+       newVer = eodVer_(eodReportOf_(t.date, u.id));
++      if (typeof admPushEod_ === 'function') admPushEod_(me.name, add.length + upd.length); // (S765) 러너 관리자 앱 알림
+     } finally { lock.releaseLock(); }
+     return { ok: true, id: repId, date: t.date, ver: newVer };
+   });
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 3b32dbc..970a0fa 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2135,6 +2135,7 @@ function pmPushLaterRes_(x) { try { const h = x.getHeaders() || {}; return Strin
+ function pmPushResult_(R) {
+   R = (R || []).filter(function (x) { return x && x.token; });
+   if (!R.length) return { sent: 0 };
++  if (typeof admPushResult_ === 'function') admPushResult_(R); // (S765) 관리자 폰 결과 정리
+   const own = {}; readAll_(SH.PPUSH).forEach(function (o) { if (o.token) own[o.token] = String(o.driverId); });
+   return pmPushBook_(R.map(function (x) { return { token: x.token, driverId: x.driverId || own[x.token] || '', mid: x.mid || '' }; }), R);
+ }
+@@ -2333,6 +2334,7 @@ function pmAfter_(out) {
+   let fx = [];
+   if (out && out.sch && out.sch.length) { try { fx = cpFixNote_(out.sch); } catch (e) { softFail_('쿠팡 어드민 다시 반영 기록', e); } } // (S183)
+   pmPushLater_((out || []).concat(fx));
++  if (typeof admPushPm_ === 'function') admPushPm_(out); // (S765) 러너 관리자 앱 알림
+ }
+ 
+ // ───────────────────────── (S183) 쿠팡 어드민 다시 반영 ─────────────────────────

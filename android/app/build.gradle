@@ -6,6 +6,10 @@ def S = new Properties()
 def sf = file('../signing.properties')
 if (sf.exists()) sf.withInputStream { S.load(it) }
 def q = { String k -> '"' + (P.getProperty(k) ?: '').trim() + '"' }
+// (S765) 러너 관리자 앱: 버전 · 주소 · 파이어베이스 앱 ID 는 admin.properties (비어 있으면 app.properties 값)
+def PA = new Properties()
+if (file('../admin.properties').exists()) file('../admin.properties').withInputStream { PA.load(it) }
+def qa = { String k -> '"' + ((PA.getProperty(k) ?: '').trim() ?: (P.getProperty(k) ?: '').trim()) + '"' }
 
 android {
     namespace 'com.runyjh.runner'
@@ -16,7 +20,25 @@ android {
         targetSdk 36
         versionCode Integer.parseInt(P.getProperty('versionCode', '1').trim())
         versionName P.getProperty('versionName', '0.1').trim()
-        ['appUrl', 'appHost', 'appPath', 'fnUrl', 'fnKey', 'fbAppId', 'fbApiKey', 'fbProjectId', 'fbSenderId'].each { buildConfigField 'String', it, q(it) }
+        ['appHost', 'appPath', 'fnUrl', 'fnKey', 'fbApiKey', 'fbProjectId', 'fbSenderId'].each { buildConfigField 'String', it, q(it) }
+    }
+    flavorDimensions = ['who']
+    productFlavors {
+        driver {
+            dimension 'who'
+            buildConfigField 'boolean', 'ADMIN', 'false'
+            buildConfigField 'String', 'appUrl', q('appUrl')
+            buildConfigField 'String', 'fbAppId', q('fbAppId')
+        }
+        admin { // (S765) 러너 관리자 — 따로 깔리는 앱 (관리자 화면만 엶)
+            dimension 'who'
+            applicationIdSuffix '.admin'
+            versionCode = Integer.parseInt((PA.getProperty('versionCode') ?: '1').trim())
+            versionName = (PA.getProperty('versionName') ?: '1.0').trim()
+            buildConfigField 'boolean', 'ADMIN', 'true'
+            buildConfigField 'String', 'appUrl', qa('appUrl')
+            buildConfigField 'String', 'fbAppId', qa('fbAppId')
+        }
     }
     buildFeatures { buildConfig true }
     if (sf.exists()) {

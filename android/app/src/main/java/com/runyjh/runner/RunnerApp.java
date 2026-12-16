@@ -23,6 +23,7 @@ public class RunnerApp extends Application {
     public static final String K_SND = "snd";
     public static volatile String CH_URGENT = "runner_urgent_s1";
     public static volatile String CH_NORMAL = "runner_normal_s1";
+    public static final String CH_QUIET = "runner_quiet_a1"; // (S765) 관리자 앱: 밤 시간 소리 없는 알림
     public static int snd(Context c) { int k = prefs(c).getInt(K_SND, 1); return k >= 1 && k <= SND_N ? k : 1; }
     public static void setSnd(Context c, int k) { if (k < 1 || k > SND_N) return; prefs(c).edit().putInt(K_SND, k).apply(); makeChannels(c); }
     public static final String PREF = "runner";
@@ -121,7 +122,7 @@ public class RunnerApp extends Application {
         u.setVibrationPattern(new long[]{0, 400, 150, 400, 150, 400});
         u.enableLights(true);
         u.setLightColor(0xFF1B64DA);
-        u.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+        u.setLockscreenVisibility(BuildConfig.ADMIN ? android.app.Notification.VISIBILITY_PRIVATE : android.app.Notification.VISIBILITY_PUBLIC); // (S765) 관리자 앱은 잠금 화면에 내용 가림
         u.setShowBadge(true);
         nm.createNotificationChannel(u);
 
@@ -130,10 +131,18 @@ public class RunnerApp extends Application {
         n.setSound(sound(c, "snd" + k + "_n"), aa);
         n.enableVibration(true);
         n.setVibrationPattern(new long[]{0, 120, 60, 120});
-        n.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+        n.setLockscreenVisibility(BuildConfig.ADMIN ? android.app.Notification.VISIBILITY_PRIVATE : android.app.Notification.VISIBILITY_PUBLIC);
         n.setShowBadge(true);
         nm.createNotificationChannel(n);
+        if (BuildConfig.ADMIN) {
+            NotificationChannel q = new NotificationChannel(CH_QUIET, c.getString(R.string.ch_quiet), NotificationManager.IMPORTANCE_LOW);
+            q.setDescription(c.getString(R.string.ch_quiet_d));
+            q.setSound(null, null);
+            q.enableVibration(false);
+            q.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
+            nm.createNotificationChannel(q);
+        }
         CH_URGENT = cu; CH_NORMAL = cn;
-        try { for (NotificationChannel o : nm.getNotificationChannels()) { String id = o.getId(); if (id != null && id.startsWith("runner_") && !id.equals(CH_URGENT) && !id.equals(CH_NORMAL)) nm.deleteNotificationChannel(id); } } catch (Exception e) { /* 무시 */ } // 소리를 바꾸면 칸 번호를 올림 → 예전 칸은 지움
+        try { for (NotificationChannel o : nm.getNotificationChannels()) { String id = o.getId(); if (id != null && id.startsWith("runner_") && !id.equals(CH_URGENT) && !id.equals(CH_NORMAL) && !(BuildConfig.ADMIN && id.equals(CH_QUIET))) nm.deleteNotificationChannel(id); } } catch (Exception e) { /* 무시 */ } // 소리를 바꾸면 칸 번호를 올림 → 예전 칸은 지움
     }
 }

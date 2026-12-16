@@ -42,6 +42,7 @@ final class Net {
         Runnable job = () -> {
             try {
                 JSONObject r = new JSONObject(reg);
+                if (BuildConfig.ADMIN) { post("adm_pushReg", new JSONArray().put(r.optString("tk")).put(token).put(r.optString("md")), 5000); return; } // (S765) 러너 관리자 앱
                 JSONArray a = new JSONArray().put(r.optString("tk")).put(token).put("안드로이드 러너앱").put(r.optString("dv")).put(r.optString("md"));
                 post("api_pmPushSave", a, 5000);
             } catch (Exception e) { /* 무시 */ }
