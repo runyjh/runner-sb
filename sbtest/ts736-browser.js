@@ -39,6 +39,12 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.waitForSelector('#alPush[data-d="' + miss + '"] [data-pfmsg]', { timeout: 20000 });
   const at = await p.$eval('#alPush', (x) => ({ b: (x.querySelector('[data-pfmsg]') || {}).textContent, g: (x.querySelector('.pf-g') || {}).textContent }));
   ok(at.b === '✉ 알림 켜기 안내 복사' && at.g === '오늘 안내', '9 알림 기록 화면에도 안내 단추 · 오늘 안내 ' + JSON.stringify(at));
+  const c0 = await p.evaluate(() => window.__clip.length);
+  await p.click('#alPush [data-pfmsg]'); await p.waitForTimeout(400);
+  const armT = await p.$eval('#alPush [data-pfmsg]', (x) => x.textContent), c1 = await p.evaluate(() => window.__clip.length);
+  ok(armT === '한 번 더 누르면 다시' && c1 === c0, '11 오늘 이미 안내 → 확인창 없이 「한 번 더」 (복사 안 함) ' + armT);
+  await p.click('#alPush [data-pfmsg]'); await p.waitForTimeout(1500);
+  ok((await p.evaluate(() => window.__clip.length)) === c0 + 1, '12 한 번 더 누르면 다시 복사 · 기록');
   if (process.env.SHOT) { await p.$eval('.nav a[data-view="drivers"]', (a) => a.click()); await p.waitForTimeout(800); await (await p.$('#view-drivers')).screenshot({ path: process.env.SHOT }); }
   ok(!errs.length, '10 화면 오류 없음 ' + errs.join(' / '));
   await b.close();

@@ -19387,7 +19387,7 @@ function adm_pushGuide(token, driverId, force) {
       // 속성 한 칸 크기 한도(UTF-8 바이트): 넘으면 오래된 것부터 뺌
       const bytes = function (t) { return unescape(encodeURIComponent(t)).length; };
       let txt = JSON.stringify(G);
-      if (bytes(txt) > PGUIDE.MAX_BYTES) { const ks = Object.keys(G).sort(function (x, y) { return String(G[x].at).localeCompare(String(G[y].at)); }); while (bytes(txt) > PGUIDE.MAX_BYTES && ks.length > 1) { const k = ks.shift(); if (k !== driverId) delete G[k]; txt = JSON.stringify(G); } }
+      if (bytes(txt) > PGUIDE.MAX_BYTES) { const ks = Object.keys(G).filter(function (k) { return k !== driverId; }).sort(function (x, y) { return String(G[x].at).localeCompare(String(G[y].at)); }); while (bytes(txt) > PGUIDE.MAX_BYTES && ks.length) { delete G[ks.shift()]; txt = JSON.stringify(G); } }
       PropertiesService.getScriptProperties().setProperty(PGUIDE.PROP, txt); _props = null;
       return { ok: true, at: now, by: G[driverId].by, prev: prev };
     } finally { lock.releaseLock(); }
