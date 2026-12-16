@@ -19217,18 +19217,24 @@ function pushFlagMap_(ids) {
   let po = {}; try { po = typeof pushOffMap_ === 'function' ? pushOffMap_(ids) : {}; } catch (e) { po = {}; softFail_('알림 꺼짐 상태 읽기 실패', e); }
   const POW = { ask: '알림 안 켬', denied: '알림 거부함', ios: '아이폰 미설치', nosup: '알림 지원 안 됨' };
   ids.forEach(function (id) { const x = po[id]; if (x) out[id] = { k: 'off', t: !x.has ? '등록된 기기 없음' : (POW[x.s] || '알림 꺼짐') }; });
-  const lim = Date.now() - PFLAG.WAIT_MS, by = {};
-  readAll_(SH.PLOG).forEach(function (o) {
-    const d = String(o.driverId || ''); if (!want[d] || out[d] || o.why || str_(o.res) === '안 보냄') return;
-    const ms = toMs_(o.at); if (!ms || ms > lim) return;
-    (by[d] = by[d] || []).push({ ms: ms, res: str_(o.res), got: !!(str_(o.rcv) || str_(o.clk)) });
-  });
-  Object.keys(by).forEach(function (d) {
-    const L = by[d].sort(function (a, b) { return b.ms - a.ms; });
-    const fail = function (r) { const m = r.res.match(/^성공 (\d+)/); return !!m && Number(m[1]) === 0 && !r.got; };
-    if (L.length >= PFLAG.FAIL && L.slice(0, PFLAG.FAIL).every(fail)) { out[d] = { k: 'off', t: '최근 ' + PFLAG.FAIL + '건 연속 실패' }; return; }
-    if (L.length >= PFLAG.MISS && L.slice(0, PFLAG.MISS).every(function (r) { return !r.got; })) out[d] = { k: 'miss', t: '최근 ' + PFLAG.MISS + '건 폰 도착 없음' };
-  });
+  // (S723-2 검토) 기기를 새로 등록하기 전 기록은 셈에서 뺌 · 기록 읽기가 실패해도 위에서 정한 것은 그대로 돌려줌
+  try {
+    const reg = {}; readAll_(SH.PPUSH).forEach(function (t) { const k = String(t.driverId || ''), ms = toMs_(t.createdAt) || 0; if (want[k] && t.token && ms > (reg[k] || 0)) reg[k] = ms; });
+    const lim = Date.now() - PFLAG.WAIT_MS, by = {};
+    readAll_(SH.PLOG).forEach(function (o) {
+      const d = String(o.driverId || ''); if (!want[d] || out[d] || o.why || str_(o.res) === '안 보냄') return;
+      const ms = toMs_(o.at); if (!ms || ms < (reg[d] || 0)) return;
+      (by[d] = by[d] || []).push({ ms: ms, row: o._row || 0, res: str_(o.res), got: !!(str_(o.rcv) || str_(o.clk)) });
+    });
+    Object.keys(by).forEach(function (d) {
+      const L = by[d].sort(function (a, b) { return (b.ms - a.ms) || (b.row - a.row); });
+      const fail = function (r) { const m = r.res.match(/^성공 (\d+)/); return !!m && Number(m[1]) === 0 && !r.got; };
+      // 연속 실패는 바로 (알림 서버 결과는 보낼 때 정해짐) · 미도착은 보낸 지 1시간 지난 것만 기다림 (그 안에 이미 도착한 것은 셈 → 방금 받았으면 풀림)
+      if (L.length >= PFLAG.FAIL && L.slice(0, PFLAG.FAIL).every(fail)) { out[d] = { k: 'off', t: '최근 ' + PFLAG.FAIL + '건 연속 실패' }; return; }
+      const M = L.filter(function (r) { return r.ms <= lim || r.got; });
+      if (M.length >= PFLAG.MISS && M.slice(0, PFLAG.MISS).every(function (r) { return !r.got; })) out[d] = { k: 'miss', t: '최근 ' + PFLAG.MISS + '건 폰 도착 없음' };
+    });
+  } catch (e) { softFail_('알림 기록 읽기 실패', e); }
   return out;
 }
 function pmLogCleanup_() {

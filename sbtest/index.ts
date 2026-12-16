@@ -6,7 +6,7 @@
 import postgres from 'npm:postgres@3.4.7';
 
 const ENGINE_URL = 'https://runyjh.github.io/runner-sb/engine.js';
-const ENGINE_SHA256 = '828960980e84039165153eb0d874d29696f6cd014717e136944be6e39fe061bf';
+const ENGINE_SHA256 = 'ef972e3e844a7e5f87f30f2773a0f009e6921aba5f9387ec5e5dfd433c212859';
 const ENGINE_OLD: string[] = ["b4973ddec4023ba40849c419066e46c7c4d01ebb1cf1e7eacb1b43eadf66ccc7"]; // 올리는 동안 잠깐 같이 받아 주는 이전 묶음 지문
 const ORIGINS = ['https://runyjh.github.io'];
 const SB_URL = Deno.env.get('SUPABASE_URL')!, ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
