@@ -25251,7 +25251,7 @@ function stlTmpP1Hit_(o, D) {
   const eq = function (p) { return p && Number(normMoney_(p.p1) || 0) === pr; };
   const rs = str_(o.routes).toUpperCase().replace(/\s+/g, '').split(',').filter(Boolean);
   const me = (D && D.byId && D.byId[o.driverId]) || driverById_(o.driverId) || {};
-  const home = me.schCampId && byId[me.schCampId] ? byId[me.schCampId] : null;
+  const home = me.schCampId && byId[me.schCampId] ? byId[me.schCampId] : (me.schCamp ? m.camps.filter(function (c) { return c.name === me.schCamp; })[0] || null : null); // (S745-2) 캠프 ID 없이 이름만 있는 기사도
   if (rs.length) {
     const idx = stlPriceIndex_();
     for (let i = 0; i < rs.length; i++) {

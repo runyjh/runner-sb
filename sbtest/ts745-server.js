@@ -56,6 +56,9 @@ try {
   out.tmpHit = stlTmpP1Hit_({ driverId: drv.id, price: '1000', routes: '951A' }, D);
   out.tmpCamp = stlTmpP1Hit_({ driverId: drv.id, price: '1100', routes: stlShort_(cB.name) + '|951A' }, D);
   out.tmpAll = stlTmpP1Hit_({ driverId: drv.id, price: '1000', routes: '' }, D);
+  writeFields_(SH.DRIVERS, drv._row, { schCampId: '' }); forgetDriver_(drv);
+  out.tmpName = stlTmpP1Hit_({ driverId: drv.id, price: '1000', routes: '' }, stlDrivers_()); // (S745-2) 캠프 이름만 있는 기사
+  writeFields_(SH.DRIVERS, drv._row, { schCampId: cA.id }); forgetDriver_(drv);
   out.tmpOk = stlTmpP1Hit_({ driverId: drv.id, price: '990', routes: '951A' }, D);
   out.tmpSave = (function () { var r = adm_stlTableSave('t', 'tmp', '', stlRead_('stl_tmp').map(function (r) { return { name: r.name, driverId: r.driverId, from: r.from, to: r.to, price: r.price, routes: r.routes, memo: r.memo }; }).concat([{ name: drv.name, driverId: drv.id, from: '2026-12-01', to: '2026-12-31', price: '1000', routes: '951A' }])); return r && r.ok === false ? String(r.msg) : 'saved'; })();
   // 정산서
@@ -88,6 +91,7 @@ JSON.stringify(out);`);
   ok(/951A/.test(a.tmpHit), '일시단가 = 그 노선 원청 → 걸림: ' + a.tmpHit);
   ok(/951A/.test(a.tmpCamp), '캠프|노선 으로 적은 것도: ' + a.tmpCamp);
   ok(/951A/.test(a.tmpAll), '노선을 비우면 소속 캠프 노선 전체: ' + a.tmpAll);
+  ok(/951A/.test(a.tmpName), '(S745-2) 캠프 ID 없이 이름만 있는 기사도: ' + a.tmpName);
   ok(a.tmpOk === '', '다른 금액은 통과');
   ok(/원청단가와 같습니다/.test(a.tmpSave), '일시단가 표 저장도 막음: ' + a.tmpSave.slice(0, 80));
   ok(JSON.stringify(a.slip) === '[true,false,true,true]', '원청 정산서 판별 ' + JSON.stringify(a.slip));
