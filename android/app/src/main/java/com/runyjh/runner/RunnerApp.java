@@ -18,8 +18,8 @@ import com.google.firebase.messaging.FirebaseMessaging;
  * 채널 소리는 처음 만들 때만 정해진다 → 소리를 바꾸려면 채널 번호(_v1)를 올린다.
  */
 public class RunnerApp extends Application {
-    public static final String CH_URGENT = "runner_urgent_v4";
-    public static final String CH_NORMAL = "runner_normal_v4";
+    public static final String CH_URGENT = "runner_urgent_v5";
+    public static final String CH_NORMAL = "runner_normal_v5";
     public static final String PREF = "runner";
     public static final String K_TOKEN = "fcmToken";
     /** (S760-2) 서버에 등록할 때 쓴 로그인 · 기기 정보 — 앱이 꺼져 있을 때 새 토큰이 오면 앱이 직접 다시 등록 */
