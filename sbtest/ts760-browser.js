@@ -92,7 +92,7 @@ JSON.stringify(out);`);
   const cx = await b.newContext({ viewport: { width: 390, height: 844 } });
   const cq = await cx.newPage();
   const txt = await cq.goto('http://127.0.0.1:8765/runner-sb/index.html').then(() => cq.content());
-  ok(/러너 앱으로 열어 주세요/.test(txt) && /intent:\/\/open#Intent;scheme=runnerapp;package=com\.runyjh\.runner;end/.test(txt) && /r\.app && !PG\.st/.test(txt), '20 짝인 브라우저에는 러너 앱으로 넘기는 창 (코드 확인)');
+  ok(/러너 앱으로 열어 주세요/.test(txt) && txt.includes('intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=') && txt.includes('r.app && !pushApp && !PG.st') && txt.includes('api_pmPushUnpair') && txt.includes('r.ptGone && !pushBusy && !pushApp'), '20 짝인 브라우저에는 러너 앱으로 넘기는 창 · 앱이 없으면 돌아와 짝 풀기 · 되풀이 등록 안 함 (코드 확인)');
   await cx.close();
   await b.close();
 })();

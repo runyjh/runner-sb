@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
         final boolean edge = Build.VERSION.SDK_INT >= 30; // (S760-2 · S760-3) 안드로이드 11 이상만 화면 끝까지 → 상태바 · 아래 막대 · 키보드만큼 직접 비움 (8~10 은 예전 방식 그대로)
         if (edge) {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            if (Build.VERSION.SDK_INT < 35) { getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT); getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT); } // (S760-4) 11~14 는 막대가 저절로 투명해지지 않음
             try { androidx.core.view.WindowInsetsControllerCompat ic = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); ic.setAppearanceLightStatusBars(true); ic.setAppearanceLightNavigationBars(true); } catch (Exception e) { /* 무시 */ }
         }
         FrameLayout root = new FrameLayout(this);
@@ -103,7 +104,7 @@ public class MainActivity extends Activity {
             WebViewCompat.addWebMessageListener(web, "RunnerApp", Collections.singleton("https://" + BuildConfig.appHost), (v, msg, origin, main, proxy) -> onPage(v, msg, main, proxy));
         } else { // (S760-3) 아주 오래된 화면 부품(WebView) → 앱 알림을 못 씀
             try { new android.app.AlertDialog.Builder(this).setTitle("업데이트가 필요합니다").setMessage("플레이스토어에서 「Android 시스템 WebView」와 「Chrome」을 업데이트한 뒤 러너 앱을 다시 열어 주세요.")
-                    .setPositiveButton("업데이트", (d, w) -> openOut(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")))).setNegativeButton("닫기", null).show(); } catch (Exception e) { /* 무시 */ }
+                    .setPositiveButton("업데이트", (d, w) -> openOut(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + wvPkg())))).setNegativeButton("닫기", null).show(); } catch (Exception e) { /* 무시 */ }
         }
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -137,6 +138,10 @@ public class MainActivity extends Activity {
         takeIntent(getIntent()); // (S760-3) 화면을 되살린 경우에도 (같은 알림은 nonce 를 지워 두 번 안 받음)
     }
 
+    private String wvPkg() { try { android.content.pm.PackageInfo p = WebViewCompat.getCurrentWebViewPackage(this); if (p != null && p.packageName != null) return p.packageName; } catch (Exception e) { /* 무시 */ } return "com.google.android.webview"; }
+
+    private static void wipe(File f) { File[] in = f.listFiles(); if (in != null) for (File x : in) wipe(x); f.delete(); }
+
     private static final String OFFLINE = "<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:sans-serif;text-align:center;padding:30vh 20px 0'>"
             + "<p style='font-size:18px'>인터넷 연결을 확인해 주세요</p><button style='font-size:17px;padding:12px 28px;border:0;border-radius:10px;background:#1B64DA;color:#fff' onclick=\"location.href='" + BuildConfig.appUrl + "'\">다시 시도</button></body>";
 
@@ -166,8 +171,8 @@ public class MainActivity extends Activity {
     static boolean allowed(String url) {
         try {
             Uri u = Uri.parse(url);
-            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || !BuildConfig.appHost.equalsIgnoreCase(u.getHost())) return false;
-            if (u.getUserInfo() != null || (u.getPort() != -1 && u.getPort() != 443)) return false;
+            String au = u.getEncodedAuthority(); // (S760-4) 호스트 칸 전체가 딱 맞아야 (로그인 정보 · 다른 포트 · \\ 섞인 것 안 됨)
+            if (!"https".equalsIgnoreCase(u.getScheme()) || au == null || !(BuildConfig.appHost.equalsIgnoreCase(au) || (BuildConfig.appHost + ":443").equalsIgnoreCase(au))) return false;
             String p = u.getPath(); // %2e 등은 풀린 글자
             if (p == null || !p.startsWith(BuildConfig.appPath) || p.indexOf('\\') >= 0 || p.indexOf('%') >= 0) return false;
             String[] seg = p.substring(BuildConfig.appPath.length()).split("/", -1);
@@ -442,7 +447,7 @@ public class MainActivity extends Activity {
                 File dir = new File(getCacheDir(), "out");
                 if (!dir.exists()) dir.mkdirs();
                 File[] old = dir.listFiles();
-                if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 86400000L) f.delete();
+                if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 86400000L) wipe(f);
                 File sub = new File(dir, String.valueOf(System.currentTimeMillis()));
                 sub.mkdirs();
                 File f = new File(sub, nm);

@@ -79,6 +79,13 @@ call('api_pmPushPair', [TW, tk('APP2')]);
 const v1 = call('api_pmPushSave', [TV, tk('WEB5'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
 rep(v1.ok && !v1.app, '11', '같은 브라우저로 다른 기사가 로그인하면 등록 받음 ' + JSON.stringify(v1));
 rep(mine() === 'tokAP:안드로이드 러너앱', '12', '기사W 는 앱만 ' + mine());
+// (S760-4) 앱이 없는 폰의 브라우저가 짝을 풂 → 다시 등록 받음 · 남의 짝은 못 풂
+const u0 = call('api_pmPushUnpair', [TV, 'devWEBaaaaaa']);
+rep(u0.ok && !!PAIR().devWEBaaaaaa, '12-2', '다른 기사는 이 짝을 못 풂');
+const u1 = call('api_pmPushUnpair', [TW, 'devWEBaaaaaa']);
+call('api_pmPushDel', [TV, tk('WEB5')]);
+const w7 = call('api_pmPushSave', [TW, tk('WEB6'), '안드로이드 크롬', 'devWEBaaaaaa', 'SM-S948N']);
+rep(u1.ok && !PAIR().devWEBaaaaaa && w7.ok && !w7.app && mine() === 'tokAP:안드로이드 러너앱,tokWE:안드로이드 크롬', '12-3', '짝을 풀면 브라우저 등록을 다시 받음 (앱 등록은 그대로) ' + mine());
 SENT.length = 0;
 J("pmPushSend_([{ driverId: '" + DW + "', title: 't', text: 'x', jobId: '', kind: 'slip' }])");
 const sa = SENT.filter((x) => /^tokAPP2/.test(x.token))[0];

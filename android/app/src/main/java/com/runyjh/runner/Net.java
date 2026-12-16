@@ -43,7 +43,7 @@ final class Net {
             try {
                 JSONObject r = new JSONObject(reg);
                 JSONArray a = new JSONArray().put(r.optString("tk")).put(token).put("안드로이드 러너앱").put(r.optString("dv")).put(r.optString("md"));
-                post("api_pmPushSave", a, 8000);
+                post("api_pmPushSave", a, 5000);
             } catch (Exception e) { /* 무시 */ }
         };
         if (here) job.run(); else new Thread(job).start();
