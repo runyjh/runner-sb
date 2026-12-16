@@ -45,7 +45,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const dragAt = async (sel, hsel) => {
     const pt = await p.evaluate(([sel, hsel]) => { const bx = document.querySelector(sel); if (!bx) return null; const r = bx.getBoundingClientRect(), h = hsel ? bx.querySelector(hsel) : null, hr = h ? h.getBoundingClientRect() : { top: r.top, bottom: r.top + 40, left: r.left, right: r.right };
       const bad = 'button, a, input, select, textarea, label, summary, table, img';
-      for (let y = hr.top + 4; y < hr.bottom - 2; y += 5) for (let x = hr.left + 8; x < hr.right - 8; x += 12) { const e = document.elementFromPoint(x, y); if (e && bx.contains(e) && !e.closest(bad) && getComputedStyle(e).cursor !== 'pointer') return { x, y, l: r.left, t: r.top }; }
+      for (let y = hr.top + 9; /* (S729) 맨 위 6px 는 크기 바꾸기 자리 */ y < hr.bottom - 2; y += 5) for (let x = hr.left + 8; x < hr.right - 8; x += 12) { const e = document.elementFromPoint(x, y); if (e && bx.contains(e) && !e.closest(bad) && getComputedStyle(e).cursor !== 'pointer') return { x, y, l: r.left, t: r.top }; }
       return { nopoint: 1 }; }, [sel, hsel]);
     if (!pt || pt.nopoint) return pt ? '잡을 자리 없음' : '창 없음';
     await p.mouse.move(pt.x, pt.y); await p.mouse.down(); await p.mouse.move(pt.x - 40, pt.y + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(80);
