@@ -1,0 +1,59 @@
+diff --git a/src/Index.html b/src/Index.html
+index de52738..f21048b 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2110,7 +2110,7 @@
+     api('api_pmList', tok, { onlyAvail: true, q: '' }).then((r) => { if (store.get(TOKEN) !== tok || !r || !r.ok) return; hmAbleN = (r.jobs || []).filter((j) => !j.mine).length; hmAblePaint(); }).catch(() => {}).finally(() => { hmAbleBusy = false; if (hmAbleAgain) { hmAbleAgain = false; hmAble(true); } }); // 서버 「지원 가능만」 결과 수 그대로
+   }
+   if (document.getElementById('hmPmS')) { document.getElementById('hmPmS').addEventListener('click', (e) => { if (!e.currentTarget.classList.contains('able')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); });
+-    document.getElementById('hmPmS').addEventListener('keydown', (e) => { if (!e.currentTarget.classList.contains('able') || e.repeat || e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'Enter' && e.key !== ' ')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); }); } // (S724) Enter · Space
++    document.getElementById('hmPmS').addEventListener('keydown', (e) => { if (!e.currentTarget.classList.contains('able') || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'Enter' && e.key !== ' ')) return; e.stopPropagation(); e.preventDefault(); openPumasi('home'); }); } // (S724) Enter · Space
+   function hmStat(r, tm) {
+     const myIds = schIdsOf(r);
+     let work = 0, off = 0;
+@@ -4038,10 +4038,12 @@
+   const pmUrgWord = (date) => { const u = (x) => { const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(x || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; }, n = Math.round((u(date) - u(new Date(Date.now() + 9 * 3600000).toISOString())) / 86400000); return n > 1 ? '임박' : '당일'; }; // (S724-2) 날짜 글자를 직접 나눠 계산 // (S724) 일감 날짜가 모레 이후면 「임박」
+   const pmPr = (j) => (j && Number(j.urg) > 0 && Number(j.price) > 0 ? '<i class="pm-urg pm-day">' + pmUrgWord(j.date) + '</i>' + won(Number(j.price) + Number(j.urg)) : escH(won(j && j.price))); // (S724-2) 숫자 아닌 단가는 글자로만
+   // 묶음 카드: 코드마다 합계를 먼저 셈 · 모두 같으면 하나로 · 다르면 대표 단가 + 「일부 당일 최대」 (S690 검토: 다른 코드 할증을 대표 단가에 더하던 것)
+-  const pmPrG = (js, j0) => { // (S724-2) 묶음 금액: 모든 일감의 실제 금액 범위 · 단가가 숫자가 아닌 일감이 있으면 첫 단가 + 「등」 · 할증 이름은 섞이면 둘 다
+-    const u = js.filter((j) => Number(j.urg) > 0 && Number(j.price) > 0), tot = js.map((j) => Number(j.price) > 0 ? Number(j.price) + (Number(j.urg) > 0 ? Number(j.urg) : 0) : NaN), num = tot.filter((x) => isFinite(x));
++  const pmPrG = (js, j0) => { // (S724-2·3) 묶음 금액: 모든 일감의 실제 금액 범위(0원 포함) · 숫자 아닌 단가가 섞이면 첫 일감 금액 + 「등」 · 할증 이름은 섞이면 둘 다
++    const pn = (p) => (p === '' || p == null || String(p).trim() === '' || !isFinite(Number(p))) ? NaN : Number(p), u = js.filter((j) => Number(j.urg) > 0 && Number(j.price) > 0);
++    const tot = js.map((j) => { const p = pn(j.price); return isNaN(p) ? NaN : p + (Number(j.urg) > 0 && p > 0 ? Number(j.urg) : 0); }), num = tot.filter((x) => !isNaN(x));
+     const ws = u.map((j) => pmUrgWord(j.date)).filter((w, i, a) => a.indexOf(w) === i).sort((x, y) => (x === '당일' ? 0 : 1) - (y === '당일' ? 0 : 1)).join('·');
+-    let pr; if (num.length < js.length || !num.length) pr = escH(won(j0.price)) + (js.length > 1 ? ' 등' : ''); else { const lo = Math.min.apply(null, num), hi = Math.max.apply(null, num); pr = lo === hi ? won(lo) : lo.toLocaleString('ko-KR') + '~' + won(hi); }
++    let pr; if (num.length === js.length && num.length) { const lo = Math.min.apply(null, num), hi = Math.max.apply(null, num); pr = lo === hi ? won(lo) : lo.toLocaleString('ko-KR') + '~' + won(hi); }
++    else { const k = js.indexOf(j0) >= 0 ? js.indexOf(j0) : 0, f0 = !isNaN(tot[k]) ? won(tot[k]) : escH(won(js[k] && js[k].price)), f = f0 || (num.length ? won(num[0]) : escH(won((js.find((j) => String(j.price == null ? '' : j.price).trim() !== '') || {}).price))); pr = f ? f + (js.length > 1 ? ' 등' : '') : ''; }
+     if (!u.length) return pr; return u.length === js.length ? '<i class="pm-urg pm-day">' + ws + '</i>' + pr : pr + '<i class="pm-urg">일부 ' + ws + '</i>'; };
+   const pmDay = (d) => { const p = String(d || '').split('-'); if (p.length !== 3) return d || ''; return (+p[1]) + '/' + (+p[2]) + ' (' + DOWK[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')'; };
+   const telOf = (v) => String(v || '').replace(/[^\d+]/g, '');
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index b7cb1b2..7f133a6 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2034,7 +2034,8 @@ function pmQuietAdd_(list) {
+   const lock = scriptLock_(); lock.waitLock(20000);
+   try {
+     const sp = PropertiesService.getScriptProperties();
+-    let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
++    const raw = sp.getProperty(PUSH_QUIET.PROP); // (S724-3) 읽기 실패는 그대로 실패로 (빈 큐로 덮어쓰지 않음) · 글자가 깨진 것만 새로 시작
++    let q = []; try { q = JSON.parse(raw || '[]'); } catch (e) { q = []; } if (!Array.isArray(q)) q = [];
+     const by = {}, over = []; // (S724-2) 들어온 알림 원본을 그대로 묶어 둠 → 못 넣은 것은 원본으로 돌려줌 (글자 키를 다시 만들지 않음)
+     list.forEach(function (a) { const g0 = { j: str_(a.jobId), t: pmCut_(a.title, 60), b: pmCut_(a.text, 160), k: a.kind }, k = JSON.stringify([g0.j, g0.k, g0.t, g0.b]); (by[k] = by[k] || { g: g0, items: [] }).items.push(a); });
+     const CH = Math.floor(PUSH_QUIET.MAX / 4); // 한 묶음 크기 (받는 사람이 많으면 이 크기로 나눔)
+@@ -2042,12 +2043,13 @@ function pmQuietAdd_(list) {
+     Object.keys(by).forEach(function (k) { // (S724) 받는 사람이 많으면 여러 묶음으로 나눠 넣음 (예전: 통째로 버림)
+       const g = by[k].g, base = pmQBytes_(JSON.stringify({ j: g.j, t: g.t, b: g.b, k: g.k, to: [] }));
+       let cur = [], src = [], size = base;
++      const lim = function () { return Math.min(CH, PUSH_QUIET.MAX - total - (q.length ? 1 : 0)); }; // (S724-3) 남은 자리보다 크게 묶지 않음 → 들어갈 수 있는 사람은 다 넣음
+       const flush = function () { if (!cur.length) return; const add = size + (q.length ? 1 : 0); if (total + add <= PUSH_QUIET.MAX) { q.push({ j: g.j, t: g.t, b: g.b, k: g.k, to: cur }); total += add; } else Array.prototype.push.apply(over, src); cur = []; src = []; size = base; };
+       by[k].items.forEach(function (a) {
+         const idB = pmQBytes_(JSON.stringify(String(a.driverId)));
+-        if (cur.length && size + 1 + idB > CH) flush();
++        if (cur.length && size + 1 + idB > lim()) flush();
+         const w = idB + (cur.length ? 1 : 0);
+-        if (base + w > CH) { over.push(a); return; } // 한 사람만으로도 너무 큼
++        if (base + w > lim()) { over.push(a); return; } // 한 사람만으로도 남은 자리보다 큼
+         cur.push(String(a.driverId)); src.push(a); size += w;
+       });
+       flush();

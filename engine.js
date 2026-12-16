@@ -19277,7 +19277,8 @@ function pmQuietAdd_(list) {
   const lock = scriptLock_(); lock.waitLock(20000);
   try {
     const sp = PropertiesService.getScriptProperties();
-    let q = []; try { q = JSON.parse(sp.getProperty(PUSH_QUIET.PROP) || '[]') || []; } catch (e) { q = []; }
+    const raw = sp.getProperty(PUSH_QUIET.PROP); // (S724-3) 읽기 실패는 그대로 실패로 (빈 큐로 덮어쓰지 않음) · 글자가 깨진 것만 새로 시작
+    let q = []; try { q = JSON.parse(raw || '[]'); } catch (e) { q = []; } if (!Array.isArray(q)) q = [];
     const by = {}, over = []; // (S724-2) 들어온 알림 원본을 그대로 묶어 둠 → 못 넣은 것은 원본으로 돌려줌 (글자 키를 다시 만들지 않음)
     list.forEach(function (a) { const g0 = { j: str_(a.jobId), t: pmCut_(a.title, 60), b: pmCut_(a.text, 160), k: a.kind }, k = JSON.stringify([g0.j, g0.k, g0.t, g0.b]); (by[k] = by[k] || { g: g0, items: [] }).items.push(a); });
     const CH = Math.floor(PUSH_QUIET.MAX / 4); // 한 묶음 크기 (받는 사람이 많으면 이 크기로 나눔)
@@ -19285,12 +19286,13 @@ function pmQuietAdd_(list) {
     Object.keys(by).forEach(function (k) { // (S724) 받는 사람이 많으면 여러 묶음으로 나눠 넣음 (예전: 통째로 버림)
       const g = by[k].g, base = pmQBytes_(JSON.stringify({ j: g.j, t: g.t, b: g.b, k: g.k, to: [] }));
       let cur = [], src = [], size = base;
+      const lim = function () { return Math.min(CH, PUSH_QUIET.MAX - total - (q.length ? 1 : 0)); }; // (S724-3) 남은 자리보다 크게 묶지 않음 → 들어갈 수 있는 사람은 다 넣음
       const flush = function () { if (!cur.length) return; const add = size + (q.length ? 1 : 0); if (total + add <= PUSH_QUIET.MAX) { q.push({ j: g.j, t: g.t, b: g.b, k: g.k, to: cur }); total += add; } else Array.prototype.push.apply(over, src); cur = []; src = []; size = base; };
       by[k].items.forEach(function (a) {
         const idB = pmQBytes_(JSON.stringify(String(a.driverId)));
-        if (cur.length && size + 1 + idB > CH) flush();
+        if (cur.length && size + 1 + idB > lim()) flush();
         const w = idB + (cur.length ? 1 : 0);
-        if (base + w > CH) { over.push(a); return; } // 한 사람만으로도 너무 큼
+        if (base + w > lim()) { over.push(a); return; } // 한 사람만으로도 남은 자리보다 큼
         cur.push(String(a.driverId)); src.push(a); size += w;
       });
       flush();
