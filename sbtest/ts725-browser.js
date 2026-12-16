@@ -32,6 +32,11 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   if (hasBtn) { await p.click('#hqSetup'); await p.waitForTimeout(2500); }
   const v = await p.evaluate(() => ({ set: !document.querySelector('#view-uiset').classList.contains('hidden'), link: !document.querySelector('#cfgLink').classList.contains('hidden'), box: !!document.querySelector('#mlBox h4') }));
   ok(!!hasBtn && v.set && v.link && v.box, '4 본사 메일 [수집기 설정 열기] → 설정 › 자동 연결 ' + JSON.stringify(v));
+  // 6 (S725-2) 설정 방법을 접으면 다시 그려도 접힌 채 · 불러오는 중에는 켜기/끄기 막음
+  await p.$eval('#mlSetup', (x) => { x.open = false; }); await p.waitForTimeout(300);
+  await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(800); await p.click('#cfgTabs [data-cfgt="link"]'); await p.waitForTimeout(2500);
+  const st = await p.evaluate(() => ({ open: document.querySelector('#mlSetup').open, dis: (document.querySelector('[data-mlset]') || {}).disabled }));
+  ok(st.open === false && st.dis === false, '6 접은 설정 방법은 접힌 채 · 다 받은 뒤 켜기/끄기 단추 살아 있음 ' + JSON.stringify(st));
   ok(!errs.length, '5 화면 오류 없음 ' + errs.join(' | '));
   await b.close();
 })();
