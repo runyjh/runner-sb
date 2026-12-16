@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8b3c17f7","vat":1797387171724,"upd":"S728 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d5f4bddf","vat":1797388355763,"upd":"S727 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1180,6 +1180,7 @@
   .updrop.sm { display: inline-flex; gap: 10px; padding: 5px 6px 5px 12px; margin: 0; border-width: 1.5px; border-radius: 10px; vertical-align: middle; } .updrop.sm .ud-tx { flex-direction: row; align-items: baseline; gap: 6px; flex: 0 1 auto; } .updrop.sm .ud-tx b { font-size: 13.5px; white-space: nowrap; } .updrop.sm .ud-tx span { font-size: 12px; white-space: nowrap; }
   html.m .updrop { flex-wrap: wrap; } html.m .updrop .ud-tx { flex: 1 1 200px; } html.m .updrop.sm { display: flex; flex-wrap: wrap; } html.m .updrop.sm .ud-tx { flex-wrap: wrap; } html.m .updrop.sm .ud-tx span { white-space: normal; }
   .rp-sum { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; } .rp-sum span { padding: 4px 10px; border-radius: 8px; background: var(--gray-weak); font-size: 13px; } .rp-sum span b { margin-left: 4px; }
+  .sla-unk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff7d6; font-size: 13px; } .sla-unk b.code { color: #b45309; } .sla-unk select { width: auto; min-width: 120px; }
   .rp-sum span.bad { background: #fde8e8; color: #c62828; } .rp-sum span.warn { background: #fff7d6; color: #b45309; }
   .pk-table td, .pk-table th { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .pk-table td:nth-child(-n+2), .pk-table th:nth-child(-n+2) { text-align: left; }
   .pk-table tr.tot td { font-weight: 800; background: #fafafa; } .pk-table .hot { background: #fee2e2; color: #b91c1c; font-weight: 800; border-radius: 5px; padding: 1px 5px; }
@@ -10684,6 +10685,19 @@
     if (fkClick(e)) return;
     if (fbClick(e)) return;
     if (pkClick(e)) return;
+    const lk = e.target.closest('[data-sllink]');
+    if (lk) { // (S727) SLA 캠프코드 연결 (푸는 것은 캠프 정보에서 쿠팡 캠프코드를 지우면 지난 줄도 되돌아감)
+      const code = lk.dataset.sllink, sel = $('[data-slsel="' + CSS.escape(code) + '"]');
+      if (!sel || !sel.value) return toast('캠프를 골라 주세요.');
+      const cid = sel.value;
+      lk.disabled = true;
+      return api('adm_slaCampLink', { code, campId: cid }).then((r) => {
+        if (!r.ok) return toast(r.msg);
+        toast(code + ' → ' + r.camp + ' 연결 · SLA ' + r.changed + '줄' + (r.skipped ? ' (겹쳐서 건너뜀 ' + r.skipped + ')' : ''));
+        const c = (RT.camps || []).find((x) => x.id === cid); if (c) c.cpCode = code;
+        return loadSla(true).then(() => { rpRender(); });
+      }).catch(() => {}).finally(() => { lk.disabled = false; });
+    }
     lnClick(e);
   }));
   // 노선관리 변경이력 탭: 같은 핸들러
@@ -11921,7 +11935,7 @@
     if (SL.loaded && !force) return Promise.resolve(SL);
     SL.loading = api('adm_slaList', 24).then((r) => {
       if (!r.ok) { toast(r.msg); return SL; }
-      SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.loaded = true;
+      SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.unmapped = r.unmapped || []; SL.linkCamps = r.linkCamps || []; SL.loaded = true;
       if (r.lineage) { lnSet(r.lineage); if (RP.loaded) rpIndex(); }
       if (rpViewOn() && RP.tab === 'sla') rpRender();
       if (currentView === 'route' && $('#tabLn')) renderLnTab();
@@ -11955,6 +11969,16 @@
         (f.mode === 'down' && x.d1 != null && x.d1 <= -1) || (f.mode === 'cs' && x.l && x.l.cs != null && x.l.cs < 40)))
       .sort((a, b) => koSort(a.camp, b.camp) || koSort(a.code, b.code));
   }
+  /** (S727) 캠프 이름이 안 붙은 SLA 캠프코드 → 캠프 고르기 + [연결] (최근 주간 수행률 라우트로 추천) */
+  function slaUnkHtml() {
+    return (SL.unmapped || []).map((u) => {
+      const sel = u.best ? u.best.id : '', hit = (id) => { const c = (u.cands || []).find((x) => x.id === id); return c ? c.hit : 0; };
+      return '<div class="sla-unk" data-slu="' + esc(u.code) + '"><b class="code">' + esc(u.code) + '</b> →' +
+        '<select class="inp" data-slsel="' + esc(u.code) + '" aria-label="' + esc(u.code) + ' 캠프"><option value="">캠프 고르기</option>' + (SL.linkCamps || []).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + (hit(c.id) ? ' · ' + hit(c.id) + '/' + u.routes.length : '') + '</option>').join('') + '</select>' +
+        '<span class="sub" title="' + esc(u.routes.join(', ')) + '">라우트 ' + (u.best ? u.best.hit + '/' : '') + u.routes.length + '</span>' +
+        '<button type="button" class="btn sm" data-sllink="' + esc(u.code) + '">연결</button></div>';
+    }).join('');
+  }
   function slaRender(box) {
     if (!SL.loaded) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadSla(); return; }
     const ps = SL.periods, lp = ps[ps.length - 1], pp = ps[ps.length - 2], lrows = SL.rows.filter((r) => r.period === lp), show = slaShow();
@@ -11968,7 +11992,7 @@
       (lp ? '<div class="rp-sum"><span>집계기간<b>' + esc(slaPd(lrows[0].from) + '~' + slaPd(lp)) + '</b></span>' +
         (vendor ? '<span class="vend">영업점 총점<b class="sla ' + slaCls(vendor.total) + '">' + vendor.total + '</b>' + (vPrev ? delta(vendor.total, vPrev.total) : '') + '<small class="sub"> (고객만족 ' + (vendor.cs == null ? '-' : vendor.cs) + '/50)</small></span>' : '') +
         '<span>라우트<b>' + routes.length + '</b></span><span>우수 ' + SL.th.good + '↑<b>' + n((r) => r.total >= SL.th.good) + '</b></span><span class="w">주의<b>' + n((r) => r.total >= SL.th.warn && r.total < SL.th.good) + '</b></span><span class="' + (n((r) => r.total < SL.th.warn) ? 'bad' : '') + '">위험 ' + SL.th.warn + '↓<b>' + n((r) => r.total < SL.th.warn) + '</b></span>' +
-        '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' : '<div class="empty">아직 올린 SLA 자료가 없습니다. [쿠팡 파일 올리기]에 쿠팡 SLA 파일(xlsx)을 올려 주세요.</div>') +
+        '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' + slaUnkHtml() : '<div class="empty">아직 올린 SLA 자료가 없습니다. [쿠팡 파일 올리기]에 쿠팡 SLA 파일(xlsx)을 올려 주세요.</div>') +
       '<div class="ptools">' +
         '<select class="inp" id="slCamp" aria-label="캠프">' + opt('', '캠프 전체', SL.f.camp) + camps.map((c) => opt(c, c, SL.f.camp)).join('') + '</select>' +
         '<select class="inp" id="slMode" aria-label="보기">' + opt('', '전체', SL.f.mode) + opt('bad', '위험만 (' + SL.th.warn + '점 미만)', SL.f.mode) + opt('warn', '주의 이상 (' + SL.th.good + '점 미만)', SL.f.mode) + opt('down', '전 기간보다 1점↑ 하락', SL.f.mode) + opt('cs', '고객만족 40점 미만', SL.f.mode) + '</select>' +

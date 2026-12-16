@@ -1,0 +1,191 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4578054..d9c861a 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1168,6 +1168,7 @@
+   .updrop.sm { display: inline-flex; gap: 10px; padding: 5px 6px 5px 12px; margin: 0; border-width: 1.5px; border-radius: 10px; vertical-align: middle; } .updrop.sm .ud-tx { flex-direction: row; align-items: baseline; gap: 6px; flex: 0 1 auto; } .updrop.sm .ud-tx b { font-size: 13.5px; white-space: nowrap; } .updrop.sm .ud-tx span { font-size: 12px; white-space: nowrap; }
+   html.m .updrop { flex-wrap: wrap; } html.m .updrop .ud-tx { flex: 1 1 200px; } html.m .updrop.sm { display: flex; flex-wrap: wrap; } html.m .updrop.sm .ud-tx { flex-wrap: wrap; } html.m .updrop.sm .ud-tx span { white-space: normal; }
+   .rp-sum { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; } .rp-sum span { padding: 4px 10px; border-radius: 8px; background: var(--gray-weak); font-size: 13px; } .rp-sum span b { margin-left: 4px; }
++  .sla-unk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff7d6; font-size: 13px; } .sla-unk b.code { color: #b45309; } .sla-unk select { width: auto; min-width: 120px; }
+   .rp-sum span.bad { background: #fde8e8; color: #c62828; } .rp-sum span.warn { background: #fff7d6; color: #b45309; }
+   .pk-table td, .pk-table th { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .pk-table td:nth-child(-n+2), .pk-table th:nth-child(-n+2) { text-align: left; }
+   .pk-table tr.tot td { font-weight: 800; background: #fafafa; } .pk-table .hot { background: #fee2e2; color: #b91c1c; font-weight: 800; border-radius: 5px; padding: 1px 5px; }
+@@ -10555,6 +10556,19 @@
+     if (fkClick(e)) return;
+     if (fbClick(e)) return;
+     if (pkClick(e)) return;
++    const lk = e.target.closest('[data-sllink]');
++    if (lk) { // (S727) SLA 캠프코드 연결 (푸는 것은 캠프 정보에서 쿠팡 캠프코드를 지우면 지난 줄도 되돌아감)
++      const code = lk.dataset.sllink, sel = $('[data-slsel="' + CSS.escape(code) + '"]');
++      if (!sel || !sel.value) return toast('캠프를 골라 주세요.');
++      const cid = sel.value;
++      lk.disabled = true;
++      return api('adm_slaCampLink', { code, campId: cid }).then((r) => {
++        if (!r.ok) return toast(r.msg);
++        toast(code + ' → ' + r.camp + ' 연결 · SLA ' + r.changed + '줄' + (r.skipped ? ' (겹쳐서 건너뜀 ' + r.skipped + ')' : ''));
++        const c = (RT.camps || []).find((x) => x.id === cid); if (c) c.cpCode = code;
++        return loadSla(true).then(() => { rpRender(); });
++      }).catch(() => {}).finally(() => { lk.disabled = false; });
++    }
+     lnClick(e);
+   }));
+   // 노선관리 변경이력 탭: 같은 핸들러
+@@ -11511,7 +11525,7 @@
+     if (SL.loaded && !force) return Promise.resolve(SL);
+     SL.loading = api('adm_slaList', 24).then((r) => {
+       if (!r.ok) { toast(r.msg); return SL; }
+-      SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.loaded = true;
++      SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.unmapped = r.unmapped || []; SL.linkCamps = r.linkCamps || []; SL.loaded = true;
+       if (r.lineage) { lnSet(r.lineage); if (RP.loaded) rpIndex(); }
+       if (rpViewOn() && RP.tab === 'sla') rpRender();
+       if (currentView === 'route' && $('#tabLn')) renderLnTab();
+@@ -11545,6 +11559,16 @@
+         (f.mode === 'down' && x.d1 != null && x.d1 <= -1) || (f.mode === 'cs' && x.l && x.l.cs != null && x.l.cs < 40)))
+       .sort((a, b) => koSort(a.camp, b.camp) || koSort(a.code, b.code));
+   }
++  /** (S727) 캠프 이름이 안 붙은 SLA 캠프코드 → 캠프 고르기 + [연결] (최근 주간 수행률 라우트로 추천) */
++  function slaUnkHtml() {
++    return (SL.unmapped || []).map((u) => {
++      const sel = u.best ? u.best.id : '', hit = (id) => { const c = (u.cands || []).find((x) => x.id === id); return c ? c.hit : 0; };
++      return '<div class="sla-unk" data-slu="' + esc(u.code) + '"><b class="code">' + esc(u.code) + '</b> →' +
++        '<select class="inp" data-slsel="' + esc(u.code) + '" aria-label="' + esc(u.code) + ' 캠프"><option value="">캠프 고르기</option>' + (SL.linkCamps || []).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + (hit(c.id) ? ' · ' + hit(c.id) + '/' + u.routes.length : '') + '</option>').join('') + '</select>' +
++        '<span class="sub" title="' + esc(u.routes.join(', ')) + '">라우트 ' + (u.best ? u.best.hit + '/' : '') + u.routes.length + '</span>' +
++        '<button type="button" class="btn sm" data-sllink="' + esc(u.code) + '">연결</button></div>';
++    }).join('');
++  }
+   function slaRender(box) {
+     if (!SL.loaded) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadSla(); return; }
+     const ps = SL.periods, lp = ps[ps.length - 1], pp = ps[ps.length - 2], lrows = SL.rows.filter((r) => r.period === lp), show = slaShow();
+@@ -11558,7 +11582,7 @@
+       (lp ? '<div class="rp-sum"><span>집계기간<b>' + esc(slaPd(lrows[0].from) + '~' + slaPd(lp)) + '</b></span>' +
+         (vendor ? '<span class="vend">영업점 총점<b class="sla ' + slaCls(vendor.total) + '">' + vendor.total + '</b>' + (vPrev ? delta(vendor.total, vPrev.total) : '') + '<small class="sub"> (고객만족 ' + (vendor.cs == null ? '-' : vendor.cs) + '/50)</small></span>' : '') +
+         '<span>라우트<b>' + routes.length + '</b></span><span>우수 ' + SL.th.good + '↑<b>' + n((r) => r.total >= SL.th.good) + '</b></span><span class="w">주의<b>' + n((r) => r.total >= SL.th.warn && r.total < SL.th.good) + '</b></span><span class="' + (n((r) => r.total < SL.th.warn) ? 'bad' : '') + '">위험 ' + SL.th.warn + '↓<b>' + n((r) => r.total < SL.th.warn) + '</b></span>' +
+-        '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' : '<div class="empty">아직 올린 SLA 자료가 없습니다. [쿠팡 파일 올리기]에 쿠팡 SLA 파일(xlsx)을 올려 주세요.</div>') +
++        '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' + slaUnkHtml() : '<div class="empty">아직 올린 SLA 자료가 없습니다. [쿠팡 파일 올리기]에 쿠팡 SLA 파일(xlsx)을 올려 주세요.</div>') +
+       '<div class="ptools">' +
+         '<select class="inp" id="slCamp" aria-label="캠프">' + opt('', '캠프 전체', SL.f.camp) + camps.map((c) => opt(c, c, SL.f.camp)).join('') + '</select>' +
+         '<select class="inp" id="slMode" aria-label="보기">' + opt('', '전체', SL.f.mode) + opt('bad', '위험만 (' + SL.th.warn + '점 미만)', SL.f.mode) + opt('warn', '주의 이상 (' + SL.th.good + '점 미만)', SL.f.mode) + opt('down', '전 기간보다 1점↑ 하락', SL.f.mode) + opt('cs', '고객만족 40점 미만', SL.f.mode) + '</select>' +
+diff --git a/src/Code.gs b/src/Code.gs
+index 5c5601f..e6dc028 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -4713,6 +4713,15 @@ function adm_campSave(token, f) {
+       const camp = campView_(readObj_(SH.CAMPS, row));
+       if (addrs !== undefined) saveAddrs_(camp, addrs, now);
+       bumpMaster_();
++      // (S727) 쿠팡 캠프코드를 넣거나 바꾸거나 지우면 지난 SLA 줄 캠프도 맞춤 (원본 코드 기준 · 기본 코드표 코드는 그대로)
++      if (cpCode !== undefined && typeof slaRelabel_ === 'function') {
++        try {
++          const prevCp = f.id ? (camps.filter(function (x) { return x.id === f.id; })[0] || {}).cpCode : '';
++          const pc = str_(prevCp).toUpperCase(), nm = rpfCamp_(camp.name);
++          if (pc && pc !== cpCode && !SLA_CAMP_DEFAULT[pc]) slaRelabel_(pc, pc);
++          if (cpCode) slaRelabel_(cpCode, nm); // 이름만 바뀐 캠프도 같은 코드 줄을 새 이름으로
++        } catch (e) { softFail_('SLA 캠프 다시 맞추기 실패', e); }
++      }
+       return {
+         ok: true, camp: camp,
+         addresses: readAll_(SH.CADDR).filter(function (x) { return x.campId === camp.id && x.address; }).map(addrView_)
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index cf9cb90..31f37a4 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -507,10 +507,99 @@ function adm_slaList(token, periodsN) {
+     const periods = Object.keys(all.reduce(function (m, o) { m[o.period] = 1; return m; }, {})).sort().slice(-n);
+     const pset = {}; periods.forEach(function (x) { pset[x] = 1; });
+     const out = { ok: true, periods: periods, rows: all.filter(function (o) { return pset[o.period]; }).map(slaView_), th: slaThresholds_(), campMap: slaCampMap_(), lineage: rlnEdges_() };
++    try { const u = slaUnmapped_(all, out.campMap); out.unmapped = u.list; out.linkCamps = u.camps; } catch (e) { out.unmapped = []; out.linkCamps = []; } // (S727)
+     try { const j = JSON.stringify(out); if (j.length < 95000) ck.put(key, j, 600); } catch (e) { /* 무시 */ }
+     return out;
+   });
+ }
++/**
++ * (S727) SLA 줄의 캠프를 다시 맞춤: 원본 캠프코드(cpCamp)가 code 인 줄만 campName 으로 (키도 새로).
++ *  라우트로 고치지 않는다 — 같은 라우트가 같은 누적기간에 다른 캠프에도 있을 수 있음(캠프를 옮긴 라우트). 새 키 줄이 이미 있으면 그 줄은 건너뜀.
++ */
++function slaRelabel_(code, campName) {
++  code = str_(code).toUpperCase(); campName = str_(campName);
++  if (!code || !campName) return { changed: 0, skipped: 0 };
++  const sh = sheet_(SH.RSLA), c = cols_(SH.RSLA, true), all = slaAll_(), keys = {};
++  all.forEach(function (o) { keys[o.key] = 1; });
++  const upd = []; let skipped = 0;
++  all.forEach(function (o) {
++    if (str_(o.cpCamp).toUpperCase() !== code || o.camp === campName) return;
++    const nk = o.period + '|' + campName + '|' + o.code;
++    if (keys[nk]) { skipped++; return; }
++    keys[nk] = 1; delete keys[o.key];
++    const n = {}; Object.keys(o).forEach(function (k) { if (k !== '_row') n[k] = o[k]; }); n.key = nk; n.camp = campName;
++    upd.push({ row: o._row, o: n });
++  });
++  const toArr = function (o) { const arr = new Array(c.__w).fill(''); Object.keys(o).forEach(function (k) { if (c[k] !== undefined) arr[c[k]] = safeText_(o[k]); }); return arr; };
++  rpfWriteRows_(sh, upd, c.__w, toArr);
++  if (upd.length) { SpreadsheetApp.flush(); rpfBump_(); }
++  return { changed: upd.length, skipped: skipped };
++}
++/** (S727) 캠프 이름이 안 붙은 SLA 코드 → 최근 주간 수행률 라우트로 캠프 후보 (자동 확정 안 함: 화면에서 [연결]) */
++function slaUnmapped_(all, map) {
++  const by = {};
++  all.forEach(function (o) {
++    const cp = str_(o.cpCamp).toUpperCase();
++    if (!cp || map[cp] || o.camp !== cp || o.code === '영업점') return;
++    const b = by[cp] = by[cp] || { period: '', routes: {} };
++    if (o.period > b.period) { b.period = o.period; b.routes = {}; }
++    if (o.period === b.period) b.routes[o.code] = 1;
++  });
++  const codes = Object.keys(by).sort();
++  if (!codes.length) return { list: [], camps: [] };
++  const camps = readAll_(SH.CAMPS).filter(function (c) { return c.id && c.name && !isStaffCamp_(c.name); });
++  const free = camps.filter(function (c) { return !str_(c.cpCode); }).map(function (c) { return { id: c.id, name: rpfCamp_(c.name) }; });
++  const perf = rpfAll_(), wks = Object.keys(perf.reduce(function (m, o) { m[o.week] = 1; return m; }, {})).sort().slice(-4), wset = {};
++  wks.forEach(function (w) { wset[w] = 1; });
++  const at = {}; // 캠프 이름 → 최근 4주 라우트
++  perf.forEach(function (o) { if (wset[o.week]) (at[o.camp] = at[o.camp] || {})[o.code] = 1; });
++  const list = codes.map(function (cp) {
++    const rs = Object.keys(by[cp].routes).sort();
++    const sc = free.map(function (c) { return { id: c.id, name: c.name, hit: rs.filter(function (r) { return at[c.name] && at[c.name][r]; }).length }; })
++      .filter(function (x) { return x.hit; }).sort(function (a, b) { return b.hit - a.hit; });
++    const b = sc[0], s2 = sc[1];
++    // 추천: 라우트 70% 이상 맞고 2위보다 분명히 많을 때만 (아니면 고르기만)
++    const best = b && b.hit >= Math.max(1, Math.ceil(rs.length * 0.7)) && (!s2 || b.hit > s2.hit) ? b : null;
++    return { code: cp, period: by[cp].period, routes: rs, best: best, cands: sc.slice(0, 5) };
++  });
++  return { list: list, camps: free };
++}
++/** (S727) 관리자: SLA 캠프코드를 캠프에 연결 (캠프 정보의 쿠팡 캠프코드 칸) + 지난 SLA 줄 고치기 · undo=true 면 연결 풀고 줄도 코드로 되돌림 */
++function adm_slaCampLink(token, p) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    p = p || {};
++    const code = str_(p.code).toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 12);
++    if (!code) fail_('캠프코드를 확인해 주세요.');
++    if (SLA_CAMP_DEFAULT[code]) fail_(code + ' 는 이미 ' + SLA_CAMP_DEFAULT[code] + ' 캠프 코드입니다.');
++    const lock = scriptLock_();
++    lock.waitLock(30000);
++    try {
++      const camps = readAll_(SH.CAMPS).filter(function (o) { return o.id || o.name; });
++      const now = nowText_();
++      if (p.undo) {
++        const o = camps.filter(function (x) { return str_(x.cpCode).toUpperCase() === code; })[0];
++        if (o) writeFields_(SH.CAMPS, o._row, { cpCode: '', updatedAt: now });
++        bumpMaster_();
++        const r0 = slaRelabel_(code, code);
++        rpfBump_();
++        logAdmin_(a, 'SLA 캠프코드 연결 풀기', code + (o ? ' · ' + o.name : ''), 'SLA ' + r0.changed + '줄 되돌림');
++        return { ok: true, code: code, changed: r0.changed, skipped: r0.skipped };
++      }
++      const t = camps.filter(function (x) { return x.id === str_(p.campId); })[0];
++      if (!t || isStaffCamp_(t.name)) fail_('캠프를 찾을 수 없습니다. 새로고침해 주세요.');
++      const dup = camps.filter(function (o) { return o.id !== t.id && str_(o.cpCode).toUpperCase() === code; })[0];
++      if (dup) fail_('쿠팡 캠프코드 ' + code + ' 는 이미 ' + dup.name + '에 있습니다.');
++      const had = str_(t.cpCode).toUpperCase();
++      if (had && had !== code) fail_(t.name + '에는 이미 쿠팡 캠프코드 ' + had + ' 가 있습니다. 캠프 정보에서 먼저 바꿔 주세요.');
++      if (had !== code) { ensureColumns_([SH.CAMPS]); writeFields_(SH.CAMPS, t._row, { cpCode: code, updatedAt: now }); bumpMaster_(); }
++      const r = slaRelabel_(code, rpfCamp_(t.name));
++      rpfBump_();
++      logAdmin_(a, 'SLA 캠프코드 연결', code + ' → ' + t.name, 'SLA ' + r.changed + '줄 고침' + (r.skipped ? ' · 건너뜀 ' + r.skipped : ''));
++      return { ok: true, code: code, camp: rpfCamp_(t.name), changed: r.changed, skipped: r.skipped };
++    } finally { lock.releaseLock(); }
++  });
++}
+ /** 대시보드용 SLA 요약 (최신 기간) */
+ function slaSummary_() {
+   const all = slaAll_();
