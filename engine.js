@@ -19372,14 +19372,13 @@ function adm_pushLog(token, driverId) {
   return run_(function () {
     requireAdmin_(token);
     driverId = str_(driverId);
-    const sf0 = SOFT_N; // (S737-9) 이 호출의 읽기 전부터 셈
     const rows = readAll_(SH.PLOG).filter(function (o) { return o.driverId === driverId; }).sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }).slice(0, 30)
       .map(function (o) { return { at: o.at, kind: o.kind, title: o.title, devs: Number(o.devs) || 0, res: o.res, rcv: o.rcv, clk: o.clk, why: o.why }; });
     const devs = readAll_(SH.PPUSH).filter(function (o) { return o.driverId === driverId && o.token; }).map(function (o) { return { device: o.device, model: o.model || '', createdAt: o.createdAt, lastOk: o.lastOk }; });
-    let dd0 = null; try { dd0 = driverById_(driverId); } catch (e) { dd0 = null; }
-    const nm0 = dd0 && dd0.name ? String(dd0.name) : '', sameNm = nm0 ? readAll_(SH.DRIVERS).filter(function (o) { return String(o.name || '') === nm0; }).length : 0;
-    let errs = []; try { errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { const xd = String(x.d || x.driverId || ''); return xd ? xd === driverId : !!nm0 && sameNm === 1 && String(x.name || '') === nm0; }).slice(-5); } catch (e) { errs = []; } // (S737-9) ID 있으면 ID로만 · 이름은 같은 이름이 한 명일 때만
-    let flag = null, who = null, flagErr = false; try { const dd = dd0 || driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
+    let dd0 = null, ddOk = false; try { dd0 = driverById_(driverId); ddOk = true; } catch (e) { dd0 = null; }
+    let errs = []; try { const nm0 = dd0 && dd0.name ? String(dd0.name) : ''; let sameNm = -1; errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { const xd = String(x.d || x.driverId || ''); if (xd) return xd === driverId; if (!nm0 || String(x.name || '') !== nm0) return false; if (sameNm < 0) sameNm = readAll_(SH.DRIVERS).filter(function (o) { return String(o.name || '') === nm0; }).length; return sameNm === 1; }).slice(-5); } catch (e) { errs = []; } // (S737-9/10) ID 있으면 ID로만 · 이름은 같은 이름이 한 명일 때만 (필요할 때만 셈)
+    const sf0 = SOFT_N; // (S737-10) 판정에 쓰는 읽기만 셈 (위 기록 · 기기 읽기 실패는 이 호출 자체가 실패함)
+    let flag = null, who = null, flagErr = false; try { const dd = ddOk ? dd0 : driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
     if (SOFT_N !== sf0) { flagErr = true; flag = null; } // (S737-6) 안에서 넘어간 읽기 실패도 판정 실패로 · (S737-8) 불완전한 판정은 안 보냄
     return { ok: true, rows: rows, devs: devs, errs: errs, flag: flag, who: who, flagErr: flagErr };
   });
