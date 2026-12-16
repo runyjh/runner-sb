@@ -1,0 +1,141 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c4d2439..b6667cf 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1545,8 +1545,8 @@
+   /* (S729) 팝업 크기 바꾸기: 가장자리 · 모서리를 끌어서 (PC 화면만 · 옮기기와 같은 창 전부) */
+   html.pop-rs-ew, html.pop-rs-ew * { cursor: ew-resize !important; } html.pop-rs-ns, html.pop-rs-ns * { cursor: ns-resize !important; }
+   html.pop-rs-nwse, html.pop-rs-nwse * { cursor: nwse-resize !important; } html.pop-rs-nesw, html.pop-rs-nesw * { cursor: nesw-resize !important; }
+-  .pop-sized { max-width: none !important; max-height: none !important; flex: none !important; box-sizing: border-box !important; }
+-  .pop-sized.pop-sized-h { overflow-y: auto; }
++  .pop-sized { box-sizing: border-box !important; } .pop-sized.pop-sized-w { max-width: none !important; flex-shrink: 0 !important; }
++  .pop-sized.pop-sized-h { max-height: none !important; overflow-y: auto; } body.pop-drag .pop-sized { transition: none !important; }
+   /* (S722) 설정은 설정 메뉴 한 곳: 화면마다 있던 설정 단추를 뺌 · 정산 화면의 설정 모양 */
+   #stGearBtn, #irCfgBtn, #irCfgClose, #paPostSw, #paOfferSw, #paExtSw { display: none !important; }
+   #view-settle.st-setm :is(#stSteps, #stFinG, #stBanks, #stRecalc, #stFcBtn, #stInfo, #cpsBar, #stSubDesc, #stMob) { display: none !important; }
+@@ -15318,10 +15318,10 @@
+   function popDragReset(bx) { if (bx && bx._rs) popSizeClear(bx); if (bx && (bx._dx || bx._dy || bx.style.transform)) { bx._dx = 0; bx._dy = 0; bx.style.transform = ''; const pv = bx.parentNode; if (pv && (pv.id === 'prStaffOv' || pv.id === 'prPickOv')) { pv._dx = 0; pv._dy = 0; } } }
+   const POP_BOX = '.modal .m-box, .schk-box.pop, .drawer, #rtDet, #uiPop, #prStaffOv > div, #prPickOv > div';
+   function popHeadSel(bx) { return bx.classList.contains('drawer') ? '.d-head' : bx.id === 'rtDet' ? '.rtd-h' : bx.id === 'uiPop' ? '.no-head' : 'h3, .chk-h, .m-top, .gs-top'; } // (S717-4)
+-  window.addEventListener('resize', () => { if (popWide()) { document.querySelectorAll('.pop-sized').forEach((bx) => { const r = bx.getBoundingClientRect(); if (!r.width) return; if (r.width > window.innerWidth) bx.style.width = window.innerWidth + 'px'; if (r.height > window.innerHeight && bx._rs && bx._rs.h) { bx.style.height = window.innerHeight + 'px'; popFit(bx); } const q = bx.getBoundingClientRect(); if (q.right < 60 || q.left > window.innerWidth - 60 || q.top < 0 || q.top > window.innerHeight - 60) { if (POPD && POPD.bx === bx) popDragEnd(); const keep = bx._rs; bx._rs = null; popDragReset(bx); bx._rs = keep; } }); return; } if (POPD) popDragEnd(); document.querySelectorAll(POP_BOX).forEach(popDragReset); }); // (S717-4) 좁은 화면 · 휴대폰 모양으로 바뀌면 옮긴 자리를 버림
++  window.addEventListener('resize', () => { if (popWide()) { document.querySelectorAll('.pop-sized').forEach((bx) => { const r = bx.getBoundingClientRect(); if (!r.width) return; if (r.width > window.innerWidth - 16 && bx._rs && bx._rs.w) bx.style.width = (window.innerWidth - 16) + 'px'; if (r.height > window.innerHeight && bx._rs && bx._rs.h) { bx.style.height = window.innerHeight + 'px'; popFit(bx); } const q = bx.getBoundingClientRect(); if (q.right < 60 || q.left > window.innerWidth - 60 || q.top < 0 || q.top > window.innerHeight - 60) { if (POPD && POPD.bx === bx) popDragEnd(); const keep = bx._rs; bx._rs = null; popDragReset(bx); bx._rs = keep; } }); return; } if (POPD) popDragEnd(); document.querySelectorAll(POP_BOX).forEach(popDragReset); }); // (S717-4) 좁은 화면 · 휴대폰 모양으로 바뀌면 옮긴 자리를 버림
+   let POPD = null;
+   // ── (S729) 팝업 크기 바꾸기 ──
+-  const POP_RS = { in: 6, out: 8, corner: 16, minW: 280, minH: 140 };
++  const POP_RS = { in: 6, out: 8, corner: 16, minW: 280, minH: 140 }; let popHovT = 0;
+   const popFull = (r) => r.width >= window.innerWidth - 8 && r.height >= window.innerHeight - 8;
+   /** 포인터가 어느 창의 어느 가장자리에 있는지: { bx, edge } — edge 는 n s e w 의 조합. 창 안쪽 6px · 바깥쪽 8px · 모서리 16px (창의 굴림 막대 자리는 바깥쪽만) */
+   function popEdgeAt(e) {
+@@ -15329,15 +15329,20 @@
+     let bx = t.closest(POP_BOX), outside = false;
+     if (!bx) { // 창 바로 바깥(어두운 바탕 · 화면): 열려 있는 창 가운데 가장자리 8px 안에 있는 것
+       const x = e.clientX, y = e.clientY, o = POP_RS.out;
+-      bx = [...document.querySelectorAll(POP_BOX)].reverse().find((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && x >= r.left - o && x <= r.right + o && y >= r.top - o && y <= r.bottom + o; });
++      const top = document.elementFromPoint(x, y); if (!top || top.closest(POP_BOX)) return null; // 다른 창이 그 자리를 덮고 있음
++      if (top.closest('button, a, input, select, textarea, label, summary, [contenteditable], [role="button"], [role="tab"], [onclick]')) return null; // (S729-2) 창 옆의 누르는 것
++      const tov = top.closest('.modal, #prStaffOv, #prPickOv'); // 그 자리에 깔린 바탕: 그 바탕에 딸린 창만 잡는다 (뒤에 가려진 창은 안 잡음)
++      bx = [...document.querySelectorAll(POP_BOX)].reverse().find((b) => { if (tov ? !tov.contains(b) : !!b.closest('.modal, #prStaffOv, #prPickOv')) return false; const r = b.getBoundingClientRect(); return r.width > 0 && x >= r.left - o && x <= r.right + o && y >= r.top - o && y <= r.bottom + o; });
+       if (!bx) return null; outside = true;
+-      const top = document.elementFromPoint(x, y); if (top && top.closest(POP_BOX)) return null; // 다른 창이 그 자리를 덮고 있음
+-      const ov = bx.closest('.modal, #prStaffOv, #prPickOv, #sChkBk'); if (top && ov && !(ov === top || ov.contains(top)) && !bx.classList.contains('schk-box')) return null; // 더 위에 뜬 창의 바탕
+     } else {
+       const it = t.closest('button, a, input, select, textarea, label, summary, canvas, video, iframe, [contenteditable], [draggable="true"], [role="button"], [role="tab"], [onclick]'); if (it && it !== bx && bx.contains(it)) return null;
+     }
+     const r = bx.getBoundingClientRect(); if (!r.width || popFull(r)) return null;
+     const x = e.clientX, y = e.clientY, I = POP_RS.in, C = POP_RS.corner;
++    if (!outside) for (let el = t; el && el !== bx; el = el.parentElement) { // (S729-2) 안쪽 굴림 칸의 막대
++      const bw = el.offsetWidth - el.clientWidth, bh = el.offsetHeight - el.clientHeight; if (bw < 4 && bh < 4) continue;
++      const q = el.getBoundingClientRect(); if ((bw >= 4 && x >= q.right - bw - 1) || (bh >= 4 && y >= q.bottom - bh - 1)) return null;
++    }
+     const vbar = bx.offsetWidth - bx.clientWidth - bx.clientLeft * 2 > 3, hbar = bx.offsetHeight - bx.clientHeight - bx.clientTop * 2 > 3;
+     const nearL = x - r.left, nearR = r.right - x, nearT = y - r.top, nearB = r.bottom - y;
+     const band = (d, bar) => outside ? d <= I : d >= 0 && d <= I && !bar; // 바깥(둥근 모서리 밖 포함)에서는 굴림 막대와 겹칠 일이 없음
+@@ -15352,18 +15357,18 @@
+   const popRsCur = (edge) => edge === 'n' || edge === 's' ? 'ns' : edge === 'e' || edge === 'w' ? 'ew' : edge === 'nw' || edge === 'se' ? 'nwse' : 'nesw';
+   function popRsCursor(edge) { const h = document.documentElement, want = edge ? 'pop-rs-' + popRsCur(edge) : ''; ['pop-rs-ew', 'pop-rs-ns', 'pop-rs-nwse', 'pop-rs-nesw'].forEach((c) => { if (c !== want) h.classList.remove(c); }); if (want) h.classList.add(want); }
+   /** 창 안에서 길이를 따라 늘어날 굴림 칸 (표 등): 보이는 것 가운데 가장 큰 것 */
+-  function popScroller(bx) { let best = null, bh = 60; bx.querySelectorAll('*').forEach((el) => { if (el.clientHeight <= bh) return; const oy = getComputedStyle(el).overflowY; if ((oy === 'auto' || oy === 'scroll') && el.getClientRects().length) { best = el; bh = el.clientHeight; } }); return best; }
++  function popScroller(bx) { let best = null, bh = 60; bx.querySelectorAll('*').forEach((el) => { if (el.clientHeight <= bh || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return; const oy = getComputedStyle(el).overflowY; if ((oy === 'auto' || oy === 'scroll') && el.getClientRects().length) { best = el; bh = el.clientHeight; } }); return best; }
+   const POP_SZ_KEY = 'runner.popSz';
+   const popSzAll = () => { try { const o = JSON.parse(localStorage.getItem(POP_SZ_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+   const popSzId = (bx) => bx.id || ((bx.closest('.modal[id], #prStaffOv, #prPickOv') || {}).id || '');
+-  function popSzSave(bx, del) { const id = popSzId(bx); if (!id) return; try { const all = popSzAll(); if (del || !bx._rs || !(bx._rs.w || bx._rs.h)) delete all[id]; else all[id] = { w: bx._rs.w || 0, h: bx._rs.h || 0 }; localStorage.setItem(POP_SZ_KEY, JSON.stringify(all)); } catch (e) { /* 저장 못 해도 그대로 */ } }
++  function popSzSave(bx, del) { const id = popSzId(bx); if (!id) return; try { const all = popSzAll(); if (!del && (!bx._rs || !(bx._rs.w || bx._rs.h))) return; if (del) delete all[id]; else all[id] = { w: bx._rs.w || 0, h: bx._rs.h || 0 }; localStorage.setItem(POP_SZ_KEY, JSON.stringify(all)); } catch (e) { /* 저장 못 해도 그대로 */ } }
+   /** 창을 열 때: 기억해 둔 크기를 입힘 (지금 화면보다 크면 화면에 맞춰 보이기만 줄임 · 기억한 값은 그대로) */
+   function popSizeApply(bx) {
+     if (!bx || !popWide() || bx._rs) return; const v = popSzAll()[popSzId(bx)]; if (!v || !(v.w > 0 || v.h > 0)) return;
+-    const r = bx.getBoundingClientRect(); if (!r.width || popFull(r)) return;
++    const r = bx.getBoundingClientRect(); if (!r.width) { if (!bx._rsTry) { bx._rsTry = 1; requestAnimationFrame(() => { popSizeApply(bx); bx._rsTry = 0; }); } return; } if (popFull(r)) return;
+     bx._rs = { width: bx.style.width, height: bx.style.height, sc: null, scMax: '', scH: '', w: v.w || 0, h: v.h || 0 };
+     bx.classList.add('pop-sized');
+-    if (v.w > 0) bx.style.width = Math.min(v.w, window.innerWidth) + 'px';
++    if (v.w > 0) { bx.style.width = Math.min(v.w, window.innerWidth - 16) + 'px'; bx.classList.add('pop-sized-w'); }
+     if (v.h > 0) { bx.style.height = Math.min(v.h, window.innerHeight) + 'px'; bx.classList.add('pop-sized-h'); popFit(bx); [120, 600, 1500].forEach((ms) => setTimeout(() => { if (bx._rs && bx._rs.h && bx.getClientRects().length && !(POPD && POPD.bx === bx)) popFit(bx); }, ms)); } // 내용이 늦게 그려지는 창
+   }
+   document.addEventListener('dblclick', (e) => {
+@@ -15376,15 +15381,14 @@
+   function popSizeClear(bx) {
+     const o = bx._rs; if (!o) return; bx._rs = null;
+     ['width', 'height'].forEach((k) => { bx.style[k] = o[k]; });
+-    bx.classList.remove('pop-sized', 'pop-sized-h');
++    bx.classList.remove('pop-sized', 'pop-sized-h', 'pop-sized-w');
+     if (o.sc && o.sc.isConnected) { o.sc.style.maxHeight = o.scMax; o.sc.style.height = o.scH; }
+   }
+   /** 길이를 바꾼 창: 안의 굴림 칸(표 등)을 창 길이에 맞춤 — 제 높이로 되돌려 잰 뒤 남는(모자라는) 만큼 더함 */
+-  function popFit(bx) {
+-    const o = bx._rs; if (!o || !o.h) return;
++  function popFit(bx, keep) {
++    const o = bx._rs; if (!o || !o.h || bx.scrollTop > 0) return;
+     if (o.sc && o.sc.isConnected) { o.sc.style.maxHeight = o.scMax; o.sc.style.height = o.scH; }
+-    const sc = popScroller(bx); o.sc = sc; if (!sc || bx.scrollTop > 0) return;
+-    o.scMax = sc.style.maxHeight; o.scH = sc.style.height;
++    const sc = keep && o.sc && o.sc.isConnected ? o.sc : popScroller(bx); if (sc !== o.sc) { o.sc = sc; if (sc) { o.scMax = sc.style.maxHeight; o.scH = sc.style.height; } } if (!sc) return;
+     const kids = [...bx.children].filter((k) => k.getClientRects().length && getComputedStyle(k).position !== 'absolute' && getComputedStyle(k).position !== 'fixed'), last = kids[kids.length - 1]; if (!last) return;
+     const r = bx.getBoundingClientRect(), cs = getComputedStyle(bx);
+     const free = (r.bottom - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.borderBottomWidth) || 0)) - last.getBoundingClientRect().bottom;
+@@ -15395,9 +15399,9 @@
+     const bx = D.bx, vert = /[ns]/.test(D.edge), horz = /[ew]/.test(D.edge);
+     if (!bx._rs) bx._rs = { width: bx.style.width, height: bx.style.height, sc: null, scMax: '', scH: '', w: 0, h: 0 };
+     bx.classList.add('pop-sized');
+-    if (horz) { bx.style.width = W + 'px'; bx._rs.w = W; }
++    if (horz) { bx.style.width = W + 'px'; bx._rs.w = W; bx.classList.add('pop-sized-w'); }
+     if (vert) { bx.style.height = H + 'px'; bx._rs.h = H; bx.classList.add('pop-sized-h'); }
+-    if (bx._rs.h) popFit(bx);
++    if (bx._rs.h) { popFit(bx, D.fit); D.fit = true; }
+     // 가운데 맞춤 · 오른쪽 붙임 등 어떤 배치든: 실제 놓인 자리를 재서 잡지 않은 쪽 가장자리가 제자리에 있게 옮김
+     const a = bx.getBoundingClientRect();
+     const fx = /w/.test(D.edge) ? (L + W) - a.right : L - a.left, fy = /n/.test(D.edge) ? (T + H) - a.bottom : T - a.top;
+@@ -15409,19 +15413,21 @@
+     const g = popEdgeAt(e); if (!g) return;
+     popDragAt = 0;
+     POPD = { bx: g.bx, rs: true, edge: g.edge, pid: e.pointerId, sx: e.clientX, sy: e.clientY, r: g.bx.getBoundingClientRect(), go: false };
++    try { g.bx.setPointerCapture(e.pointerId); } catch (x) { /* 못 잡아도 그대로 */ }
+     e.preventDefault(); // 글자 고르기 · 바탕 누름 시작을 막음
+   }, true);
+   document.addEventListener('pointermove', (e) => {
+     const D = POPD;
+-    if (!D) { if (e.pointerType === 'mouse' || !e.pointerType) { const g = e.buttons ? null : popEdgeAt(e); popRsCursor(g ? g.edge : ''); } return; }
++    if (!D) { if ((e.pointerType === 'mouse' || !e.pointerType) && !popHovT) { const ev = { target: e.target, clientX: e.clientX, clientY: e.clientY, buttons: e.buttons }; popHovT = requestAnimationFrame(() => { popHovT = 0; if (POPD) return; const g = ev.buttons || !ev.target.isConnected ? null : popEdgeAt(ev); popRsCursor(g ? g.edge : ''); }); } return; }
+     if (!D.rs || e.pointerId !== D.pid) return;
+     if (!D.bx.getClientRects().length) return popDragEnd();
++    if (e.pointerType === 'mouse' && e.buttons === 0) { if (D.go) popSzSave(D.bx); return popDragEnd(); } // 창 밖에서 손을 뗀 경우
+     const dx = e.clientX - D.sx, dy = e.clientY - D.sy;
+     if (!D.go) { if (Math.abs(dx) + Math.abs(dy) < 3) return; D.go = true; document.body.classList.add('pop-drag'); popRsCursor(D.edge); }
+     const r = D.r, vw = window.innerWidth, vh = window.innerHeight, mw = Math.min(POP_RS.minW, r.width), mh = Math.min(POP_RS.minH, r.height);
+     let L = r.left, T = r.top, R = r.right, B = r.bottom;
+-    if (/e/.test(D.edge)) R = Math.max(L + mw, Math.min(vw, r.right + dx));
+-    if (/w/.test(D.edge)) L = Math.min(R - mw, Math.max(0, r.left + dx));
++    if (/e/.test(D.edge)) R = Math.max(L + mw, Math.min(vw, L + vw - 16, r.right + dx));
++    if (/w/.test(D.edge)) L = Math.min(R - mw, Math.max(0, R - (vw - 16), r.left + dx));
+     if (/s/.test(D.edge)) B = Math.max(T + mh, Math.min(vh, r.bottom + dy));
+     if (/n/.test(D.edge)) T = Math.min(B - mh, Math.max(0, r.top + dy));
+     popSizePut(D, L, T, Math.round(R - L), Math.round(B - T)); e.preventDefault();
+@@ -15459,7 +15465,7 @@
+   let popDragAt = 0;
+   document.addEventListener('click', (e) => { if (popDragAt && Date.now() - popDragAt < 350) { popDragAt = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+   document.addEventListener('pointerup', popDragEnd); document.addEventListener('pointercancel', popDragEnd); window.addEventListener('blur', popDragEnd);
+-  document.querySelectorAll('.modal').forEach((m) => new MutationObserver(() => { if (m.classList.contains('hidden')) popDragReset(m.querySelector('.m-box')); else popSizeApply(m.querySelector(':scope > .m-box')); }).observe(m, { attributes: true, attributeFilter: ['class'] }));
++  document.querySelectorAll('.modal').forEach((m) => new MutationObserver(() => { const mb = m.querySelector(':scope > .m-box') || m.querySelector('.m-box'); if (m.classList.contains('hidden')) { if (POPD && POPD.bx === mb) popDragEnd(); popDragReset(mb); } else popSizeApply(mb); }).observe(m, { attributes: true, attributeFilter: ['class'] }));
+   document.querySelectorAll('.drawer, #rtDet').forEach((m) => new MutationObserver(() => { if (m.classList.contains('hidden')) { if (POPD && POPD.bx === m) popDragEnd(); popDragReset(m); } else popSizeApply(m); }).observe(m, { attributes: true, attributeFilter: ['class'] })); // (S717-3)
+ 
+ 
