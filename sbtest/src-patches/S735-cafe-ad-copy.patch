@@ -1,0 +1,33 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 50c0857..5406330 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11147,12 +11147,12 @@
+       '<label class="nc-sw" title="켜면 정한 시간에 자동으로 올림"><input type="checkbox" data-nca="on"' + (a.on ? ' checked' : '') + '><i></i></label>' +
+       '<div class="nc-ad-m"><b>' + esc(a.name) + '</b> ' + (a.src ? '<span class="nc-tag" style="background:#fff4e6;color:#b26a00" title="' + esc(a.srcErr || '') + '">원본 글 — 수정해서 내용을 넣어 주세요</span> ' : '') + (a.fmt && a.fmt !== 'a' ? '<span class="nc-tag" title="[방식 찾기]로 정한 올리기 방식">' + esc(NC_FMT[a.fmt] || a.fmt) + '</span> ' : '') + '<span class="sub">' + esc(a.subject) + '</span><br><small>' + esc(ncDaysTxt(a.days)) + ' ' + (a.times.length ? a.times.map((t) => (dn[a.id] || []).includes(t) ? '<s title="오늘 올림">' + t + '</s>' : t).join(' · ') : '시간 없음') + ' · 게시판 ' + a.boards.length + '곳' + (a.open ? ' · 전체 공개' : '') +
+       (a.last ? ' · 마지막 ' + esc(String(a.last.at).slice(5, 16)) + ' ' + (a.last.ok === a.last.n ? '✅' : '❌') + ' ' + a.last.ok + '/' + a.last.n : '') + '</small></div>' +
+-      '<button class="btn ghost sm" data-nca="diag" title="네이버가 거절할 때: 첫 게시판에 방식을 바꿔 가며 올려 보고, 처음 된 방식을 저장 (1건 올라감)">방식 찾기</button><button class="btn ghost sm" data-nca="now">지금 올리기</button><button class="btn ghost sm" data-nca="ed">수정</button><button class="btn ghost sm" data-nca="del">삭제</button></div>').join('') : '<p class="sub" style="margin:0">아직 광고가 없습니다. [+ 새 광고]로 만드세요.</p>';
++      '<button class="btn ghost sm" data-nca="diag" title="네이버가 거절할 때: 첫 게시판에 방식을 바꿔 가며 올려 보고, 처음 된 방식을 저장 (1건 올라감)">방식 찾기</button><button class="btn ghost sm" data-nca="now">지금 올리기</button><button class="btn ghost sm" data-nca="ed">수정</button><button class="btn ghost sm" data-nca="cp" title="같은 내용으로 새 광고 만들기 (자동 올리기는 꺼진 채로 · 저장해야 만들어짐)">복사</button><button class="btn ghost sm" data-nca="del">삭제</button></div>').join('') : '<p class="sub" style="margin:0">아직 광고가 없습니다. [+ 새 광고]로 만드세요.</p>';
+   }
+-  function ncEdOpen(a) {
++  function ncEdOpen(a, cp) { // (S735) cp = 복사해서 새 광고
+     NCA.ed = a ? JSON.parse(JSON.stringify(a)) : { name: '', src: '', rich: true, subject: '', content: '', open: false, boards: [{ url: '', label: '' }], times: ['07:00'], days: [1, 2, 3, 4, 5, 6, 7], on: true };
+     const e = NCA.ed;
+-    $('#ncEd').innerHTML = '<h4 style="margin:0 0 10px">' + (e.id ? '광고 수정' : '새 광고') + '</h4>' +
++    $('#ncEd').innerHTML = '<h4 style="margin:0 0 10px">' + (e.id ? '광고 수정' : cp ? '광고 복사 — 저장하면 새 광고' : '새 광고') + '</h4>' +
+       '<label class="nc-f"><span>광고 이름</span><input class="inp" id="ncEName" maxlength="40" placeholder="예: 삼성1캠프 기사 모집" value="' + esc(e.name) + '"></label>' +
+       '<label class="nc-f"><span>제목</span><input class="inp" id="ncESubj" maxlength="100" value="' + esc(e.subject) + '"></label>' +
+       '<div class="nc-f"><span>내용</span><div class="re-wrap">' + reBar() + '</div></div>' +
+@@ -11228,6 +11228,12 @@
+     const id = row.dataset.id, a = ((NCA.r || {}).ads || []).find((y) => y.id === id); if (!a) return;
+     const k = b.dataset.nca;
+     if (k === 'ed') return ncEdOpen(a);
++    if (k === 'cp') { // (S735) 광고 복사: 같은 내용을 새 광고 편집창으로 (저장해야 만들어짐 · 같은 게시판에 두 번 올라가지 않게 자동 올리기는 끔 · 올린 기록 · 올리기 방식은 안 가져감)
++      const c = JSON.parse(JSON.stringify(a)); delete c.id; delete c.last; delete c.at; delete c.fmt; c.src = ''; c.on = false;
++      c.name = String(a.name || '').slice(0, 37) + ' 복사';
++      ncEdOpen(c, true); $('#ncEName').select();
++      return toast('복사했습니다 — 고친 뒤 [저장]을 누르면 새 광고가 됩니다.');
++    }
+     if (k === 'on') {
+       ev.preventDefault();
+       call('adm_ncAdOn', store.get(), id, !a.on).then((r) => { if (!r || !r.ok) return toast(r ? r.msg : '실패했습니다.'); NCA.r = r; ncAdPaint(); toast(a.on ? '자동 올리기를 껐습니다.' : '자동 올리기를 켰습니다.'); });
