@@ -1,0 +1,43 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 30ab404..038af2d 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11522,8 +11522,8 @@
+     $('#hqDue').value = m.due || '';
+     $('#hqDueHint').textContent = m.noDue ? '기한 없음으로 정함' : m.dueAuto && m.due === m.dueAuto ? '메일에서 찾은 날짜 · 다르면 고쳐 주세요' : !m.due ? '메일에서 날짜를 못 찾음' : '';
+     { // (S720-4) 메모: 적고 있던 글(지난번 그린 값과 다름)은 그대로 · 아니면 서버 값 (다른 관리자가 고친 메모도 보임) · 같은 값이면 건드리지 않음 (한글 조합 안 끊김)
+-      const mi = $('#hqMemo'), mv = m.memo || '', dirty = mi._id === m.id && mi._dirty && mi.value !== mv; // (S720-5) 이 창에서 고친 적이 있을 때만 (지운 것도 고친 것)
+-      if (!dirty) { if (mi.value !== mv) mi.value = mv; mi._dirty = false; }
++      const mi = $('#hqMemo'), mv = m.memo || '', dirty = mi._id === m.id && mi._dirty; // (S720-5) 이 창에서 고친 적이 있으면 적던 글 그대로 (지운 것도 고친 것) · (S720-6) 그 글이 저장돼야만 풀림 (hqSave)
++      if (!dirty && mi.value !== mv) mi.value = mv;
+       mi._id = m.id; }
+     $('#hqBody').textContent = m._loading ? '불러오는 중…' : m._err ? '본문을 불러오지 못했습니다. 창을 닫고 다시 열어 주세요.' : (m.body || '(본문 글자가 없습니다 · Gmail 원본을 열어 주세요)');
+     $('#hqToNt').disabled = !!(m._loading || m._err);
+@@ -11555,7 +11555,7 @@
+   function hqSave(p, msg) {
+     const m = HQ.cur; if (!m) return Promise.resolve();
+     // (S720-2) 저장은 하나씩 차례로 (메모 저장 중 [처리 끝] 등) · 결과 = 성공 여부
+-    const run = () => api('adm_clsSave', m.id, p).then((r) => { if (!r.ok) { toast(r.msg); return false; } if (HQ.cur && HQ.cur.id === m.id) { const body = HQ.cur.body; HQ.cur = Object.assign(HQ.cur, r.mail, { body: body, _saved: true }); hqPaint(); /* (S720-4) 적고 있던 메모는 hqPaint 가 지킴 */ } hqPut(r.mail); if (msg) toast(msg); return true; }).catch(() => false);
++    const run = () => api('adm_clsSave', m.id, p).then((r) => { if (!r.ok) { toast(r.msg); return false; } if (HQ.cur && HQ.cur.id === m.id) { const mi = $('#hqMemo'); if (p.memo !== undefined && mi.value.trim() === String(p.memo).trim()) mi._dirty = false; /* (S720-6) 지금 칸의 글이 저장됐을 때만 초안 표시를 풂 */ const body = HQ.cur.body; HQ.cur = Object.assign(HQ.cur, r.mail, { body: body, _saved: true }); hqPaint(); /* (S720-4) 적고 있던 메모는 hqPaint 가 지킴 */ } hqPut(r.mail); if (msg) toast(msg); return true; }).catch(() => false);
+     const pr = HQ.chain.then(run, run); HQ.chain = pr; return pr;
+   }
+   const hqClose = () => { $('#hqModal').classList.add('hidden'); HQ.cur = null; $('#hqMemo')._id = ''; $('#hqMemo')._dirty = false; };
+@@ -11572,15 +11572,15 @@
+   $('#hqMemo').addEventListener('change', (e) => { if (HQ.cur && e.target.value.trim() !== (HQ.cur.memo || '')) hqSave({ memo: e.target.value }, '메모를 저장했습니다.'); });
+   $('#hqDone').addEventListener('click', () => {
+     const m = HQ.cur; if (!m) return; const p = { status: '처리 끝' }, mv = $('#hqMemo').value.trim(); if (mv !== (m.memo || '')) p.memo = mv; // 적던 메모도 같이
+-    hqSave(p).then((ok) => { if (ok && HQ.cur && HQ.cur.id === m.id) hqClose(); });
++    const sq = HQ.oseq; hqSave(p).then((ok) => { if (ok && sq === HQ.oseq && HQ.cur && HQ.cur.id === m.id) hqClose(); }); // (S720-6) 그 사이 창을 닫고 다시 열었으면 새 창은 닫지 않음
+   });
+   /** 기사 공지로 옮기기: 공지 쓰기 창을 제목 · 본문을 채워 연다 (본사 담당자 서명 · 메일 주소 · 전화는 빼고) */
+   const HQ_LAB = /^[\s,·/|:：.()<>-]*(?:(?:tel|phone|mobile|fax|e-?mail|전화|팩스|연락처|휴대폰|이메일|메일|대표|담당자?|문의(?:처)?|고객\s*센터|콜\s*센터|상담(?:실)?)(?:\s*번호)?[\s,·/|:：.()<>-]*)+$/i; // 이름(전화 · 담당 …)과 기호만 남은 줄
+   const HQ_AREA = '(?:\\+82\\s?[-.]?\\s?0?(?:1[016789]|2|[3-6][1-5]|50\\d|70|80)|0(?:1[016789]|2|[3-6][1-5]|50\\d|70|80))';
+-  const HQ_PNUM = HQ_AREA + '\\s?[-.)\\s]\\s?\\d{3,4}\\s?[-.\\s]\\s?\\d{4}(?!\\d)';
++  const HQ_PNUM = HQ_AREA + '\\s?[-.)\\s]\\s?\\d{3,4}\\s?[-.\\s]\\s?\\d{4}(?![\\d원])';
+   const HQ_PH = new RegExp('(^|[^\\d])' + HQ_PNUM, 'g'), HQ_PH_P = new RegExp('\\(\\s*' + HQ_PNUM + '\\s*\\)', 'g');
+   const HQ_PH_A = new RegExp('\\(\\s*' + HQ_AREA + '\\s*\\)\\s?\\d{3,4}\\s?[-.\\s]\\s?\\d{4}(?!\\d)', 'g');
+-  const HQ_REPL = /대표|전화|문의|고객\s*센터|콜\s*센터|상담|tel|phone/i, HQ_REP = /(^|[^\d])1[568]\d{2}-\d{4}(?!\d)/g;
++  const HQ_REPL = /대표|전화|문의|고객\s*센터|콜\s*센터|상담|tel|phone/i, HQ_REP = /(^|[^\d])1[568]\d{2}-\d{4}(?![\d원])/g; // (S720-6) 「원」이 붙으면 금액
+   function hqNtBody(t) {
+     // (S720-2) 줄을 통째로 지우지 않고 메일 주소 · 전화번호만 지움 · 서명(GRP_… 줄 · 「전화:」 줄 · -- 아래)은 뺌
+     const L = String(t || '').replace(/\r/g, '').split('\n'), out = [];
