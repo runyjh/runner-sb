@@ -78,7 +78,7 @@ ok(!((call('adm_home', [tok, true]).todo || []).find((x) => x.k === 'clsDue' && 
 const due = (s, b, at) => ev('clsDue_(' + JSON.stringify(s) + ',' + JSON.stringify(b) + ',' + JSON.stringify(at) + ')');
 ok(due('', '1/5(화)까지 회신', '2026-12-20 10:00') === '2027-01-05', '27 12월 메일의 1/5 = 다음 해');
 ok(due('', '회신 기한: 12.22', '2026-12-15 10:00') === '2026-12-22' && due('', '12/1 실적 공유', '2026-12-15 10:00') === '', '28 「기한: 12.22」 · 기한 말이 없으면 안 찾음');
-ok(due('', '~12/22 · ~12/18까지', '2026-12-15 10:00') === '2026-12-18', '29 여러 날짜면 가장 빠른 날');
+ok(due('회신 요청', '~12/22 · ~12/18까지 회신', '2026-12-15 10:00') === '2026-12-18', '29 여러 날짜면 가장 빠른 날');
 // 30. 화면: 메뉴 · 수집기 코드 · 공지 창 연결
 const adm = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 ok(/data-view="clsmail"/.test(adm) && /data-mmv="clsmail"/.test(adm) && /id="view-clsmail"/.test(adm), '30 게시판관리 › 본사 메일 메뉴 (PC · 휴대폰)');
@@ -106,3 +106,24 @@ ok(call('adm_clsSave', [tok, '', { status: '확인' }]).ok === false && call('ad
   let code = ''; try { const RUNNER_API = 'https://x'; code = eval(m[1]).join('\n'); new Function(code); } catch (e) { code = 'ERR ' + e.message; }
   ok(/function collectNotes/.test(code) && /done3/.test(code) && /slice\(-400\)/.test(code) && /slice\(-350\)/.test(code) && /includeInlineImages: false/.test(code), '46 수집기 코드: 문법 OK · 본사 메일 기록 따로(400개) · 예전 기록 350개 ' + code.slice(0, 40));
   ok(JSON.stringify(Array(400).fill('1a2791feafa1c492')).length < 9000, '47 done3 400개 = ' + JSON.stringify(Array(400).fill('1a2791feafa1c492')).length + '바이트 (< 9KB)'); }
+// (S720-3) 2차 검토 반영
+ok(due('', '12/18까지 정상 운행합니다', '2026-12-16 10:00') === '' && due('', '12/22(월)까지 회신 부탁드립니다', '2026-12-16 10:00') === '2026-12-22' && due('', '명단을 12월 22일 18시까지 보내 주세요', '2026-12-16 10:00') === '2026-12-22', '48 「까지」 날짜는 회신·제출·보내 같은 말이 가까이 있을 때만');
+ok(call('api_mailNote', [key, { msgId: 'm9', from: 'a@coupangls.com', subject: '[CLS] 시각 이상', date: '2026-12-16 99:99', text: 'x' }]).status === '저장' && call('adm_clsGet', [tok, 'm9']).mail.mailAt !== '2026-12-16 99:99', '49 메일 시각 99:99 막음');
+ev("appendObj_(SH.CLSB, { id: 'm10', body: '옛 본문' })"); // 지난번 본문만 쓰고 끊긴 경우
+const r10 = call('api_mailNote', [key, { msgId: 'm10', from: 'a@coupangls.com', subject: '[CLS] 끊겼던 메일', date: T0, text: '새 본문' }]);
+ok(r10.status === '저장' && ev("readAll_(SH.CLSB)").filter((o) => o.id === 'm10').length === 1 && call('adm_clsGet', [tok, 'm10']).mail.body === '새 본문', '50 본문 줄만 남은 메일: 다시 받으면 목록 줄만 새로 (본문 줄 두 개 안 생김)');
+const nBlank = call('adm_noticeSave', [tok, { title: '빈 ID', body: 'x', status: '게시', clsId: '   ' }]);
+ok(nBlank.ok === false && !ev("readAll_(SH.NOTICE)").some((n) => n.title === '빈 ID'), '51 빈칸 메일 ID 로는 공지 안 만듦');
+{ const cg = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8');
+  ok(/try \{ clsNoticed_\(clsRow, nid\); \} catch \(e\) \{ softFail_/.test(cg), '52 공지를 만든 뒤 메일 표시가 실패해도 공지 저장은 성공'); }
+ok(!/\(\?<[=!]/.test(adm.slice(adm.indexOf('<script'))), '53 관리자 화면 스크립트에 뒤돌아보기 정규식 없음 (옛 사파리)');
+{ const m = adm.match(/const mailCode = \(key\) => (\[[\s\S]*?\n  \])\.join\('\\n'\);/);
+  const RUNNER_API = 'https://x', code = eval(m[1]).join('\n');
+  const mk = (id) => ({ getId: () => id, getDate: () => new Date(), getFrom: () => 'X <q@coupangls.com>', getSubject: () => 's', getPlainBody: () => 'b', getAttachments: () => [] });
+  const th = { getMessages: () => [mk('a'), mk('b'), mk('c'), mk('d')], getPermalink: () => 'https://mail.google.com/x' };
+  let sent = 0; const P = { v: {}, getProperty(k) { return this.v[k] || null; }, setProperty(k, v) { this.v[k] = v; } };
+  const run = (reply) => new Function('GmailApp', 'UrlFetchApp', 'Utilities', 'console', 'P', code + '\nreturn collectNotes(P, Date.now());')(
+    { search: () => [th] }, { fetch: () => { sent++; return { getContentText: () => reply }; } }, { formatDate: () => '2026-12-16 10:00' }, { log() {} }, P);
+  ok(run('oops') === true && sent === 3, '54 수집기: 올인원이 3번 연속 답하지 않으면 멈추고 답장 보내기도 다음 번에 (보낸 수 ' + sent + ')');
+  sent = 0; ok(run('{"ok":true}') === false && sent === 4 && JSON.parse(P.v.done3).length === 4, '55 수집기: 잘 받으면 계속 · 기록 4개');
+  ok(/n < 3 && !stop && Date\.now\(\) - t0 < 280000/.test(code), '56 답장 보내기도 한 통마다 시간 확인'); }

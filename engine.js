@@ -2318,6 +2318,7 @@ const CLS_ST = { NEW: '새 메일', SEEN: '확인', DONE: '처리 끝' };
 const CLS_GRP = { w: '주의·협조', o: '운영·물량', c: '계약·차량', m: '정산·차감' };
 const CLS_DUE_SOON = 2; // 회신 기한이 이 날 수 안으로 남으면 대시보드 할 일 · 빨강
 const CLS_BODY_MAX = 20000;
+const CLS_DUE_CTX = /회신|제출|송부|답변|회답|신청|작성|보내|등록|접수|기한|마감/; // (S720-3) 「까지」 날짜가 기한인지 보는 말
 const CLS_LINK_RE = /^https:\/\/mail\.google\.com\//;
 
 /** 보낸 사람 글자 → 실제 메일 주소 (소문자) · '이름 <a@b>' 면 꺾쇠 안 · 아니면 글자 전체가 주소일 때만 */
@@ -2361,7 +2362,7 @@ function clsMine_(subject) { return /러너/.test(String(subject || '')); }
 /**
  * 본문 · 제목에서 회신 기한 찾기 → 'yyyy-MM-dd' 또는 ''
  *  1순위: 「기한 · 마감 · 회신일」 바로 뒤 날짜 (회신 기한: 12.22 · 마감 2026-12-22)
- *  2순위: 「까지」가 붙은 날짜 (12/22(화)까지 · 12월 22일 18시까지)
+ *  2순위: 「까지」가 붙은 날짜 (12/22(화)까지 · 12월 22일 18시까지) — 앞뒤 30자 안에 회신 · 제출 같은 말이 있을 때만 (S720-3: 「12/18까지 정상 운행」 은 기한 아님)
  *  3순위: 「~12/22」 — 제목에 회신 · 제출 · 요청이 있을 때만
  *  같은 순위 안에서는 가장 빠른 날 · 메일 날짜보다 앞선 날 · 120일 넘게 뒤인 날은 버림
  *  연도: 적혀 있으면 그대로 · 없으면 메일 연도 (11~12월 메일의 1~2월 날짜만 다음 해)
@@ -2381,6 +2382,7 @@ function clsDue_(subject, body, mailAt) {
     const re = tiers[i]; if (!re) continue;
     const hits = []; let m;
     while ((m = re.exec(t)) !== null) {
+      if (i === 1 && !CLS_DUE_CTX.test(t.slice(Math.max(0, m.index - 30), re.lastIndex + 30))) continue;
       const mo = +m[2], d = +m[3]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
       let y = m[1] ? +m[1] : y0;
       if (!m[1] && m0 >= 11 && mo <= 2) y = y0 + 1; // 연말 메일의 1~2월 = 다음 해
@@ -2415,7 +2417,9 @@ function api_mailNote(key, f) {
     const msgId = str_(f.msgId).slice(0, 80);
     if (!msgId || !clsFromOk_(f.from)) return { ok: true, status: MAIL_ST.SKIP }; // 쿠팡LS 주소가 보낸 메일만 (우리 답장 · 비슷한 주소는 건너뜀 · 자르기 전에 확인)
     const from = str_(f.from).slice(-200), subject = str_(f.subject).slice(0, 200);
-    let mailAt = str_(f.date).slice(0, 16); if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(mailAt) || !normDate_(mailAt.slice(0, 10))) mailAt = nowText_().slice(0, 16);
+    let mailAt = str_(f.date).slice(0, 16);
+    const mt = mailAt.match(/^\d{4}-\d{2}-\d{2}(?: (\d{2}):(\d{2}))?$/); // (S720-3) 시 · 분도 확인 (99:99 막기)
+    if (!mt || !normDate_(mailAt.slice(0, 10)) || (mt[1] != null && (+mt[1] > 23 || +mt[2] > 59))) mailAt = nowText_().slice(0, 16);
     const body = String(f.text == null ? '' : f.text).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, CLS_BODY_MAX);
     const files = (Array.isArray(f.files) ? f.files : []).map(function (x) { return str_(x).replace(/[\r\n]+/g, ' ').slice(0, 120); }).filter(Boolean).slice(0, 20);
     const link = CLS_LINK_RE.test(str_(f.link)) ? str_(f.link).slice(0, 300) : '';
@@ -2424,7 +2428,9 @@ function api_mailNote(key, f) {
     try {
       if (findRow_(SH.CLSM, 'id', msgId)) return { ok: true, status: '이미 처리', dup: true };
       const due = clsDue_(subject, body, mailAt);
-      appendObj_(SH.CLSB, { id: msgId, body: body });
+      // (S720-3) 본문 줄만 남고 목록 줄이 없으면 (지난번 중간에 끊김) 본문 줄은 고쳐 쓰고 목록 줄만 새로
+      const bRow = findRow_(SH.CLSB, 'id', msgId);
+      if (bRow) writeFields_(SH.CLSB, bRow, { body: body }); else appendObj_(SH.CLSB, { id: msgId, body: body });
       appendObj_(SH.CLSM, { id: msgId, at: nowText_(), mailAt: mailAt, from: from, subject: subject, grp: clsGroup_(from, subject), mine: clsMine_(subject) ? 'Y' : '', snip: body.replace(/\s+/g, ' ').slice(0, 90), files: files.join('\n'), link: link,
         status: CLS_ST.NEW, due: due, dueAuto: due, memo: '', seenBy: '', seenAt: '', doneBy: '', doneAt: '', noticeId: '' });
       PropertiesService.getScriptProperties().setProperty('CLS_LAST', nowText_()); _props = null;
@@ -2507,6 +2513,7 @@ function adm_clsSave(token, id, p) {
 }
 /** 공지로 옮기기 전 확인 (noticeSave_ 안 · 잠금 안 · 공지를 만들기 전): 메일이 있고 지금 주의·협조 묶음이어야 함 → 줄 번호 */
 function clsNoticeCheck_(clsId) {
+  if (!str_(clsId).trim()) fail_('옮길 본사 메일을 찾을 수 없습니다.'); // (S720-3) 빈 ID 막기
   const row = findRow_(SH.CLSM, 'id', str_(clsId));
   if (!row) fail_('옮길 본사 메일을 찾을 수 없습니다. 본사 메일을 새로고침해 주세요.');
   if (clsView_(readObj_(SH.CLSM, row)).grp !== 'w') fail_('주의·협조 묶음 메일만 기사 공지로 옮길 수 있습니다. (그 사이 분류가 바뀌었을 수 있습니다)');
@@ -6196,7 +6203,7 @@ function noticeSave_(a, n) {
         const clsRow = n.clsId ? clsNoticeCheck_(n.clsId) : 0; // (S720) 본사 메일에서 옮긴 공지: 공지를 만들기 전에 메일 · 주의·협조 묶음 확인
         const nid = newNoticeId_();
         row = appendObj_(SH.NOTICE, Object.assign({ id: nid, author: a.name, createdAt: now, updatedAt: now }, f));
-        if (clsRow) clsNoticed_(clsRow, nid);
+        if (clsRow) { try { clsNoticed_(clsRow, nid); } catch (e) { softFail_('(S720-3) 본사 메일에 공지 표시 실패', e); } } // 공지는 이미 만들어짐 → 표시 실패로 저장 전체를 실패로 돌리지 않음
         logAdmin_(a, '공지 등록', f.title, [f.target, f.targetDrv ? '기사 ' + noticeDrvIds_(f.targetDrv).length + '명' : ''].filter(Boolean).join(' · ') || '전체');
       } else {
         row = findRow_(SH.NOTICE, 'id', String(n.id));

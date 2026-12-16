@@ -1,0 +1,159 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4490843..0cef71f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8418,7 +8418,7 @@
+     const ed0 = ntEdit, sq0 = ntSeq; /* (S585) */
+     api('adm_noticeSave', n).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      if (n.clsId) { ntCls = ''; try { HQ.d = null; if (currentView === 'clsmail') hqLoad(); else clsBadgeLoad(); } catch (e) { /* (S720) */ } }
++      if (n.clsId) { if (sq0 === ntSeq && ntCls === n.clsId) ntCls = ''; try { HQ.d = null; if (currentView === 'clsmail') hqLoad(); else clsBadgeLoad(); } catch (e) { /* (S720) */ } }
+       if (sq0 !== ntSeq) { toast(ed0 ? '공지를 고쳤습니다.' : '공지를 저장했습니다.'); return loadNotices(); } /* (S585) 저장하는 사이(사진을 올리면 몇 초) 창을 닫고 다른 공지를 열었으면 그 창은 닫지 않음 — 예전: 쓰던 새 공지 창이 닫히고 안내도 지금 창 기준으로 나옴 */
+       ntClose(); toast(ntEdit ? '공지를 고쳤습니다.' : (n.status === '게시' ? (n.start && n.start > ymdLocal(new Date()) ? '공지를 올렸습니다. ' + n.start + ' 부터 기사 앱에 보입니다.' : '공지를 올렸습니다. 기사 앱에 바로 보입니다.') : '공지를 저장했습니다 (숨김).'));
+       loadNotices();
+@@ -11524,7 +11524,7 @@
+     const m0 = HQ.d && HQ.d.rows.find((x) => x.id === id); if (!m0) return;
+     const sq = ++HQ.oseq; HQ.cur = Object.assign({}, m0, { body: '', _loading: true }); hqPaint(); $('#hqModal').classList.remove('hidden');
+     api('adm_clsGet', id).then((r) => {
+-      if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== id) return; // (S720-2) 그 사이 다른 메일을 열었거나 저장했으면 늦게 온 답은 버림
++      if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== id) { const L0 = r && r.ok && HQ.d && HQ.d.rows.find((x) => x.id === id); if (L0 && L0.status === '새 메일') hqPut(r.mail); return; } // (S720-3) 버려도 목록의 '새 메일' 표시는 '확인' 으로 · (S720-2) 그 사이 다른 메일을 열었거나 저장했으면 늦게 온 답은 버림
+       if (!r.ok) { HQ.cur._loading = false; HQ.cur._err = 1; hqPaint(); return toast(r.msg); }
+       if (HQ.cur._saved) { HQ.cur.body = r.mail.body; HQ.cur._loading = false; hqPaint(); return; } // 불러오는 사이 저장한 값이 더 새것
+       HQ.cur = r.mail; hqPaint(); hqPut(r.mail);
+@@ -11540,7 +11540,7 @@
+   function hqSave(p, msg) {
+     const m = HQ.cur; if (!m) return Promise.resolve();
+     // (S720-2) 저장은 하나씩 차례로 (메모 저장 중 [처리 끝] 등) · 결과 = 성공 여부
+-    const run = () => api('adm_clsSave', m.id, p).then((r) => { if (!r.ok) { toast(r.msg); return false; } if (HQ.cur && HQ.cur.id === m.id) { const memo = HQ.cur.memo, body = HQ.cur.body; HQ.cur = Object.assign(HQ.cur, r.mail, { body: body, _saved: true }); if (p.memo === undefined && $('#hqMemo').value.trim() !== (memo || '')) HQ.cur.memo = memo; hqPaint(); } hqPut(r.mail); if (msg) toast(msg); return true; }).catch(() => false);
++    const run = () => api('adm_clsSave', m.id, p).then((r) => { if (!r.ok) { toast(r.msg); return false; } if (HQ.cur && HQ.cur.id === m.id) { const typed = $('#hqMemo').value, body = HQ.cur.body; HQ.cur = Object.assign(HQ.cur, r.mail, { body: body, _saved: true }); hqPaint(); if (p.memo === undefined) $('#hqMemo').value = typed; /* (S720-3) 적고 있던 메모는 그대로 둠 */ } hqPut(r.mail); if (msg) toast(msg); return true; }).catch(() => false);
+     const pr = HQ.chain.then(run, run); HQ.chain = pr; return pr;
+   }
+   const hqClose = () => { $('#hqModal').classList.add('hidden'); HQ.cur = null; };
+@@ -11559,21 +11559,23 @@
+     hqSave(p).then((ok) => { if (ok && HQ.cur && HQ.cur.id === m.id) hqClose(); });
+   });
+   /** 기사 공지로 옮기기: 공지 쓰기 창을 제목 · 본문을 채워 연다 (본사 담당자 서명 · 메일 주소 · 전화는 빼고) */
++  const HQ_LAB = /^[\s,·/|:：.()-]*(?:(?:tel|phone|mobile|fax|e-?mail|전화|팩스|연락처|휴대폰|이메일|메일|대표|담당자?)(?:\s*번호)?[\s,·/|:：.()-]*)+$/i; // 이름(전화 · 담당 …)과 기호만 남은 줄
+   function hqNtBody(t) {
+     // (S720-2) 줄을 통째로 지우지 않고 메일 주소 · 전화번호만 지움 · 서명(GRP_… 줄 · 「전화:」 줄 · -- 아래)은 뺌
+     const L = String(t || '').replace(/\r/g, '').split('\n'), out = [];
+     for (const l0 of L) {
+-      if (/^\s*-{2,}\s*$/.test(l0)) break; // 서명 구분선 아래는 모두 뺌
+-      if (/^\s*GRP_\w*\s*$/i.test(l0) || /^\s*(?:(?:tel|phone|mobile|fax|e-?mail)\b|(?:전화|팩스|연락처|휴대폰|이메일|메일)(?:\s*번호)?\s*(?:[:：.]|$))/i.test(l0)) continue;
+-      const l = l0.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '').replace(/(?<!\d)(?:\+?82[-\s]?)?0\d{1,2}[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)/g, '').replace(/[ \t]+$/, '');
+-      if (l0.trim() && !l.trim()) continue; // 주소 · 번호만 있던 줄
++      if (/^\s*-{2,}\s*$/.test(l0) || /^\s*GRP_\w*\s*$/i.test(l0)) continue; // (S720-3) 구분선 · GRP_ 줄만 뺌 (그 아래 본문은 남김)
++      // (S720-3) 뒤돌아보기 정규식은 쓰지 않음 (옛 사파리) · 전화번호는 - . 공백 으로 나뉜 것만 (+82 · 0507 · 1588 포함)
++      const l = l0.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '').replace(/(^|[^\d])(?:(?:\+82[-.\s]?0?\d{1,3}|0\d{1,3})[-.\s)]\s?\d{3,4}|1[5-9]\d{2})[-.\s]\d{4}(?!\d)/g, '$1').replace(/[ \t]+$/, '');
++      if (l0.trim() && (!l.trim() || HQ_LAB.test(l))) continue; // 주소 · 번호만 있던 줄 · 「전화:」 처럼 이름만 남은 줄 (전화 문의는 사무실로 같은 줄은 남김)
+       out.push(l);
+     }
+     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4800);
+   }
+   $('#hqToNt').addEventListener('click', () => {
+     const m = HQ.cur; if (!m || m._loading || m._err) return;
+-    const go = () => { hqClose(); openNotice(null); ntCls = m.id; $('#ntTitle').value = (m.title + ' (본사 안내)').slice(0, 100); $('#ntBody').value = hqNtBody(m.body); if ($('#ntBody')._ntPaint) $('#ntBody')._ntPaint(); $('#ntTitleH').textContent = '새 공지 · 본사 메일에서 옮김'; };
++    const sq = HQ.oseq;
++    const go = () => { if (sq !== HQ.oseq || !HQ.cur || HQ.cur.id !== m.id) return; /* (S720-3) 기다리는 사이 창을 닫았거나 다른 메일을 열었음 */ hqClose(); openNotice(null); ntCls = m.id; $('#ntTitle').value = (m.title + ' (본사 안내)').slice(0, 100); $('#ntBody').value = hqNtBody(m.body); if ($('#ntBody')._ntPaint) $('#ntBody')._ntPaint(); $('#ntTitleH').textContent = '새 공지 · 본사 메일에서 옮김'; };
+     if (NT.camps.length || NT.notices.length) return go();
+     api('adm_noticeList').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '공지 대상 목록을 불러오지 못했습니다. 다시 눌러 주세요.'); NT = r; go(); }).catch(() => {});
+   });
+@@ -11648,7 +11650,7 @@
+     "    P.setProperty('done', JSON.stringify(done.slice(-350))); // 예전 수집 기록 먼저 저장 (본사 메일 수집이 멈춰도 그대로)",
+     "    if (!stop && Date.now() - t0 < 200000) { try { if (collectNotes(P, t0)) stop = true; } catch (e) { console.log('본사 메일 수집 멈춤: ' + e); } }",
+     "    if (Date.now() - t0 > 280000) return; // 6분 제한 전에 끝냄 (답장 보내기는 다음 번에)",
+-    '    for (let n = 0; n < 3 && !stop; n++) { // 올인원에서 [보내기]를 누른 메일을 이 계정에서 보냄 (쿠팡 메일에 답장 · 한 번에 3통까지)',
++    '    for (let n = 0; n < 3 && !stop && Date.now() - t0 < 280000; n++) { // 올인원에서 [보내기]를 누른 메일을 이 계정에서 보냄 (쿠팡 메일에 답장 · 한 번에 3통까지)',
+     "      const o = JSON.parse(UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'api_mailOut', args: [MAIL_KEY] }) }).getContentText());",
+     '      if (!o || !o.ok || !o.mail) break;',
+     "      let sent = true, err = '';",
+@@ -11676,7 +11678,7 @@
+     '        if (seen[id] || m.getDate().getTime() < old) continue;',
+     "        const fr = m.getFrom(), mm = fr.match(/<([^<>\\s]+)>\\s*$/), addr = (mm ? mm[1] : fr).trim().toLowerCase();",
+     "        if (!/^[^\\s@<>]+@coupangls\\.com$/.test(addr)) continue; // 쿠팡LS 주소가 보낸 메일만 (우리 답장 등은 안 보냄)",
+-    '        if (Date.now() - t0 > 230000) { stop = true; break; }',
++    '        if (Date.now() - t0 > 230000 || Date.now() - t1 > 120000) { stop = true; break; }',
+     '        try {',
+     '          if (!link) link = th.getPermalink();',
+     "          const res = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,",
+@@ -11690,7 +11692,7 @@
+     '      }',
+     '    }',
+     "  } finally { P.setProperty('done3', JSON.stringify(d3.slice(-400))); } // 400개 = 약 8KB (속성 한 칸 9KB 아래)",
+-    '  return keyStop;',
++    '  return keyStop || fails >= 3; // 키 · 꺼짐 · 연속 실패면 답장 보내기도 다음 번에',
+     '}'
+   ].join('\n');
+   function mailRender(box) {
+diff --git a/src/ClsMail.gs b/src/ClsMail.gs
+index a53fbee..c27d4c3 100644
+--- a/src/ClsMail.gs
++++ b/src/ClsMail.gs
+@@ -10,6 +10,7 @@ const CLS_ST = { NEW: '새 메일', SEEN: '확인', DONE: '처리 끝' };
+ const CLS_GRP = { w: '주의·협조', o: '운영·물량', c: '계약·차량', m: '정산·차감' };
+ const CLS_DUE_SOON = 2; // 회신 기한이 이 날 수 안으로 남으면 대시보드 할 일 · 빨강
+ const CLS_BODY_MAX = 20000;
++const CLS_DUE_CTX = /회신|제출|송부|답변|회답|신청|작성|보내|등록|접수|기한|마감/; // (S720-3) 「까지」 날짜가 기한인지 보는 말
+ const CLS_LINK_RE = /^https:\/\/mail\.google\.com\//;
+ 
+ /** 보낸 사람 글자 → 실제 메일 주소 (소문자) · '이름 <a@b>' 면 꺾쇠 안 · 아니면 글자 전체가 주소일 때만 */
+@@ -53,7 +54,7 @@ function clsMine_(subject) { return /러너/.test(String(subject || '')); }
+ /**
+  * 본문 · 제목에서 회신 기한 찾기 → 'yyyy-MM-dd' 또는 ''
+  *  1순위: 「기한 · 마감 · 회신일」 바로 뒤 날짜 (회신 기한: 12.22 · 마감 2026-12-22)
+- *  2순위: 「까지」가 붙은 날짜 (12/22(화)까지 · 12월 22일 18시까지)
++ *  2순위: 「까지」가 붙은 날짜 (12/22(화)까지 · 12월 22일 18시까지) — 앞뒤 30자 안에 회신 · 제출 같은 말이 있을 때만 (S720-3: 「12/18까지 정상 운행」 은 기한 아님)
+  *  3순위: 「~12/22」 — 제목에 회신 · 제출 · 요청이 있을 때만
+  *  같은 순위 안에서는 가장 빠른 날 · 메일 날짜보다 앞선 날 · 120일 넘게 뒤인 날은 버림
+  *  연도: 적혀 있으면 그대로 · 없으면 메일 연도 (11~12월 메일의 1~2월 날짜만 다음 해)
+@@ -73,6 +74,7 @@ function clsDue_(subject, body, mailAt) {
+     const re = tiers[i]; if (!re) continue;
+     const hits = []; let m;
+     while ((m = re.exec(t)) !== null) {
++      if (i === 1 && !CLS_DUE_CTX.test(t.slice(Math.max(0, m.index - 30), re.lastIndex + 30))) continue;
+       const mo = +m[2], d = +m[3]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
+       let y = m[1] ? +m[1] : y0;
+       if (!m[1] && m0 >= 11 && mo <= 2) y = y0 + 1; // 연말 메일의 1~2월 = 다음 해
+@@ -107,7 +109,9 @@ function api_mailNote(key, f) {
+     const msgId = str_(f.msgId).slice(0, 80);
+     if (!msgId || !clsFromOk_(f.from)) return { ok: true, status: MAIL_ST.SKIP }; // 쿠팡LS 주소가 보낸 메일만 (우리 답장 · 비슷한 주소는 건너뜀 · 자르기 전에 확인)
+     const from = str_(f.from).slice(-200), subject = str_(f.subject).slice(0, 200);
+-    let mailAt = str_(f.date).slice(0, 16); if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(mailAt) || !normDate_(mailAt.slice(0, 10))) mailAt = nowText_().slice(0, 16);
++    let mailAt = str_(f.date).slice(0, 16);
++    const mt = mailAt.match(/^\d{4}-\d{2}-\d{2}(?: (\d{2}):(\d{2}))?$/); // (S720-3) 시 · 분도 확인 (99:99 막기)
++    if (!mt || !normDate_(mailAt.slice(0, 10)) || (mt[1] != null && (+mt[1] > 23 || +mt[2] > 59))) mailAt = nowText_().slice(0, 16);
+     const body = String(f.text == null ? '' : f.text).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, CLS_BODY_MAX);
+     const files = (Array.isArray(f.files) ? f.files : []).map(function (x) { return str_(x).replace(/[\r\n]+/g, ' ').slice(0, 120); }).filter(Boolean).slice(0, 20);
+     const link = CLS_LINK_RE.test(str_(f.link)) ? str_(f.link).slice(0, 300) : '';
+@@ -116,7 +120,9 @@ function api_mailNote(key, f) {
+     try {
+       if (findRow_(SH.CLSM, 'id', msgId)) return { ok: true, status: '이미 처리', dup: true };
+       const due = clsDue_(subject, body, mailAt);
+-      appendObj_(SH.CLSB, { id: msgId, body: body });
++      // (S720-3) 본문 줄만 남고 목록 줄이 없으면 (지난번 중간에 끊김) 본문 줄은 고쳐 쓰고 목록 줄만 새로
++      const bRow = findRow_(SH.CLSB, 'id', msgId);
++      if (bRow) writeFields_(SH.CLSB, bRow, { body: body }); else appendObj_(SH.CLSB, { id: msgId, body: body });
+       appendObj_(SH.CLSM, { id: msgId, at: nowText_(), mailAt: mailAt, from: from, subject: subject, grp: clsGroup_(from, subject), mine: clsMine_(subject) ? 'Y' : '', snip: body.replace(/\s+/g, ' ').slice(0, 90), files: files.join('\n'), link: link,
+         status: CLS_ST.NEW, due: due, dueAuto: due, memo: '', seenBy: '', seenAt: '', doneBy: '', doneAt: '', noticeId: '' });
+       PropertiesService.getScriptProperties().setProperty('CLS_LAST', nowText_()); _props = null;
+@@ -199,6 +205,7 @@ function adm_clsSave(token, id, p) {
+ }
+ /** 공지로 옮기기 전 확인 (noticeSave_ 안 · 잠금 안 · 공지를 만들기 전): 메일이 있고 지금 주의·협조 묶음이어야 함 → 줄 번호 */
+ function clsNoticeCheck_(clsId) {
++  if (!str_(clsId).trim()) fail_('옮길 본사 메일을 찾을 수 없습니다.'); // (S720-3) 빈 ID 막기
+   const row = findRow_(SH.CLSM, 'id', str_(clsId));
+   if (!row) fail_('옮길 본사 메일을 찾을 수 없습니다. 본사 메일을 새로고침해 주세요.');
+   if (clsView_(readObj_(SH.CLSM, row)).grp !== 'w') fail_('주의·협조 묶음 메일만 기사 공지로 옮길 수 있습니다. (그 사이 분류가 바뀌었을 수 있습니다)');
+diff --git a/src/Code.gs b/src/Code.gs
+index e23e128..01086aa 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -3667,7 +3667,7 @@ function noticeSave_(a, n) {
+         const clsRow = n.clsId ? clsNoticeCheck_(n.clsId) : 0; // (S720) 본사 메일에서 옮긴 공지: 공지를 만들기 전에 메일 · 주의·협조 묶음 확인
+         const nid = newNoticeId_();
+         row = appendObj_(SH.NOTICE, Object.assign({ id: nid, author: a.name, createdAt: now, updatedAt: now }, f));
+-        if (clsRow) clsNoticed_(clsRow, nid);
++        if (clsRow) { try { clsNoticed_(clsRow, nid); } catch (e) { softFail_('(S720-3) 본사 메일에 공지 표시 실패', e); } } // 공지는 이미 만들어짐 → 표시 실패로 저장 전체를 실패로 돌리지 않음
+         logAdmin_(a, '공지 등록', f.title, [f.target, f.targetDrv ? '기사 ' + noticeDrvIds_(f.targetDrv).length + '명' : ''].filter(Boolean).join(' · ') || '전체');
+       } else {
+         row = findRow_(SH.NOTICE, 'id', String(n.id));
