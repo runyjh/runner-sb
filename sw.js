@@ -27,8 +27,9 @@ self.addEventListener('push', (e) => {
   const title = d.title || '러너 품앗이', body = d.body || '', jobId = d.jobId || '', kind = d.kind || '';
   const ios = /iPhone|iPad|iPod|Macintosh/.test((self.navigator && self.navigator.userAgent) || '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    const front = list.find((c) => c.visibilityState === 'visible' && c.focused && String(c.url || '').indexOf(self.registration.scope) === 0 && !/\/admin\//.test(String(c.url || '').slice(self.registration.scope.length - 1)));
-    list.forEach((c) => c.postMessage({ type: 'pm-push', jobId: jobId, kind: kind, title: title, body: body }));
+    const BASE = new URL('./', self.registration.scope), isApp = (c) => { try { const u = new URL(c.url); return u.origin === BASE.origin && (u.pathname === BASE.pathname || u.pathname === BASE.pathname + 'index.html'); } catch (err) { return false; } };
+    const apps = list.filter(isApp), front = apps.find((c) => c.visibilityState === 'visible' && c.focused);
+    apps.forEach((c) => c.postMessage({ type: 'pm-push', jobId: jobId, kind: kind, title: title, body: body }));
     const rp = rcv(d.mid, front && !ios ? 'f' : 'r');
     // (S302) 앱을 보고 있어도 알림 창을 띄움 (아이폰 · 안드로이드 같게) · 기록에는 「(앱 화면)」으로 남김
     // 아이콘 숫자: 알림 창에 쌓인 러너 알림 수 (앱을 열면 안 읽은 알림 수로 다시 맞춤)
@@ -44,10 +45,12 @@ self.addEventListener('notificationclick', (e) => {
   try { if (self.navigator && self.navigator.clearAppBadge) self.registration.getNotifications().then((l) => (l.length ? self.navigator.setAppBadge(l.length) : self.navigator.clearAppBadge())).catch(() => {}); } catch (err) { /* 무시 */ }
   const jobId = (e.notification.data || {}).jobId || '';
   const rc = rcv((e.notification.data || {}).mid, 'c');
+  e.waitUntil(rc);
   const url = new URL(jobId ? './index.html?pm=' + encodeURIComponent(jobId) : './index.html', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    const app = list.find((c) => new URL(c.url).pathname.indexOf(new URL(self.registration.scope).pathname) === 0 && !/\/admin\//.test(c.url));
-    if (app) { app.postMessage({ type: 'pm-open', jobId: jobId }); return app.focus(); }
+    const BASE = new URL('./', self.registration.scope), isApp = (c) => { try { const u = new URL(c.url); return u.origin === BASE.origin && (u.pathname === BASE.pathname || u.pathname === BASE.pathname + 'index.html'); } catch (err) { return false; } };
+    const apps = list.filter(isApp), app = apps.find((c) => String(c.url).indexOf(self.registration.scope) === 0) || apps[0];
+    if (app) { app.postMessage({ type: 'pm-open', jobId: jobId }); return app.focus().catch(() => self.clients.openWindow(url)); }
     return self.clients.openWindow(url);
   }));
 });

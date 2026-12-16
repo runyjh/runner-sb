@@ -1,0 +1,96 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 9df828e..4b79f7c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1719,6 +1719,7 @@
+   .sg td.c .rk-b.r6 { background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; } .sg td.c .rk-b.r7 { background: #dc2626; color: #fff; }
+   .sg td.c .rk-b.bk { right: auto; bottom: auto; top: 1px; left: 2px; background: #7c3aed; color: #fff; }
+   .sg td.c.run7:not(.sel) { background: #fee2e2 !important; box-shadow: inset 0 3px 0 #dc2626; }
++  #sGrid.rk-old .rk-b, #sGrid.rk-old .rk-m { opacity: .35; } #sGrid.rk-old td.c.run7:not(.sel) { background: #fef2f2 !important; }
+   .sg td.fx.f3 .rk-w { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 13px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; vertical-align: 1px; }
+   .sg th.dc.flash, .sg td.flash { animation: sflash 1.2s ease-out; } @keyframes sflash { 0% { box-shadow: inset 0 0 0 3px #f59e0b; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+   /* 칸 정보 창 (공용) */
+@@ -14693,28 +14694,31 @@
+   }
+   // (S747) 스케줄 표 아이디 표시: 같은 아이디 6일째 주황 · 7일+ 빨강(쿠팡 메타어드민 업로드 안 됨) · 오래 쉰 서브 복귀 · 이름 옆 쉰 날 · 점검 줄 「7일 연속 N」
+   //  계산은 서버(업로드 표와 같은 계산 · 주를 넘어가는 연속 · 품앗이 서브 넘김) → adm_schRunMarks · 복귀/쉰 날은 신규입차 Commit 목록(CMX)
+-  const RK = { d: null, seq: 0, t: 0, err: '', i: 0 };
++  const RK = { d: null, seq: 0, t: 0, err: '', i: 0, old: false };
+   const rkMd = (d) => (d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8) : '');
+   const rkSame = () => !!(RK.d && SD.dates && SD.dates.length && RK.d.from === SD.dates[0] && RK.d.to === SD.dates[SD.dates.length - 1]);
+   const rkShow = () => { try { paintRun(); } catch (e) { /* 표시만 */ } try { rkChip(); } catch (e) { /* 표시만 */ } };
+   function rkLoad() {
+     clearTimeout(RK.t);
+     if (!SD.dates || !SD.dates.length) return;
+-    if (!rkSame()) { RK.d = null; RK.err = ''; rkShow(); } // (S747-2) 다른 기간 → 앞 기간 표시를 바로 지움
+-    if (SD.dates.length > 62) return; // 서버가 한 번에 62일까지
++    if (!rkSame() && (RK.d || RK.err)) { RK.seq++; RK.d = null; RK.err = ''; RK.i = 0; RK.old = false; rkShow(); } // (S747-2) 다른 기간 → 앞 기간 표시를 바로 지움
++    if (SD.dates.length > 62 || SD.dates[SD.dates.length - 1] <= ymdLocal(new Date())) { RK.seq++; return; } // 서버가 한 번에 62일까지 · 지난 기간은 표시 없음
+     if (Object.keys(sPending).length) { RK.t = setTimeout(rkLoad, 1500); return; } // (S747-2) 저장이 끝난 뒤에 계산
+     const from = SD.dates[0], to = SD.dates[SD.dates.length - 1], seq = ++RK.seq, w0 = sWriteN;
+     api('adm_schRunMarks', from, to).then((r) => {
+       if (seq !== RK.seq || from !== SD.dates[0] || to !== SD.dates[SD.dates.length - 1]) return;
+       if (w0 !== sWriteN || Object.keys(sPending).length) return rkSoon(); // 기다리는 사이 칸 저장 → 저장 전 계산일 수 있어 다시
++      const cm = RK.old; RK.old = false;
+       if (!r || !r.ok) { RK.d = null; RK.err = (r && r.msg) || '연속 일수를 못 셈'; return rkShow(); }
+       RK.d = r; RK.err = r.runErr || ''; rkShow();
+-    }).catch((e) => { if (seq !== RK.seq) return; RK.d = null; RK.err = '연속 일수를 못 셈 (' + String((e && e.message) || e).slice(0, 60) + ')'; rkShow(); });
++      if (cm) try { cmLoad(); } catch (e) { /* (S747-3) 칸을 고친 뒤 → 복귀·쉰 날(Commit 목록)도 다시 */ }
++    }).catch((e) => { if (seq !== RK.seq || from !== SD.dates[0] || to !== SD.dates[SD.dates.length - 1]) return; RK.old = false; RK.d = null; RK.err = '연속 일수를 못 셈 (' + String((e && e.message) || e).slice(0, 60) + ')'; rkShow(); });
+   }
+   const rkSoon = () => { clearTimeout(RK.t); RK.t = setTimeout(rkLoad, 2000); }; // 칸을 고친 뒤 (여러 칸을 한꺼번에 고쳐도 한 번만)
+   const rkCell = (r, dt) => (rkSame() && RK.d.cells && r ? RK.d.cells[r.row + '|' + dt] : null) || null;
+   function paintRun() {
+     const g = $('#sGrid'); if (!g) return;
++    g.classList.toggle('rk-old', !!RK.old); // (S747-3) 칸을 고친 뒤 다시 셀 때까지 흐리게 (지우지 않음 · 깜빡임 없음)
+     $$('#sGrid .rk-b, #sGrid .rk-m, #sGrid .rk-w').forEach((x) => x.remove());
+     $$('#sGrid td.run7, #sGrid td.run6').forEach((x) => x.classList.remove('run7', 'run6'));
+     // (S747-2) 오늘까지는 이미 올린 날 (어느 아이디로 올렸는지 모름) → 내일부터만 표시
+@@ -14757,7 +14761,7 @@
+     const tks = box.querySelector('.tks'), r1 = box.querySelector('.trow1'), put = (h) => { if (tks) tks.insertAdjacentHTML('beforeend', h); else if (r1) r1.insertAdjacentHTML('beforeend', h); };
+     if (RK.err && !L.length) return put('<button type="button" class="tk red" id="sRun7" data-err="1" title="' + esc(RK.err + ' · 누르면 다시 셈') + '">7일 연속 <b>?</b></button>'); // (S747-2) 못 셈 ≠ 없음
+     if (!L.length) return;
+-    const html = '<button type="button" class="tk red" id="sRun7" title="' + esc((RK.err ? RK.err + '\n' : '') + L.map((x) => x.id + ' ' + rkMd(x.dt) + '부터').join('\n')) + '">7일 연속 <b>' + ids.size + '</b></button>';
++    const html = '<button type="button" class="tk red" id="sRun7" title="' + esc((RK.err ? RK.err + '\n' : '') + L.map((x) => x.id + ' ' + rkMd(x.dt) + '부터').join('\n')) + '">7일 연속 <b>' + ids.size + (RK.err ? '?' : '') + '</b></button>';
+     put(html);
+   }
+   document.addEventListener('click', (e) => {
+@@ -16242,7 +16246,7 @@
+     $$('td[data-exk]', tb).forEach((td) => { const c = EX_BY[td.dataset.exk], r = srows[+td.dataset.exr]; if (c && c.auto && r) { const h = c.cell(r); if (td.__h !== h) { td.innerHTML = h; td.__h = h; } } });
+     try { paintUnassigned(); } catch (e) { /* 무시 */ }
+     renderCalc();
+-    RK.d = null; rkShow(); rkSoon(); /* (S747-2) 칸을 고치면 앞 계산은 지우고 저장 뒤 다시 셈 */
++    RK.seq++; RK.old = !!RK.d; rkShow(); rkSoon(); /* (S747-3) 칸을 고치면 앞 계산은 흐리게 · 가던 답은 버리고 저장 뒤 다시 셈 */
+     try { paintMob(); } catch (e) { /* 무시 */ }
+   }
+ 
+diff --git a/src/Code.gs b/src/Code.gs
+index 8ab8636..6db7bcb 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -8324,16 +8324,19 @@ function adm_schRunMarks(token, from, to) {
+     //  앞 주에서 품앗이를 서브로 미리 옮겨 뒤 주 경고를 숨기지 않게 (실제로도 주마다 따로 올림)
+     const tmr = ymd_(addDays_(parseYmd_(todayText_()), 1)), f0 = ymd_(a), t0 = ymd_(b), cells = {}, errs = [];
+     let maxD = schMaxDays_();
+-    for (let sun = sundayOf_(a); sun <= b; sun = addDays_(sun, 7)) {
++    const tmrD = parseYmd_(tmr); // (S747-3) 지난 주는 화면에 안 그림 → 내일이 든 주부터만 셈
++    for (let sun = sundayOf_(a > tmrD ? a : tmrD); sun <= b; sun = addDays_(sun, 7)) {
+       const s0 = ymd_(sun), s6 = ymd_(addDays_(sun, 6));
+       const r = schBuildUpload_(schRead_(sun, addDays_(sun, 6)), { bizNo: '', wave: '', target: s0 > tmr ? s0 : tmr, maxDays: schMaxDays_(), marks: true, lookDays: 31, marksFrom: s0 < f0 ? f0 : s0, marksTo: s6 > t0 ? t0 : s6 });
+-      Object.assign(cells, r.runCells || {}); if (r.maxD) maxD = r.maxD; if (r.runErr) errs.push(r.runErr);
++      Object.assign(cells, r.runCells || {}); if (r.maxD) maxD = r.maxD; if (r.runErr && errs.indexOf(r.runErr) < 0) errs.push(r.runErr);
+     }
+     // 주 경계: 앞 주 마지막 날에 같은 아이디가 이어지면 일수를 이어 셈 (되돌아보는 기간보다 긴 연속)
+-    const byId = {}; Object.keys(cells).sort(function (p, q) { return p.slice(p.lastIndexOf('|') + 1) < q.slice(q.lastIndexOf('|') + 1) ? -1 : 1; }).forEach(function (ck) {
+-      const c = cells[ck], dt = ck.slice(ck.lastIndexOf('|') + 1), k = String(c.id).toLowerCase(), pv = byId[k + '|' + ymd_(addDays_(parseYmd_(dt), -1))];
+-      if (pv && pv.n + 1 > c.n) { c.n = pv.n + 1; c.s = pv.s; if (c.len < c.n) c.len = c.n; }
+-      byId[k + '|' + dt] = c;
++    //  (S747-3) 되돌아본 날 끝까지 이어진 연속(32일 이상)만 · 품앗이 자동 서브 칸은 잇지 않음 (다음 주 업로드는 그 칸을 원래 아이디로 봄)
++    const dOf = function (ck) { return ck.slice(ck.lastIndexOf('|') + 1); };
++    const byId = {}; Object.keys(cells).sort(function (p, q) { const x = dOf(p), y = dOf(q); return x < y ? -1 : x > y ? 1 : 0; }).forEach(function (ck) {
++      const c = cells[ck], dt = dOf(ck), k = String(c.id).toLowerCase(), pv = byId[k + '|' + ymd_(addDays_(parseYmd_(dt), -1))];
++      if (pv && c.n >= 32 && pv.n + 1 > c.n) { c.n = pv.n + 1; c.s = pv.s; if (c.len < c.n) c.len = c.n; }
++      if (!c.m) byId[k + '|' + dt] = c;
+     });
+     return { ok: true, from: f0, to: t0, maxD: maxD, cells: cells, runErr: errs.join(' / ') };
+   });

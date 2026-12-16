@@ -1,0 +1,221 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2d7a30c..e134ba2 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1714,6 +1714,12 @@
+   @keyframes pmhot { 0%, 100% { box-shadow: inset 0 0 0 3px #f59e0b, inset 0 0 0 999px rgba(245,158,11,.28); } 50% { box-shadow: inset 0 0 0 3px rgba(245,158,11,.15); } }
+   @media (prefers-reduced-motion: reduce) { #sGrid td.c.pm-hot { animation: none; box-shadow: inset 0 0 0 3px #f59e0b, inset 0 0 0 999px rgba(245,158,11,.28); } }
+   .pm-hint { position: fixed; z-index: 60; background: #1f2937; color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
++  /* (S747) 아이디 표시: 6일째 주황 · 7일+ 빨강 · 복귀 보라 · 쉰 날 (아이디 칸) */
++  .sg td.c .rk-b { position: absolute; bottom: 1px; right: 2px; z-index: 1; font-size: 10px; line-height: 13px; font-weight: 700; font-style: normal; padding: 0 3px; border-radius: 6px; pointer-events: auto; }
++  .sg td.c .rk-b.r6 { background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; } .sg td.c .rk-b.r7 { background: #dc2626; color: #fff; }
++  .sg td.c .rk-b.bk { right: auto; left: 2px; background: #7c3aed; color: #fff; }
++  .sg td.c.run7 { background: #fee2e2 !important; box-shadow: inset 0 3px 0 #dc2626; }
++  .sg td.fx.f3 .rk-w { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 13px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; vertical-align: 1px; }
+   .sg th.dc.flash, .sg td.flash { animation: sflash 1.2s ease-out; } @keyframes sflash { 0% { box-shadow: inset 0 0 0 3px #f59e0b; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+   /* 칸 정보 창 (공용) */
+   #cellTip { position: fixed; z-index: 62; display: none; background: #fff; border: 1px solid #d5dbe3; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 14px 16px; font-size: 13.5px; line-height: 1.6; color: #333d4b; min-width: 270px; max-width: 380px; pointer-events: none; }
+@@ -8307,7 +8313,7 @@
+   const CMX = { d: null, tab: 'todo', busy: false };
+   const cmMd = (d) => { const p = String(d || '').split('-'); return p.length > 2 ? +p[1] + '/' + +p[2] + ' (' + '일월화수목금토'[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')' : ''; };
+   function cmBadge(n) { ['#cmN'].forEach((q) => { const b = $(q); if (b) { b.textContent = n; b.style.display = n ? '' : 'none'; } }); }
+-  function cmLoad() { return api('adm_cmList').then((r) => { if (!r.ok) return toast(r.msg); CMX.d = r; const n = r.items.filter((x) => !x.sentAt).length; cmBadge(n); cmPaint(); }).catch(() => {}); }
++  function cmLoad() { return api('adm_cmList').then((r) => { if (!r.ok) return toast(r.msg); CMX.d = r; const n = r.items.filter((x) => !x.sentAt).length; cmBadge(n); cmPaint(); try { paintRun(); } catch (e) { /* (S747) */ } }).catch(() => {}); }
+   function cmPaint() {
+     const D = CMX.d, box = $('#cmBody'); if (!box || !D) return;
+     document.querySelectorAll('#cmTabs [data-cmt]').forEach((b) => b.classList.toggle('on', b.dataset.cmt === CMX.tab));
+@@ -14259,6 +14265,7 @@
+       if (w0 !== sWriteN) return loadSched(start); /* (S608) 이 답을 기다리는 사이 이 창의 칸 저장이 끝남 → 이 답은 저장 전에 읽은 표일 수 있어(방금 저장한 칸이 옛 값으로 되돌아가 보이고 「모두 저장됨」) 버리고 다시 받음 · 저장 답이 아직 안 온 칸은 sPending 이 지킴 */
+       sStale = false;
+       apply(r); SD._sk = sk;
++      try { rkLoad(); } catch (e) { /* (S747) */ }
+       try { scPut(sk, JSON.parse(JSON.stringify(r))); } catch (e) { /* 무시 */ }
+       scPrefetch();
+       // 휴대폰: 홈이 뜬 뒤 한가할 때 이슈 · 품앗이 목록을 미리 받아 둔다 → 관리 탭을 열면 바로 보인다 (앱을 연 뒤 한 번만)
+@@ -14528,6 +14535,7 @@
+       '<colgroup><col class="kf2"><col class="kf3"><col class="kf4">' + dates.map(() => '<col class="kd">').join('') + exCols().map((c) => '<col style="width:' + c.w + 'px">').join('') + '</colgroup>' + head + '<tbody>' + body + '</tbody><tbody id="sCalc"></tbody></table>' +
+       (srows.length ? '' : '<div class="empty">표시할 기사가 없습니다. 기사 정보관리에서 기사를 승인하거나, 캠프 필터를 바꿔 보세요.</div>');
+     renderCalc(); paintSel(); paintMob();
++    try { paintRun(); } catch (e) { /* (S747) 표시만 */ }
+     $('#sCount').textContent = new Set(srows.filter((r) => r.kind === 'd' && !r.d.ex).map((r) => r.row)).size + '명' + (srows.some((r) => r.kind === 'd' && r.d.ex) ? ' (+추가 배정 ' + srows.filter((r) => r.kind === 'd' && r.d.ex).length + '줄)' : '');
+   }
+   /** 캠프별 '담당 없는' 노선: 노선관리 노선(사용 중) 중 재직 기사의 기본노선(날짜별 구간·추가 배정 포함)에 없는 글자 → 번호별로 묶음 (예: 110CD) */
+@@ -14651,6 +14659,77 @@
+     const miss = c.miss.length ? (c.miss.length === c.need.length ? '<span class="ucm">미입차</span>' : '<span class="ucm">' + esc(part(c.miss).trim()) + ' 미입차</span>') : '';
+     return { html: names + miss, cls: c.who.length ? (c.miss.length ? 'uc-part' : 'uc-ok') : 'uc-mi' };
+   }
++  // (S747) 스케줄 표 아이디 표시: 같은 아이디 6일째 주황 · 7일+ 빨강(쿠팡 메타어드민 업로드 안 됨) · 오래 쉰 서브 복귀 · 이름 옆 쉰 날 · 점검 줄 「7일 연속 N」
++  //  계산은 서버(업로드 표와 같은 계산 · 주를 넘어가는 연속 · 품앗이 서브 넘김) → adm_schRunMarks · 복귀/쉰 날은 신규입차 Commit 목록(CMX)
++  const RK = { d: null, seq: 0, t: 0 };
++  const rkMd = (d) => +d.slice(5, 7) + '/' + +d.slice(8);
++  const rkAdd = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return ymdLocal(x); };
++  function rkLoad() {
++    if (!SD.dates || !SD.dates.length) return;
++    const from = SD.dates[0], to = SD.dates[SD.dates.length - 1], seq = ++RK.seq;
++    api('adm_schRunMarks', from, to).then((r) => {
++      if (seq !== RK.seq || !r || !r.ok || r.from !== SD.dates[0] || r.to !== SD.dates[SD.dates.length - 1]) return;
++      RK.d = r; paintRun(); rkChip();
++    }).catch(() => { /* 표시는 없어도 스케줄은 그대로 */ });
++  }
++  const rkSoon = () => { clearTimeout(RK.t); RK.t = setTimeout(rkLoad, 2000); }; // 칸을 고친 뒤 (여러 칸을 한꺼번에 고쳐도 한 번만)
++  const rkCell = (r, dt) => (RK.d && RK.d.cells && r ? RK.d.cells[r.row + '|' + dt] : null) || null;
++  const rkDrvOf = (r) => (r && r.kind === 'd' ? r.d : r && r.kind === 'p' && r.p ? SD.drivers.find((x) => x.id === r.p.driverId) : null) || null;
++  /** 칸이 쿠팡에 어느 아이디로 올라가는가 (서버가 따로 준 칸 = 그 아이디 · 나머지 = 줄 주인 메인 아이디) */
++  const rkIdOf = (r, dt) => { const m = rkCell(r, dt); if (m) return String(m.id).toLowerCase(); const d = rkDrvOf(r); return d ? String(d.loginId || '').toLowerCase() : ''; };
++  function paintRun() {
++    const g = $('#sGrid'); if (!g) return;
++    $$('#sGrid .rk-b, #sGrid .rk-m, #sGrid .rk-w').forEach((x) => x.remove());
++    $$('#sGrid td.run7, #sGrid td.run6').forEach((x) => x.classList.remove('run7', 'run6'));
++    const today = ymdLocal(new Date()), maxD = (RK.d && RK.d.maxD) || 6;
++    const back = {}; ((CMX.d && CMX.d.items) || []).forEach((x) => { if (x.kind === 'back' && !x.sentAt) back[String(x.loginId).toLowerCase() + '|' + x.date] = x; });
++    $$('#sGrid td.c[data-r][data-c]').forEach((td) => {
++      const r = srows[+td.dataset.r], dt = SD.dates[+td.dataset.c]; if (!r || !dt || (r.kind !== 'd' && r.kind !== 'p')) return;
++      const v = String(sget(r.row, dt) || '').trim(); if (!v) return;
++      const m = rkCell(r, dt), cv = td.querySelector('.cv') || td;
++      if (m && m.m) cv.insertAdjacentHTML('beforeend', '<span class="cid-l rk-m"><span class="cid" title="품앗이 날 · 7일 연속이 되지 않게 서브 아이디로 올라감">' + esc(m.id) + '</span></span>');
++      if (m && m.n >= maxD && m.len >= maxD) {
++        const end = rkAdd(m.s, m.len - 1), over = m.n > maxD;
++        td.classList.add(over ? 'run7' : 'run6');
++        td.insertAdjacentHTML('beforeend', '<i class="rk-b ' + (over ? 'r7' : 'r6') + '" title="' + esc(m.id + ' · ' + rkMd(m.s) + '~' + rkMd(end) + ' 연속 ' + m.len + '일' + (over ? ' · 이날은 쿠팡 업로드 안 됨 → 그중 하루 서브·휴무' : m.len > maxD ? '' : ' · 다음 날은 휴무나 서브')) + '">' + m.n + '일</i>');
++      }
++      const b = dt >= today ? back[rkIdOf(r, dt) + '|' + dt] : null;
++      if (b) td.insertAdjacentHTML('beforeend', '<i class="rk-b bk" title="' + esc(b.loginId + ' · ' + (b.gap ? b.gap + '일 만에 ' : '2주 넘게 쉬고 ') + '다시 입차 → 신규입차 Commit (2주 미입차 후 복귀)') + '">복귀</i>');
++    });
++    // 이름 옆 쉰 날: 쉰 지 7일 넘었는데 앞으로 입차가 없는 아이디 (14일 넘으면 복귀 Commit)
++    ((CMX.d && CMX.d.warn) || []).forEach((x) => {
++      srows.forEach((r, ri) => {
++        if (r.kind !== 'd' || !r.d || r.d.id !== x.driverId || r.d.ex) return;
++        const c0 = g.querySelector('td.c[data-r="' + ri + '"]'), cell = c0 && c0.parentElement ? c0.parentElement.querySelector('td.fx.f3') : null; if (!cell) return;
++        if ([...cell.querySelectorAll('.rk-w')].some((e) => e.dataset.k === String(x.loginId))) return;
++        const days = 14 - (+x.left || 0), chip = '<span class="rk-w" data-k="' + esc(x.loginId) + '" title="' + esc(x.loginId + ' · ' + rkMd(x.last) + ' 뒤로 ' + days + '일 쉼 · ' + x.left + '일 더 쉬면 복귀 Commit') + '">' + days + '일</span>';
++        const sub = x.sub ? [...cell.querySelectorAll('small.sub')].find((e) => e.textContent.trim().toLowerCase() === ('서브 ' + x.loginId).toLowerCase()) : null;
++        if (sub) sub.insertAdjacentHTML('afterend', chip); else cell.insertAdjacentHTML('beforeend', chip);
++      });
++    });
++  }
++  /** 점검 줄 칩: 오늘부터 7일 넘게 이어지는 아이디 수 */
++  function rkRuns() {
++    const today = ymdLocal(new Date()), maxD = (RK.d && RK.d.maxD) || 6, runs = new Map();
++    Object.entries((RK.d && RK.d.cells) || {}).forEach(([k, m]) => { const dt = k.slice(k.lastIndexOf('|') + 1); if (m.n > maxD && dt >= today) { const id = String(m.id).toLowerCase() + '|' + m.s; if (!runs.has(id) || runs.get(id).dt > dt) runs.set(id, { dt: dt, k: k.slice(0, k.lastIndexOf('|')), id: m.id }); } });
++    return [...runs.values()].sort((a, b) => (a.dt < b.dt ? -1 : 1));
++  }
++  function rkChip() {
++    const box = $('#sChk'); if (!box) return;
++    const old = $('#sRun7'); if (old) old.remove();
++    const L = rkRuns(); if (!L.length) return;
++    const html = '<button type="button" class="tk red" id="sRun7" title="' + esc(L.map((x) => x.id + ' ' + rkMd(x.dt) + '부터').join('\n')) + '">7일 연속 <b>' + L.length + '</b></button>';
++    const tks = box.querySelector('.tks'), r1 = box.querySelector('.trow1');
++    if (tks) tks.insertAdjacentHTML('beforeend', html); else if (r1) r1.insertAdjacentHTML('beforeend', html);
++  }
++  document.addEventListener('click', (e) => {
++    if (!e.target.closest('#sRun7')) return;
++    const L = rkRuns(); if (!L.length) return;
++    const ri = srows.findIndex((r) => r.row === L[0].k), ci = SD.dates.indexOf(L[0].dt);
++    const td = ri >= 0 && ci >= 0 ? $('#sGrid td.c[data-r="' + ri + '"][data-c="' + ci + '"]') : $('#sGrid td.run7');
++    if (!td) return toast('지금 보이는 줄에 없습니다 (캠프·이름 거르기를 풀어 보세요)');
++    td.scrollIntoView({ block: 'center', inline: 'center' }); td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash');
++  });
+   function paintUnassigned() {
+     $$('#sGrid td.uc[data-ucid]').forEach((td) => {
+       const dt = SD.dates[+td.dataset.c], c = unCellInfo(td.dataset.ucid, td.dataset.ucode, dt);
+@@ -15318,6 +15397,7 @@
+       (mvLeft() ? '<button type="button" class="chip wl" data-mvfix="1" title="노선 이관 적용일 뒤인데 옛 노선 번호가 남아 있습니다 (다른 번호도 같이 맡아 건너뛴 기사 · 백업 기사 칸에 적힌 옛 번호). 누르면 바뀔 내용을 먼저 보여 줍니다">🔀 이관 뒤 옛 번호 ' + mvLeft() + '곳 새 번호로 맞추기</button>' : '') +
+       wlLeft().map((h) => '<button type="button" class="chip wl" data-wlo="' + esc(h.owner.id) + '" data-wlw="' + esc(h.worker.id) + '" title="' + esc(h.owner.name) + ' 명의 줄(숨김)에 출근으로 적힌 날이 ' + esc(h.worker.name) + ' 줄로 아직 옮겨지지 않았거나(' + h.n + '일) 두 줄 모두 출근인 날(' + (h.k || 0) + '일)이 있습니다 — 누르면 날짜별로 봅니다">🔗 ' + esc(h.owner.name) + ' 명의 칸 ' + (h.n ? h.n + '일 옮기기' : '') + (h.n && h.k ? ' · ' : '') + (h.k ? '겹친 날 ' + h.k + '일' : '') + '</button>').join('') + od + '</div></div><div class="trow3"><button type="button" class="lg" id="sLgBtn">색 안내 ⓘ</button></div>' +
+       '<div class="slg2"><b>아이콘</b><span>🚩 이슈</span><span><i class="wy">⚠</i> 확인 필요 (빈 칸 · 규칙 밖 글자 · 내 노선 비어 있음)</span><span><i class="dbx">중복 ①</i> 같은 번호끼리 겹침</span><span>📌 지시사항</span><span>📅 일정 메모</span><span>' + PMI + ' 품앗이</span></div>';
++    try { rkChip(); } catch (e) { /* (S747) */ }
+     const mx = $('#sMoreEx'); if (mx) { if (!mx.firstChild) mx.innerHTML = EX_COLS.map((c) => '<label class="check"><input type="checkbox" data-excol="' + c.k + '"> ' + c.t + '</label>').join(''); const on = exOn(); mx.querySelectorAll('[data-excol]').forEach((c) => { const v = on.includes(c.dataset.excol); if (c.checked !== v) c.checked = v; }); } // (S702) ⚙ 오른쪽 칸 → 더 보기 안
+     const chkBody = () => {
+     const bx = $('#sChkBox');
+@@ -16122,6 +16202,7 @@
+     $$('td[data-exk]', tb).forEach((td) => { const c = EX_BY[td.dataset.exk], r = srows[+td.dataset.exr]; if (c && c.auto && r) { const h = c.cell(r); if (td.__h !== h) { td.innerHTML = h; td.__h = h; } } });
+     try { paintUnassigned(); } catch (e) { /* 무시 */ }
+     renderCalc();
++    try { paintRun(); rkSoon(); } catch (e) { /* (S747) 표시만 */ }
+     try { paintMob(); } catch (e) { /* 무시 */ }
+   }
+ 
+diff --git a/src/Code.gs b/src/Code.gs
+index 7eec684..524804a 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -863,7 +863,7 @@ function run0_(fn, t0) {
+   }
+ }
+ /** 데이터를 바꾸지 않는 함수 (Firestore 사본을 오래된 것으로 표시하지 않음). 여기에 없는 함수는 저장으로 보고 표시한다. */
+-const FS_READ_FNS = ['api_eodGet', 'adm_eodDay', 'adm_eodRange', 'adm_eodOn', 'adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
++const FS_READ_FNS = ['adm_schRunMarks', 'api_eodGet', 'adm_eodDay', 'adm_eodRange', 'adm_eodOn', 'adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
+   'adm_check', 'adm_companyGet', 'adm_coDocList', 'adm_fsStatus', 'adm_fsToken', 'adm_fsRebuild', 'adm_getDoc', 'adm_getDriver', 'adm_listDrivers', 'adm_login', 'adm_logout', 'adm_changePassword',
+   'adm_memoMonth', 'api_memoMonth', 'adm_memoPastUndone', 'adm_noticeList', 'adm_perf', 'adm_perfDrv', 'adm_perfStats', 'adm_pmJob', 'adm_pmList', 'adm_cpFixList', 'adm_rcList', 'adm_reveal',
+   'adm_routeAll', 'adm_routeVolumes', 'adm_negoBase', 'adm_negoGet', 'adm_negoLog', 'adm_myVol', 'api_myVol', 'adm_schRange', 'adm_schUploadTable', 'adm_schUpDiff', 'adm_schUpSnap', 'adm_schWeek', 'adm_schYear', 'adm_stlDrivers', 'adm_stlFund', 'adm_stlIdsView',
+@@ -8213,13 +8213,16 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+     if (pm0 && !/^[DF]\d$/i.test(pm0[1])) return pm0[1];
+     return /^PM/.test(String(r0.key)) || schWorkDay_(v, subs) ? r0.id : '';
+   };
+-  const scan = function (rows, dates, past) {
++  const pmKey = {}; (data.pmRows || []).forEach(function (pr) { pmKey[pr.id] = 1; });
++  const cellOf = {}, cellKeys = {}; // (S747) 보는 기간 칸 → 아이디 (스케줄 표 표시용)
++  const scan = function (rows, dates, past, rec) {
+     const byKey = {}; (data.drivers || []).forEach(function (x) { byKey[x.id] = x; });
+     rows.forEach(function (r0) {
+       if (!r0.id) return;
+       const dv = byKey[r0.key], subs = dv ? (dv.subIds || []) : [], isPm = /^PM/.test(String(r0.key));
+       dates.forEach(function (dt) {
+         const id = cellId(r0, dt, subs); if (!id) return;
++        if (rec) { cellOf[r0.key + '|' + dt] = id; (cellKeys[low(id) + '|' + dt] = cellKeys[low(id) + '|' + dt] || []).push(r0.key); }
+         if (past) put(id, low(id) === low(r0.id) ? r0.name : '', dt); // 이미 올린 날: 칸 그대로 (옮겨 올렸는지 알 수 없으니 옮기지 않은 것으로 · 경고가 더 나는 쪽)
+         if (!isPm || low(id) !== low(r0.id)) ownD[low(id) + '|' + dt] = 1; // 품앗이 줄이 아닌 칸 · 다른 기사 줄에 적은 이 아이디가 있는 날 → 옮기지 않음 (S731-4: 다른 기사 품앗이 줄 포함)
+         else pmD[low(id) + '|' + dt] = 1;
+@@ -8240,8 +8243,8 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+       scan(rows0, ds0, true);
+     } catch (e) { res.runErr = '앞 기간 칸을 못 읽음: ' + String(e && e.message || e).slice(0, 120); softFail_('7일 연속 앞 기간', e); }
+   }
+-  scan(info, (data.dates || []).filter(function (d) { return d < opt.target; }), true);
+-  scan(info, (data.dates || []).filter(function (d) { return d >= opt.target; }), false); // 올리는 날: 품앗이 날 · 본인 칸 근무 날 표시만
++  scan(info, (data.dates || []).filter(function (d) { return d < opt.target; }), true, !!opt.marks);
++  scan(info, (data.dates || []).filter(function (d) { return d >= opt.target; }), false, !!opt.marks); // 올리는 날: 품앗이 날 · 본인 칸 근무 날 표시만
+   // 올리는 날: 실제 줄
+   weekEnts.forEach(function (es) { (es || []).forEach(function (e) {
+     const k = low(e.row[4]); if (!k) return;
+@@ -8271,6 +8274,7 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+           // 그 서브가 바로 앞 14일 안에 입차가 없으면 → 쿠팡 ACM 에 「2주 미입차 후 복귀」 공유가 필요 (앞 기간 15일을 읽어 둠)
+           { let near = false; for (let j = 1; j <= 14 && !near; j++) if (sw.d[nextD(x, -j)]) near = true; if (!near) { const ow = [ownerOf[k], ownerOf[sk]].filter(function (v, i, a) { return v && a.indexOf(v) === i; }); if (!ow.some(function (v) { return sentOf(String(v) + '~' + sk + '|' + x); })) res.subBack.push([x, sub, W[k].name]); } } // S731-4/5: 이미 공유한 복귀 건은 뺌 (옮긴 기사 · 서브 주인 둘 다 봄)
+           rowsOf[sk + '|' + x] = (rowsOf[sk + '|' + x] || []).concat(rowsOf[k + '|' + x] || []); delete rowsOf[k + '|' + x];
++          (cellKeys[k + '|' + x] || []).forEach(function (rk) { if (pmKey[rk]) { cellOf[rk + '|' + x] = sub; (res.movedCells = res.movedCells || {})[rk + '|' + x] = 1; } }); // (S747) 품앗이 줄 칸 = 서브로 올라감
+           n = back(k, dt);
+         }
+       }
+@@ -8289,6 +8293,34 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+     res.over7.push([fix[0], opt.bizNo, Object.keys(cps).sort().join(','), opt.wave, w.id, '7일 연속', '', md(ds[0]) + '~' + md(ds[ds.length - 1]),
+       '연속 ' + ds.length + '일 · ' + md(fix[0]) + (fix.length > 1 ? '~' + md(fix[fix.length - 1]) : '') + ' 중에서 서브 아이디로 바꾸거나 휴무', '', w.name]);
+   });
++  // (S747) 스케줄 표 칸 표시: 칸마다 아이디 · 그날까지 연속 일수(n) · 연속 전체 길이(len) · 시작일(s) · 품앗이라 서브로 올라감(m)
++  //  보내는 칸 = 연속이 maxD 이상이거나 · 서브로 옮겨졌거나 · 칸 주인 메인 아이디가 아닌 아이디로 올라가는 칸 (나머지는 화면이 주인 메인 아이디로 봄)
++  if (opt.marks) {
++    const mainOf = {}, lidOf = {}; (data.drivers || []).forEach(function (d) { mainOf[d.id] = lidOf[d.id] = low(d.loginId); });
++    (data.pmRows || []).forEach(function (pr) { mainOf[pr.id] = lidOf[pr.driverId] || ''; });
++    const out = {};
++    Object.keys(cellOf).forEach(function (ck) {
++      const i = ck.lastIndexOf('|'), rk = ck.slice(0, i), dt = ck.slice(i + 1), id = cellOf[ck], k = low(id), w = W[k];
++      if (!w || !w.d[dt]) return;
++      const n = back(k, dt), len = n + fwd(k, nextD(dt, 1)), mv = !!(res.movedCells && res.movedCells[ck]);
++      if (len < maxD && !mv && mainOf[rk] === k) return;
++      out[ck] = { id: id, n: n, len: len, s: nextD(dt, -(n - 1)) };
++      if (mv) out[ck].m = 1;
++    });
++    res.runCells = out; res.maxD = maxD;
++  }
++}
++/** (S747) 관리자 스케줄 표: 보는 기간 칸의 아이디별 연속 일수 · 품앗이 서브 넘김 (읽기만 · 업로드 표와 같은 계산) */
++function adm_schRunMarks(token, from, to) {
++  return run_(function () {
++    requireAdmin_(token);
++    const a = parseYmd_(from), b = parseYmd_(to);
++    if (!a || !b || b < a) fail_('기간을 확인해 주세요.');
++    if ((b - a) / 86400000 > 61) fail_('한 번에 62일까지 볼 수 있습니다.');
++    const data = schRead_(a, b), today = todayText_();
++    const r = schBuildUpload_(data, { bizNo: '', wave: '', target: today, maxDays: schMaxDays_(), marks: true });
++    return { ok: true, from: ymd_(a), to: ymd_(b), maxD: r.maxD || schMaxDays_(), cells: r.runCells || {}, runErr: r.runErr || '' };
++  });
+ }
+ /** 아이디 확인: 출근 줄의 아이디가 정산관리 아이디 관리에 없거나(벤더 미등록) 정지면 막는다 */
+ function schCheckIds_(res) {
