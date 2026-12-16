@@ -30,9 +30,9 @@ const run = (cellsJs, target) => JSON.parse(ev(`(function () { var r = schBuildU
 let r = run(`{ D2: on('2026-12-16', '2026-12-22') }`);
 const c6 = r.cells['D2|2026-12-21'], c7 = r.cells['D2|2026-12-22'];
 t(r.maxD === 6 && c6 && c6.n === 6 && c6.len === 7 && c7 && c7.n === 7 && c7.s === '2026-12-16' && c7.id === 'main02', '1 연속 6일째 · 7일째 ' + JSON.stringify([c6, c7]));
-// 2) 5일 연속 · 본인 메인 아이디 → 보내지 않음 (화면이 메인 아이디로 봄)
+// 2) 5일 연속 · 본인 메인 아이디 → 첫날(복귀 배지용)만 보냄 (S747-2)
 r = run(`{ D2: on('2026-12-16', '2026-12-20') }`);
-t(!Object.keys(r.cells).length, '2 짧은 연속은 칸 표시 없음 ' + JSON.stringify(r.cells));
+t(Object.keys(r.cells).join() === 'D2|2026-12-16' && r.cells['D2|2026-12-16'].n === 1, '2 짧은 연속은 첫날만 ' + JSON.stringify(r.cells));
 // 3) 7일째 품앗이 → 품앗이 줄 칸이 서브로 (m) · 메인 연속은 6일
 r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
 const pm = r.cells['PMD1|2026-12-22'], d16 = r.cells['D1|2026-12-21'];
@@ -45,6 +45,6 @@ const r5 = JSON.parse(ev(`(function () { var r = schBuildUpload_(${DATA(`{ D2: o
 t(r5.c === null && r5.o === 1, '5 표시 계산은 marks 때만 ' + JSON.stringify(r5));
 // 6) 화면 코드
 const A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), C = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8');
-t(/function paintRun\(\)/.test(A) && /api\('adm_schRunMarks', from, to\)/.test(A) && /id="sRun7"/.test(A) && /\.sg td\.c\.run7 \{/.test(A) && /try \{ rkChip\(\); \}/.test(A), '6 화면: 칸 표시 · 점검 칩 · 서버 부름');
+t(/function paintRun\(\)/.test(A) && /api\('adm_schRunMarks', from, to\)/.test(A) && /id="sRun7"/.test(A) && /\.sg td\.c\.run7:not\(\.sel\) \{/.test(A) && /try \{ rkChip\(\); \}/.test(A), '6 화면: 칸 표시 · 점검 칩 · 서버 부름');
 t(/function adm_schRunMarks\(token, from, to\)/.test(C) && /const FS_READ_FNS = \['adm_schRunMarks'/.test(C), '7 서버 함수 · 읽기 전용 목록');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
