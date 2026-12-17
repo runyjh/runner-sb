@@ -61,15 +61,14 @@ ok(pre.filter((r) => /203A/.test(r[7] || '')).length > 0, '2b 같은 번호에 �
 const mi900 = mi.filter((r) => /900C/.test(r[7] || ''));
 ok(mi900.length > 0 && mi900.every((r) => /담당 없음/.test(r[8] || '')), '3 진짜 담당 없는 900C 는 그대로 미입차 · 담당 없음 (' + mi900.length + '줄)');
 ok(!mi.some((r) => /116C|723/.test(r[7] || '')), '4 옛 노선 116C · 723 은 적용일 뒤에도 미입차 아님');
+// 적용일 전에 209 가 (예전 코드로 다시 예약해) 정지로 남아 있던 운영 데이터처럼 만들어 둠 → 적용일에 되살아나야 함
+ev("readAll_(SH.ROUTES).forEach(function (r) { if (splitCode_(r.code).g1 === '209') writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: r.memo + ' / 이관 취소로 정지 (2026-12-16)' }); }); bumpMaster_(); 1");
 // 적용일: 116C·723 정지, 203C·209 사용, 기사 노선 바뀜
 at('2026-12-24T09:00:00');
 ev('rcApplyDue_(); 1');
 ok(/정지/.test(st('116')) && /정지/.test(st('723')), '5 적용일: 옛 노선 정지 (' + st('116') + ' / ' + st('723') + ')');
 ok(/203C:사용/.test(st('203')) && !/정지/.test(st('209')), '6 적용일: 203C · 209 사용 (' + st('203') + ' / ' + st('209') + ')');
-// 적용일 안전망: 이미 예약된 뒤 정지된 노선도 적용일에 다시 사용 (운영 데이터처럼 다시 예약 때 되살리지 못한 경우)
-ev("readAll_(SH.ROUTES).forEach(function (r) { if (splitCode_(r.code).g1 === '209') writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: r.memo + ' / 이관 취소로 정지 (2026-12-16)' }); }); bumpMaster_(); 1");
-ev("rcApply_({ kind: RCK.MOVE, fromCampId: '" + cid + "', fromRoute: '723', toCampId: '" + cid + "', toCamp: '안양1캠프', toRoute: '209', date: '" + D0 + "' }, nowText_()); 1");
-ok(!/정지/.test(st('209')), '7 적용일에 정지(이관 취소) 노선을 다시 사용으로 (' + st('209') + ')');
+ok(!/209ABCD:정지/.test(st('209')), '7 적용일에 정지(이관 취소) 노선을 다시 사용으로 (' + st('209') + ')');
 // 옮겨 오는 글자가 없는 정지 줄은 되살리지 않음
 ev("appendObj_(SH.ROUTES, routeRowObj_('" + cid + "', '안양1캠프', '209E', RST.OFF, '어딘가에서 이관 (2026-12-01) / 이관 취소로 정지 (2026-12-02)', nowText_())); bumpMaster_(); 1");
 ev("rcApply_({ kind: RCK.MOVE, fromCampId: '" + cid + "', fromRoute: '723', toCampId: '" + cid + "', toCamp: '안양1캠프', toRoute: '209', date: '" + D0 + "' }, nowText_()); 1");
@@ -77,6 +76,9 @@ ok(/209E:정지/.test(st('209')), '7b 이번 이관 글자(ABCD)가 아닌 209E 
 // 손으로 정지한 노선은 되살리지 않음
 ev("readAll_(SH.ROUTES).forEach(function (r) { if (splitCode_(r.code).g1 === '209') writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: r.memo + ' / 손으로 정지' }); }); bumpMaster_(); 1");
 ev("rcApply_({ kind: RCK.MOVE, fromCampId: '" + cid + "', fromRoute: '723', toCampId: '" + cid + "', toCamp: '안양1캠프', toRoute: '209', date: '" + D0 + "' }, nowText_()); 1");
-ok(/정지/.test(st('209')), '8 마지막 정지 까닭이 이관 취소가 아니면 그대로 정지 (' + st('209') + ')');
+ok(/209ABCD:정지/.test(st('209')), '8 마지막 정지 까닭이 이관 취소가 아니면 그대로 정지 (' + st('209') + ')');
+ev("appendObj_(SH.ROUTES, routeRowObj_('" + cid + "', '안양1캠프', '301AB', RST.OFF, 'x에서 이관 (2026-12-01) / 이관 취소로 정지 (2026-12-02)', nowText_())); bumpMaster_(); 1");
+ok(ev("rcRouteRevive_('" + cid + "', '301', ['A'], 'y', nowText_()).length") === 0 && /301AB:정지/.test(st('301')), '9 묶음 줄 301AB 에 A 만 오면 되살리지 않음 (' + st('301') + ')');
+ok(ev("rcRouteRevive_('" + cid + "', '301', ['A','B'], 'y', nowText_()).length") === 2, '10 글자가 다 오면 되살림');
 console.log(bad ? 'FAIL ' + bad : '모두 통과');
 process.exit(bad ? 1 : 0);

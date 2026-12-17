@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-28187cfd","vat":1797502915255,"upd":"S779 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-84446f45","vat":1797503250195,"upd":"S779 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -17980,9 +17980,10 @@
   $('#upXlsxAll').addEventListener('click', () => {
     if (!upRes) return;
     if (Object.keys(sPending).length) return toast('저장 중인 칸이 있습니다. "모두 저장됨" 이 된 뒤 다시 눌러 주세요.');
+    if ($('#upXlsx').disabled) return toast('한 주차 받기가 끝난 뒤 눌러 주세요.');
     const b = $('#upXlsxAll'), tab = upTab, roster = upRes.roster, keepV = upRes.cpVendor, keepB = upRes.cpBizNo;
-    b.disabled = true; const t0 = b.textContent; b.textContent = '새로 만드는 중…';
-    const end = () => { b.disabled = false; b.textContent = t0; };
+    b.disabled = true; $('#upXlsx').disabled = true; const t0 = b.textContent; b.textContent = '새로 만드는 중…';
+    const end = () => { b.disabled = false; $('#upXlsx').disabled = false; b.textContent = t0; };
     api('adm_schUploadTable', (SD.dates && SD.dates[0]) || SD.start || '', '4w').then(async (r) => {
       if (!r.ok) { end(); return toast(r.msg); }
       upRes = upLiveWeeks(r); if (!upRes.roster || !upRes.roster.length) { upRes.roster = roster; upRes.cpVendor = upRes.cpVendor || keepV; upRes.cpBizNo = upRes.cpBizNo || keepB; }
@@ -17991,7 +17992,7 @@
       const tabs = (upRes.weeks || []).slice(0, 4).map((_, i) => 'w' + (i + 1)).filter((t) => upRes.wkOn[upWk(t)] && upCpRows(t).src.length);
       if (!tabs.length) { end(); return toast('받을 주차가 없습니다 (스케줄이 든 주차가 없음).'); }
       const got = [], fail = [], lefts = new Set();
-      $('#upXlsx').disabled = true; // 받는 동안 한 주차 받기로 표가 바뀌지 않게
+      b.textContent = '받는 중…';
       for (let i = 0; i < tabs.length; i++) {
         const t = tabs[i], cp = upCpRows(t), ds = cp.src.map((x) => String(x[0]).slice(0, 10)).sort();
         try { upXlsxSave([CP_HEAD].concat(cp.rows), upXlsxName(t, ds)); } catch (e) { fail.push(upWkName(t) + ' 파일'); continue; }
@@ -18001,10 +18002,9 @@
         if (!okMark) fail.push(upWkName(t) + ' 기록');
         if (i < tabs.length - 1) await new Promise((ok) => setTimeout(ok, 700)); // 브라우저가 여러 파일을 한꺼번에 막지 않게 조금씩 띄움
       }
-      $('#upXlsx').disabled = false;
       end(); upTabsRender(); upRender();
-      toast(got.length + '개 파일을 받았습니다: ' + got.join(' · ') + (fail.length ? ' · ⚠ 실패: ' + fail.join(', ') + ' — 그 주차 탭에서 [쿠팡 업로드 엑셀]로 다시 받아 주세요' : ' — 주차마다 올린 기록도 남겼습니다') + (lefts.size ? ' · 퇴사자 아이디 포함: ' + [...lefts].join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : '') + '. (브라우저가 "여러 파일 다운로드"를 물으면 허용을 누르고, 받은 파일 수를 확인해 주세요)');
-    }).catch(() => { $('#upXlsx').disabled = false; end(); toast('받는 중 문제가 생겼습니다. 다시 눌러 주세요 (이미 받은 주차는 받은 파일을 확인해 주세요).'); });
+      toast((got.length ? got.length + '개 파일을 받았습니다: ' + got.join(' · ') : '파일을 받지 못했습니다') + (fail.length ? ' · ⚠ 실패: ' + fail.join(', ') + ' — 그 주차 탭에서 [쿠팡 업로드 엑셀]로 다시 받아 주세요' : ' — 주차마다 올린 기록도 남겼습니다') + (lefts.size ? ' · 퇴사자 아이디 포함: ' + [...lefts].join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : '') + '. (브라우저가 "여러 파일 다운로드"를 물으면 허용을 누르고, 받은 파일 수를 확인해 주세요)');
+    }).catch(() => { end(); toast('받는 중 문제가 생겼습니다. 다시 눌러 주세요 (이미 받은 주차는 받은 파일을 확인해 주세요).'); });
   });
   /**
    * 쿠팡 업로드 엑셀 = 지금 고른 주차 표의 줄을 그대로 (표와 같은 규칙 · 같은 줄 · 같은 순서) 쿠팡 양식 10열로만 바꿈.
