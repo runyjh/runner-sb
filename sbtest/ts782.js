@@ -149,7 +149,7 @@ t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.tes
   const a2 = x16 ? call('adm_schUpAck', [tok, { keys: [x16.k], cp: [], chk: { [x16.k]: x16.now } }]) : {};
   t(a2.ok && a2.n === 1, '22 마감 지난 줄도 줄마다 [반영했어요]는 됨'); }
 t(J("upsIdKey_(' A Drv 01@x ')") === 'adrv01', '23 아이디 모양: 안쪽 공백 · 대소문자 · @ 뒤 통일');
-t(/function updSentSnap\(\)/.test(AD) && !/updSentKeep/.test(AD) && /const done = \(\) => \{ updSentSet\(snap, skip\);/.test(AD), '24 화면: 복사가 된 뒤에만 내보낸 목록 바꿈');
+t(/function updExpSnap\(\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent/.test(AD) && /const done = \(\) => \{ UPSD\.exp = snap;/.test(AD), '24 화면: 내보낸 기록은 하나(UPSD.exp) · 복사가 된 뒤에만 바꿈');
 t(/if \(M\.rows\.some\(\(o\) => o\.late\)\) return toast\('쿠팡 어드민 수정 마감이 지난 줄이 있어/.test(AD) && /\(err \|\| nLate \? '' :/.test(AD) && /UPSD\.exp = null; \}/.test(AD), '25 화면: 마감 지난 줄이 있으면 모두 반영 막음 · 목록 비면 내보낸 목록 버림');
 t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.due/.test(AD), '26 업로드 창에도 품앗이 묶음 · 직접 확인 마감 글자 모양');
 // 12. (S782-6) 그날 그 캠프에 모르는 줄이 있으면: 맡긴 · 받은 기사 줄을 모두 찾았을 때만 묶음
@@ -166,10 +166,15 @@ t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.du
   d = call('adm_schUpDiff', [tok]);
   t((cpOf(d, '2026-12-23')[0] || {}).cls === 'chk', '28 한 기사 줄만 찾고 모르는 줄이 있으면 chk');
   // 「쿠팡에 고쳤어요」 · 「이 주 쿠팡에 올렸어요」는 지금 분류와 같을 때만
-  const al = J("readAll_(SH.PALERT).length"), x = call('adm_cpFixDone', [tok, c.ids, { cls: 'week' }]);
+  const al = J("readAll_(SH.PALERT).length"), x = call('adm_cpFixDone', [tok, c.ids, { cls: 'week', week: '2026-12-20' }]);
   t(!x.ok && /바뀌었습니다/.test(x.msg) && J("readAll_(SH.PALERT).length") === al && call('adm_cpFixList', [tok]).list.some((y) => y.date === '2026-12-23'), '29 분류가 바뀐 묶음 단추는 거절 · 아무것도 안 씀');
   const y = call('adm_cpFixDone', [tok, c.ids, { cls: 'chk' }]);
   t(y.ok && y.n >= 1 && !call('adm_cpFixList', [tok]).list.some((z) => z.date === '2026-12-23'), '30 지금 분류와 같으면 정리'); }
-t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    updSentSet\(snap, skip\);/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 (주석에 먹히지 않음) · 내린 뒤 기록');
-t(/function updSentSet\(snap, skip\)/.test(AD) && /UPSD\.sent = skip \|\| snap\.err \? null : snap;/.test(AD) && /if \(\/목록이 바뀌었\|마감이 지난\|올린 기록이 없\/\.test\(msg\)\) UPSD\.sent = null;/.test(AD) && /내보낸 뒤 값이 또 바뀐 줄이 있습니다/.test(AD) && /data-cpf-cls="week"/.test(AD), '32 화면: 내보낸 목록은 성공 뒤 교체 · 잠깐 오류엔 유지 · 줄 반영 때 내보낸 값과 견줌 · 묶음 단추는 분류 같이 보냄');
+// 13. (S782-7) 「이 주 쿠팡에 올렸어요」는 그 주 week 묶음 전부를 보내야 (같은 주에 새 묶음이 생기면 옛 단추 거절)
+{ const r1 = call('adm_cpFixDone', [tok, ['없는id'], { cls: 'chk' }]);
+  t(!r1.ok, '33 지금 목록에 없는 id로 「쿠팡에 고쳤어요」 거절');
+  const r2 = call('adm_cpFixDone', [tok, [], { cls: 'week', week: '2026-12-20' }]);
+  t(!r2.ok, '34 빈 묶음 거절'); }
+t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    UPSD\.exp = snap;/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
+t(/if \(chg \|\| cpBad\) return toast\('바뀐 줄을 내보낸 뒤 목록이 달라졌습니다'/.test(AD) && /updActEnd\(true\); return toast\(msg\); \} UPSD\.exp = null;/.test(AD) && /delete UPSD\.exp\.chk\[k\]/.test(AD) && /내보낸 뒤 값이 또 바뀐 줄이 있습니다/.test(AD) && /data-cpf-wk="/.test(AD), '32 화면: 모두 반영은 내보낸 기록과 줄 · 값이 같을 때만 · 거절돼도 기록 유지 · 줄 반영 때 그 줄만 기록에서 뺌 · week 단추는 주도 보냄');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

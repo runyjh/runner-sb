@@ -9842,7 +9842,7 @@ function upsWeek_(snap, cur0, tmr, pdd) {
     (data.drivers || []).forEach(function (d) {
       if (d.ex) return;
       const M = d.status === ST.ACTIVE ? act : oth;
-      [d.loginId].concat(d.subIds || []).concat((d.alias || []).map(function (x) { return x && (x.login || x.loginId); })).forEach(function (v) { const l = upsIdKey_(v); if (!l) return; if (!M[l]) M[l] = []; if (M[l].indexOf(d) < 0) M[l].push(d); });
+      [d.loginId].concat(d.subIds || []).concat((d.alias || []).map(function (x) { return x && (x.login || x.loginId); })).forEach(function (v) { const l = upsIdKey_(v); if (!l) return; if (!M[l]) M[l] = []; if (!M[l].some(function (y) { return str_(y.id) === str_(d.id); })) M[l].push(d); });
     });
     Object.keys(act).concat(Object.keys(oth)).forEach(function (l) { const a2 = act[l] || oth[l] || []; drvById[l] = a2.length === 1 ? a2[0] : null; }); }
   const isOp = function () { return false; };
@@ -10013,9 +10013,11 @@ function adm_schUpAck(token, p) {
       if (!(c.keys || []).every(function (k) { return ks[str_(k).toLowerCase()]; }) || !(c.ids || [c.id]).every(function (id) { return cs[str_(id)]; })) bad();
     });
     const n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0;
-    if (n !== Object.keys(ks).length) softFail_('줄 반영 건수 다름', new Error(n + ' / ' + Object.keys(ks).length)); // (S782-6) 쓴 뒤라 거절하지 않음 (되돌릴 수 없어 다시 누를 수도 없게 됨) — 위에서 지금 목록과 미리 견줌
+    const nk = Object.keys(ks).length;
+    if (nk && !n) bad(); // (S782-7) 아무것도 못 씀 → 거절 (쓴 것이 없어 그대로 다시 누를 수 있음)
+    if (n !== nk) softFail_('줄 반영 건수 다름', new Error(n + ' / ' + nk)); // 일부만 씀: 쓴 뒤라 거절하지 않고 품앗이는 정리하지 않음 (다음 목록에서 다시 보임)
     let c = 0;
-    if (Object.keys(cs).length) c = cpFixDoneCore_(a, function (o) { return !!cs[str_(o.id)]; }); // 위에서 지금 목록(마감 전)에 있는 것만 받음
+    if (Object.keys(cs).length && n === nk) c = cpFixDoneCore_(a, function (o) { return !!cs[str_(o.id)]; }); // 위에서 지금 목록(마감 전)에 있는 것만 받음
     logAdmin_(a, '어드민 업로드 기록', '줄 반영', n + '줄' + (c ? ' · 품앗이 수정 ' + c + '건 반영 완료' : ''));
     const out = upsDiff_(); out.n = n; out.cpDone = c;
     return out;
@@ -20585,14 +20587,17 @@ function cpFixPend_() {
 function adm_cpFixDone(token, ids, want) {
   return run_(function () {
     const a = requireAdmin_(token), first = cpFixFirst_();
-    const all = ids === 'all', set = {}; (Array.isArray(ids) ? ids : []).forEach(function (x) { set[str_(x)] = 1; });
+    const all = ids === 'all', set = Object.create(null); (Array.isArray(ids) ? ids : []).forEach(function (x) { if (str_(x)) set[str_(x)] = 1; });
     // (S782-6) 합친 목록의 「이 주 쿠팡에 올렸어요」(week) · 「쿠팡에 고쳤어요」(chk): 누른 묶음이 지금도 그 분류 그대로일 때만 (그 사이 바뀌었으면 아무것도 안 씀)
     if (want && want.cls) {
       if (all || ['week', 'chk'].indexOf(str_(want.cls)) < 0) fail_('반영할 줄을 고르지 못했습니다.');
       const cur = upsDiff_(); if (cur.cpErr) fail_('품앗이 목록을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
       const clsOf = Object.create(null); (cur.cp || []).forEach(function (c) { (c.ids || [c.id]).forEach(function (id) { clsOf[str_(id)] = c; }); });
-      const ks = Object.keys(set), grp = [];
-      if (!ks.length || ks.some(function (id) { const c = clsOf[id]; if (c && grp.indexOf(c) < 0) grp.push(c); return !c || c.cls !== str_(want.cls); }) || grp.some(function (c) { return (c.ids || [c.id]).some(function (id) { return !set[str_(id)]; }); })) fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.');
+      // (S782-7) 보낸 id 집합 = 지금 그 묶음의 id 집합 (week: 그 주의 week 묶음 전부 · chk: 한 묶음) — 하나라도 다르면 거절
+      const ks = Object.keys(set), c0 = clsOf[ks[0]], want2 = Object.create(null);
+      if (want.cls === 'week') { const wk = str_(want.week); if (!wk) fail_('반영할 줄을 고르지 못했습니다.'); (cur.cp || []).forEach(function (c) { if (c.cls === 'week' && str_(c.week) === wk) (c.ids || [c.id]).forEach(function (id) { want2[str_(id)] = 1; }); }); }
+      else if (c0 && c0.cls === 'chk') (c0.ids || [c0.id]).forEach(function (id) { want2[str_(id)] = 1; });
+      if (!ks.length || Object.keys(want2).length !== ks.length || ks.some(function (id) { return !want2[id]; })) fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.');
     }
     const done = [];
     const n = cpFixDoneCore_(a, function (o) { return all ? o.date >= first : !!set[o.id]; }, done);
