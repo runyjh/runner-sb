@@ -1,0 +1,74 @@
+diff --git a/src/Index.html b/src/Index.html
+index 617b303..a72508b 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3428,69 +3428,6 @@
+       + (rMan ? '<input type="text" class="eo-man" data-f="mroute" placeholder="추가 노선 코드 직접 입력 (예: 405C)" autocapitalize="characters" autocomplete="off" value="' + escH(x.route || '') + '"' + (lock ? ' disabled' : '') + '>' : '')
+       + '<p class="eo-tip">누구 아이디 · 노선 · 수량 → 러너 승인 후 내 정산으로</p></div>';
+   }
+-  // (S760-14) 화면 맞춤 지킴이: 폰 글씨 크기 설정이 커서(또는 화면이 좁아서) 어떤 칸이 화면 오른쪽 밖으로 나가면 그 칸의 글씨를 들어올 때까지 줄임 (가장 작게 9px · 원래의 60%)
+-  //  · 모든 화면 · 창에 공통 · 옆으로 미는 칸(가로 스크롤) 안은 건드리지 않음 · 화면이 바뀌거나 내용이 바뀔 때마다 다시 봄 · 화면 폭이 바뀌면 처음 크기로 되돌린 뒤 다시
+-  const FG = { t: 0, busy: false, w: 0 };
+-  function fgUndo() {
+-    document.querySelectorAll('[data-fg]').forEach((e) => {
+-      e.style.fontSize = e.dataset.fg === '-' ? '' : e.dataset.fg;
+-      if (e.dataset.fgw != null) { const w = e.dataset.fgw.split('|'); e.style.whiteSpace = w[0] || ''; e.style.minWidth = w[1] || ''; e.style.overflowWrap = w[2] || ''; delete e.dataset.fgw; }
+-      delete e.dataset.fg; delete e.dataset.fgf;
+-    });
+-  }
+-  function fgRun() {
+-    if (FG.busy) return; FG.busy = true;
+-    try {
+-      const de = document.documentElement, iw = de.clientWidth; if (!iw) return;
+-      if (FG.w !== iw) { FG.w = iw; fgUndo(); }
+-      const SKIP = '#v-eod, #eodBan, .eo-fit'; /* 업무 마감 보고는 eoFit 이 맡음 (서로 덮어쓰지 않게) */
+-      const vis = (e) => e.getClientRects().length > 0;
+-      const xc = new Map();
+-      const inX = (e) => { const p0 = e.parentElement; if (xc.has(p0)) return xc.get(p0); let v = false; for (let p = p0; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll') { v = true; break; } } xc.set(p0, v); return v; };
+-      const own = (e) => { for (let c = e.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && c.nodeValue.trim()) return true; return false; }; /* 제 글자를 직접 든 칸만 (바깥 칸과 안쪽 칸을 겹쳐 줄이지 않게) */
+-      const rt = (e, r) => Math.max(r.right, r.left + e.scrollWidth); /* 칸은 안에 있어도 글자가 칸을 넘어 나간 것까지 */
+-      const keep = (x) => { if (x.dataset.fg == null) { x.dataset.fg = x.style.fontSize || '-'; x.dataset.fgf = parseFloat(getComputedStyle(x).fontSize) || 0; } };
+-      const shrink = (G, over) => { G.forEach(keep); const F = G.map((x) => +x.dataset.fgf || 0); for (let q = 24; q >= 15 && over(); q--) G.forEach((x, i) => { if (F[i]) x.style.fontSize = Math.max(9, F[i] * q / 25) + 'px'; }); }; /* 처음 크기의 96% → 60% */
+-      // 떠 있는 창을 먼저 (창 상자의 오른쪽 끝이 기준) · 화면 전체는 옆으로 밀렸을 때만
+-      const roots = [...document.querySelectorAll('.ihelp:not(.hidden) .ibox, .layer.on .box, dialog[open]')].filter(vis).map((el) => ({ el: el, lim: Math.min(iw, el.getBoundingClientRect().right) }));
+-      const view = document.querySelector('.view.on');
+-      if (view && Math.max(de.scrollWidth, document.body.scrollWidth) > iw + 1) roots.push({ el: view, lim: iw });
+-      for (const R of roots) {
+-        let n = 0;
+-        for (const e of R.el.querySelectorAll('button, a, label, .btn, .chip, .tag, b, span, em, strong, h2, h3, p, div')) {
+-          if (n >= 30) break;
+-          if (!vis(e) || e.closest(SKIP) || e.closest('[data-fg]')) continue;
+-          const r = e.getBoundingClientRect(); if (!r.width || rt(e, r) <= R.lim + 1 || r.left >= iw) continue; /* 통째로 화면 밖에 둔 것은 일부러 둔 것 */
+-          if (!own(e) || e.querySelector('button, a, label, select, input, textarea, table, img, canvas, svg') || inX(e)) continue;
+-          // 같은 줄에 나란히 놓인 이웃만 함께 줄임 (달력처럼 여러 줄인 칸 · 세로로 쌓인 칸은 통째로 줄이지 않음)
+-          const pe = e.parentElement, pd = pe ? getComputedStyle(pe).display : '';
+-          const G = /grid|flex/.test(pd) ? [...pe.children].filter((x) => { if (x === e) return true; if (!vis(x) || x.closest(SKIP) || x.dataset.fg != null) return false; const q = x.getBoundingClientRect(); return q.top < r.bottom - 1 && q.bottom > r.top + 1; }) : [e];
+-          const over = () => rt(e, e.getBoundingClientRect()) > R.lim + 1;
+-          shrink(G, over);
+-          if (over()) G.forEach((x) => { if (x.dataset.fgw == null) x.dataset.fgw = [x.style.whiteSpace, x.style.minWidth, x.style.overflowWrap].join('|'); x.style.whiteSpace = 'normal'; x.style.minWidth = '0'; x.style.overflowWrap = 'break-word'; }); /* 줄여도 안 들어오면 줄을 바꿔서라도 안에 */
+-          n++;
+-        }
+-      }
+-      // 칸 안에서 글자만 잘린 단추 (화면 밖으로는 안 나갔지만 끝이 안 보임)
+-      let m = 0;
+-      for (const R of (view ? [view] : []).concat(roots.filter((x) => x.el !== view).map((x) => x.el))) {
+-        const L = R.querySelectorAll('button, .btn');
+-        for (let i = 0; i < L.length && i < 300 && m < 20; i++) {
+-          const e = L[i];
+-          if (e.dataset.fg != null || e.scrollWidth <= e.clientWidth + 1 || !vis(e) || e.closest(SKIP) || e.closest('[data-fg]')) continue;
+-          const cs = getComputedStyle(e); if (!/hidden|clip/.test(cs.overflowX) || cs.whiteSpace !== 'nowrap' || inX(e)) continue;
+-          shrink([e], () => e.scrollWidth > e.clientWidth + 1); m++;
+-        }
+-      }
+-    } catch (e) { /* 맞춤은 없어도 화면은 그대로 */ } finally { try { if (FG.mo) FG.mo.takeRecords(); } catch (e) { /* 무시 */ } FG.busy = false; }
+-  }
+-  function fgSoon() { clearTimeout(FG.t); FG.t = setTimeout(() => requestAnimationFrame(fgRun), 160); }
+-  try {
+-    FG.mo = new MutationObserver(fgSoon); FG.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open'] }); /* style 은 안 봄 → 제 손질로 다시 돌지 않음 */
+-    window.addEventListener('resize', fgSoon); window.addEventListener('orientationchange', fgSoon);
+-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fgSoon);
+-    fgSoon();
+-  } catch (e) { /* 예전 브라우저 */ }
+   // 글씨가 칸을 넘으면 자동으로 줄임 (최소 11px) — 선택 칸은 고른 글자 폭을 재서, 나머지(.eo-fit)는 넘친 폭으로
+   const eoCv = document.createElement('canvas').getContext('2d');
+   function eoFit(root) {
