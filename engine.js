@@ -10019,7 +10019,7 @@ function adm_schUpAck(token, p) {
     let c = 0;
     if (Object.keys(cs).length && n === nk) c = cpFixDoneCore_(a, function (o) { return !!cs[str_(o.id)]; }); // 위에서 지금 목록(마감 전)에 있는 것만 받음
     logAdmin_(a, '어드민 업로드 기록', '줄 반영', n + '줄' + (c ? ' · 품앗이 수정 ' + c + '건 반영 완료' : ''));
-    const out = upsDiff_(); out.n = n; out.cpDone = c;
+    const out = upsDiff_(); out.n = n; out.nk = nk; out.partial = n !== nk; out.cpDone = c;
     return out;
   });
 }
@@ -20595,7 +20595,8 @@ function adm_cpFixDone(token, ids, want) {
       const clsOf = Object.create(null); (cur.cp || []).forEach(function (c) { (c.ids || [c.id]).forEach(function (id) { clsOf[str_(id)] = c; }); });
       // (S782-7) 보낸 id 집합 = 지금 그 묶음의 id 집합 (week: 그 주의 week 묶음 전부 · chk: 한 묶음) — 하나라도 다르면 거절
       const ks = Object.keys(set), c0 = clsOf[ks[0]], want2 = Object.create(null);
-      if (want.cls === 'week') { const wk = str_(want.week); if (!wk) fail_('반영할 줄을 고르지 못했습니다.'); (cur.cp || []).forEach(function (c) { if (c.cls === 'week' && str_(c.week) === wk) (c.ids || [c.id]).forEach(function (id) { want2[str_(id)] = 1; }); }); }
+      const cls = str_(want.cls);
+      if (cls === 'week') { const wk = str_(want.week); if (!wk) fail_('반영할 줄을 고르지 못했습니다.'); (cur.cp || []).forEach(function (c) { if (c.cls === 'week' && str_(c.week) === wk) (c.ids || [c.id]).forEach(function (id) { want2[str_(id)] = 1; }); }); }
       else if (c0 && c0.cls === 'chk') (c0.ids || [c0.id]).forEach(function (id) { want2[str_(id)] = 1; });
       if (!ks.length || Object.keys(want2).length !== ks.length || ks.some(function (id) { return !want2[id]; })) fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.');
     }

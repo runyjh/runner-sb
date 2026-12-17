@@ -64,7 +64,7 @@ const p16 = df.diffs.find((x) => x.date === '2026-12-16');
 t(df.diffs.length === 3 && p16 && p16.k === '2026-12-16|군포1|adrv01', '5 그냥 바뀐 줄도 k (' + (p16 && p16.k) + ')');
 // 3. 줄마다 [반영했어요]: 그냥 줄 → 그 줄만
 let a = call('adm_schUpAck', [tok, { keys: [p16.k], cp: [], chk: { [p16.k]: p16.now } }]);
-t(a.ok && a.n === 1 && a.cpDone === 0 && a.diffs.length === 2 && !a.diffs.some((x) => x.date === '2026-12-16') && cpOf(a, '2026-12-13')[0].cls === 'row', '6 그냥 줄 [반영했어요] → 그 줄만 빠지고 품앗이 줄은 남음');
+t(a.ok && a.n === 1 && a.nk === 1 && a.partial === false && a.cpDone === 0 && a.diffs.length === 2 && !a.diffs.some((x) => x.date === '2026-12-16') && cpOf(a, '2026-12-13')[0].cls === 'row', '6 그냥 줄 [반영했어요] → 그 줄만 빠지고 품앗이 줄은 남음');
 // 3-1 (S782-2) 화면에서 본 값과 지금이 다르면 아무것도 쓰지 않음
 { const al = J("readAll_(SH.PALERT).length"), sn = J("readAll_(SH.UPSNAP).length");
   let x = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids, chk: { [c13.keys[0]]: '휴무인 줄 알았음' } }]);
@@ -149,7 +149,7 @@ t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.tes
   const a2 = x16 ? call('adm_schUpAck', [tok, { keys: [x16.k], cp: [], chk: { [x16.k]: x16.now } }]) : {};
   t(a2.ok && a2.n === 1, '22 마감 지난 줄도 줄마다 [반영했어요]는 됨'); }
 t(J("upsIdKey_(' A Drv 01@x ')") === 'adrv01', '23 아이디 모양: 안쪽 공백 · 대소문자 · @ 뒤 통일');
-t(/function updExpSnap\(\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent/.test(AD) && /const done = \(\) => \{ UPSD\.exp = snap;/.test(AD), '24 화면: 내보낸 기록은 하나(UPSD.exp) · 복사가 된 뒤에만 바꿈');
+t(/function updExpSnap\(\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent/.test(AD) && /const done = \(\) => \{ fin\(\); updExpSave\(snap\);/.test(AD) && /localStorage\.setItem\(UPD_EXP_KEY/.test(AD), '24 화면: 내보낸 기록 하나 · 복사가 된 뒤에만 바꿈 · 이 기기에 저장');
 t(/if \(M\.rows\.some\(\(o\) => o\.late\)\) return toast\('쿠팡 어드민 수정 마감이 지난 줄이 있어/.test(AD) && /\(err \|\| nLate \? '' :/.test(AD) && /UPSD\.exp = null; \}/.test(AD), '25 화면: 마감 지난 줄이 있으면 모두 반영 막음 · 목록 비면 내보낸 목록 버림');
 t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.due/.test(AD), '26 업로드 창에도 품앗이 묶음 · 직접 확인 마감 글자 모양');
 // 12. (S782-6) 그날 그 캠프에 모르는 줄이 있으면: 맡긴 · 받은 기사 줄을 모두 찾았을 때만 묶음
@@ -175,6 +175,6 @@ t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.du
   t(!r1.ok, '33 지금 목록에 없는 id로 「쿠팡에 고쳤어요」 거절');
   const r2 = call('adm_cpFixDone', [tok, [], { cls: 'week', week: '2026-12-20' }]);
   t(!r2.ok, '34 빈 묶음 거절'); }
-t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    UPSD\.exp = snap;/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
-t(/if \(chg \|\| cpBad\) return toast\('바뀐 줄을 내보낸 뒤 목록이 달라졌습니다'/.test(AD) && /updActEnd\(true\); return toast\(msg\); \} UPSD\.exp = null;/.test(AD) && /delete UPSD\.exp\.chk\[k\]/.test(AD) && /내보낸 뒤 값이 또 바뀐 줄이 있습니다/.test(AD) && /data-cpf-wk="/.test(AD), '32 화면: 모두 반영은 내보낸 기록과 줄 · 값이 같을 때만 · 거절돼도 기록 유지 · 줄 반영 때 그 줄만 기록에서 뺌 · week 단추는 주도 보냄');
+t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    updExpSave\(snap\);/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
+t(/if \(chg \|\| cpBad\) return toast\('바뀐 줄을 내보낸 뒤 목록이 달라졌습니다'/.test(AD) && /if \(ex && !ex\.cp\) return toast/.test(AD) && /updActEnd\(true\); return toast\(msg\); \} updExpSave\(null\);/.test(AD) && /if \(!left\[k\]\) delete e2\.chk\[k\]/.test(AD) && /UPSD\.copying = true/.test(AD) && /function updLateNow\(\)/.test(AD) && /data-cpf-wk="/.test(AD), '32 화면: 모두 반영은 기록과 같을 때만 · 품앗이 못 읽은 기록이면 막음 · 실제 빠진 줄만 기록에서 뺌 · 복사 중 잠금 · 지금 시각으로 마감');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
