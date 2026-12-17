@@ -9,7 +9,7 @@ const put = (j) => { fs.mkdirSync(path.dirname(JF), { recursive: true }); if (j 
 async function run(b, S, ver, app) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: app ? UA0 + ' RunnerApp/' + ver : UA0.replace('; wv', '').replace(' Version/4.0', '') });
   if (app) await ctx.addInitScript((v) => { const st = { ver: v, ready: true, tok: 'natTok9_' + 'e'.repeat(40), on: true, off: '', bat: true, model: 'SM-S948N', snd: 1, snds: 6 }; const R = { onmessage: null, postMessage: (t) => { const m = JSON.parse(t); const r = m.c === 'state' ? st : m.c === 'takeOpen' ? '' : true; setTimeout(() => { if (R.onmessage) R.onmessage({ data: JSON.stringify({ id: m.id, r: r }) }); }, 5); } }; window.RunnerApp = R; window.__natSend = (ev) => R.onmessage && R.onmessage({ data: JSON.stringify({ ev: ev, d: null }) }); }, ver);
-  const q = await ctx.newPage(); const errs = [], dl = []; q.on('pageerror', (e) => errs.push(e.message)); q.on('dialog', (d) => d.dismiss()); q.on('request', (r) => { if (/\.apk$/.test(r.url())) dl.push(r.url()); }); // 설치파일 주소를 열었는지 (내려받기 알림은 흉내 브라우저에서 들쭉날쭉)
+  const q = await ctx.newPage(); const errs = [], dl = []; q.on('pageerror', (e) => errs.push(e.message)); q.on('dialog', (d) => d.dismiss()); q.on('request', (r) => { if (/\.apk($|#)/.test(r.url())) dl.push(r.url()); }); // 설치파일 주소를 열었는지 (내려받기 알림은 흉내 브라우저에서 들쭉날쭉)
   await q.goto('http://127.0.0.1:8765/runner-sb/index.html', { waitUntil: 'domcontentloaded' }); await q.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
   await q.fill('#lgId', S.u.loginId); await q.fill('#lgPw', 'Test12345'); await q.click('#lgBtn');
   await q.waitForSelector('#mSched', { state: 'visible', timeout: 30000 });
