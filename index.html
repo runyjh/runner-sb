@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-786b3b86","vat":1797475451378,"upd":"S760-24 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-67b35af6","vat":1797476001175,"upd":"S760-25 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6367,9 +6367,10 @@
     if (!NU.j) return;
     // (S760-22) 러너 앱 1.4+: 앱이 스스로 받아 설치 — 막 열었고 쓰던 것이 없을 때는 묻지 않고 시작 (설치 허용이 꺼져 있으면 아래 창에서 한 번 켬)
     if (natVer >= 1004 && !NU.fb && (NU.perm || (!NU.auto && !NU.j.must && !PG.st && !(pullDirty && pullDirty === pullView()) && performance.now() < 120000))) { /* (S760-23) 다른 창이 떠 있으면 자동으로 시작하지 않음 · NU.fb = 앱이 실패를 알려 옴 → 크롬으로 */ /* NU.perm = 방금 설치 허용 설정을 열었다 돌아옴 */
-      NU.auto = true; NU.perm = false;
-      const r = await natCall('update', { u: NU.j.url, ask: false }, 15000);
-      if (r === 'start' || r === 'busy') { if (!NU.fb) NU.off = true; if (PG.st === 'up' && !NU.j.must) { PG.st = ''; $('#pushPop').classList.add('hidden'); } toast('러너 ' + NU.j.ver + ' 업데이트를 받는 중입니다.'); return; }
+      const pm = !!NU.perm; NU.auto = true; NU.perm = false; /* (S760-25) 설치 허용을 켜고 돌아온 것은 사용자가 「받기」 를 누른 것 → 기다리지 않고 바로 설치 */
+      const r = await natCall('update', { u: NU.j.url, ask: false, wait: !pm }, 15000);
+      if (NU.fb) return;
+      if (r === 'start' || r === 'busy') { NU.off = true; if (PG.st === 'up' && !NU.j.must) { PG.st = ''; $('#pushPop').classList.add('hidden'); } toast('러너 ' + NU.j.ver + ' 업데이트를 받는 중입니다.'); return; }
     }
     if (PG.st) return;
     PG_TXT.up = ['러너 ' + NU.j.ver + ' 새 버전', '받은 뒤 「설치」를 눌러 주세요.', '받기'];
@@ -6482,7 +6483,8 @@
   $('#pushPopGo').addEventListener('click', async () => {
     if (PG.st === 'app') { PG.st = ''; $('#pushPop').classList.add('hidden'); location.href = 'intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=' + encodeURIComponent(location.href.replace(/#.*$/, '') + '#noapp=1') + ';end'; return; } // (S760-3 · S760-4) 러너 앱 열기 · 앱이 없으면 이 화면으로 돌아옴 (스토어로 가지 않게)
     if (PG.st === 'up' && NAT && natVer >= 1004 && NU.j && !NU.fb) { // (S760-22) 앱이 스스로 받아 설치 · 설치 허용이 꺼져 있으면 설정 화면이 열림 (켜고 돌아와 다시 누름)
-      const j = NU.j, r = await natCall('update', { u: j.url, ask: true }, 15000);
+      const j = NU.j, r = await natCall('update', { u: j.url, ask: true, wait: false }, 15000);
+      if (NU.fb) return; /* (S760-25) 답보다 실패 알림이 먼저 옴 → 창은 그대로 (다시 누르면 크롬으로) */
       if (r === 'start' || r === 'busy') { NU.off = true; if (!j.must) { PG.st = ''; $('#pushPop').classList.add('hidden'); } toast('러너 ' + j.ver + ' 업데이트를 받는 중입니다.'); }
       else if (r === 'perm') NU.perm = true;
       else { if (!j.must) { NU.off = true; PG.st = ''; $('#pushPop').classList.add('hidden'); } location.href = apkGo(j.url); }
