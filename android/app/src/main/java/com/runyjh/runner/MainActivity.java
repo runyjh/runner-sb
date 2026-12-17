@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
         s.setSupportMultipleWindows(false);
+        if (!BuildConfig.ADMIN) { s.setSupportZoom(true); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); } // (S760-15) 기사앱: 두 손가락으로 화면 확대 (글씨가 작게 보이는 분)
         if (!BuildConfig.ADMIN) s.setTextZoom(100); // (S760-15) 기사앱: 폰의 글씨 크기 설정을 따르지 않음 (폰마다 화면이 넘치던 것)
         s.setUserAgentString(s.getUserAgentString() + (BuildConfig.ADMIN ? " RunnerAdmin/" : " RunnerApp/") + BuildConfig.VERSION_NAME); // (S765) 관리자 앱은 RunnerAdmin
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
