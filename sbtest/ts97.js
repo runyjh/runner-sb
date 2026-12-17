@@ -57,7 +57,7 @@ ok(i1.ok && !i1.same && i2.same && AS.inst > 0, '13b 설치한 순간 기록 (�
 S.props.APP_STATE = JSON.stringify({ B: { s: 'app', at: 1, dev: '옛 기록' } }); const TB = ev("createSession_('B', true).token"); call('api_appState', [TB, 'web', 'x']);
 ok(JSON.parse(S.props.APP_STATE).B.app.dev === '옛 기록', '13c 예전 방식 기록(마지막 한 번)도 앱 기록으로 이어받음');
 ok(/api\('api_appState', tk, 'inst', deviceName\(\)\)/.test(fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8')), '13d 기사앱: 설치가 끝나면 서버에 알림');
-ok(/seenAutoRemind_\(\)/.test(fs.readFileSync(path.join(SRC, 'FirstRun.gs'), 'utf8')), '13 매일 저녁 정해진 시간 작업에서 자동 다시 알림');
+ok(/seenAutoRemind_\(\)/.test(fs.readFileSync(path.join(SRC, 'Seen.gs'), 'utf8').split('function seenRemindTick_')[1] || '') && /seenRemindTick_\(\)/.test(fs.readFileSync(path.join(SRC, 'NaverCafe.gs'), 'utf8')), '13 매일 정한 시각(설정 › 기사앱 · 기본 18:05)에 5분 작업에서 자동 다시 알림 (S773)');
 // ── 화면: 요약 카드 4개 · 묶음별 목록 · 접는 칸 (브라우저에서 실제로 그림)
 const ad = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 const css = ad.slice(ad.indexOf('  .al-sum {'), ad.indexOf('  /* (S85) 입금확인 선택 합계'));
