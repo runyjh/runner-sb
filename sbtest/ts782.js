@@ -55,16 +55,25 @@ t(df.diffs.length === 3 && p16 && p16.k === '2026-12-16|군포1|adrv01', '5 그�
 // 3. 줄마다 [반영했어요]: 그냥 줄 → 그 줄만
 let a = call('adm_schUpAck', [tok, { keys: [p16.k], cp: [] }]);
 t(a.ok && a.n === 1 && a.cpDone === 0 && a.diffs.length === 2 && !a.diffs.some((x) => x.date === '2026-12-16') && cpOf(a, '2026-12-13')[0].cls === 'row', '6 그냥 줄 [반영했어요] → 그 줄만 빠지고 품앗이 줄은 남음');
+// 3-1 (S782-2) 화면에서 본 값과 지금이 다르면 아무것도 쓰지 않음
+{ const al = J("readAll_(SH.PALERT).length"), sn = J("readAll_(SH.UPSNAP).length");
+  let x = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids, chk: { [c13.keys[0]]: '휴무인 줄 알았음' } }]);
+  t(!x.ok && /바뀌었습니다/.test(x.msg) && J("readAll_(SH.PALERT).length") === al && J("readAll_(SH.UPSNAP).length") === sn && call('adm_cpFixList', [tok]).list.some((y) => y.date === '2026-12-13'), '6-1 화면 값과 다르면 거절 · 기록 · 알림 · 품앗이 그대로');
+  x = call('adm_schUpAck', [tok, { keys: [c13.keys[0]], cp: c13.ids }]);
+  t(!x.ok && call('adm_cpFixList', [tok]).list.some((y) => y.date === '2026-12-13'), '6-2 품앗이에 묶인 바뀐 줄을 다 보내지 않으면 거절');
+  x = call('adm_schUpAck', [tok, { keys: ['2026-12-13|군포1|없는아이디'], cp: [] }]);
+  t(!x.ok, '6-3 목록에 없는 줄은 거절'); }
+const chk13 = {}; df = call('adm_schUpDiff', [tok]); df.diffs.forEach((x) => { if (c13.keys.indexOf(x.k) >= 0) chk13[x.k] = x.now; });
 // 4. 품앗이 줄 [반영했어요] → 바뀐 두 줄 + 쿠팡 어드민 수정 줄 + 기사 알림
 const al0 = J("readAll_(SH.PALERT).filter(function (x) { return x.kind === 'cpdone'; }).length");
-a = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids }]);
+a = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids, chk: chk13 }]);
 const al1 = J("readAll_(SH.PALERT).filter(function (x) { return x.kind === 'cpdone'; }).length");
 t(a.ok && a.n === 2 && a.cpDone >= 1 && a.diffs.length === 0 && cpOf(a, '2026-12-13').length === 0, '7 품앗이 줄 [반영했어요] → 두 줄 + 품앗이 수정 줄 모두 정리');
 t(al1 > al0, '8 맡긴 · 받은 기사에게 반영 완료 알림 (' + al0 + ' → ' + al1 + ')');
 t(call('adm_cpFixList', [tok]).list.filter((x) => x.date === '2026-12-13').length === 0, '9 예전 목록(adm_cpFixList)에서도 빠짐');
 // 5. 이미 정리한 줄을 다시 누르면 거절 (목록 새로 받으라는 말)
 a = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids }]);
-t(!a.ok && /이미 반영/.test(a.msg), '10 이미 반영한 줄은 거절');
+t(!a.ok && /바뀌었습니다/.test(a.msg), '10 이미 반영한 줄은 거절');
 t(!call('adm_schUpAck', [tok, {}]).ok && !call('adm_schUpAck', ['x', { keys: ['a'] }]).ok, '11 빈 요청 · 로그인 없음 거절');
 // 6. 모두 반영했어요(반영 확인)는 안 올린 주의 품앗이(new)를 정리하지 않음
 call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-17', value: '휴무', old: '212A' }]]);
@@ -77,6 +86,10 @@ t(m.ok && m.cpDone === 0 && cpOf(m, '2026-12-22').length === 1 && cpOf(m, '2026-
 const c22 = cpOf(m, '2026-12-22')[0] || {};
 t(c22.cls === 'week' && c22.week === '2026-12-20' && !!c22.upAt && !m.diffs.some((x) => x.date === '2026-12-22'), '13 그 주를 받으면 week (받은 표에 들어 있음) · 바뀐 줄 없음 (' + JSON.stringify(c22) + ')');
 t(call('adm_cpFixList', [tok]).list.some((x) => x.date === '2026-12-22'), '14 표를 받기만 해서는 정리 안 됨');
+// 7-1 (S782-2) [모두 반영했어요]는 받은 표에 들어 있는 주(week) 품앗이도 건드리지 않음
+call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-18', value: '휴무', old: '212A' }]]);
+m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+t(m.ok && m.cpDone === 0 && (cpOf(m, '2026-12-22')[0] || {}).cls === 'week' && call('adm_cpFixList', [tok]).list.some((x) => x.date === '2026-12-22'), '14-1 [모두 반영했어요]는 week 품앗이를 정리하지 않음');
 // 8. 「이 주 쿠팡에 올렸어요」 = 그 주 품앗이 ids 로 adm_cpFixDone
 const cd = call('adm_cpFixDone', [tok, c22.ids]);
 df = call('adm_schUpDiff', [tok]);
@@ -87,13 +100,25 @@ df = call('adm_schUpDiff', [tok]);
 const c19 = cpOf(df, '2026-12-19')[0] || {};
 m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
 t(c19.cls === 'row' && m.ok && m.cpDone >= 1 && cpOf(m, '2026-12-19').length === 0 && m.diffs.length === 0, '16 올린 주 품앗이는 [모두 반영했어요]로도 정리 (' + c19.cls + ')');
+// 9-1 (S782-2) 같은 날 같은 이름의 다른 기사 변경은 품앗이 줄에 묶이지 않음
+call('adm_createDriver', [tok, { name: '기사B', loginId: 'cdrv01', driverType: '고정', phone: '010-4000-2099', schCampId: C1, baseRoute: '213A' }]);
+{ const DC = call('adm_listDrivers', [tok]).rows.find((d) => d.loginId === 'cdrv01');
+  if (DC) {
+    call('adm_schSave', [tok, [{ row: DC.id, date: '2026-12-15', value: '213A', old: '' }]]);
+    mark('표 복사');
+    call('adm_schSave', [tok, [{ row: DC.id, date: '2026-12-15', value: '휴무', old: '213A' }]]);
+    give('2026-12-15');
+    df = call('adm_schUpDiff', [tok]);
+    const c15 = cpOf(df, '2026-12-15')[0] || {}, kc = df.diffs.filter((x) => x.date === '2026-12-15' && x.id === 'cdrv01').map((x) => x.k);
+    t(c15.cls === 'row' && kc.length === 1 && c15.keys.indexOf(kc[0]) < 0, '16-1 동명이인 변경은 품앗이 줄에 안 묶임 (' + JSON.stringify(c15.keys) + ' / ' + kc + ')');
+  } else t(false, '16-1 기사C 만들기 실패'); }
 // 10. 화면
 const AD = require('fs').readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 t(/📤 쿠팡 어드민 고칠 것 ' \+ M\.n \+ '건/.test(AD) && /data-upa="/.test(AD) && /api\('adm_schUpAck'/.test(AD), '17 화면: 합친 목록 제목 · 줄마다 [반영했어요]');
 t(/이 주 쿠팡에 올렸어요<\/button>/.test(AD) && /아직 안 올림 — 이 주 표를 받을 때 같이 들어갑니다/.test(AD), '18 화면: 받은 주 「이 주 쿠팡에 올렸어요」 · 안 올린 주는 단추 없음');
-t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = ''; return;/.test(AD), '19 예전 🔄 상자는 늘 숨김');
+t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.test(AD) && /cperr/.test(AD) && /data-upv="/.test(AD), '19 예전 🔄 상자는 늘 숨김 · 안 올린 주 회색 · 품앗이 읽기 실패 안내 · 화면 값 같이 보냄');
 { const a0 = AD.indexOf('  function updModel(r) {'), a1 = AD.indexOf('  function updMergedTable(rows) {');
   const f = new Function(AD.slice(a0, a1) + '; return updModel;')();
   const M = f({ diffs: [{ k: 'a', date: '2026-12-13' }, { k: 'b', date: '2026-12-13' }, { k: 'c', date: '2026-12-12' }], cp: [{ cls: 'row', keys: ['a', 'b'], date: '2026-12-13' }, { cls: 'week', week: 'w1', date: '2026-12-22' }, { cls: 'new', week: 'w2', date: '2026-12-29' }] });
-  t(M.n === 2 && M.rows[0].d && M.rows[0].d.k === 'c' && M.rows[1].pm && M.wk.w1.length === 1 && M.nw.w2.length === 1, '20 화면 모델: 품앗이 두 줄은 한 줄 · 건수 2 (안 올린 주 제외)'); }
+  t(M.n === 2 && M.rows[0].d && M.rows[0].d.k === 'c' && M.rows[1].pm && M.rows[1].ds.length === 2 && M.wk.w1.length === 1 && M.nw.w2.length === 1 && M.nWk === 1 && M.nNw === 1, '20 화면 모델: 품앗이 두 줄은 한 줄 · 건수 2 (안 올린 주 제외)'); }
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

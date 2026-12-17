@@ -9854,7 +9854,7 @@ function upsWeek_(snap, cur0, tmr, pdd) {
     if ((a ? a.val : '') === (b ? b.val : '')) return;
     const d = drvOf[String(o.id).toLowerCase()] || drvNm[(b && b.name) || (a && a.name) || ''], did = d ? d.id : ''; // 서브아이디 줄은 이름으로 찾음
     const txt = function (x) { return x ? '출근 · ' + x.routes + (x.rots ? ' (' + x.rots + ')' : '') : '휴무'; };
-    diffs.push({ k: k, week: week, date: o.date, camp: o.camp, id: o.id, name: (b && b.name) || (a && a.name) || (d ? d.name : ''), was: txt(a), now: txt(b), work: !!b, rots: b ? b.rots : '', routes: b ? b.routes : '', late: o.date < pdd,
+    diffs.push({ k: k, drv: did, week: week, date: o.date, camp: o.camp, id: o.id, name: (b && b.name) || (a && a.name) || (d ? d.name : ''), was: txt(a), now: txt(b), work: !!b, rots: b ? b.rots : '', routes: b ? b.routes : '', late: o.date < pdd,
       why: did && issueBy[o.date + '|' + did] ? issueBy[o.date + '|' + did] : did && pmBy[o.date + '|' + did] ? '품앗이' : '' });
   });
   return { week: week, target: target, to: to, from: from, was: was, cur: cur.rows, diffs: diffs };
@@ -9887,17 +9887,36 @@ function upsDiff_() {
 function upsCpJoin_(out, base, tmr) {
   let L = [];
   try { L = cpFixPend_(); } catch (e) { softFail_('합친 목록 품앗이 줄', e); out.cpErr = 1; L = []; }
+  // (S782-2) 같은 변경인지: 날짜 · 캠프 · 기사(로그인 아이디 → 기사ID)가 모두 같을 때만 (이름 · 다른 캠프로는 묶지 않음 — 동명이인 · 다른 캠프 변경이 숨겨지지 않게)
+  const byLogin = {};
+  try { readAll_(SH.DRIVERS).forEach(function (d) { if (d.loginId) byLogin[str_(d.loginId).toLowerCase()] = str_(d.id); }); } catch (e) { softFail_('합친 목록 기사 읽기', e); }
+  const sc = function (c) { return str_(c).replace(/\s*캠프\s*$/, '').trim(); };
   const rg = (base || []).map(function (s) { const tg = stlYmdSafe_(s.target); return { week: stlYmdSafe_(s.week), from: tg > tmr ? tg : tmr, to: stlYmdSafe_(s.to), at: str_(s.at) }; });
-  out.cp = L.map(function (x) {
-    const who = {}; [x.outLogin, x.innLogin, x.out, x.inn].forEach(function (v) { if (str_(v)) who[str_(v).toLowerCase()] = 1; });
+  const rows = [], keyOwner = {};
+  out.cp = [];
+  L.forEach(function (x) {
+    const drv = {}; [x.outLogin, x.innLogin].forEach(function (v) { const id = str_(v) && byLogin[str_(v).toLowerCase()]; if (id) drv[id] = 1; });
     const r = rg.filter(function (g) { return x.date >= g.from && x.date <= g.to; })[0];
-    const hit = r ? out.diffs.filter(function (d) { return d.date === x.date && (who[str_(d.id).toLowerCase()] || who[str_(d.name).toLowerCase()]); }) : [];
-    const o = { id: x.id, ids: x.ids, date: x.date, camp: x.camp, route: x.route, op: x.op, out: x.out, outLogin: x.outLogin, inn: x.inn, innLogin: x.innLogin, at: x.at, due: x.due };
-    if (hit.length) { o.cls = 'row'; o.keys = hit.map(function (d) { return d.k; }); }
-    else if (r) { o.cls = 'week'; o.week = r.week; o.upAt = r.at; }
-    else { o.cls = 'new'; o.week = ymd_(sundayOf_(parseYmd_(x.date))); }
-    return o;
+    const hit = r ? out.diffs.filter(function (d) { return d.date === x.date && d.drv && drv[str_(d.drv)] && sc(d.camp) === sc(x.camp); }) : [];
+    const o = { id: x.id, ids: (x.ids || [x.id]).slice(), date: x.date, camp: x.camp, route: x.route, op: x.op, out: x.out, outLogin: x.outLogin, inn: x.inn, innLogin: x.innLogin, at: x.at, due: x.due };
+    if (hit.length) {
+      o.cls = 'row'; o.keys = hit.map(function (d) { return d.k; });
+      // 같은 바뀐 줄을 가리키는 품앗이가 둘 이상(연쇄 · 같은 날 두 건)이면 한 줄로 합침 → 한 번에 같이 정리
+      const own = o.keys.map(function (k) { return keyOwner[k]; }).filter(Boolean)[0];
+      if (own) {
+        own.ids = own.ids.concat(o.ids); own.more = (own.more || []).concat([{ op: o.op, route: o.route, out: o.out, outLogin: o.outLogin, inn: o.inn, innLogin: o.innLogin }]);
+        o.keys.forEach(function (k) { if (own.keys.indexOf(k) < 0) own.keys.push(k); keyOwner[k] = own; });
+        return;
+      }
+      o.keys.forEach(function (k) { keyOwner[k] = o; }); rows.push(o);
+    } else if (r) { o.cls = 'week'; o.week = r.week; o.upAt = r.at; rows.push(o); }
+    else {
+      let w = ''; try { w = ymd_(sundayOf_(parseYmd_(x.date))); } catch (e) { w = ''; }
+      if (!w) return;
+      o.cls = 'new'; o.week = w; rows.push(o);
+    }
   });
+  out.cp = rows;
   return out;
 }
 /**
@@ -9909,14 +9928,31 @@ function adm_schUpAck(token, p) {
   return run_(function () {
     const a = requireAdmin_(token), who = str_(a.name || a.loginId).slice(0, 20);
     p = p || {};
-    const ks = {}, cs = {};
-    (Array.isArray(p.keys) ? p.keys : []).slice(0, 200).forEach(function (k) { if (str_(k)) ks[str_(k).toLowerCase()] = 1; });
-    (Array.isArray(p.cp) ? p.cp : []).slice(0, 200).forEach(function (k) { if (str_(k)) cs[str_(k)] = 1; });
-    if (!Object.keys(ks).length && !Object.keys(cs).length) fail_('반영할 줄을 고르지 못했습니다.');
+    const keys = (Array.isArray(p.keys) ? p.keys : []).map(str_).filter(Boolean), cps = (Array.isArray(p.cp) ? p.cp : []).map(str_).filter(Boolean);
+    if (!keys.length && !cps.length) fail_('반영할 줄을 고르지 못했습니다.');
+    if (keys.length > 300 || cps.length > 300) fail_('한 번에 반영할 줄이 너무 많습니다. [모두 반영했어요]를 써 주세요.');
+    // (S782-2) 화면에서 본 것과 지금이 같은지 먼저 견줌 (그 사이 표를 새로 받았거나 칸이 바뀌었으면 아무것도 쓰지 않고 새 목록을 받게)
+    const chk = p.chk && typeof p.chk === 'object' ? p.chk : {};
+    const cur = upsDiff_();
+    if (cps.length && cur.cpErr) fail_('품앗이 목록을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+    const nowOf = {}; cur.diffs.forEach(function (d) { nowOf[str_(d.k).toLowerCase()] = d.now; });
+    const ks = {};
+    keys.forEach(function (k) {
+      const lk = k.toLowerCase();
+      if (!(lk in nowOf) || (k in chk && str_(chk[k]) !== str_(nowOf[lk]))) fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.');
+      ks[lk] = 1;
+    });
+    const rowOf = {}; (cur.cp || []).forEach(function (c) { if (c.cls === 'row') (c.ids || [c.id]).forEach(function (id) { rowOf[str_(id)] = c; }); });
+    const cs = {};
+    cps.forEach(function (id) {
+      const c = rowOf[id];
+      // 품앗이 줄은 지금도 같은 바뀐 줄과 묶여 있어야 하고, 묶인 바뀐 줄을 모두 같이 보내야 함
+      if (!c || !(c.keys || []).every(function (k) { return ks[str_(k).toLowerCase()]; })) fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.');
+      cs[id] = 1;
+    });
     const n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0;
     let c = 0;
     if (Object.keys(cs).length) { const first = cpFixFirst_(); c = cpFixDoneCore_(a, function (o) { return !!cs[str_(o.id)] && o.date >= first; }); }
-    if (!n && !c) fail_('이미 반영됐거나 목록에서 빠진 줄입니다. 목록을 새로 받았습니다.');
     logAdmin_(a, '어드민 업로드 기록', '줄 반영', n + '줄' + (c ? ' · 품앗이 수정 ' + c + '건 반영 완료' : ''));
     const out = upsDiff_(); out.n = n; out.cpDone = c;
     return out;
@@ -9975,6 +10011,11 @@ function adm_schUpMark(token, p) {
     const uid = function () { return 'U' + Utilities.getUuid().replace(/-/g, '').slice(0, 10); };
     let cpDone = 0;
     if (how === '반영 확인') {
+      // (S782-2) 품앗이 줄은 지금 목록에서 바뀐 줄과 한 줄로 묶인 것(row)만 같이 정리 — 받은 표에 이미 들어 있는 주(week) · 안 올린 주(new)는 「이 주 쿠팡에 올렸어요」로만
+      let rowIds = {}, pre = null;
+      try { pre = upsDiff_(); } catch (e) { pre = null; }
+      if (!pre || pre.cpErr) fail_('품앗이 목록을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+      (pre.cp || []).forEach(function (c) { if (c.cls === 'row') (c.ids || [c.id]).forEach(function (id) { rowIds[str_(id)] = 1; }); });
       const today = todayText_(), tmr = ymd_(addDays_(parseYmd_(today), 1)), co = companyInfo_();
       const base = upsBase_(upsRead_(), tmr), cur = base.length ? upsCur_(base, co) : { rows: {} };
       base.forEach(function (snap) {
@@ -9984,7 +10025,7 @@ function adm_schUpMark(token, p) {
       });
       if (!adds.length) fail_('올린 기록이 없습니다. 먼저 어드민 업로드 테이블에서 표를 복사하거나 엑셀을 받아 주세요.');
       // 같은 기간의 품앗이 「쿠팡 어드민 수정」 목록도 반영 완료로 (두 곳에서 따로 누르지 않게 · 기사에게 반영 완료 알림)
-      try { const rg = adds.map(function (x) { return [x.target > tmr ? x.target : tmr, x.to]; }); cpDone = cpFixDoneCore_(a, function (o) { return rg.some(function (r) { return o.date >= r[0] && o.date <= r[1]; }); }); } catch (e) { softFail_('품앗이 어드민 수정 목록 반영 완료', e); }
+      try { cpDone = cpFixDoneCore_(a, function (o) { return !!rowIds[str_(o.id)]; }); } catch (e) { softFail_('품앗이 어드민 수정 목록 반영 완료', e); }
     } else {
       const week = str_(p.week).slice(0, 10), target = str_(p.target).slice(0, 10), to = str_(p.to).slice(0, 10);
       if (!parseYmd_(week) || !parseYmd_(target) || !parseYmd_(to) || parseYmd_(week).getDay() !== 0 || to < target) fail_('주차 날짜를 확인해 주세요.');
@@ -20441,28 +20482,27 @@ function cpFixNote_(ops) {
 function adm_cpFixList(token) {
   return run_(function () {
     requireAdmin_(token);
-    return { ok: true, list: cpFixPend_(), first: cpFixFirst_() };
+    let list = []; try { list = cpFixPend_(); } catch (e) { softFail_('쿠팡 어드민 수정 목록', e); list = []; }
+    return { ok: true, list: list, first: cpFixFirst_() };
   });
 }
 /** (S782) 아직 반영 안 한 「쿠팡 어드민 수정」 줄 (마감 지난 날은 빼고 · 같은 사람이 맡은 코드는 한 줄로) — 관리자 목록 · 합친 목록이 함께 씀 */
 function cpFixPend_() {
-  {
-    const first = cpFixFirst_();
-    let rows = [];
-    try { rows = readAll_(SH.CPFIX); } catch (e) { rows = []; }
-    const raw = rows.filter(function (o) { return !o.doneAt && o.date >= first; }).map(function (o) {
-      return { id: o.id, ids: [o.id], date: o.date, camp: o.camp, route: o.route, op: o.op, out: o.out, outLogin: o.outLogin, inn: o.inn, innLogin: o.innLogin, text: o.text, at: o.createdAt, due: cpFixDue_(o.date) };
-    }).sort(function (a, b) { return (a.date + a.at).localeCompare(b.date + b.at); });
-    // (S199) 코드별 일감(212A · 212B · 212C)을 같은 사람이 맡았으면 한 줄로 「212ABC」 (나눠 맡았으면 사람마다 따로)
-    const list = [], byKey = {};
-    raw.forEach(function (x) {
-      const k = [x.date, x.camp, x.op, x.out, x.outLogin, x.inn, x.innLogin].join('|');
-      if (byKey[k]) { byKey[k].ids.push(x.id); byKey[k]._r.push(x.route); return; }
-      byKey[k] = x; x._r = [x.route]; list.push(x);
-    });
-    list.forEach(function (x) { if (x._r.length > 1) { const m = pmCodesJoin_(x._r); x.text = x.text.replace(' ' + x.route + ' · ', ' ' + m + ' · '); x.route = m; } delete x._r; });
-    return list;
-  }
+  const first = cpFixFirst_();
+  let rows = [];
+  rows = readAll_(SH.CPFIX); // (S782-2) 읽기 실패는 위로 (빈 목록으로 보이면 할 일이 없는 줄 앎)
+  const raw = rows.filter(function (o) { return !o.doneAt && o.date >= first; }).map(function (o) {
+    return { id: o.id, ids: [o.id], date: o.date, camp: o.camp, route: o.route, op: o.op, out: o.out, outLogin: o.outLogin, inn: o.inn, innLogin: o.innLogin, text: o.text, at: o.createdAt, due: cpFixDue_(o.date) };
+  }).sort(function (a, b) { return (a.date + a.at).localeCompare(b.date + b.at); });
+  // (S199) 코드별 일감(212A · 212B · 212C)을 같은 사람이 맡았으면 한 줄로 「212ABC」 (나눠 맡았으면 사람마다 따로)
+  const list = [], byKey = {};
+  raw.forEach(function (x) {
+    const k = [x.date, x.camp, x.op, x.out, x.outLogin, x.inn, x.innLogin].join('|');
+    if (byKey[k]) { byKey[k].ids.push(x.id); byKey[k]._r.push(x.route); return; }
+    byKey[k] = x; x._r = [x.route]; list.push(x);
+  });
+  list.forEach(function (x) { if (x._r.length > 1) { const m = pmCodesJoin_(x._r); x.text = x.text.replace(' ' + x.route + ' · ', ' ' + m + ' · '); x.route = m; } delete x._r; });
+  return list;
 }
 /** 관리자: [반영했어요] · ids = ['X…'] 또는 'all' (지금 목록 전부) */
 function adm_cpFixDone(token, ids) {
