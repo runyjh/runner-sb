@@ -44,7 +44,7 @@ r = calc(`{ D2: { '2026-12-20': '527B', '2026-12-21': '병가', '2026-12-22': '5
 t(r.items.length === 0, '5 근무 아닌 칸 ' + JSON.stringify(r.items));
 // 6) 서버 함수: 설정 없으면 7 · SCH_WEEK_WARN=6 이면 6 · 이상한 값은 7
 t(ev('schWeekWarn_()') === 7, '6a 기본 7');
-S.props.SCH_WEEK_WARN = '6'; t(ev('schWeekWarn_()') === 6, '6b 설정 6'); S.props.SCH_WEEK_WARN = '9'; t(ev('schWeekWarn_()') === 7, '6c 이상한 값 → 7'); S.props.SCH_WEEK_WARN = '6.5'; t(ev('schWeekWarn_()') === 7, '6d 정수 아님 → 7'); delete S.props.SCH_WEEK_WARN;
+S.props.SCH_WEEK_WARN = '6'; t(ev('schWeekWarn_()') === 6, '6b 설정 6'); S.props.SCH_WEEK_WARN = '13'; t(ev('schWeekWarn_()') === 13, '6c 13 (S783-2: 31까지)'); S.props.SCH_WEEK_WARN = '99'; t(ev('schWeekWarn_()') === 7, '6c2 이상한 값 → 7'); S.props.SCH_WEEK_WARN = '6.5'; t(ev('schWeekWarn_()') === 7, '6d 정수 아님 → 7'); delete S.props.SCH_WEEK_WARN;
 // 9) (S778 검토) EX 줄이 먼저 와도 서브 아이디는 본기사 것 · 명의 줄에 남은 칸도 그 근무자 근무 · 휴무 칸은 rows 에 없음
 r = calc(`{ 'EXD1@C2': { '2026-12-20': '919C' }, D1: { '2026-12-21': '527B', '2026-12-22': '527B (sub01) 업무등록', '2026-12-23': '527B', '2026-12-24': '527B', '2026-12-25': '휴무' }, D9: { '2026-12-25': '528A', '2026-12-26': '528A' } }`, 7,
   "drivers.unshift(Object.assign({}, drivers[0], { id: 'EXD1@C2', mainId: 'D1', campId: 'C2', ex: true, subIds: [] })); drivers[1].alias = [{ id: 'D9', name: '명의', login: 'al9@x' }];");
