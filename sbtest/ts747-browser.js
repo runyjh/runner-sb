@@ -23,8 +23,8 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
       chip: (document.querySelector('#sRun7') || {}).textContent || '', title: (document.querySelector('td.c.run7 .rk-b') || {}).title || '' };
   });
   ok(st.n7 > 0 && st.b7.every((t) => /^\d+일$/.test(t)), '1 7일 이상 빨강 칸·배지 ' + st.n7 + ' ' + st.b7.join(','));
-  ok(st.n6 > 0 && st.b6.every((t) => t === '6일'), '2 6일 주황 배지 ' + st.n6);
-  ok(st.cB.includes('6일') && st.cB.includes('7일'), '3 연속다(11일) 줄에 6일·7일 ' + st.cB.join(','));
+  ok(st.n6 === 0, '2 (S781) 6일 주황 배지는 없음 ' + st.n6);
+  ok(!st.cB.includes('6일') && st.cB.includes('7일'), '3 연속다(11일) 줄에 7일부터 (6일 없음) ' + st.cB.join(','));
   ok(/일째/.test(st.title), '4 배지 설명(마우스 올림) ' + st.title);
   ok(/7일 연속/.test(st.chip) && /\d/.test(st.chip), '5 점검 줄 칩 ' + st.chip);
   ok(st.bk.length > 0, '6 복귀 배지 ' + st.bk.join(' / '));
