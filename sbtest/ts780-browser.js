@@ -51,10 +51,15 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
   await p.hover('#sGrid thead th.f2 .pin-all'); await p.waitForTimeout(250);
   tip = await p.evaluate(() => { const x = document.querySelector('#sPinTip'); return x && !x.classList.contains('hidden') ? { n: x.querySelectorAll('.tr').length, t: x.textContent } : null; });
   ok(!!tip && tip.n === 5 && /먼 일정/.test(tip.t), '9 왼쪽 위에 올리면 5건 모두 (' + (tip ? tip.n : '안 뜸') + ')');
-  await p.mouse.move(5, 880);
-  // 한 달 보기 · ⚠ 주7일 과 같은 칸이면 📌 가 앞
+  await p.mouse.move(5, 880); await p.waitForTimeout(150);
+  // (S780-2) 키보드로 꼬리표에 가면 미리보기 · 미리보기를 연 채 표를 다시 그리면 닫힘
+  await p.focus('#sGrid th.dc .tg-pin[data-pindt="' + D(3) + '"]'); await p.waitForTimeout(400);
+  tip = await p.evaluate(() => { const x = document.querySelector('#sPinTip'); return x && !x.classList.contains('hidden') ? x.textContent : ''; });
+  ok(/오늘 마감|내일 마감|D-3/.test(tip) && /마감 · /.test(tip), '9b 키보드로 꼬리표에 가면 미리보기 (' + tip.slice(0, 60) + ')');
   await p.evaluate(() => { const x = Array.from(document.querySelectorAll('#view-sched button')).find((x) => x.textContent.trim() === '한 달'); x && x.click(); });
   await p.waitForTimeout(4000);
+  ok(await p.evaluate(() => document.querySelector('#sPinTip').classList.contains('hidden')), '9c 표를 다시 그리면 옛 미리보기 닫힘');
+  // 한 달 보기 · ⚠ 주7일 과 같은 칸이면 📌 가 앞
   tg = await tags();
   ok(tg.length >= 1 && tg.every((x) => x.dt.slice(0, 7) === tg[0].dt.slice(0, 7)), '10 한 달 보기에도 표시 (' + tg.length + '개)');
   const order = await p.evaluate(() => { const th = document.querySelector('#sGrid th.dc .tg-pin').closest('th'); const w = th.querySelector('.tg-wk'); return w ? Array.from(th.children).indexOf(th.querySelector('.tg-pin')) < Array.from(th.children).indexOf(w) : 'none'; });

@@ -1,0 +1,63 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2d35250..05ace11 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -979,9 +979,6 @@
+   .memo-opt .rep-tx { color: var(--brand); font-weight: 700; white-space: nowrap; } .memo-opt .until { display: flex; align-items: center; gap: 4px; color: var(--sub); white-space: nowrap; } .memo-opt .until input { height: 32px; width: 140px; font-size: 13px; }
+   .pin-box { border: 1px solid #f5d77a; background: #fffbea; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+   .pin-box h4 { margin: 0 0 6px; font-size: 13px; color: #8a6100; } .pin-box .pi { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-top: 1px dashed #f0dfa6; font-size: 13.5px; } .pin-box .pi:first-of-type { border-top: 0; }
+-  /* 기사스케줄 위 📌 업무스케줄 항상 보기 (S22 · 스케줄 짤 때 참고) */
+-  .spin-box { margin: 0 0 8px; padding: 6px 12px; } .spin-box h4 { display: flex; align-items: center; gap: 10px; margin: 0; } .spin-box h4 button { border: 0; background: none; padding: 0; font: inherit; color: #8a6100; font-weight: 800; cursor: pointer; }
+-  .spin-box h4 button.go { margin-left: auto; color: var(--brand); font-size: 12px; } .spin-box .pl { max-height: 150px; overflow-y: auto; margin-top: 4px; } .spin-box .pi { padding: 3px 0; font-size: 13px; }
+   /* (S780) 업무스케줄 항상 보기 → 노란 줄 대신 날짜 머리 「📌 N」 (시작일 · 마감일 · 하루 일정) + 왼쪽 위 「📌 N」 전체 · 마우스를 올리면 미리보기 · 누르면 업무스케줄 그 날짜 */
+   .sg th.dc i.tg-pin { display: inline-block; background: #fff1b8; color: #7a5600; border: 1px solid #efcf5a; border-radius: 999px; padding: 0 6px; font-weight: 800; cursor: pointer; }
+   .sg th.dc i.tg-pin.hot { background: #ffedd5; border-color: #fb923c; color: #c2410c; } .sg th.dc i.tg-pin.due { background: #fee2e2; border-color: #f87171; color: #b91c1c; } .sg th.dc i.tg-pin.past { opacity: .55; }
+@@ -14668,7 +14665,7 @@
+   function pinDd(x) {
+     const t = pinToday(), end = x.until || x.date, n = Math.round((new Date(end + 'T00:00:00') - new Date(t + 'T00:00:00')) / 86400000);
+     if (!(n >= 0)) return '';
+-    const lb = n === 0 ? (x.until ? '오늘 마감' : '오늘') : n === 1 ? (x.until ? '내일 마감' : '내일') : 'D-' + n;
++    const per = !!x.until && x.until !== x.date, lb = n === 0 ? (per ? '오늘 마감' : '오늘') : n === 1 ? (per ? '내일 마감' : '내일') : 'D-' + n; // (S780-2) until 이 같은 날이면 하루 일정
+     return '<i class="dd' + (x.until && x.until !== x.date ? (n <= 3 ? ' due' : '') : n <= 1 ? ' hot' : '') + '">' + lb + '</i>';
+   }
+   function pinRow(x, dt) {
+@@ -14678,6 +14675,7 @@
+   }
+   function sPinPaint() {
+     const g = $('#sGrid'); if (!g || !SD || !SD.dates) return;
++    sPinTip(null); // (S780-2) 다시 그리면 올려 둔 꼬리표가 없어짐 → 옛 미리보기가 남지 않게
+     $$('#sGrid .tg-pin, #sGrid .pin-all').forEach((x) => x.remove());
+     const L = SPIN.list || []; if (!L.length) return;
+     SD.dates.forEach((dt, ci) => {
+@@ -14686,7 +14684,7 @@
+       const h = '<i class="tg-pin' + pinCls(on, dt) + '" data-pindt="' + esc(dt) + '" role="button" tabindex="0" aria-label="' + esc('업무스케줄 ' + on.length + '건 — 누르면 업무스케줄 그 날짜') + '">📌' + (on.length > 1 ? on.length : '') + '</i>';
+       const wk = th.querySelector('.tg-wk'); if (wk) wk.insertAdjacentHTML('beforebegin', h); else th.insertAdjacentHTML('beforeend', h); // (S778) 「⚠ 주7일」 보다 앞
+     });
+-    const f2 = $('#sGrid thead th.f2'), t0 = pinToday(), t1 = shiftDays(t0, 1), hot = L.some((x) => (x.until && x.until !== x.date ? x.until <= shiftDays(t0, 3) : x.date >= t0 && x.date <= t1));
++    const f2 = $('#sGrid thead th.f2'), t0 = pinToday(), t1 = shiftDays(t0, 1), t3 = shiftDays(t0, 3), hot = L.some((x) => (x.date >= t0 && x.date <= t1) || (!!x.until && x.until !== x.date && x.until >= t0 && x.until <= t3)); // (S780-2) 날짜 머리 색과 같은 기준
+     if (f2) f2.insertAdjacentHTML('beforeend', '<i class="pin-all' + (hot ? ' hot' : '') + '" data-pinall="1" role="button" tabindex="0" aria-label="' + esc('업무스케줄 항상 보기 ' + L.length + '건 — 누르면 업무스케줄') + '">📌 ' + L.length + '</i>');
+   }
+   function sPinLoad(force) {
+@@ -14706,9 +14704,9 @@
+     if (!tp) { tp = document.createElement('div'); tp.id = 'sPinTip'; tp.className = 'tdtip pintip hidden'; document.body.appendChild(tp); }
+     const p = dt.split('-'), dl = dt ? pinMd(dt) + ' (' + DOW[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ') ' : '';
+     tp.innerHTML = '<div class="th"><b>📌 ' + esc(dl) + '업무스케줄</b><i>' + main.length + '</i></div>' + main.slice(0, 8).map((x) => pinRow(x, dt)).join('') + (main.length > 8 ? '<div class="tm">외 ' + (main.length - 8) + '건</div>' : '') +
+-      (mid.length ? '<div class="tm">진행 중 ' + mid.length + '건</div>' + mid.slice(0, 4).map((x) => pinRow(x, dt)).join('') : '') +
++      (mid.length ? '<div class="tm">진행 중 ' + mid.length + '건</div>' + mid.slice(0, 4).map((x) => pinRow(x, dt)).join('') + (mid.length > 4 ? '<div class="tm">외 ' + (mid.length - 4) + '건</div>' : '') : '') +
+       '<div class="tm">누르면 업무스케줄' + (dt ? ' ' + esc(pinMd(dt)) : '') + ' 열기 ›</div>';
+-    tp.classList.remove('hidden');
++    tp.style.left = '0px'; tp.style.top = '0px'; tp.classList.remove('hidden'); // (S780-2) 옛 자리에서 재면 폭이 눌려 잘못 잼
+     const r = el.getBoundingClientRect(), w = tp.offsetWidth, h = tp.offsetHeight;
+     tp.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - 40)) + 'px';
+     tp.style.top = (r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+@@ -14717,7 +14715,9 @@
+   $('#sWrap').addEventListener('mouseover', (e) => { const el = e.target.closest('.tg-pin, .pin-all'); if (el) sPinTip(el); });
+   $('#sWrap').addEventListener('mouseout', (e) => { const el = e.target.closest('.tg-pin, .pin-all'); if (el && !el.contains(e.relatedTarget)) sPinTip(null); });
+   $('#sWrap').addEventListener('click', (e) => { const el = e.target.closest('.tg-pin, .pin-all'); if (!el) return; e.stopPropagation(); e.preventDefault(); sPinGo(el.dataset.pindt || ''); }, true); // 잡는 단계: 날짜 머리의 다른 누름보다 먼저
+-  $('#sWrap').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (!el) return; e.preventDefault(); sPinGo(el.dataset.pindt || ''); });
++  $('#sWrap').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (!el) return; e.preventDefault(); e.stopPropagation(); sPinGo(el.dataset.pindt || ''); }, true); // (S780-2) 칸 이동 등 다른 키 처리와 겹치지 않게
++  $('#sWrap').addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (el) setTimeout(() => { if (document.activeElement === el) sPinTip(el); }, 150); }); // 포커스로 생긴 굴림(미리보기를 닫음)이 끝난 뒤
++  $('#sWrap').addEventListener('focusout', (e) => { const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (el) sPinTip(null); });
+   window.addEventListener('scroll', () => sPinTip(null), true); window.addEventListener('blur', () => sPinTip(null)); window.addEventListener('resize', () => sPinTip(null));
+   /** (S583) 스케줄을 못 받았을 때 빙글빙글 표시만 남지 않게 (표 · 휴대폰 홈) */
+   function schFail() { spinFail('#sWrap'); spinFail('#sMobBox'); }
