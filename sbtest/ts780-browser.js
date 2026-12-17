@@ -18,9 +18,10 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
     { date: D(40), content: '먼 일정 (기간 밖)', pin: true },
     { date: D(2), content: '고정 안 한 그날 일정', pin: false },
     { date: D(-5), content: '지난 날 시작 · 항상 보기', pin: true },
+    { date: D(4), content: '완료한 일 (안 셈)', pin: false, done: true },
   ];
   const sv = await evalSrv("var a=adminByLogin_('boss'); var o=adminByLogin_('boss'); var t=createSession_(ADMIN_SESSION + o.id, true).token; var d=readAll_(SH.DRIVERS).filter(function(x){return x.workStatus!=='퇴사'})[0]; JSON.stringify(" + JSON.stringify(M) + ".map(function(m){return memoSave_(a,m).ok}).concat([adm_schIssueSave(t,{date:'" + D(4) + "',driverId:d.id,kind:'지시',reason:'8시까지 입차 · 키 반납'}).ok]))");
-  ok(/^"?\[true,true,true,true,true,true,true,true\]/.test(sv.replace(/\\/g, '')), '0 메모 7건 · 지시 1건 넣기 ' + sv);
+  ok(/^"?\[true,true,true,true,true,true,true,true,true\]/.test(sv.replace(/\\/g, '')), '0 메모 8건 · 지시 1건 넣기 ' + sv);
   const b = await chromium.launch(), shots = process.env.SHOTS || '';
   const p = await (await b.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: shots ? 2 : 1, timezoneId: 'Asia/Seoul' })).newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.dismiss());
@@ -53,7 +54,7 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
   await p.evaluate((d) => document.querySelector('#sGrid th.dc .tg-pin[data-pindt="' + d + '"]').scrollIntoView({ block: 'nearest', inline: 'center' }), D(4)); await p.waitForTimeout(300);
   await p.hover('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(250);
   tip = await p.evaluate(() => { const x = document.querySelector('#sPinTip'); return x && !x.classList.contains('hidden') ? { n: x.querySelectorAll('.tr').length, t: x.textContent } : null; });
-  ok(!!tip && tip.n === 1 && /지시 1/.test(tip.t) && /8시까지 입차/.test(tip.t) && /그 칸으로/.test(tip.t), '9 지시가 있는 날에 올리면 「📌 지시」 (' + (tip ? tip.t.slice(0, 60) : '안 뜸') + ')');
+  ok(!!tip && tip.n === 2 && /완료 1/.test(tip.t) && /지시 1/.test(tip.t) && /8시까지 입차/.test(tip.t) && /그 칸으로/.test(tip.t), '9 지시 + 완료한 일정 날: 「📌 1」 · 미리보기 지시 · 누르면 그 칸 안내 (' + (tip ? tip.t.slice(0, 60) : '안 뜸') + ')');
   await p.mouse.move(5, 880); await p.waitForTimeout(150);
   // (S780-2) 키보드로 꼬리표에 가면 미리보기 · 미리보기를 연 채 표를 다시 그리면 닫힘
   await p.focus('#sGrid th.dc .tg-pin[data-pindt="' + D(3) + '"]'); await p.waitForTimeout(400);

@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-04d9bcad","vat":1797524622240,"upd":"S784 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a055d1a0","vat":1797524861474,"upd":"S784 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -14684,21 +14684,32 @@
       '<small>' + (x.done ? '완료 · ' : '') + kind + esc(pinMd(x.date)) + (pinPer(x) ? ' ~ ' + esc(pinMd(x.until)) + '까지' : '') + (x.pin ? ' · 📌 고정' : '') + (x.author ? ' · ' + esc(x.author) : '') + '</small></span>' + pinDd(x) + '</div>';
   }
   /** 그날 보여 줄 것: { mm: 업무스케줄 그날 일정 · 고정 기간의 끝날 · (오늘 칸) 항상 보기, mid: 고정 기간 진행 중, ins: 지시, mem: 메모 } */
+  const pinKey = (x) => x.id || (x.date + '|' + x.content);
+  /** (S784-2) 지시 · 메모를 날짜별로 한 번만 묶음 (표를 그릴 때마다 새로) */
+  function pinInsMap() {
+    const M = new Map(), rowAt = new Map();
+    srows.forEach((r, ri) => { if (r.kind === 'd' && !r.d.ex && !rowAt.has(r.row)) rowAt.set(r.row, ri); });
+    (SD.issues || []).forEach((x) => {
+      if (x.kind !== '지시' || !x.reason) return; const ri = rowAt.get(x.driverId); if (ri == null) return;
+      if (!M.has(x.date)) M.set(x.date, { ins: [], mem: [] }); const r = srows[ri];
+      M.get(x.date)[r.staff ? 'mem' : 'ins'].push({ name: r.d.name, t: x.reason, ri: ri });
+    });
+    SPIN.ins = M; return M;
+  }
+  /** 지난 날 시작해 아직 안 끝난 고정 일정을 붙일 날: 오늘이 보이면 오늘 · 앞으로의 기간을 보면 그 첫날 · 지난 기간이면 없음 */
+  function pinAnchor() { const t = pinToday(), ds = SD.dates || []; return ds.indexOf(t) >= 0 ? t : ds.length && ds[0] > t ? ds[0] : ''; }
   function pinDay(dt) {
-    const t = pinToday(), seen = new Set(), mm = [], add = (x) => { const k = x.id || (x.date + x.content); if (seen.has(k)) return; seen.add(k); mm.push(x); };
+    const seen = new Set(), mm = [], add = (x) => { const k = pinKey(x); if (seen.has(k)) return; seen.add(k); mm.push(x); };
     const mon = SPIN.mon[dt.slice(0, 7)];
-    ((mon && mon.list) || []).forEach((x) => { if (x.date === dt && !x.note) add(x); });
+    ((mon && mon.list) || []).forEach((x) => { if (!x.note && (x.date === dt || (pinPer(x) && x.until === dt))) add(x); }); // 그날 일정 · 기간 일정의 끝날
     const P = SPIN.list || [];
     P.forEach((x) => { if (x.date === dt || (pinPer(x) && x.until === dt)) add(x); });
-    if (dt === t) P.forEach((x) => { if (x.date < t && !(pinPer(x) && x.until < t)) add(x); }); // 지난 날 시작한 항상 보기 → 오늘 칸
-    const mid = P.filter((x) => pinPer(x) && x.date < dt && dt < x.until && !seen.has(x.id));
-    const ins = [], mem = [];
-    srows.forEach((r, ri) => {
-      if (r.kind !== 'd' || r.d.ex) return;
-      (SD.issues || []).forEach((x) => { if (x.driverId === r.row && x.kind === '지시' && x.reason && x.date === dt) (r.staff ? mem : ins).push({ name: r.d.name, t: x.reason, ri: ri }); });
-    });
+    if (dt === pinAnchor()) P.forEach((x) => { if (x.date < dt && (!x.until || x.until >= dt)) add(x); }); // (S784-2) 끝날이 지난 것은 안 넘김 (같은 날 until 도)
+    const mid = P.filter((x) => pinPer(x) && x.date < dt && dt < x.until && !seen.has(pinKey(x)));
+    const I = (SPIN.ins || pinInsMap()).get(dt) || { ins: [], mem: [] };
     mm.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(a.time || '99').localeCompare(String(b.time || '99')));
-    return { mm, mid, ins, mem, n: mm.filter((x) => !x.done).length + ins.length + mem.length };
+    const live = mm.filter((x) => !x.done).length;
+    return { mm, mid, ins: I.ins, mem: I.mem, live, n: live + I.ins.length + I.mem.length };
   }
   /** 색: 지난 날 흐리게 · 3일 안에 끝나는 고정 기간(마감)은 빨강 · 오늘·내일은 주황 */
   function pinCls(D, dt) { const t = pinToday(); if (dt < t) return ' past'; if (dt <= shiftDays(t, 3) && D.mm.some((x) => !x.done && pinPer(x) && x.until === dt)) return ' due'; return dt <= shiftDays(t, 1) ? ' hot' : ''; }
@@ -14706,15 +14717,18 @@
     const g = $('#sGrid'); if (!g || !SD || !SD.dates) return;
     sPinTip(null); // (S780-2) 다시 그리면 올려 둔 꼬리표가 없어짐 → 옛 미리보기가 남지 않게
     $$('#sGrid .tg-pin').forEach((x) => x.remove());
+    pinInsMap();
     SD.dates.forEach((dt, ci) => {
       const D = pinDay(dt); if (!D.n) return;
       const th = $('#sGrid th.dc[data-col="' + ci + '"]'); if (!th) return;
-      const parts = [D.mm.filter((x) => !x.done).length ? '업무스케줄 ' + D.mm.filter((x) => !x.done).length : '', D.ins.length ? '지시 ' + D.ins.length : '', D.mem.length ? '메모 ' + D.mem.length : ''].filter(Boolean).join(' · ');
+      const parts = [D.live ? '업무스케줄 ' + D.live : '', D.ins.length ? '지시 ' + D.ins.length : '', D.mem.length ? '메모 ' + D.mem.length : ''].filter(Boolean).join(' · ');
       const h = '<i class="tg-pin' + pinCls(D, dt) + '" data-pindt="' + esc(dt) + '" role="button" tabindex="0" aria-label="' + esc(parts) + '">📌 ' + D.n + '</i>';
       const wk = th.querySelector('.tg-wk'); if (wk) wk.insertAdjacentHTML('beforebegin', h); else th.insertAdjacentHTML('beforeend', h); // (S778) 「⚠ 주7일」 보다 앞
     });
     if (!SPIN.busy && SD.dates.some((d) => !SPIN.mon[d.slice(0, 7)])) setTimeout(() => sPinLoad(), 0); // 다른 달로 옮김 → 그 달 일정을 받아 다시 그림
   }
+  /** (S784-2) 못 받으면 받아 둔 것은 그대로 두고 15초 뒤 다시 (처음부터 못 받은 달은 빈 목록으로 두되 곧 다시) */
+  function pinFail(ym) { const o = SPIN.mon[ym]; SPIN.mon[ym] = { at: Date.now() - 45000, list: (o && o.list) || [] }; }
   /** 보는 기간의 달마다 업무스케줄 한 달치 (1분 안이면 받은 것 그대로) + 항상 보기 목록 */
   function sPinLoad(force) {
     if (SPIN.busy) return;
@@ -14722,7 +14736,7 @@
     const need = yms.filter((ym) => force || !SPIN.mon[ym] || Date.now() - SPIN.mon[ym].at > 60000);
     if (!need.length && SPIN.list) return sPinPaint();
     SPIN.busy = true;
-    Promise.all(need.map((ym) => api('adm_memoMonth', ym).then((r) => { if (r && r.ok) { SPIN.mon[ym] = { at: Date.now(), list: r.memos || [] }; SPIN.list = (r.pinned || []).filter((m) => !m.done && !m.note); SPIN.at = Date.now(); } else SPIN.mon[ym] = { at: Date.now(), list: [] }; }).catch(() => { SPIN.mon[ym] = { at: Date.now(), list: [] }; })))
+    Promise.all(need.map((ym) => api('adm_memoMonth', ym).then((r) => { if (r && r.ok) { SPIN.mon[ym] = { at: Date.now(), list: r.memos || [] }; SPIN.list = (r.pinned || []).filter((m) => !m.done && !m.note); SPIN.at = Date.now(); } else pinFail(ym); }).catch(() => pinFail(ym))))
       .finally(() => { SPIN.busy = false; sPinPaint(); });
   }
   /** 마우스를 올리면 미리보기 (오늘 PDD 미리보기와 같은 모양 · PC 화면만) */
@@ -14735,11 +14749,11 @@
     const p = dt.split('-'), dl = pinMd(dt) + ' (' + DOW[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')';
     const who = (L) => L.slice(0, 8).map((x) => '<div class="tr"><b>' + esc(x.name) + '</b><span class="tx">' + esc(String(x.t).slice(0, 160)) + '</span></div>').join('') + (L.length > 8 ? '<div class="tm">외 ' + (L.length - 8) + '건</div>' : '');
     tp.innerHTML = '<div class="th"><b>📌 ' + esc(dl) + '</b><i>' + D.n + '</i></div>' +
-      (D.mm.length ? '<div class="psec">🗓 업무스케줄 ' + D.mm.filter((x) => !x.done).length + '</div>' + D.mm.slice(0, 8).map((x) => pinRow(x, dt)).join('') + (D.mm.length > 8 ? '<div class="tm">외 ' + (D.mm.length - 8) + '건</div>' : '') : '') +
+      (D.mm.length ? '<div class="psec">🗓 업무스케줄 ' + D.live + (D.mm.length > D.live ? ' <small>(완료 ' + (D.mm.length - D.live) + ')</small>' : '') + '</div>' + D.mm.slice(0, 8).map((x) => pinRow(x, dt)).join('') + (D.mm.length > 8 ? '<div class="tm">외 ' + (D.mm.length - 8) + '건</div>' : '') : '') +
       (D.mid.length ? '<div class="psec">진행 중 ' + D.mid.length + '</div>' + D.mid.slice(0, 4).map((x) => pinRow(x, dt)).join('') + (D.mid.length > 4 ? '<div class="tm">외 ' + (D.mid.length - 4) + '건</div>' : '') : '') +
       (D.ins.length ? '<div class="psec">📌 지시 ' + D.ins.length + '</div>' + who(D.ins) : '') +
       (D.mem.length ? '<div class="psec">📅 메모 ' + D.mem.length + '</div>' + who(D.mem) : '') +
-      '<div class="tm">누르면 ' + (D.mm.length ? '업무스케줄 ' + esc(pinMd(dt)) + ' 열기 ›' : '그 칸으로 ›') + '</div>';
+      '<div class="tm">누르면 ' + (D.live || !(D.ins.length || D.mem.length) ? '업무스케줄 ' + esc(pinMd(dt)) + ' 열기 ›' : '그 칸으로 ›') + '</div>';
     tp.style.left = '0px'; tp.style.top = '0px'; tp.classList.remove('hidden'); // (S780-2) 옛 자리에서 재면 폭이 눌려 잘못 잼
     const r = el.getBoundingClientRect(), w = tp.offsetWidth, h = tp.offsetHeight;
     tp.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - 40)) + 'px';
@@ -14749,7 +14763,7 @@
   function sPinGo(dt) {
     sPinTip(null);
     const D = pinDay(dt);
-    if (!D.mm.length && (D.ins.length || D.mem.length)) {
+    if (!D.live && (D.ins.length || D.mem.length)) { // (S784-2) 숫자와 같은 기준 (완료한 업무스케줄은 안 셈)
       const x = (D.ins[0] || D.mem[0]), td = $('#sGrid td.c[data-r="' + x.ri + '"][data-c="' + SD.dates.indexOf(dt) + '"]');
       if (td) { td.scrollIntoView({ block: 'center', inline: 'center' }); td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash'); }
       return;
