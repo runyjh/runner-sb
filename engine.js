@@ -11168,42 +11168,57 @@ function schRunFix_(data, info, weekEnts, res, opt) {
     res.runCells = out; res.maxD = maxD;
   }
 }
-/** (S778) 일~토 한 주 근무 경고: 한 사람이 한 주에 이 일수째 근무하는 날부터 경고 (스크립트 속성 SCH_WEEK_WARN, 기본 7 = 주 6일까지) */
-function schWeekWarn_() { const v = Number(PropertiesService.getScriptProperties().getProperty('SCH_WEEK_WARN')); return v >= 2 && v <= 7 ? v : 7; }
+/** (S778) 일~토 한 주 근무 경고: 한 사람이 한 주에 이 일수째 근무하는 날부터 경고 (스크립트 속성 SCH_WEEK_WARN 2~7 정수, 기본 7 = 주 6일까지) */
+function schWeekWarn_() { const v = Number(PropertiesService.getScriptProperties().getProperty('SCH_WEEK_WARN')); return Number.isInteger(v) && v >= 2 && v <= 7 ? v : 7; }
 /**
  * (S778) 앞으로 몇 주(이번 주 일요일부터, 기본 4주) 한 사람이 일~토 한 주에 경고 일수 이상 근무하는 주 — 보는 기간과 상관없이 (읽기만)
- *  사람으로 셈: 기사 줄 + 추가 배정 줄(EX) + 품앗이로 받은 줄(PM) · 같은 날 여러 줄이면 하루 · 메인 · 서브 아이디 상관없이
- *  품앗이로 넘긴 날(받은 기사 아이디로 올라감)은 맡긴 기사 칸에서 뺌 (업로드 표와 같게)
- *  → { ok, warn, from, to, items: [{ driverId, name, sun, n, days: [날짜], hit: [경고 일수째부터 날짜] }] }
+ *  사람으로 셈: 기사 줄 + 추가 배정 줄(EX) + 품앗이로 받은 줄(PM) + 명의 줄(근무자에 붙은 다른 명의) · 같은 날 여러 줄이면 하루 · 메인 · 서브 아이디 상관없이
+ *  품앗이로 넘긴 날(받은 기사 아이디로 올라감)은 맡긴 기사 칸에서 뺌 (업로드 표와 같게 · 노선이 같은 칸만)
+ *  → { ok, warn, from, to, items: [{ driverId, name, sun, n, days: [날짜], hit: [경고 일수째부터 날짜], rows: { 날짜: [그날 근무로 센 행ID] } }], pmErr? }
  */
 function adm_schWeekOver(token, weeks) {
   return run_(function () {
     requireAdmin_(token);
-    const nW = Math.max(1, Math.min(8, Number(weeks) || 4));
+    const nW = Math.max(1, Math.min(8, Math.floor(Number(weeks)) || 4));
     const sun0 = sundayOf_(parseYmd_(todayText_())), end = addDays_(sun0, 7 * nW - 1);
     const data = schRead_(sun0, end), warn = schWeekWarn_();
     return Object.assign({ ok: true, warn: warn, from: ymd_(sun0), to: ymd_(end) }, schWeekOverCalc_(data, warn));
   });
 }
-/** (S778) 계산만 (data = schRead_ 결과) → { items } */
+/** (S778) 계산만 (data = schRead_ 결과) → { items, pmErr } */
 function schWeekOverCalc_(data, warn) {
-  PM_GAVE_ = null; PM_NOUP_ = {}; try { pmGaveMap_(); } catch (e) { /* 품앗이 없음 */ }
-  const byId = {}, P = {}; // P: 사람 기사ID → { name, subs, days: { 날짜: 1 } }
+  let pmErr = '';
+  PM_GAVE_ = null; PM_NOUP_ = {}; try { pmGaveMap_(); } catch (e) { pmErr = '품앗이 기록을 못 읽어 넘긴 날도 근무로 셈'; softFail_('주 근무 경고 품앗이', e); }
+  const dates = data.dates || [], inR = {}; dates.forEach(function (d) { inR[d] = 1; });
+  const byId = {}, P = {}; // P: 사람(근무자) 기사ID → { name, subs, days: { 날짜: [행ID] } }
   (data.drivers || []).forEach(function (d) { if (!d.ex && !byId[d.id]) byId[d.id] = d; });
-  const person = function (d) { const k = d.mainId || d.id; return P[k] || (P[k] = { name: d.name, subs: d.subIds || [], days: {} }); };
-  const add = function (p, cells) { Object.keys(cells || {}).forEach(function (dt) { if ((data.dates || []).indexOf(dt) >= 0 && schWorkDay_(cells[dt], p.subs)) p.days[dt] = 1; }); };
-  (data.drivers || []).forEach(function (d) { add(person(d), pmGaveCells_(byId[d.mainId || d.id] || d, (data.cells || {})[d.id] || {})); });
-  (data.pmRows || []).forEach(function (pr) { const d = byId[pr.driverId]; if (d) add(person(d), (data.cells || {})[pr.id] || {}); });
-  const items = [], dates = data.dates || [];
+  const person = function (k) {
+    if (P[k]) return P[k];
+    const m = byId[k] || {}, subs = (m.subIds || []).concat((m.alias || []).map(function (x) { return String(x.login || '').replace(/@.*/, ''); })).filter(Boolean);
+    return (P[k] = { name: m.name || '', subs: subs, days: {} });
+  };
+  const add = function (k, rowId, cells) {
+    const p = person(k);
+    Object.keys(cells || {}).forEach(function (dt) { if (inR[dt] && schWorkDay_(cells[dt], p.subs)) (p.days[dt] = p.days[dt] || []).push(rowId); });
+  };
+  (data.drivers || []).forEach(function (d) {
+    const k = d.mainId || d.id; if (!byId[k]) return;
+    add(k, d.id, pmGaveCells_(d.ex ? Object.assign({}, d, { id: k }) : d, (data.cells || {})[d.id] || {})); // EX 줄도 본기사가 넘긴 일감 중 그 칸 노선과 같은 것만 빠짐 ('출근'은 그 줄 기본노선)
+    if (!d.ex) (d.alias || []).forEach(function (a) { if (a && a.id) add(k, a.id, (data.cells || {})[a.id] || {}); }); // 명의 줄에 남은 칸
+  });
+  (data.pmRows || []).forEach(function (pr) { if (byId[pr.driverId]) add(pr.driverId, pr.id, (data.cells || {})[pr.id] || {}); });
+  const items = [];
   for (let i = 0; i < dates.length; i += 7) {
     const wk = dates.slice(i, i + 7);
     Object.keys(P).forEach(function (k) {
       const ds = wk.filter(function (dt) { return P[k].days[dt]; });
-      if (ds.length >= warn) items.push({ driverId: k, name: P[k].name, sun: wk[0], n: ds.length, days: ds, hit: ds.slice(warn - 1) });
+      if (ds.length < warn) return;
+      const hit = ds.slice(warn - 1), rows = {}; hit.forEach(function (dt) { rows[dt] = P[k].days[dt].slice(); });
+      items.push({ driverId: k, name: P[k].name, sun: wk[0], n: ds.length, days: ds, hit: hit, rows: rows });
     });
   }
-  items.sort(function (a, b) { return a.sun < b.sun ? -1 : a.sun > b.sun ? 1 : b.n - a.n || (a.name < b.name ? -1 : 1); });
-  return { items: items };
+  items.sort(function (a, b) { return a.sun < b.sun ? -1 : a.sun > b.sun ? 1 : b.n - a.n || String(a.name).localeCompare(String(b.name), 'ko') || (a.driverId < b.driverId ? -1 : a.driverId > b.driverId ? 1 : 0); });
+  return { items: items, pmErr: pmErr };
 }
 /** (S747) 관리자 스케줄 표: 보는 기간 칸의 아이디별 연속 일수 · 품앗이 서브 넘김 (읽기만 · 업로드 표와 같은 계산) */
 function adm_schRunMarks(token, from, to) {

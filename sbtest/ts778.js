@@ -28,7 +28,7 @@ const calc = (cellsJs, warn, extra) => JSON.parse(ev(`(function () {
 })()`));
 // 1) 실제 칸: 12/27~1/2 주 7일 → 경고 1건 (1/2 하루) · 이번 주 6일은 경고 아님 (기본 7)
 let r = calc(`{ D1: ${JSON.stringify(V)} }`, 7);
-t(r.items.length === 1 && r.items[0].sun === '2026-12-27' && r.items[0].n === 7 && r.items[0].hit.join() === '2027-01-02', '1 주 7일만 경고 ' + JSON.stringify(r.items));
+t(r.items.length === 1 && r.items[0].sun === '2026-12-27' && r.items[0].n === 7 && r.items[0].hit.join() === '2027-01-02' && JSON.stringify(r.items[0].rows) === '{"2027-01-02":["D1"]}', '1 주 7일만 경고 · 그날 센 줄 ' + JSON.stringify(r.items));
 // 2) 6일째부터 경고로 바꾸면: 12/13 주(6일) · 12/27 주(7일: 1/1 · 1/2)
 r = calc(`{ D1: ${JSON.stringify(V)} }`, 6);
 t(r.items.length === 2 && r.items[0].sun === '2026-12-13' && r.items[0].hit.join() === '2026-12-18' && r.items[1].hit.join() === '2027-01-01,2027-01-02', '2 6일째부터 ' + JSON.stringify(r.items.map((x) => [x.sun, x.n, x.hit])));
@@ -44,7 +44,11 @@ r = calc(`{ D2: { '2026-12-20': '527B', '2026-12-21': '병가', '2026-12-22': '5
 t(r.items.length === 0, '5 근무 아닌 칸 ' + JSON.stringify(r.items));
 // 6) 서버 함수: 설정 없으면 7 · SCH_WEEK_WARN=6 이면 6 · 이상한 값은 7
 t(ev('schWeekWarn_()') === 7, '6a 기본 7');
-S.props.SCH_WEEK_WARN = '6'; t(ev('schWeekWarn_()') === 6, '6b 설정 6'); S.props.SCH_WEEK_WARN = '9'; t(ev('schWeekWarn_()') === 7, '6c 이상한 값 → 7'); delete S.props.SCH_WEEK_WARN;
+S.props.SCH_WEEK_WARN = '6'; t(ev('schWeekWarn_()') === 6, '6b 설정 6'); S.props.SCH_WEEK_WARN = '9'; t(ev('schWeekWarn_()') === 7, '6c 이상한 값 → 7'); S.props.SCH_WEEK_WARN = '6.5'; t(ev('schWeekWarn_()') === 7, '6d 정수 아님 → 7'); delete S.props.SCH_WEEK_WARN;
+// 9) (S778 검토) EX 줄이 먼저 와도 서브 아이디는 본기사 것 · 명의 줄에 남은 칸도 그 근무자 근무 · 휴무 칸은 rows 에 없음
+r = calc(`{ 'EXD1@C2': { '2026-12-20': '919C' }, D1: { '2026-12-21': '527B', '2026-12-22': '527B (sub01) 업무등록', '2026-12-23': '527B', '2026-12-24': '527B', '2026-12-25': '휴무' }, D9: { '2026-12-25': '528A', '2026-12-26': '528A' } }`, 7,
+  "drivers.unshift(Object.assign({}, drivers[0], { id: 'EXD1@C2', mainId: 'D1', campId: 'C2', ex: true, subIds: [] })); drivers[1].alias = [{ id: 'D9', name: '명의', login: 'al9@x' }];");
+t(r.items.length === 1 && r.items[0].driverId === 'D1' && r.items[0].n === 7 && JSON.stringify(r.items[0].rows) === '{"2026-12-26":["D9"]}', '9 EX 먼저 · 서브 · 명의 줄 ' + JSON.stringify(r.items));
 // 7) 화면 코드 · 읽기 전용 목록
 const A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), C = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8');
 t(/api\('adm_schWeekOver', 4\)/.test(A) && /id="sWk7"/.test(A) && /function wkPaint\(\)/.test(A) && /try \{ wkChip\(\); \}/.test(A) && /try \{ wkFresh\(\); \}/.test(A) && /\.sg td\.c\.wk7:not\(\.sel\)/.test(A), '7 화면: 칩 · 칸 표시 · 서버 부름');
