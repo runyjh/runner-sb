@@ -1,0 +1,171 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index a34c3f6..ed126d3 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -1729,6 +1729,9 @@
+   .sg td.c .rk-b.r6 { background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; } .sg td.c .rk-b.r7 { background: #dc2626; color: #fff; }
+   .sg td.c .rk-b.bk { right: auto; bottom: auto; top: 1px; left: 2px; background: #7c3aed; color: #fff; }
+   .sg td.c.run7:not(.sel) { background: #fee2e2 !important; box-shadow: inset 0 3px 0 #dc2626; }
++  /* (S778) 일~토 한 주 근무 경고 (사람 기준) */
++  .sg td.c.wk7:not(.sel) { background: #fee2e2 !important; outline: 2px solid #dc2626; outline-offset: -2px; }
++  .sg td.c .wk-b { position: absolute; top: 1px; right: 2px; z-index: 1; font-size: 10px; line-height: 13px; font-weight: 700; font-style: normal; padding: 0 3px; border-radius: 6px; background: #b91c1c; color: #fff; pointer-events: auto; }
+   #sGrid.rk-old .rk-b, #sGrid.rk-old .rk-m { opacity: .35; } #sGrid.rk-old td.c.run7:not(.sel) { background: #fef2f2 !important; }
+   .sg td.fx.f3 .rk-w { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 13px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; vertical-align: 1px; }
+   .sg th.dc.flash, .sg td.flash { animation: sflash 1.2s ease-out; } @keyframes sflash { 0% { box-shadow: inset 0 0 0 3px #f59e0b; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+@@ -14708,6 +14711,7 @@
+       sStale = false;
+       apply(r); SD._sk = sk;
+       try { rkLoad(); } catch (e) { /* (S747) */ }
++      try { wkFresh(); } catch (e) { /* (S778) */ }
+       try { scPut(sk, JSON.parse(JSON.stringify(r))); } catch (e) { /* 무시 */ }
+       scPrefetch();
+       // 휴대폰: 홈이 뜬 뒤 한가할 때 이슈 · 품앗이 목록을 미리 받아 둔다 → 관리 탭을 열면 바로 보인다 (앱을 연 뒤 한 번만)
+@@ -14978,6 +14982,7 @@
+       (srows.length ? '' : '<div class="empty">표시할 기사가 없습니다. 기사 정보관리에서 기사를 승인하거나, 캠프 필터를 바꿔 보세요.</div>');
+     renderCalc(); paintSel(); paintMob();
+     try { paintRun(); } catch (e) { /* (S747) 표시만 */ }
++    try { wkPaint(); } catch (e) { /* (S778) 표시만 */ }
+     $('#sCount').textContent = new Set(srows.filter((r) => r.kind === 'd' && !r.d.ex).map((r) => r.row)).size + '명' + (srows.some((r) => r.kind === 'd' && r.d.ex) ? ' (+추가 배정 ' + srows.filter((r) => r.kind === 'd' && r.d.ex).length + '줄)' : '');
+   }
+   /** 캠프별 '담당 없는' 노선: 노선관리 노선(사용 중) 중 재직 기사의 기본노선(날짜별 구간·추가 배정 포함)에 없는 글자 → 번호별로 묶음 (예: 110CD) */
+@@ -15183,6 +15188,67 @@
+     if (!td) return toast('지금 보이는 줄에 없습니다 (캠프·이름 거르기를 풀어 보세요)');
+     td.scrollIntoView({ block: 'center', inline: 'center' }); td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash');
+   });
++  // (S778) 일~토 한 주 근무 경고: 보는 기간과 상관없이 이번 주부터 4주 (사람 기준 · 기사 줄 + 추가 배정 + 품앗이로 받은 줄 · 아이디 상관없이)
++  //  → 점검 줄 「주 7일 N」(누르면 그 주로 가서 그 칸을 깜빡임) · 보이는 칸은 경고 일수째부터 빨간 「주N일」 (S747 아이디 7일 연속 표시와 따로)
++  const WK = { d: null, err: '', seq: 0, t: 0, i: 0, at: 0, go: null };
++  const wkShow = () => { try { wkPaint(); } catch (e) { /* 표시만 */ } try { wkChip(); } catch (e) { /* 표시만 */ } };
++  function wkLoad() {
++    clearTimeout(WK.t);
++    if (Object.keys(sPending).length) { WK.t = setTimeout(wkLoad, 1500); return; } // 저장이 끝난 뒤에 셈
++    const seq = ++WK.seq, w0 = sWriteN;
++    api('adm_schWeekOver', 4).then((r) => {
++      if (seq !== WK.seq) return;
++      if (w0 !== sWriteN || Object.keys(sPending).length) return wkSoon(); // 기다리는 사이 칸 저장 → 다시
++      WK.at = Date.now();
++      if (!r || !r.ok) { WK.d = null; WK.err = (r && r.msg) || '주 근무일을 못 셈'; return wkShow(); }
++      WK.d = r; WK.err = ''; wkShow();
++    }).catch((e) => { if (seq !== WK.seq) return; WK.d = null; WK.err = '주 근무일을 못 셈 (' + String((e && e.message) || e).slice(0, 60) + ')'; wkShow(); });
++  }
++  const wkSoon = () => { clearTimeout(WK.t); WK.t = setTimeout(wkLoad, 2500); };
++  const wkFresh = () => { if (!WK.at || Date.now() - WK.at > 60000) wkLoad(); else wkShow(); }; // 기간만 옮김 → 1분 안이면 받은 답 그대로
++  const wkLbl = (n) => '주 ' + n + '일';
++  const wkMd = (d) => +String(d).slice(5, 7) + '/' + +String(d).slice(8);
++  const wkTip = (x) => x.name + ' · ' + wkMd(x.sun) + '(일)~' + wkMd(shiftDays(x.sun, 6)) + '(토) ' + x.n + '일 근무 (' + x.days.map(wkMd).join(', ') + ')';
++  const wkDrv = (r) => (r.kind === 'p' ? (r.p && r.p.driverId) || '' : r.d ? r.d.mainId || r.d.id : '');
++  function wkPaint() {
++    const g = $('#sGrid'); if (!g) return;
++    $$('#sGrid .wk-b').forEach((x) => x.remove()); $$('#sGrid td.wk7').forEach((x) => x.classList.remove('wk7'));
++    if (!WK.d || !WK.d.items.length) return;
++    const hit = new Map(); WK.d.items.forEach((x) => x.hit.forEach((dt) => hit.set(x.driverId + '|' + dt, x)));
++    $$('#sGrid td.c[data-r][data-c]').forEach((td) => {
++      const r = srows[+td.dataset.r], dt = SD.dates[+td.dataset.c]; if (!r || !dt || (r.kind !== 'd' && r.kind !== 'p')) return;
++      const x = hit.get(wkDrv(r) + '|' + dt); if (!x || !String(sget(r.row, dt) || '').trim()) return;
++      td.classList.add('wk7');
++      td.insertAdjacentHTML('beforeend', '<i class="wk-b" title="' + esc(wkTip(x) + ' · 일~토 한 주 ' + (WK.d.warn - 1) + '일까지 · 이날 휴무로 바꾸거나 다른 기사에게') + '">' + wkLbl(x.days.indexOf(dt) + 1) + '</i>');
++    });
++    if (WK.go) { const go = WK.go; WK.go = null; wkFlash(go); }
++  }
++  function wkChip() {
++    const box = $('#sChk'); if (!box) return;
++    const old = $('#sWk7'); if (old) old.remove();
++    const tks = box.querySelector('.tks'), r1 = box.querySelector('.trow1'), put = (h) => { if (tks) tks.insertAdjacentHTML('beforeend', h); else if (r1) r1.insertAdjacentHTML('beforeend', h); };
++    if (WK.err) return put('<button type="button" class="tk red" id="sWk7" data-err="1" title="' + esc(WK.err + ' · 누르면 다시 셈') + '">' + wkLbl(7) + ' <b>?</b></button>');
++    if (!WK.d || !WK.d.items.length) return;
++    const L = WK.d.items;
++    put('<button type="button" class="tk red" id="sWk7" title="' + esc('일~토 한 주에 ' + WK.d.warn + '일 이상 근무 (이번 주부터 4주 · 누를 때마다 다음 것으로)\n' + L.map(wkTip).join('\n')) + '">' + wkLbl(WK.d.warn) + (WK.d.warn < 7 ? '+' : '') + ' <b>' + L.length + '</b></button>');
++  }
++  function wkFlash(x) {
++    const ri = srows.findIndex((r) => (r.kind === 'd' || r.kind === 'p') && wkDrv(r) === x.driverId && x.hit.some((dt) => String(sget(r.row, dt) || '').trim()));
++    if (ri < 0) return toast(x.name + ' 줄이 지금 안 보입니다 (캠프·이름 거르기를 풀어 보세요) · ' + wkTip(x));
++    const dt = x.hit.find((d) => String(sget(srows[ri].row, d) || '').trim()), ci = SD.dates.indexOf(dt), td = $('#sGrid td.c[data-r="' + ri + '"][data-c="' + ci + '"]');
++    if (!td) return toast(wkTip(x));
++    td.scrollIntoView({ block: 'center', inline: 'center' }); td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash');
++    toast(wkTip(x));
++  }
++  document.addEventListener('click', (e) => {
++    const bt = e.target.closest('#sWk7'); if (!bt) return;
++    if (bt.dataset.err) return wkLoad();
++    const L = (WK.d && WK.d.items) || []; if (!L.length) return;
++    const x = L[WK.i++ % L.length];
++    if (SD.dates && SD.dates.indexOf(x.sun) >= 0 && SD.dates.indexOf(shiftDays(x.sun, 6)) >= 0) return wkFlash(x);
++    if (sMode === 'month') return toast(wkTip(x) + ' — 2주 보기로 바꾸면 그 주로 갑니다');
++    WK.go = x; schedGo(x.sun);
++  });
+   function paintUnassigned() {
+     $$('#sGrid td.uc[data-ucid]').forEach((td) => {
+       const dt = SD.dates[+td.dataset.c], c = unCellInfo(td.dataset.ucid, td.dataset.ucode, dt);
+@@ -15851,6 +15917,7 @@
+       wlLeft().map((h) => '<button type="button" class="chip wl" data-wlo="' + esc(h.owner.id) + '" data-wlw="' + esc(h.worker.id) + '" title="' + esc(h.owner.name) + ' 명의 줄(숨김)에 출근으로 적힌 날이 ' + esc(h.worker.name) + ' 줄로 아직 옮겨지지 않았거나(' + h.n + '일) 두 줄 모두 출근인 날(' + (h.k || 0) + '일)이 있습니다 — 누르면 날짜별로 봅니다">🔗 ' + esc(h.owner.name) + ' 명의 칸 ' + (h.n ? h.n + '일 옮기기' : '') + (h.n && h.k ? ' · ' : '') + (h.k ? '겹친 날 ' + h.k + '일' : '') + '</button>').join('') + od + '</div></div><div class="trow3"><button type="button" class="lg" id="sLgBtn">색 안내 ⓘ</button></div>' +
+       '<div class="slg2"><b>아이콘</b><span>🚩 이슈</span><span><i class="wy">⚠</i> 확인 필요 (빈 칸 · 규칙 밖 글자 · 내 노선 비어 있음)</span><span><i class="dbx">중복 ①</i> 같은 번호끼리 겹침</span><span>📌 지시사항</span><span>📅 일정 메모</span><span>' + PMI + ' 품앗이</span></div>';
+     try { rkChip(); } catch (e) { /* (S747) */ }
++    try { wkChip(); } catch (e) { /* (S778) */ }
+     const mx = $('#sMoreEx'); if (mx) { if (!mx.firstChild) mx.innerHTML = EX_COLS.map((c) => '<label class="check"><input type="checkbox" data-excol="' + c.k + '"> ' + c.t + '</label>').join(''); const on = exOn(); mx.querySelectorAll('[data-excol]').forEach((c) => { const v = on.includes(c.dataset.excol); if (c.checked !== v) c.checked = v; }); } // (S702) ⚙ 오른쪽 칸 → 더 보기 안
+     const chkBody = () => {
+     const bx = $('#sChkBox');
+@@ -16655,6 +16722,7 @@
+     $$('td[data-exk]', tb).forEach((td) => { const c = EX_BY[td.dataset.exk], r = srows[+td.dataset.exr]; if (c && c.auto && r) { const h = c.cell(r); if (td.__h !== h) { td.innerHTML = h; td.__h = h; } } });
+     try { paintUnassigned(); } catch (e) { /* 무시 */ }
+     renderCalc();
++    WK.seq++; wkSoon(); /* (S778) 칸을 고치면 주 근무일도 다시 셈 */
+     RK.seq++; RK.old = !!RK.d; rkShow(); rkSoon(); /* (S747-3) 칸을 고치면 앞 계산은 흐리게 · 가던 답은 버리고 저장 뒤 다시 셈 */
+     try { paintMob(); } catch (e) { /* 무시 */ }
+   }
+diff --git a/src/Code.gs b/src/Code.gs
+index 09c1079..8aba069 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -863,7 +863,7 @@ function run0_(fn, t0) {
+   }
+ }
+ /** 데이터를 바꾸지 않는 함수 (Firestore 사본을 오래된 것으로 표시하지 않음). 여기에 없는 함수는 저장으로 보고 표시한다. */
+-const FS_READ_FNS = ['adm_schRunMarks', 'api_eodGet', 'adm_eodDay', 'adm_eodRange', 'adm_eodOn', 'adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
++const FS_READ_FNS = ['adm_schRunMarks', 'adm_schWeekOver', 'api_eodGet', 'adm_eodDay', 'adm_eodRange', 'adm_eodOn', 'adm_fakeList', 'api_myFake', 'adm_batch', 'api_batch', 'adm_previewStart', 'adm_home', 'adm_homeStl', 'adm_ntPhoto', 'api_ntPhoto', 'api_ntAdmPhoto', 'api_ntAdmList', 'adm_live', 'adm_einvList', 'adm_insRepList', 'adm_issueList', 'adm_issueCell', 'api_routeNotePhoto', 'api_routeInfo', 'api_campImage', 'adm_routeNotes', 'adm_stlTaxPack', 'adm_perfList', 'adm_slaList', 'adm_lineageList', 'adm_lineageSuggest', 'adm_fbList', 'api_myFb', 'adm_peakList', 'adm_peakMap', 'api_myPeak', 'api_myPerf', 'api_pmPushLog', 'adm_pushCheck', 'adm_uiText', 'api_uiText', 'adm_accList', 'adm_accReveal', 'adm_bdList', 'adm_bdPost', 'adm_bibGet', 'adm_bibList', 'adm_bibPrint', 'adm_campImage', 'adm_campRoutes',
+   'adm_check', 'adm_companyGet', 'adm_coDocList', 'adm_fsStatus', 'adm_fsToken', 'adm_fsRebuild', 'adm_getDoc', 'adm_getDriver', 'adm_listDrivers', 'adm_login', 'adm_logout', 'adm_changePassword',
+   'adm_memoMonth', 'api_memoMonth', 'adm_memoPastUndone', 'adm_noticeList', 'adm_perf', 'adm_perfDrv', 'adm_perfStats', 'adm_pmJob', 'adm_pmList', 'adm_cpFixList', 'adm_rcList', 'adm_reveal',
+   'adm_routeAll', 'adm_routeVolumes', 'adm_negoBase', 'adm_negoGet', 'adm_negoLog', 'adm_myVol', 'api_myVol', 'adm_schRange', 'adm_schUploadTable', 'adm_schUpDiff', 'adm_schUpSnap', 'adm_schWeek', 'adm_schYear', 'adm_stlDrivers', 'adm_stlFund', 'adm_stlIdsView',
+@@ -8326,6 +8326,43 @@ function schRunFix_(data, info, weekEnts, res, opt) {
+     res.runCells = out; res.maxD = maxD;
+   }
+ }
++/** (S778) 일~토 한 주 근무 경고: 한 사람이 한 주에 이 일수째 근무하는 날부터 경고 (스크립트 속성 SCH_WEEK_WARN, 기본 7 = 주 6일까지) */
++function schWeekWarn_() { const v = Number(PropertiesService.getScriptProperties().getProperty('SCH_WEEK_WARN')); return v >= 2 && v <= 7 ? v : 7; }
++/**
++ * (S778) 앞으로 몇 주(이번 주 일요일부터, 기본 4주) 한 사람이 일~토 한 주에 경고 일수 이상 근무하는 주 — 보는 기간과 상관없이 (읽기만)
++ *  사람으로 셈: 기사 줄 + 추가 배정 줄(EX) + 품앗이로 받은 줄(PM) · 같은 날 여러 줄이면 하루 · 메인 · 서브 아이디 상관없이
++ *  품앗이로 넘긴 날(받은 기사 아이디로 올라감)은 맡긴 기사 칸에서 뺌 (업로드 표와 같게)
++ *  → { ok, warn, from, to, items: [{ driverId, name, sun, n, days: [날짜], hit: [경고 일수째부터 날짜] }] }
++ */
++function adm_schWeekOver(token, weeks) {
++  return run_(function () {
++    requireAdmin_(token);
++    const nW = Math.max(1, Math.min(8, Number(weeks) || 4));
++    const sun0 = sundayOf_(parseYmd_(todayText_())), end = addDays_(sun0, 7 * nW - 1);
++    const data = schRead_(sun0, end), warn = schWeekWarn_();
++    return Object.assign({ ok: true, warn: warn, from: ymd_(sun0), to: ymd_(end) }, schWeekOverCalc_(data, warn));
++  });
++}
++/** (S778) 계산만 (data = schRead_ 결과) → { items } */
++function schWeekOverCalc_(data, warn) {
++  PM_GAVE_ = null; PM_NOUP_ = {}; try { pmGaveMap_(); } catch (e) { /* 품앗이 없음 */ }
++  const byId = {}, P = {}; // P: 사람 기사ID → { name, subs, days: { 날짜: 1 } }
++  (data.drivers || []).forEach(function (d) { if (!d.ex && !byId[d.id]) byId[d.id] = d; });
++  const person = function (d) { const k = d.mainId || d.id; return P[k] || (P[k] = { name: d.name, subs: d.subIds || [], days: {} }); };
++  const add = function (p, cells) { Object.keys(cells || {}).forEach(function (dt) { if ((data.dates || []).indexOf(dt) >= 0 && schWorkDay_(cells[dt], p.subs)) p.days[dt] = 1; }); };
++  (data.drivers || []).forEach(function (d) { add(person(d), pmGaveCells_(byId[d.mainId || d.id] || d, (data.cells || {})[d.id] || {})); });
++  (data.pmRows || []).forEach(function (pr) { const d = byId[pr.driverId]; if (d) add(person(d), (data.cells || {})[pr.id] || {}); });
++  const items = [], dates = data.dates || [];
++  for (let i = 0; i < dates.length; i += 7) {
++    const wk = dates.slice(i, i + 7);
++    Object.keys(P).forEach(function (k) {
++      const ds = wk.filter(function (dt) { return P[k].days[dt]; });
++      if (ds.length >= warn) items.push({ driverId: k, name: P[k].name, sun: wk[0], n: ds.length, days: ds, hit: ds.slice(warn - 1) });
++    });
++  }
++  items.sort(function (a, b) { return a.sun < b.sun ? -1 : a.sun > b.sun ? 1 : b.n - a.n || (a.name < b.name ? -1 : 1); });
++  return { items: items };
++}
+ /** (S747) 관리자 스케줄 표: 보는 기간 칸의 아이디별 연속 일수 · 품앗이 서브 넘김 (읽기만 · 업로드 표와 같은 계산) */
+ function adm_schRunMarks(token, from, to) {
+   return run_(function () {
