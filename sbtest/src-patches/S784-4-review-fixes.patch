@@ -1,0 +1,57 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index b775978..2c4bfbb 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -986,7 +986,7 @@
+   .pintip .psec { margin: 8px 0 2px; padding: 0; font-size: 11.5px; font-weight: 800; color: var(--sub); } .pintip .th + .psec { margin-top: 0; }
+   .pintip .tr.done .t { color: var(--faint); text-decoration: line-through; }
+   /* (S784-3) 누르면 목록 창: 미리보기가 그 자리에 고정 · 항목마다 바로 가기 */
+-  .pintip.on { pointer-events: auto; box-shadow: 0 14px 40px rgba(0,0,0,.28), 0 0 0 2px #f2c94c; }
++  .pintip.on { max-height: calc(100vh - 16px); overflow-y: auto; pointer-events: auto; box-shadow: 0 14px 40px rgba(0,0,0,.28), 0 0 0 2px #f2c94c; }
+   .pintip .th .px { display: none; margin-left: auto; border: 0; background: none; font-size: 16px; color: var(--sub); cursor: pointer; padding: 0 2px; } .pintip.on .th .px { display: inline-block; }
+   .pintip .go { display: none; flex: none; font-size: 11.5px; font-weight: 700; color: var(--brand); white-space: nowrap; } .pintip.on .go { display: inline; }
+   .pintip.on [data-pg] { cursor: pointer; border-radius: 6px; } .pintip.on [data-pg]:hover { background: #f5f8ff; }
+@@ -14723,7 +14723,7 @@
+     if (!SPIN.busy && SD.dates.some((d) => !SPIN.mon[d.slice(0, 7)])) setTimeout(() => sPinLoad(), 0); // 다른 달로 옮김 → 그 달 일정을 받아 다시 그림
+   }
+   /** (S784-2) 못 받으면 받아 둔 것은 그대로 두고 15초 뒤 다시 (처음부터 못 받은 달은 빈 목록으로 두되 곧 다시) */
+-  function pinFail(ym) { const o = SPIN.mon[ym]; SPIN.mon[ym] = { at: Date.now() - 45000, list: (o && o.list) || [] }; }
++  function pinFail(ym) { const o = SPIN.mon[ym]; SPIN.mon[ym] = { at: Date.now() - 45000, list: (o && o.list) || [] }; if (!SPIN.retry) SPIN.retry = setTimeout(() => { SPIN.retry = 0; if ($('#sGrid th.dc')) sPinLoad(); }, 15500); } // (S784-4) 화면을 그대로 둬도 다시 받음
+   /** 보는 기간의 달마다 업무스케줄 한 달치 (1분 안이면 받은 것 그대로) + 항상 보기 목록 */
+   function sPinLoad(force) {
+     if (SPIN.busy) return;
+@@ -14744,10 +14744,11 @@
+     if (!D.n) return shut();
+     if (!tp) { tp = document.createElement('div'); tp.id = 'sPinTip'; tp.className = 'tdtip pintip hidden'; tp.setAttribute('role', 'dialog'); document.body.appendChild(tp); }
+     const p = dt.split('-'), dl = pinMd(dt) + ' (' + DOW[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')';
+-    const who = (L) => L.slice(0, 8).map((x) => '<div class="tr" data-pg="c:' + x.ri + '"><b>' + esc(x.name) + '</b><span class="tx">' + esc(String(x.t).slice(0, 160)) + '</span><span class="go">칸으로 ›</span></div>').join('') + (L.length > 8 ? '<div class="tm">외 ' + (L.length - 8) + '건</div>' : '');
++    const cut = (L, k) => (keep ? L : L.slice(0, k)), more = (L, k) => (!keep && L.length > k ? '<div class="tm">외 ' + (L.length - k) + '건</div>' : ''); // (S784-4) 목록 창은 모두 · 누를 수 있게
++    const who = (L) => cut(L, 8).map((x) => '<div class="tr" data-pg="c:' + x.ri + '"><b>' + esc(x.name) + '</b><span class="tx">' + esc(String(x.t).slice(0, 160)) + '</span><span class="go">칸으로 ›</span></div>').join('') + more(L, 8);
+     tp.innerHTML = '<div class="th"><b>📌 ' + esc(dl) + '</b><i>' + D.n + '</i><button type="button" class="px" data-pg="x" aria-label="닫기">✕</button></div>' +
+-      (D.mm.length ? '<div class="psec">🗓 업무스케줄 ' + D.live + (D.mm.length > D.live ? ' <small>(완료 ' + (D.mm.length - D.live) + ')</small>' : '') + '</div>' + D.mm.slice(0, 8).map((x) => pinRow(x, dt, dt)).join('') + (D.mm.length > 8 ? '<div class="tm">외 ' + (D.mm.length - 8) + '건</div>' : '') : '') +
+-      (D.mid.length ? '<div class="psec">진행 중 ' + D.mid.length + '</div>' + D.mid.slice(0, 4).map((x) => pinRow(x, dt, x.date)).join('') + (D.mid.length > 4 ? '<div class="tm">외 ' + (D.mid.length - 4) + '건</div>' : '') : '') +
++      (D.mm.length ? '<div class="psec">🗓 업무스케줄 ' + D.live + (D.mm.length > D.live ? ' <small>(완료 ' + (D.mm.length - D.live) + ')</small>' : '') + '</div>' + cut(D.mm, 8).map((x) => pinRow(x, dt, x.date || dt)).join('') + more(D.mm, 8) : '') +
++      (D.mid.length ? '<div class="psec">진행 중 ' + D.mid.length + '</div>' + cut(D.mid, 4).map((x) => pinRow(x, dt, x.date)).join('') + more(D.mid, 4) : '') +
+       (D.ins.length ? '<div class="psec">📌 지시 ' + D.ins.length + '</div>' + who(D.ins) : '') +
+       (D.mem.length ? '<div class="psec">📅 메모 ' + D.mem.length + '</div>' + who(D.mem) : '') +
+       '<div class="tm hint">누르면 목록 창 · 항목마다 바로 가기</div>' +
+@@ -14778,8 +14779,8 @@
+   $('#sWrap').addEventListener('mouseover', (e) => { if (SPIN.open) return; const el = e.target.closest('.tg-pin'); if (el) sPinTip(el); });
+   $('#sWrap').addEventListener('mouseout', (e) => { if (SPIN.open) return; const el = e.target.closest('.tg-pin'); if (el && !el.contains(e.relatedTarget)) sPinTip(null); });
+   $('#sWrap').addEventListener('click', (e) => { const el = e.target.closest('.tg-pin'); if (!el) return; e.stopPropagation(); e.preventDefault(); sPinGo(el); }, true); // 잡는 단계: 날짜 머리의 다른 누름보다 먼저
+-  $('#sWrap').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.tg-pin'); if (!el) return; e.preventDefault(); e.stopPropagation(); sPinGo(el); }, true); // (S780-2) 칸 이동 등 다른 키 처리와 겹치지 않게
+-  $('#sWrap').addEventListener('focusin', (e) => { if (SPIN.open) return; const el = e.target.closest && e.target.closest('.tg-pin'); if (el) setTimeout(() => { if (!SPIN.open && document.activeElement === el) sPinTip(el); }, 150); }); // 포커스로 생긴 굴림(미리보기를 닫음)이 끝난 뒤
++  $('#sWrap').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.tg-pin'); if (!el) return; e.preventDefault(); e.stopPropagation(); sPinGo(el); const f = SPIN.open && $('#sPinTip [data-pg][tabindex], #sPinTip .ft button'); if (f) f.focus({ preventScroll: true }); }, true); // (S780-2) 칸 이동 등 다른 키 처리와 겹치지 않게
++  $('#sWrap').addEventListener('focusin', (e) => { if (SPIN.open) return; if (SPIN.esc) { SPIN.esc = false; return; } /* (S784-4) Esc 로 돌아온 포커스 */ const el = e.target.closest && e.target.closest('.tg-pin'); if (el) setTimeout(() => { if (!SPIN.open && document.activeElement === el) sPinTip(el); }, 150); }); // 포커스로 생긴 굴림(미리보기를 닫음)이 끝난 뒤
+   $('#sWrap').addEventListener('focusout', (e) => { if (SPIN.open) return; const el = e.target.closest && e.target.closest('.tg-pin'); if (el) sPinTip(null); });
+   // (S784-3) 목록 창 안: 항목 누르면 바로 가기 · ✕ · 바깥 누르면 닫기 · Esc
+   document.addEventListener('click', (e) => {
+@@ -14790,7 +14791,7 @@
+   }, true);
+   document.addEventListener('keydown', (e) => {
+     if (!SPIN.open) return;
+-    if (e.key === 'Escape') { const el = $('#sPinTip')._el; sPinTip(null); if (el && el.isConnected) el.focus({ preventScroll: true }); return; }
++    if (e.key === 'Escape') { e.stopPropagation(); const tp = $('#sPinTip'), el = tp && tp._el; sPinTip(null); if (el && el.isConnected) { SPIN.esc = document.activeElement !== el; el.focus({ preventScroll: true }); } return; }
+     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('#sPinTip [data-pg]') && e.target.tagName !== 'BUTTON') { e.preventDefault(); e.target.closest('[data-pg]').click(); }
+   });
+   window.addEventListener('scroll', (e) => { if (e.target && e.target.closest && e.target.closest('#sPinTip')) return; sPinTip(null); }, true); window.addEventListener('blur', () => { if (!SPIN.open) sPinTip(null); }); window.addEventListener('resize', () => sPinTip(null));

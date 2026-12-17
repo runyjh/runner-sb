@@ -1,0 +1,164 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 52aebfb..419a035 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -982,8 +982,9 @@
+   /* (S780) 업무스케줄 항상 보기 → 노란 줄 대신 날짜 머리 「📌 N」 (시작일 · 마감일 · 하루 일정) + 왼쪽 위 「📌 N」 전체 · 마우스를 올리면 미리보기 · 누르면 업무스케줄 그 날짜 */
+   .sg th.dc i.tg-pin { display: inline-block; background: #fff1b8; color: #7a5600; border: 1px solid #efcf5a; border-radius: 999px; padding: 0 6px; font-weight: 800; cursor: pointer; }
+   .sg th.dc i.tg-pin.hot { background: #ffedd5; border-color: #fb923c; color: #c2410c; } .sg th.dc i.tg-pin.due { background: #fee2e2; border-color: #f87171; color: #b91c1c; } .sg th.dc i.tg-pin.past { opacity: .55; }
+-  .sg th.f2 .pin-all { display: inline-block; margin-left: 6px; font-style: normal; font-size: 11px; font-weight: 800; line-height: 1.5; background: #fff1b8; color: #7a5600; border: 1px solid #efcf5a; border-radius: 999px; padding: 0 6px; cursor: pointer; vertical-align: 1px; }
+-  .sg th.f2 .pin-all.hot { background: #ffedd5; border-color: #fb923c; color: #c2410c; }
++  /* (S784) 업무스케줄 그날 일정 · 지시 · 메모도 같은 📌 에 (이름 칸 「📌 N」 은 없앰 · 오늘 칸에 항상 보기) */
++  .pintip .psec { margin: 8px 0 2px; padding: 0; font-size: 11.5px; font-weight: 800; color: var(--sub); } .pintip .th + .psec { margin-top: 0; }
++  .pintip .tr.done .t { color: var(--faint); text-decoration: line-through; }
+   .pintip { max-width: min(400px, calc(100vw - 16px)); } .pintip .tr .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pintip .tr .tx small { display: block; }
+   .pintip .tr .dd { flex: none; font-style: normal; font-size: 11px; font-weight: 800; border-radius: 5px; padding: 0 5px; background: #f1f5f9; color: #475569; } .pintip .tr .dd.hot { background: #ffedd5; color: #c2410c; } .pintip .tr .dd.due { background: #fee2e2; color: #b91c1c; }
+   .pintip .tm { margin-top: 4px; }
+@@ -8871,7 +8872,7 @@
+   });
+   function renderPins() {
+     const box = $('#pinBox');
+-    try { SPIN.list = pinned.filter((m) => !m.done && !m.note); SPIN.at = Date.now(); } catch (e) { /* 기사스케줄 위 항상 보기도 같이 새로 (S22) */ }
++    try { SPIN.list = pinned.filter((m) => !m.done && !m.note); SPIN.at = Date.now(); SPIN.mon = {}; /* (S784) 날짜별 일정도 다시 받음 */ } catch (e) { /* 기사스케줄 위 항상 보기도 같이 새로 (S22) */ }
+     box.classList.toggle('hidden', !pinned.length);
+     box.innerHTML = '<h4>📌 항상 보기 ' + pinned.length + '건</h4>' + pinned.map((x) => '<div class="pi" data-pid="' + esc(x.id) + '"><input type="checkbox" data-pact="done" title="완료 (항상 보기에서 빠짐)"><span class="t' + mcCls(x) + '">' + (x.time ? '<b>' + esc(x.time) + '</b> ' : '') + esc(x.content) +
+       '<br><small>' + esc(dateLabel(x.date)) + (x.until ? ' · ' + esc(x.until.slice(5).replace('-', '/')) + '까지' : '') + ' · ' + esc(x.author || '') + '</small></span><button type="button" data-pact="go">그 날짜 ›</button></div>').join('');
+@@ -14653,71 +14654,102 @@
+     const rows = upRows(tab).filter((r) => r && r[4] && r[4] !== '미입차' && (r[5] || '출근') === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
+     return api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return false; upDiffSet(r); if (quiet) return true; const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => false); // (S421) 어느 기간이 기록됐는지 알려 줌
+   }
+-  const SPIN = { at: 0, list: null, busy: false };
+-  // (S780) 노란 「업무스케줄 항상 보기」 줄 없앰 → 날짜 머리 「📌 N」 · 왼쪽 위 「📌 N」 (같은 목록: 📌 고정 · 미완료 · 반복 아님 · 기한 안 지남)
++  const SPIN = { at: 0, list: null, busy: false, mon: {} };
++  // (S780) 노란 「업무스케줄 항상 보기」 줄 없앰 → 날짜 머리 「📌 N」
++  // (S784) 그날의 업무스케줄 일정(고정 안 한 것도) · 지시 · 메모도 같은 📌 에 셈 · 이름 칸 「📌 N」 없앰 → 항상 보기(지난 날 시작 · 아직 안 끝남)는 오늘 칸에
+   const pinMd = (d) => { const p = String(d || '').split('-'); return p.length === 3 ? +p[1] + '/' + +p[2] : String(d || ''); };
+   const pinToday = () => ymdLocal(new Date());
+-  /** 그 날짜에 표시할 것: 하루 일정 = 그날 · 여러 날 = 시작일 · 마감일 (사이 날짜는 미리보기 「진행 중」으로만) */
+-  const pinOn = (x, dt) => x.date === dt || (!!x.until && x.until === dt);
+-  const pinMid = (x, dt) => !!x.until && x.date < dt && dt < x.until;
+-  /** 오늘 · 내일은 주황 · 3일 안에 끝나는 기간 일정(마감)은 빨강 · 지난 날은 흐리게 */
+-  function pinCls(L, dt) { const t = pinToday(), t1 = shiftDays(t, 1); if (dt < t) return ' past'; if (dt <= shiftDays(t, 3) && L.some((x) => x.until && x.until === dt && x.until !== x.date)) return ' due'; return dt <= t1 ? ' hot' : ''; }
++  const pinPer = (x) => !!x.until && x.until !== x.date;
+   function pinDd(x) {
+     const t = pinToday(), end = x.until || x.date, n = Math.round((new Date(end + 'T00:00:00') - new Date(t + 'T00:00:00')) / 86400000);
+-    if (!(n >= 0)) return '';
+-    const per = !!x.until && x.until !== x.date, lb = n === 0 ? (per ? '오늘 마감' : '오늘') : n === 1 ? (per ? '내일 마감' : '내일') : 'D-' + n; // (S780-2) until 이 같은 날이면 하루 일정
+-    return '<i class="dd' + (x.until && x.until !== x.date ? (n <= 3 ? ' due' : '') : n <= 1 ? ' hot' : '') + '">' + lb + '</i>';
++    if (x.done || !(n >= 0)) return '';
++    const per = pinPer(x), lb = n === 0 ? (per ? '오늘 마감' : '오늘') : n === 1 ? (per ? '내일 마감' : '내일') : 'D-' + n;
++    return '<i class="dd' + (per ? (n <= 3 ? ' due' : '') : n <= 1 ? ' hot' : '') + '">' + lb + '</i>';
+   }
+   function pinRow(x, dt) {
+-    const c = String(x.content || ''), kind = !dt ? '' : x.until && x.until !== x.date ? (x.date === dt ? '시작 · ' : x.until === dt ? '마감 · ' : '진행 중 · ') : '';
+-    return '<div class="tr"><span class="tx"><span class="t' + mcCls(x) + '">' + (x.time ? '<b>' + esc(x.time) + '</b> ' : '') + esc(c.slice(0, 160)) + (c.length > 160 ? '…' : '') + '</span>' +
+-      '<small>' + kind + esc(pinMd(x.date)) + (x.until && x.until !== x.date ? ' ~ ' + esc(pinMd(x.until)) + '까지' : ' 하루') + (x.author ? ' · ' + esc(x.author) : '') + '</small></span>' + pinDd(x) + '</div>';
++    const c = String(x.content || ''), kind = !dt ? '' : pinPer(x) ? (x.date === dt ? '시작 · ' : x.until === dt ? '마감 · ' : '진행 중 · ') : x.date < dt ? '항상 보기 · ' : '';
++    return '<div class="tr' + (x.done ? ' done' : '') + '"><span class="tx"><span class="t' + mcCls(x) + '">' + (x.time ? '<b>' + esc(x.time) + '</b> ' : '') + esc(c.slice(0, 160)) + (c.length > 160 ? '…' : '') + '</span>' +
++      '<small>' + (x.done ? '완료 · ' : '') + kind + esc(pinMd(x.date)) + (pinPer(x) ? ' ~ ' + esc(pinMd(x.until)) + '까지' : '') + (x.pin ? ' · 📌 고정' : '') + (x.author ? ' · ' + esc(x.author) : '') + '</small></span>' + pinDd(x) + '</div>';
++  }
++  /** 그날 보여 줄 것: { mm: 업무스케줄 그날 일정 · 고정 기간의 끝날 · (오늘 칸) 항상 보기, mid: 고정 기간 진행 중, ins: 지시, mem: 메모 } */
++  function pinDay(dt) {
++    const t = pinToday(), seen = new Set(), mm = [], add = (x) => { const k = x.id || (x.date + x.content); if (seen.has(k)) return; seen.add(k); mm.push(x); };
++    const mon = SPIN.mon[dt.slice(0, 7)];
++    ((mon && mon.list) || []).forEach((x) => { if (x.date === dt && !x.note) add(x); });
++    const P = SPIN.list || [];
++    P.forEach((x) => { if (x.date === dt || (pinPer(x) && x.until === dt)) add(x); });
++    if (dt === t) P.forEach((x) => { if (x.date < t && !(pinPer(x) && x.until < t)) add(x); }); // 지난 날 시작한 항상 보기 → 오늘 칸
++    const mid = P.filter((x) => pinPer(x) && x.date < dt && dt < x.until && !seen.has(x.id));
++    const ins = [], mem = [];
++    srows.forEach((r, ri) => {
++      if (r.kind !== 'd' || r.d.ex) return;
++      (SD.issues || []).forEach((x) => { if (x.driverId === r.row && x.kind === '지시' && x.reason && x.date === dt) (r.staff ? mem : ins).push({ name: r.d.name, t: x.reason, ri: ri }); });
++    });
++    mm.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(a.time || '99').localeCompare(String(b.time || '99')));
++    return { mm, mid, ins, mem, n: mm.filter((x) => !x.done).length + ins.length + mem.length };
+   }
++  /** 색: 지난 날 흐리게 · 3일 안에 끝나는 고정 기간(마감)은 빨강 · 오늘·내일은 주황 */
++  function pinCls(D, dt) { const t = pinToday(); if (dt < t) return ' past'; if (dt <= shiftDays(t, 3) && D.mm.some((x) => !x.done && pinPer(x) && x.until === dt)) return ' due'; return dt <= shiftDays(t, 1) ? ' hot' : ''; }
+   function sPinPaint() {
+     const g = $('#sGrid'); if (!g || !SD || !SD.dates) return;
+     sPinTip(null); // (S780-2) 다시 그리면 올려 둔 꼬리표가 없어짐 → 옛 미리보기가 남지 않게
+-    $$('#sGrid .tg-pin, #sGrid .pin-all').forEach((x) => x.remove());
+-    const L = SPIN.list || []; if (!L.length) return;
++    $$('#sGrid .tg-pin').forEach((x) => x.remove());
+     SD.dates.forEach((dt, ci) => {
+-      const on = L.filter((x) => pinOn(x, dt)); if (!on.length) return;
++      const D = pinDay(dt); if (!D.n) return;
+       const th = $('#sGrid th.dc[data-col="' + ci + '"]'); if (!th) return;
+-      const h = '<i class="tg-pin' + pinCls(on, dt) + '" data-pindt="' + esc(dt) + '" role="button" tabindex="0" aria-label="' + esc('업무스케줄 ' + on.length + '건 — 누르면 업무스케줄 그 날짜') + '">📌' + (on.length > 1 ? on.length : '') + '</i>';
++      const parts = [D.mm.filter((x) => !x.done).length ? '업무스케줄 ' + D.mm.filter((x) => !x.done).length : '', D.ins.length ? '지시 ' + D.ins.length : '', D.mem.length ? '메모 ' + D.mem.length : ''].filter(Boolean).join(' · ');
++      const h = '<i class="tg-pin' + pinCls(D, dt) + '" data-pindt="' + esc(dt) + '" role="button" tabindex="0" aria-label="' + esc(parts) + '">📌 ' + D.n + '</i>';
+       const wk = th.querySelector('.tg-wk'); if (wk) wk.insertAdjacentHTML('beforebegin', h); else th.insertAdjacentHTML('beforeend', h); // (S778) 「⚠ 주7일」 보다 앞
+     });
+-    const f2 = $('#sGrid thead th.f2'), t0 = pinToday(), t1 = shiftDays(t0, 1), t3 = shiftDays(t0, 3), hot = L.some((x) => (x.date >= t0 && x.date <= t1) || (!!x.until && x.until !== x.date && x.until >= t0 && x.until <= t3)); // (S780-2) 날짜 머리 색과 같은 기준
+-    if (f2) f2.insertAdjacentHTML('beforeend', '<i class="pin-all' + (hot ? ' hot' : '') + '" data-pinall="1" role="button" tabindex="0" aria-label="' + esc('업무스케줄 항상 보기 ' + L.length + '건 — 누르면 업무스케줄') + '">📌 ' + L.length + '</i>');
++    if (!SPIN.busy && SD.dates.some((d) => !SPIN.mon[d.slice(0, 7)])) setTimeout(() => sPinLoad(), 0); // 다른 달로 옮김 → 그 달 일정을 받아 다시 그림
+   }
++  /** 보는 기간의 달마다 업무스케줄 한 달치 (1분 안이면 받은 것 그대로) + 항상 보기 목록 */
+   function sPinLoad(force) {
+     if (SPIN.busy) return;
+-    if (!force && SPIN.list && Date.now() - SPIN.at < 60000) return sPinPaint();
++    const yms = Array.from(new Set(((SD && SD.dates) || []).map((d) => d.slice(0, 7)).concat([pinToday().slice(0, 7)])));
++    const need = yms.filter((ym) => force || !SPIN.mon[ym] || Date.now() - SPIN.mon[ym].at > 60000);
++    if (!need.length && SPIN.list) return sPinPaint();
+     SPIN.busy = true;
+-    api('adm_memoMonth', ymdLocal(new Date()).slice(0, 7)).then((r) => { if (r && r.ok) { SPIN.list = (r.pinned || []).filter((m) => !m.done && !m.note); SPIN.at = Date.now(); } })
+-      .catch(() => {}).finally(() => { SPIN.busy = false; sPinPaint(); });
++    Promise.all(need.map((ym) => api('adm_memoMonth', ym).then((r) => { if (r && r.ok) { SPIN.mon[ym] = { at: Date.now(), list: r.memos || [] }; SPIN.list = (r.pinned || []).filter((m) => !m.done && !m.note); SPIN.at = Date.now(); } else SPIN.mon[ym] = { at: Date.now(), list: [] }; }).catch(() => { SPIN.mon[ym] = { at: Date.now(), list: [] }; })))
++      .finally(() => { SPIN.busy = false; sPinPaint(); });
+   }
+   /** 마우스를 올리면 미리보기 (오늘 PDD 미리보기와 같은 모양 · PC 화면만) */
+   function sPinTip(el) {
+     let tp = $('#sPinTip');
+     if (!el || !popWide()) { if (tp) tp.classList.add('hidden'); return; }
+-    const L = SPIN.list || [], dt = el.dataset.pindt || '';
+-    const main = dt ? L.filter((x) => pinOn(x, dt)) : L.slice(), mid = dt ? L.filter((x) => pinMid(x, dt)) : [];
+-    if (!main.length) { if (tp) tp.classList.add('hidden'); return; }
++    const dt = el.dataset.pindt || '', D = pinDay(dt);
++    if (!D.n) { if (tp) tp.classList.add('hidden'); return; }
+     if (!tp) { tp = document.createElement('div'); tp.id = 'sPinTip'; tp.className = 'tdtip pintip hidden'; document.body.appendChild(tp); }
+-    const p = dt.split('-'), dl = dt ? pinMd(dt) + ' (' + DOW[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ') ' : '';
+-    tp.innerHTML = '<div class="th"><b>📌 ' + esc(dl) + '업무스케줄</b><i>' + main.length + '</i></div>' + main.slice(0, 8).map((x) => pinRow(x, dt)).join('') + (main.length > 8 ? '<div class="tm">외 ' + (main.length - 8) + '건</div>' : '') +
+-      (mid.length ? '<div class="tm">진행 중 ' + mid.length + '건</div>' + mid.slice(0, 4).map((x) => pinRow(x, dt)).join('') + (mid.length > 4 ? '<div class="tm">외 ' + (mid.length - 4) + '건</div>' : '') : '') +
+-      '<div class="tm">누르면 업무스케줄' + (dt ? ' ' + esc(pinMd(dt)) : '') + ' 열기 ›</div>';
++    const p = dt.split('-'), dl = pinMd(dt) + ' (' + DOW[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + ')';
++    const who = (L) => L.slice(0, 8).map((x) => '<div class="tr"><b>' + esc(x.name) + '</b><span class="tx">' + esc(String(x.t).slice(0, 160)) + '</span></div>').join('') + (L.length > 8 ? '<div class="tm">외 ' + (L.length - 8) + '건</div>' : '');
++    tp.innerHTML = '<div class="th"><b>📌 ' + esc(dl) + '</b><i>' + D.n + '</i></div>' +
++      (D.mm.length ? '<div class="psec">🗓 업무스케줄 ' + D.mm.filter((x) => !x.done).length + '</div>' + D.mm.slice(0, 8).map((x) => pinRow(x, dt)).join('') + (D.mm.length > 8 ? '<div class="tm">외 ' + (D.mm.length - 8) + '건</div>' : '') : '') +
++      (D.mid.length ? '<div class="psec">진행 중 ' + D.mid.length + '</div>' + D.mid.slice(0, 4).map((x) => pinRow(x, dt)).join('') + (D.mid.length > 4 ? '<div class="tm">외 ' + (D.mid.length - 4) + '건</div>' : '') : '') +
++      (D.ins.length ? '<div class="psec">📌 지시 ' + D.ins.length + '</div>' + who(D.ins) : '') +
++      (D.mem.length ? '<div class="psec">📅 메모 ' + D.mem.length + '</div>' + who(D.mem) : '') +
++      '<div class="tm">누르면 ' + (D.mm.length ? '업무스케줄 ' + esc(pinMd(dt)) + ' 열기 ›' : '그 칸으로 ›') + '</div>';
+     tp.style.left = '0px'; tp.style.top = '0px'; tp.classList.remove('hidden'); // (S780-2) 옛 자리에서 재면 폭이 눌려 잘못 잼
+     const r = el.getBoundingClientRect(), w = tp.offsetWidth, h = tp.offsetHeight;
+     tp.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - 40)) + 'px';
+     tp.style.top = (r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+   }
+-  function sPinGo(dt) { sPinTip(null); SPIN.at = 0; if (dt) { memoMonth = ymOf(dt); selDate = dt; } navGo('memo'); }
+-  $('#sWrap').addEventListener('mouseover', (e) => { const el = e.target.closest('.tg-pin, .pin-all'); if (el) sPinTip(el); });
+-  $('#sWrap').addEventListener('mouseout', (e) => { const el = e.target.closest('.tg-pin, .pin-all'); if (el && !el.contains(e.relatedTarget)) sPinTip(null); });
+-  $('#sWrap').addEventListener('click', (e) => { const el = e.target.closest('.tg-pin, .pin-all'); if (!el) return; e.stopPropagation(); e.preventDefault(); sPinGo(el.dataset.pindt || ''); }, true); // 잡는 단계: 날짜 머리의 다른 누름보다 먼저
+-  $('#sWrap').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (!el) return; e.preventDefault(); e.stopPropagation(); sPinGo(el.dataset.pindt || ''); }, true); // (S780-2) 칸 이동 등 다른 키 처리와 겹치지 않게
+-  $('#sWrap').addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (el) setTimeout(() => { if (document.activeElement === el) sPinTip(el); }, 150); }); // 포커스로 생긴 굴림(미리보기를 닫음)이 끝난 뒤
+-  $('#sWrap').addEventListener('focusout', (e) => { const el = e.target.closest && e.target.closest('.tg-pin, .pin-all'); if (el) sPinTip(null); });
++  /** 누르면: 업무스케줄 일정이 있으면 업무스케줄 그 날짜 · 지시 · 메모만 있으면 그 칸으로 가서 반짝 */
++  function sPinGo(dt) {
++    sPinTip(null);
++    const D = pinDay(dt);
++    if (!D.mm.length && (D.ins.length || D.mem.length)) {
++      const x = (D.ins[0] || D.mem[0]), td = $('#sGrid td.c[data-r="' + x.ri + '"][data-c="' + SD.dates.indexOf(dt) + '"]');
++      if (td) { td.scrollIntoView({ block: 'center', inline: 'center' }); td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash'); }
++      return;
++    }
++    SPIN.at = 0; SPIN.mon = {}; memoMonth = ymOf(dt); selDate = dt; navGo('memo');
++  }
++  $('#sWrap').addEventListener('mouseover', (e) => { const el = e.target.closest('.tg-pin'); if (el) sPinTip(el); });
++  $('#sWrap').addEventListener('mouseout', (e) => { const el = e.target.closest('.tg-pin'); if (el && !el.contains(e.relatedTarget)) sPinTip(null); });
++  $('#sWrap').addEventListener('click', (e) => { const el = e.target.closest('.tg-pin'); if (!el) return; e.stopPropagation(); e.preventDefault(); sPinGo(el.dataset.pindt || ''); }, true); // 잡는 단계: 날짜 머리의 다른 누름보다 먼저
++  $('#sWrap').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.tg-pin'); if (!el) return; e.preventDefault(); e.stopPropagation(); sPinGo(el.dataset.pindt || ''); }, true); // (S780-2) 칸 이동 등 다른 키 처리와 겹치지 않게
++  $('#sWrap').addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('.tg-pin'); if (el) setTimeout(() => { if (document.activeElement === el) sPinTip(el); }, 150); }); // 포커스로 생긴 굴림(미리보기를 닫음)이 끝난 뒤
++  $('#sWrap').addEventListener('focusout', (e) => { const el = e.target.closest && e.target.closest('.tg-pin'); if (el) sPinTip(null); });
+   window.addEventListener('scroll', () => sPinTip(null), true); window.addEventListener('blur', () => sPinTip(null)); window.addEventListener('resize', () => sPinTip(null));
+   /** (S583) 스케줄을 못 받았을 때 빙글빙글 표시만 남지 않게 (표 · 휴대폰 홈) */
+   function schFail() { spinFail('#sWrap'); spinFail('#sMobBox'); }
