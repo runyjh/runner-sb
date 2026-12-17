@@ -141,6 +141,7 @@ r = call('adm_pmCollab', [tok, J2, [{ id: D.C, sh: 1 }, { id: D.B, sh: 1 }], v.v
 rep(v.shOk === false && r.ok === false && /맡긴 기사 아이디/.test(r.msg), '8b', '맡긴 기사 아이디 일감은 「같은 아이디」 막힘 · ' + (r.msg || ''));
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(!W('pmSplit') && !W('pmSplitDone') && !W('pmSplitWait'), '8c', '맡긴 기사 아이디로 바뀐 일감의 같은 아이디 협업은 정산에서 안 씀');
+rep(!!W('pmCollabNo'), '8c2', '나눌 수 없게 된 같은 아이디 협업은 경고로 알림');
 setJ(J2, { useId: '받는 기사 아이디' });
 setJ(J2, { acceptedId: D.B });
 v = view(J2);
@@ -154,6 +155,11 @@ ev("stlAppend_('stl_yongcha', [{ date: '" + D3 + "', who: '기사C', whoId: 'cdr
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(!W('pmSplit') && !W('pmSplitDone') && !W('pmSplitWait'), '8g', '그 날 · 노선에 직접 적은 품앗이 줄이 있으면 같은 아이디 협업은 안 씀 (직접 적은 줄이 이김) (' + (SM.summary.warnings || []).map((w) => w.key).join(',') + ')');
 rep(!!W('pmCollabMan') && !((W('pmAuto') || {}).items || []).some((t) => /11\/24/.test(t)), '8g2', '직접 적은 줄 때문에 못 나눈 일감은 빨간 경고 + 받은 기사 자동 줄 보류 (한쪽만 지급 안 함) ' + JSON.stringify((W('pmCollabMan') || {}).items));
+ev("stlAppend_('stl_yongcha', [{ date: '" + D3 + "', who: '기사A', whoId: 'adrv01', route: '527AB', price: '1100', payer: '', payerId: '' }]); stlBump_(); 1");
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+rep(!W('pmCollabMan') && !W('pmSplit') && !W('pmSplitWait'), '8g3', '받은 기사 · 협업 기사 모두 직접 적으면 빨간 경고 없음 (직접 적은 줄대로)');
+r = call('adm_pmCollabAdd', [tok, J1, D.B, D.C]);
+rep(r.ok === false && /바뀌었/.test(r.msg), '8g4', '정산 화면을 연 뒤 받은 기사가 바뀌었으면 「협업으로 넣기」 막힘 · ' + (r.msg || ''));
 ev("stlWriteAll_('stl_yongcha', []); stlBump_(); 1");
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(dv('기사C').pay === 30 * 1100 + 120 * 1100, '8h', '직접 적은 줄을 지우면 다시 나눔 ' + dv('기사C').pay);
