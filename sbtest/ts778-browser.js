@@ -25,7 +25,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(s2.from === '2026-12-27' && s2.n === 1 && s2.b === '연속 7일' && s2.flash && s2.vis, '3 누르면 그 주로 · 1/2 칸 빨간 「주 7일」 · 반짝 ' + JSON.stringify(s2));
   ok(/6일까지/.test(s2.t), '4 칸 설명 ' + s2.t);
   const s3 = await p.evaluate(() => { const t = document.querySelector('#sGrid th.dc .tg-wk'); return t ? { txt: t.textContent, col: t.closest('th').textContent, title: t.title } : null; });
-  ok(s3 && /연속7일\+ 1/.test(s3.txt) && /1\/2/.test(s3.col), '4b 날짜 머리 「⚠ 주7일 1」 (품앗이 🤝 처럼) ' + JSON.stringify(s3 && [s3.txt, s3.col]));
+  ok(!s3, '4b (S785) 날짜 머리 표시 없음 ' + JSON.stringify(s3 && s3.txt));
   await p.evaluate(() => { document.querySelectorAll('td.flash').forEach((x) => x.classList.remove('flash')); document.querySelector('#sGrid th.dc .tg-wk').click(); }); await p.waitForTimeout(500);
   ok(await p.evaluate(() => !!document.querySelector('td.c.wk7.flash')), '4c 머리 표시 누르면 그 칸 반짝');
   if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT + '_2_그주.png' }); }

@@ -9904,7 +9904,7 @@ function upsCpJoin_(out, base, tmr) {
   let L = [];
   const byLogin = Object.create(null);
   try {
-    L = cpFixPend_().filter(function (o) { return !rtSet[str_(o.id)]; }); // (S782-17) 다시 하기 띠에 있는 건은 다른 상자에 안 띄움
+    L = cpFixPend_(rtSet); // (S782-18) 묶기 전에 원래 줄 id 로 뺌 // (S782-17) 다시 하기 띠에 있는 건은 다른 상자에 안 띄움
     // (S782-3) 기사 명단을 못 읽으면 품앗이 줄을 나누지 않고 오류로 · (S782-4) 같은 아이디가 두 기사면 모름(null) · 일하는 기사가 먼저
     // (S782-5) 아이디마다 일하는 기사가 하나면 그 기사 · 일하는 기사가 없으면 나머지가 하나일 때만 · 둘 이상이면 모름(null)
     const act = Object.create(null), oth = Object.create(null);
@@ -10003,10 +10003,10 @@ function upsExpStale_(who) { upsExpPut_({ id: 'E' + Utilities.getUuid().replace(
 /** (S782-16) 기준표는 저장했는데 품앗이 「반영 완료」 표시가 안 된 id — 마감이 지나도 목록 위 띠에서 [다시 하기] */
 function upsCpRetryIds_() { // (S782-17) 속성이 없을 때만 빈 목록 · 읽기 · 풀기 오류는 throw (덮어쓰기 · 지우기 안 함)
   const s = PropertiesService.getScriptProperties().getProperty('UPS_CPRETRY');
-  if (s == null || s === '') return [];
+  if (s == null) return []; // (S782-18) 빈 글자는 깨진 것으로
   let o = null; try { o = JSON.parse(s); } catch (e) { o = null; }
-  if (!o || !Array.isArray(o.ids)) fail_('품앗이 다시 하기 목록을 읽지 못했습니다.');
-  return o.ids.map(str_).filter(Boolean);
+  if (!o || !Array.isArray(o.ids) || o.ids.some(function (x) { return typeof x !== 'string' || !x; })) fail_('품앗이 다시 하기 목록을 읽지 못했습니다.');
+  return o.ids.slice();
 }
 /** 반환 = 저장했는지 (읽기 오류면 덮어쓰지 않고 false) */
 function upsCpRetryAdd_(ids) { try { const s = Object.create(null); upsCpRetryIds_().concat(ids || []).forEach(function (id) { if (str_(id)) s[str_(id)] = 1; }); PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', JSON.stringify({ ids: Object.keys(s), at: nowText_() })); return true; } catch (e) { softFail_('품앗이 다시 하기 기록', e); return false; } }
@@ -10017,7 +10017,7 @@ function upsCpRetryLeft_() {
 }
 /** 품앗이 반영 완료 — 실패하거나 다 못 하면 다시 하기 목록에 남김 (기준표를 이미 저장한 뒤에 부름) */
 function upsCpClose_(a, set) {
-  const want = Object.keys(set); if (!want.length) return { n: 0, fail: false };
+  const want = Object.keys(set); if (!want.length) return { n: 0, fail: false, lost: false };
   let n = 0, fail = false;
   try { n = cpFixDoneCore_(a, function (o) { return !!set[str_(o.id)]; }); } catch (e) { fail = true; softFail_('품앗이 반영 완료', e); }
   let lost = false;
@@ -10128,7 +10128,7 @@ function adm_schUpAck(token, p) {
     const took = Object.create(null); // (S782-15) 뺀 값 — 다 못 쓰면 남은 줄은 되돌림
     if (rec && rec.bad) upsExpStale_(who); // (S782-12) 지우지 않고 「맞지 않음」으로
     else if (rec) { Object.keys(ks).forEach(function (lk) { if (Object.prototype.hasOwnProperty.call(rec.chk, lk)) { took[lk] = rec.chk[lk]; delete rec.chk[lk]; } }); if (Object.keys(took).length) upsExpPut_(rec); }
-    const putBack = function (reread) { if (!rec || rec.bad || !Object.keys(took).length) return; try { let left = null; if (reread) { left = Object.create(null); upsDiff_().diffs.forEach(function (d) { left[str_(d.k).toLowerCase()] = 1; }); } Object.keys(took).forEach(function (lk) { if (!left || left[lk]) rec.chk[lk] = took[lk]; }); upsExpPut_(rec); } catch (e) { try { rec.stale = true; upsExpPut_(rec); } catch (e2) { softFail_('내보낸 기록 되돌리기', e2); } } }; // (S782-16·17) 오류면 목록을 다시 읽어 아직 남은 줄만 · 못 읽으면 「맞지 않음」
+    const putBack = function (reread) { if (!rec || rec.bad || !Object.keys(took).length) return; try { let left = null; if (reread) { left = Object.create(null); upsDiff_().diffs.forEach(function (d) { left[str_(d.k).toLowerCase()] = 1; }); } Object.keys(took).forEach(function (lk) { if (!left || left[lk]) rec.chk[lk] = took[lk]; }); upsExpPut_(rec); } catch (e) { try { rec.stale = true; rec.fromBad = true; upsExpPut_(rec); } catch (e2) { softFail_('내보낸 기록 되돌리기', e2); } } }; // (S782-16·17) 오류면 목록을 다시 읽어 아직 남은 줄만 · 못 읽으면 「맞지 않음」
     let n = 0;
     try { n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0; } catch (e) { putBack(true); throw e; }
     const nk = Object.keys(ks).length;
@@ -20711,11 +20711,11 @@ function adm_cpFixList(token) {
   });
 }
 /** (S782) 아직 반영 안 한 「쿠팡 어드민 수정」 줄 (마감 지난 날은 빼고 · 같은 사람이 맡은 코드는 한 줄로) — 관리자 목록 · 합친 목록이 함께 씀 */
-function cpFixPend_() {
+function cpFixPend_(skip) { // (S782-18) skip = 묶기 전에 뺄 원래 줄 id (다시 하기 띠에 있는 건)
   const first = cpFixFirst_();
   let rows = [];
   rows = readAll_(SH.CPFIX); // (S782-2) 읽기 실패는 위로 (빈 목록으로 보이면 할 일이 없는 줄 앎)
-  const raw = rows.filter(function (o) { return !o.doneAt && o.date >= first; }).map(function (o) {
+  const raw = rows.filter(function (o) { return !o.doneAt && o.date >= first && !(skip && skip[str_(o.id)]); }).map(function (o) {
     return { id: o.id, ids: [o.id], date: o.date, camp: o.camp, route: o.route, op: o.op, out: o.out, outLogin: o.outLogin, inn: o.inn, innLogin: o.innLogin, text: o.text, at: o.createdAt, due: cpFixDue_(o.date) };
   }).sort(function (a, b) { return (a.date + a.at).localeCompare(b.date + b.at); });
   // (S199) 코드별 일감(212A · 212B · 212C)을 같은 사람이 맡았으면 한 줄로 「212ABC」 (나눠 맡았으면 사람마다 따로)
