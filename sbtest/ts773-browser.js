@@ -1,0 +1,54 @@
+// S773 설정 › 기사앱: 스케줄 변경 알림 (앱에 띄우는 날짜 · 고친 뒤 기다림 · 바로 휴대폰 알림 · 저녁 다시 알림 켜기/시각) (ts1 seed)
+//  SHOT=<폴더> 를 주면 화면 사진을 남김
+const { chromium } = require('playwright');
+const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text()); if (typeof d === 'string') d = JSON.parse(d); return d; };
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: process.env.SHOT ? 2 : 1 })).newPage();
+  const errs = []; let dlg = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => { dlg.push(d.message()); d.accept(); });
+  await evq("appSetPut_('schAlert', ''); _schAl = null; seenSchReset_(); var d = readAll_(SH.DRIVERS).filter(function (x) { return x.id && x.name && x.status === ST.ACTIVE && !/퇴사/.test(String(x.workStatus || '')); })[0]; seenSchChanges_({ name: '시험' }, [{ row: d.id, date: schAddDays_(todayText_(), 12), old: '군포1 212A', value: '군포1 212B' }, { row: d.id, date: schAddDays_(todayText_(), 20), old: '군포1 212A', value: '휴무' }]); JSON.stringify('ok')");
+  await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+  await p.waitForSelector('#sbEm', { state: 'visible' }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+  await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+  await p.waitForTimeout(5000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+  const nav = (v) => p.evaluate((v) => { const a = document.querySelector('.nav a[data-view="' + v + '"]'); const g = a.closest('.ng'); if (g && !g.classList.contains('open')) g.querySelector('.ngh').click(); a.click(); }, v);
+  await nav('uiset'); await p.waitForTimeout(1500);
+  await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(2500);
+  const st = () => p.evaluate(() => { const bx = document.querySelector('#cfgSchAl'); if (!bx) return null; const v = (k) => bx.querySelector('[data-schal="' + k + '"]').value; return { txt: bx.innerText, win: v('win'), push: v('push'), quiet: v('quiet'), hm: bx.querySelector('#cfgSchHm').value, sw: bx.querySelector('[data-schrm]').classList.contains('on'), after: bx.previousElementSibling && bx.previousElementSibling.id }; });
+  const sel = async (k, v) => { await p.selectOption('#cfgSchAl [data-schal="' + k + '"]', v); await p.waitForTimeout(2000); };
+  let s = await st();
+  ok(s && /스케줄 변경 알림/.test(s.txt) && s.win === 'week' && s.push === '1' && s.quiet === '10' && s.hm === '18:05' && s.sw && /매일 18:05/.test(s.txt), '1 상자 보임 · 기본값 = 지금 규칙 (이번 주 · 내일까지 · 10분 · 18:05 켬)');
+  ok(s.after === 'cfgEodRm', '2 업무 마감 보고 알림 바로 아래');
+  ok(/아직 안 보냄」 2건/.test(s.txt), '3 지금 「아직 안 보냄」 2건이 보임 ' + s.txt.split('\n').pop());
+  if (process.env.SHOT) await p.locator('#cfgSchAl').screenshot({ path: process.env.SHOT + '/S773_1_기본.png' });
+  dlg = []; await sel('win', '14'); s = await st();
+  ok(dlg.length === 1 && /1건이 바로 기사앱에 뜹니다/.test(dlg[0]) && s.win === '14' && /아직 안 보냄」 1건/.test(s.txt), '4 14일로 넓히면 「1건이 바로 뜹니다」를 먼저 묻고 저장 ' + dlg.join('|'));
+  ok((await evq('JSON.stringify(schAlertCfg_(true))')).win === '14', '5 서버에도 저장');
+  await sel('push', '2'); await sel('quiet', '20');
+  await p.fill('#cfgSchHm', '19:30'); await p.dispatchEvent('#cfgSchHm', 'change'); await p.waitForTimeout(2000);
+  const sv = await evq('JSON.stringify(schAlertCfg_(true))');
+  ok(sv.push === '2' && sv.quiet === 20 && sv.rmHm === '19:30' && sv.rmOn === true, '6 바로 알림 모레까지 · 20분 · 19:30 저장 ' + JSON.stringify(sv));
+  await p.fill('#cfgSchHm', '21:30'); await p.dispatchEvent('#cfgSchHm', 'change'); await p.waitForTimeout(1500);
+  ok((await st()).hm === '19:30', '7 21:00 넘는 시각은 막고 되돌림');
+  await p.fill('#cfgSchHm', '19:32'); await p.dispatchEvent('#cfgSchHm', 'change'); await p.waitForTimeout(1500);
+  ok((await st()).hm === '19:30', '8 5분 단위가 아니면 막고 되돌림');
+  await p.click('#cfgSchAl [data-schrm]'); await p.waitForTimeout(2000);
+  s = await st();
+  ok(!s.sw && /꺼짐/.test(s.txt) && s.hm === '19:30' && (await evq('JSON.stringify(schAlertCfg_(true))')).rmOn === false, '9 저녁 다시 알림 끄기 · 시각은 남음');
+  await p.click('#cfgSchAl [data-schrm]'); await p.waitForTimeout(2000);
+  await p.click('#cfgTabs [data-cfgt="pm"]'); await p.waitForTimeout(800); await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(2500);
+  s = await st();
+  ok(s.win === '14' && s.push === '2' && s.quiet === '20' && s.hm === '19:30' && s.sw && /매일 19:30/.test(s.txt), '10 다시 열어도 그대로');
+  if (process.env.SHOT) await p.locator('#cfgSchAl').screenshot({ path: process.env.SHOT + '/S773_2_바꾼뒤.png' });
+  dlg = []; await sel('win', 'week'); s = await st();
+  ok(dlg.length === 0 && s.win === 'week' && /아직 안 보냄」 2건/.test(s.txt), '11 좁힐 때는 묻지 않음');
+  // 확인 기록 화면: 「아직 안 보냄 · M/D부터 기사앱에 뜸」
+  await nav('applog'); await p.waitForTimeout(4000);
+  const tip = await p.evaluate(() => document.querySelector('#view-applog').innerText);
+  ok(/매일 19:30에 자동으로 다시 알림/.test(tip), '12a 챙길 사람: 다시 알림 시각이 설정과 같음 (19:30)');
+  await p.click('#view-applog [data-alt="log"]'); await p.waitForTimeout(1500); await p.click('#view-applog [data-alsub="sch"]'); await p.waitForTimeout(1500);
+  if (await p.isChecked('#alOnly')) { await p.click('#alOnly'); await p.waitForTimeout(1500); }
+  const lg = await p.evaluate(() => document.querySelector('#view-applog') ? document.querySelector('#view-applog').innerText : '');
+  ok(/\d+\/\d+부터 기사앱에 뜸/.test(lg) && !/그 주 일요일부터 기사앱에 뜸/.test(lg), '12 확인 기록: 「M/D부터 기사앱에 뜸」 ' + (lg.match(/아직 안 보냄[^\n]*\n?[^\n]*/) || [''])[0].replace(/\n/g, ' '));
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/S773_3_확인기록.png' });
+  await evq("appSetPut_('schAlert', ''); _schAl = null; JSON.stringify('ok')");
+  ok(!errs.length, '13 오류 없음 ' + errs.slice(0, 2).join('|')); await b.close(); })();
