@@ -1,0 +1,247 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f8ba676..bf04c13 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -9969,14 +9969,11 @@
+   function campToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+   function campEndedC(c, ref) { return !!(c && c.endDate && String(c.endDate) < (ref || campToday())); }
+   function campLiveL(list, keep, ref) { return (list || []).filter((c) => !campEndedC(c, ref) || (keep && c.id === keep)); }
+-  /** 종료 캠프의 짧은 이름 (성과 화면 캠프 칸용) — 받아 둔 노선관리 · 스케줄 · 기사 창 캠프 자료에서 */
+-  function campEndedNames() {
+-    const out = new Set(), add = (l) => (l || []).forEach((c) => { if (campEndedC(c)) out.add(String(c.name || '').replace(/\s*캠프\s*$/, '').replace(/\s/g, '')); });
+-    try { add(RT.camps); } catch (e) { /* 아직 없음 */ } try { add(SD.camps); } catch (e) { /* 아직 없음 */ } try { add(CR && CR.camps); } catch (e) { /* 아직 없음 */ }
+-    return out;
+-  }
+-  /** 성과 화면(수행률 · SLA · 가중요인 · 피크 · 허위) 캠프 칸: 종료 캠프는 빼고 (지금 고른 캠프 · 「종료 라우트 포함」이면 남김) */
+-  function campOptsLive(names, cur, all) { if (all) return names; const e = campEndedNames(); return names.filter((c) => c === cur || !e.has(String(c).replace(/\s/g, ''))); }
++  /** (S775-2) 종료 캠프의 성과 표 이름 — 수행률 · SLA · 가중요인 목록을 받을 때 서버가 같이 줌 (오늘 기준 · 성과 줄과 같은 이름 꼴) */
++  const CAMP_ENDED = new Set();
++  function campEndedSet(list) { if (!Array.isArray(list)) return; CAMP_ENDED.clear(); list.forEach((n) => CAMP_ENDED.add(String(n || '').replace(/\s*캠프\s*$/, '').replace(/\s/g, ''))); }
++  /** 성과 화면(수행률 · SLA · 가중요인) 캠프 칸: 종료 캠프는 빼고 (지금 고른 캠프만 남김 · 「종료 라우트 포함」과 따로) */
++  function campOptsLive(names, cur) { return names.filter((c) => c === cur || !CAMP_ENDED.has(String(c || '').replace(/\s*캠프\s*$/, '').replace(/\s/g, ''))); }
+   const normCode = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+   /** 서버(splitCode_)와 같은 규칙: 110ABCD → 110/A/B/C/D, 110-A-B-C-D 는 - 기준 */
+   function splitCode(code) {
+@@ -10884,7 +10881,7 @@
+     if (RP.loaded && !force) return Promise.resolve(RP);
+     RP.loading = api('adm_perfList', 16).then((r) => {
+       if (!r.ok) { toast(r.msg); return RP; }
+-      RP.rows = r.rows || []; RP.weeks = r.weeks || []; RP.drvOn = !!r.drvOn; RP.memoOn = !!r.memoOn; RP.totalWeeks = r.totalWeeks || 0; RP.span = r.span || null; RP.loaded = true;
++      campEndedSet(r.campEnded); RP.rows = r.rows || []; RP.weeks = r.weeks || []; RP.drvOn = !!r.drvOn; RP.memoOn = !!r.memoOn; RP.totalWeeks = r.totalWeeks || 0; RP.span = r.span || null; RP.loaded = true;
+       if (r.lineage) lnSet(r.lineage);
+       rpIndex();
+       if ($('#rRows')) { renderRoutes(); renderLnTab(); }
+@@ -10946,7 +10943,7 @@
+     if (tab === 'fk') return fkRender(box);
+     if (!RP.loaded) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); return; }
+     const wks = RP.weeks.slice(-8).reverse(), lw = RP.latest, lrows = RP.rows.filter((r) => r.week === lw); // 최신 주차가 앞
+-    const camps = campOptsLive([...new Set(RP.rows.map((r) => r.camp))].sort(koSort), RP.f.camp, RP.f.ended); // (S775) 운영 종료 캠프 빼기
++    const camps = campOptsLive([...new Set(RP.rows.map((r) => r.camp))].sort(koSort), RP.f.camp); // (S775) 운영 종료 캠프 빼기
+     const opt = (v, t, cur) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
+     const cnt = (g) => lrows.filter((r) => r.grade === g).length;
+     const bad = lrows.filter((r) => r.grade >= 3).length, imp = lrows.filter((r) => r.improve).length;
+@@ -12529,7 +12526,7 @@
+     if (SL.loaded && !force) return Promise.resolve(SL);
+     SL.loading = api('adm_slaList', 24).then((r) => {
+       if (!r.ok) { toast(r.msg); return SL; }
+-      SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.unmapped = r.unmapped || []; SL.linkCamps = r.linkCamps || []; SL.loaded = true;
++      campEndedSet(r.campEnded); SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.unmapped = r.unmapped || []; SL.linkCamps = r.linkCamps || []; SL.loaded = true;
+       if (r.lineage) { lnSet(r.lineage); if (RP.loaded) rpIndex(); }
+       if (rpViewOn() && RP.tab === 'sla') rpRender();
+       if (currentView === 'route' && $('#tabLn')) renderLnTab();
+@@ -12579,7 +12576,7 @@
+     const ps = SL.periods, lp = ps[ps.length - 1], pp = ps[ps.length - 2], lrows = SL.rows.filter((r) => r.period === lp), show = slaShow();
+     const vendor = lrows.find((r) => r.code === '영업점'), vPrev = pp ? SL.rows.find((r) => r.period === pp && r.code === '영업점') : null;
+     const routes = lrows.filter((r) => r.code !== '영업점' && r.total != null);
+-    const camps = campOptsLive([...new Set(SL.rows.map((r) => r.camp).filter((c) => c))].sort(koSort), SL.f.camp, SL.f.ended); // (S775)
++    const camps = campOptsLive([...new Set(SL.rows.map((r) => r.camp).filter((c) => c))].sort(koSort), SL.f.camp); // (S775)
+     const opt = (v, t, cur) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
+     const n = (f) => routes.filter(f).length;
+     const delta = (a, b) => a != null && b != null ? ' <small class="' + (a - b > 0 ? 'up' : a - b < 0 ? 'dn' : '') + '">' + (a - b > 0 ? '▲' : a - b < 0 ? '▼' : '') + Math.abs(Math.round((a - b) * 10) / 10) + '</small>' : '';
+@@ -12964,7 +12961,7 @@
+     if (FW.loaded && !force) return Promise.resolve(FW);
+     FW.loading = api('adm_fbList').then((r) => {
+       if (!r.ok) { toast(r.msg); return FW; }
+-      FW.cum = r.cum || []; FW.day = r.day || []; FW.month = r.month || []; FW.periods = r.periods || []; FW.days = r.days || []; FW.set = r.set || FW.set; FW.vol = r.vol || {}; FW.volMonths = r.volMonths || []; FW.loaded = true;
++      campEndedSet(r.campEnded); FW.cum = r.cum || []; FW.day = r.day || []; FW.month = r.month || []; FW.periods = r.periods || []; FW.days = r.days || []; FW.set = r.set || FW.set; FW.vol = r.vol || {}; FW.volMonths = r.volMonths || []; FW.loaded = true;
+       if (r.lineage && !LN.loaded) lnSet(r.lineage);
+       if (rpViewOn() && RP.tab === 'fb') rpRender();
+       return FW;
+@@ -13210,7 +13207,7 @@
+     $('#cmTitle').textContent = c ? '캠프 정보 수정' : '캠프 추가';
+     $('#cmName').value = c ? c.name : ''; $('#cmAddr').value = c ? c.address : ''; $('#cmMemo').value = c ? c.memo : ''; $('#cmCode').value = c ? (c.cpCode || '') : ''; $('#cmGuide').value = c ? (c.guide || '') : ''; $('#cmEnd').value = c ? (c.endDate || '') : '';
+     const hasKids = !!c && RT.camps.some((x) => x.parent === c.id);
+-    $('#cmParent').innerHTML = '<option value="">없음 (독립 캠프)</option>' + (hasKids ? '' : RT.camps.filter((x) => (!c || x.id !== c.id) && !x.parent && !/^운영자/.test(String(x.name).replace(/\s/g, ''))).sort((a, b) => koSort(a.name, b.name))
++    $('#cmParent').innerHTML = '<option value="">없음 (독립 캠프)</option>' + (hasKids ? '' : campLiveL(RT.camps, c && c.parent).filter((x) => (!c || x.id !== c.id) && !x.parent && !/^운영자/.test(String(x.name).replace(/\s/g, ''))).sort((a, b) => koSort(a.name, b.name))
+       .map((x) => '<option value="' + esc(x.id) + '"' + (c && c.parent === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join(''));
+     $('#cmParent').disabled = hasKids; $('#cmParent').title = hasKids ? '이 캠프 아래에 서브캠프가 있어 상위 캠프를 고를 수 없습니다' : '';
+     const crs = String((c && c.rot) || 'D1,D2,F3').split(',');
+@@ -13248,7 +13245,7 @@
+     const b = $('#cmSave'); b.disabled = true;
+     api('adm_campSave', f).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      SL.loaded = false; /* (S727-2) 쿠팡 캠프코드 · 이름이 바뀌면 SLA 탭도 다시 불러옴 */
++      SL.loaded = false; RP.loaded = false; FW.loaded = false; /* (S775-2) 운영 종료일이 바뀌면 성과 화면 캠프 칸도 새로 · (S727-2) 쿠팡 캠프코드 · 이름이 바뀌면 SLA 탭도 다시 불러옴 */
+       const i = RT.camps.findIndex((x) => x.id === r.camp.id);
+       if (i >= 0) RT.camps[i] = r.camp; else RT.camps.push(r.camp);
+       RT.addresses = RT.addresses.filter((x) => x.campId !== r.camp.id).concat(r.addresses || []);
+@@ -17561,7 +17558,7 @@
+       $('#pmcKind').innerHTML = M.kinds.map((k) => '<button type="button" data-k="' + esc(k) + '"' + (k === kind ? ' class="on"' : '') + '>' + esc(k) + '</button>').join('');
+       const d0t = d0 && dt ? drvAt(d0, dt) || d0 : d0; // 그 날짜의 캠프 · 담당 노선
+       const campId = pre && pre.campId ? pre.campId : pre && pre.take ? '' : d0t ? d0t.campId : '';
+-      $('#pmcCamp').innerHTML = '<option value="">— 캠프 —</option>' + campLiveL(SD.camps, campId).sort((a, b) => koSort(a.name, b.name)).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === campId ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
++      $('#pmcCamp').innerHTML = '<option value="">— 캠프 —</option>' + campLiveL(SD.camps).sort((a, b) => koSort(a.name, b.name)).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === campId ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+       const v = r && dt ? sget(r.row, dt) : '', m = /\b(\d{3,4}[A-Z]{1,4})\b/.exec(String(v).toUpperCase());
+       $('#pmcRoute').value = pre && pre.route ? pre.route : pre && pre.take ? '' : m ? m[1] : d0t ? d0t.baseRoute || '' : '';
+       ['#pmcTime', '#pmcArea', '#pmcQty', '#pmcDesc'].forEach((x) => { $(x).value = ''; });
+@@ -18168,13 +18165,13 @@
+       return;
+     }
+     // 노선 이관
+-    const camps = campLiveL(r.camps).sort((a, b) => koSort(a.name, b.name)); // (S775) 운영 종료 캠프로는 이관하지 않음
+-    const opt = (sel) => camps.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+-    const f = RC.form || (RC.form = { fromCampId: (camps.find((c) => (r.nums[c.id] || []).length) || {}).id || '', fromNum: '', toCampId: '', toCampName: '', toNum: '', date: '', copyPrice: true });
++    const allC = r.camps.slice().sort((a, b) => koSort(a.name, b.name)), camps = campLiveL(allC); // (S775) 옮겨 갈 캠프는 운영 중만 · 옮기기 전 캠프는 끝난 캠프도 (남은 노선을 옮길 수 있게)
++    const opt = (sel, L) => (L || camps).map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
++    const f = RC.form || (RC.form = { fromCampId: (allC.find((c) => (r.nums[c.id] || []).length) || {}).id || '', fromNum: '', toCampId: '', toCampName: '', toNum: '', date: '', copyPrice: true });
+     const nums = (r.nums[f.fromCampId] || []).filter((x) => !x.off);
+     if (!nums.some((x) => x.num === f.fromNum)) f.fromNum = nums.length ? nums[0].num : '';
+     $('#rcBody').innerHTML = '<div class="grid2">' +
+-      '<div class="field"><label class="lb">옮기기 전 캠프</label><select class="inp" id="rcFromCamp">' + opt(f.fromCampId) + '</select></div>' +
++      '<div class="field"><label class="lb">옮기기 전 캠프</label><select class="inp" id="rcFromCamp">' + opt(f.fromCampId, allC) + '</select></div>' +
+       '<div class="field"><label class="lb">노선 번호 (구분1)</label><select class="inp" id="rcFromNum">' + nums.map((x) => '<option value="' + esc(x.num) + '"' + (x.num === f.fromNum ? ' selected' : '') + '>' + esc(x.code) + '</option>').join('') + '</select></div>' +
+       '<div class="field"><label class="lb">옮겨 갈 캠프</label><select class="inp" id="rcToCamp"><option value="">(새 캠프 만들기)</option>' + opt(f.toCampId) + '</select>' +
+         (f.toCampId ? '' : '<input class="inp" id="rcToNew" placeholder="새 캠프 이름 (예: 군포1)" value="' + esc(f.toCampName) + '" style="margin-top:6px">') + '</div>' +
+diff --git a/src/Code.gs b/src/Code.gs
+index dfbf56a..09c1079 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -4523,7 +4523,9 @@ function campView_(o) {
+ function campEndOf_(o) { const v = o ? o.endDate : ''; return v instanceof Date ? ymd_(v) : normDate_(v); }
+ function campEnded_(o, today) { const e = campEndOf_(o); return !!e && e < (today || todayText_()); }
+ /** 운영 중인 캠프만 (keepId = 이미 골라 둔 캠프는 종료됐어도 남김) */
+-function campsLive_(list, keepId) { const t = todayText_(); return (list || []).filter(function (c) { return !campEnded_(c, t) || (keepId && c.id === keepId); }); }
++function campsLive_(list, keepId, ref) { const t = ref || todayText_(); return (list || []).filter(function (c) { return !campEnded_(c, t) || (keepId && c.id === keepId); }); }
++/** 성과 화면(수행률 · SLA · 가중요인) 캠프 칸용: 오늘 기준 종료 캠프의 성과 표 이름 (rpfCamp_ · 성과 줄과 같은 꼴) */
++function campEndedNames_() { try { const t = todayText_(); return master_().camps.filter(function (c) { return campEnded_(c, t); }).map(function (c) { return typeof rpfCamp_ === 'function' ? rpfCamp_(c.name) : str_(c.name); }).filter(Boolean); } catch (e) { return []; } }
+ /** 회전 글자 정리: 'd1, d2 f3' → ['D1','D2','F3'] (모르는 값은 버림) */
+ /** 기본 회전이 D1,D2,F3 가 아닌 캠프만 { 짧은캠프명: 'D1,D2' } (기사앱 칸 표시용 — 그 캠프 기본과 같으면 회전 글자 생략) */
+ function campRotMap_() {
+@@ -4717,6 +4719,7 @@ function adm_campSave(token, f) {
+       const now = nowText_();
+       let row;
+       if (!f.id) {
++        if (endDate) ensureColumns_([SH.CAMPS]); // (S775-2)
+         row = appendObj_(SH.CAMPS, { id: newRid_('C'), name: name, address: address, memo: memo, rot: rot || ROTS.join(','), cpCode: cpCode || '', parent: parent || '', guide: guide || '', endDate: endDate || '', createdAt: now, updatedAt: now });
+       } else {
+         const o = camps.filter(function (x) { return x.id === f.id; })[0];
+@@ -4728,7 +4731,7 @@ function adm_campSave(token, f) {
+         if (cpCode !== undefined) cf.cpCode = cpCode;
+         if (guide !== undefined && (guide || str_(o.guide))) { ensureColumns_([SH.CAMPS]); cf.guide = guide; }
+         if (parent !== undefined && (parent || str_(o.parent))) { ensureColumns_([SH.CAMPS]); cf.parent = parent; }
+-        if (endDate !== undefined && (endDate || campEndOf_(o))) { ensureColumns_([SH.CAMPS]); cf.endDate = endDate; }
++        if (endDate !== undefined && (endDate || str_(o.endDate))) { ensureColumns_([SH.CAMPS]); cf.endDate = endDate; }
+         writeFields_(SH.CAMPS, row, cf);
+         if (o.name !== name) {
+           syncCampNames_();
+@@ -6610,7 +6613,7 @@ function api_campSchedule(token, month, campId) {
+     const today = todayText_(), ref = dates.indexOf(today) >= 0 ? today : (today < dates[0] ? dates[0] : dates[dates.length - 1]);
+     const at = function (o, d) { return rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, rcBy[o.id], d, today); };
+     const realCamps = master_().camps.filter(function (c) { return c.id && !isStaffCamp_(c.name); });
+-    if (staff) out.camps = campsLive_(realCamps, pickCamp).map(function (c) { return { id: c.id, name: String(c.name).replace(/\s*캠프\s*$/, '').trim() }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
++    if (staff) out.camps = campsLive_(realCamps, pickCamp, dates[0]).map(function (c) { return { id: c.id, name: String(c.name).replace(/\s*캠프\s*$/, '').trim() }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+     const myCampId = pickCamp || (me ? at(me, ref).campId : '');
+     if (staff && !pickCamp && (!myCampId || isStaffCamp_(info.camp))) { out.noCamp = true; out.pick = true; return out; }
+     if (!me) { out.noCamp = true; return out; }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index b36165d..9338841 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -476,7 +476,7 @@ function api_pmForm(token) {
+     }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+     const myCamp = m.camps.filter(function (c) { return (me.schCampId && c.id === me.schCampId) || (!me.schCampId && me.schCamp && c.name === me.schCamp); })[0];
+     return {
+-      ok: true, camps: camps, myCampId: myCamp ? myCamp.id : '',
++      ok: true, camps: camps, myCampId: myCamp && !campEnded_(myCamp) ? myCamp.id : '', // (S775) 소속 캠프가 끝났으면 기본값 없음
+       work: isStaff_(me) ? null : pmWorkDays_(me), // 내 캠프: 배차일자에 출근하는 캠프만 (직함자는 전체)
+       myRoute: String(me.baseRoute || '').replace(/\(.*?\)|\[.*?\]/g, '').trim().split(/[\s,]+/)[0] || '', // (S243) 주석 줄에 붙어 있어 안 보내지던 것
+       kinds: PM_KINDS, tops: PM_TOPS, pays: PM_PAYS, paysOff: PM_PAYS_OFF, payDef: PM_PAY_DEF, defPrice: pmBase_(), urgMap: pmUrgMap_(), urgBy: pmCfg_().urgBy, useIds: PM_USE_IDS, descTemplate: PM_DESC_TEMPLATE, secretTemplate: PM_SECRET_TEMPLATE, today: todayText_(), ext: pmExtOn_(), postOn: pmPostOn_(), offerOn: pmOfferOn_()
+@@ -628,7 +628,7 @@ function api_pmSave(token, job) {
+     f.area = t(job.area, 40, '배송지', ext);
+     const camp = master_().camps.filter(function (c) { return c.id === str_(job.campId); })[0];
+     if (!camp) fail_('캠프를 골라 주세요.');
+-    if (!job.id && campEnded_(camp)) fail_(josa_(camp.name, '은', '는') + ' 운영이 끝난 캠프입니다. 다른 캠프를 골라 주세요.'); // (S775)
++    if (campEnded_(camp, f.date)) fail_(camp.name + ' 운영 종료일(' + campEndOf_(camp) + ') 뒤 날짜입니다. 다른 캠프를 골라 주세요.'); // (S775) 그 배차일 기준 (수정도 같음)
+     f.campId = camp.id; f.camp = camp.name;
+     if (!f.area) f.area = camp.name;
+     f.route = normCode_(t(job.route, 20, '노선'));
+@@ -1404,8 +1404,9 @@ function api_pmAvailMine(token) {
+     const booked = d.jobs.filter(function (j) { return j.acceptedId === u.id && j.status === PST.DONE && !pmPast_(j, today); }).map(function (j) { return j.date; });
+     // 기본 정보: 마지막으로 저장한 값 → 없으면 내 소속 캠프 · 희망 단가 1,100원 · 당일지급
+     const info = pmInfoOf_(mine[0]);
++    { const ic = info.campId ? master_().camps.filter(function (c) { return c.id === info.campId; })[0] : null; if (ic && campEnded_(ic)) { info.campId = ''; info.camp = ''; } } // (S775-2) 저장해 둔 캠프가 끝났으면 다시 고르게
+     const myCamp = master_().camps.filter(function (c) { return (me.schCampId && c.id === me.schCampId) || (!me.schCampId && me.schCamp && c.name === me.schCamp); })[0];
+-    if (!mine.length) { info.campId = myCamp ? myCamp.id : ''; info.camp = myCamp ? myCamp.name : ''; info.crew = '1인'; info.price = String(PM_GIVE_PRICE); info.pay = PM_PAY_DEF; info.useId = '받는 기사 아이디'; }
++    if (!mine.length) { const mc = myCamp && !campEnded_(myCamp) ? myCamp : null; /* (S775) */ info.campId = mc ? mc.id : ''; info.camp = mc ? mc.name : ''; info.crew = '1인'; info.price = String(PM_GIVE_PRICE); info.pay = PM_PAY_DEF; info.useId = '받는 기사 아이디'; }
+     const camps = campsLive_(master_().camps).map(function (c) { return { id: c.id, name: c.name }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+     const until0 = pmAvailUntil_(today);
+     let busy = [];
+@@ -2943,7 +2944,7 @@ function adm_pmCreate(token, job) {
+     if (pmPast_(f)) fail_(f.date < todayText_() ? '지난 날짜입니다.' : '야간 품앗이는 그날 아침 7시에 끝나 오늘 날짜로는 등록할 수 없습니다.');
+     const camp = master_().camps.filter(function (c) { return c.id === str_(job.campId); })[0];
+     if (!camp) fail_('캠프를 골라 주세요.');
+-    if (!job.id && campEnded_(camp)) fail_(josa_(camp.name, '은', '는') + ' 운영이 끝난 캠프입니다. 다른 캠프를 골라 주세요.'); // (S775)
++    if (campEnded_(camp, f.date)) fail_(camp.name + ' 운영 종료일(' + campEndOf_(camp) + ') 뒤 날짜입니다. 다른 캠프를 골라 주세요.'); // (S775) 그 배차일 기준 (수정도 같음)
+     f.campId = camp.id; f.camp = camp.name;
+     f.route = normCode_(t(job.route, 20, '라우트'));
+     if (!f.route) fail_('라우트를 골라 주세요. (정산에서 라우트로 물량을 찾습니다)'); // (S139)
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index b23986c..568fad5 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -152,12 +152,12 @@ function adm_perfList(token, weeksN) {
+     requireAdmin_(token);
+     const n = Math.max(4, Math.min(60, Number(weeksN) || RPF_WEEKS_DEFAULT));
+     const ck = cache_(), key = 'rpf:l:' + rpfVer_() + ':' + n, hit = ck.get(key);
+-    if (hit) { try { const o = JSON.parse(hit); o.drvOn = perfDrvOn_(); o.memoOn = false; return o; } catch (e) { /* 다시 */ } }
++    if (hit) { try { const o = JSON.parse(hit); o.drvOn = perfDrvOn_(); o.memoOn = false; o.campEnded = campEndedNames_(); return o; } catch (e) { /* 다시 */ } }
+     const all = rpfAll_();
+     const weeks = Object.keys(all.reduce(function (m, o) { m[o.week] = 1; return m; }, {})).sort().reverse().slice(0, n);
+     const wset = {}; weeks.forEach(function (w) { wset[w] = 1; });
+     const rows = all.filter(function (o) { return wset[o.week]; }).map(rpfView_);
+-    const out = { ok: true, weeks: weeks.reverse(), rows: rows, totalWeeks: Object.keys(all.reduce(function (m, o) { m[o.week] = 1; return m; }, {})).length, drvOn: perfDrvOn_(), memoOn: false, lineage: rlnEdges_(), span: rpfSpan_() };
++    const out = { ok: true, campEnded: campEndedNames_(), weeks: weeks.reverse(), rows: rows, totalWeeks: Object.keys(all.reduce(function (m, o) { m[o.week] = 1; return m; }, {})).length, drvOn: perfDrvOn_(), memoOn: false, lineage: rlnEdges_(), span: rpfSpan_() };
+     try { const j = JSON.stringify(out); if (j.length < 95000) ck.put(key, j, 600); } catch (e) { /* 무시 */ }
+     return out;
+   });
+@@ -502,11 +502,11 @@ function adm_slaList(token, periodsN) {
+     requireAdmin_(token);
+     const n = Math.max(3, Math.min(36, Number(periodsN) || 24));
+     const ck = cache_(), key = 'sla:l:' + rpfVer_() + ':' + n, hit = ck.get(key);
+-    if (hit) { try { const o = JSON.parse(hit); o.th = slaThresholds_(); return o; } catch (e) { /* 다시 */ } }
++    if (hit) { try { const o = JSON.parse(hit); o.th = slaThresholds_(); o.campEnded = campEndedNames_(); return o; } catch (e) { /* 다시 */ } }
+     const all = slaAll_();
+     const periods = Object.keys(all.reduce(function (m, o) { m[o.period] = 1; return m; }, {})).sort().slice(-n);
+     const pset = {}; periods.forEach(function (x) { pset[x] = 1; });
+-    const out = { ok: true, periods: periods, rows: all.filter(function (o) { return pset[o.period]; }).map(slaView_), th: slaThresholds_(), campMap: slaCampMap_(), lineage: rlnEdges_() };
++    const out = { ok: true, periods: periods, rows: all.filter(function (o) { return pset[o.period]; }).map(slaView_), th: slaThresholds_(), campMap: slaCampMap_(), lineage: rlnEdges_(), campEnded: campEndedNames_() };
+     let uErr = false;
+     try { const u = slaUnmapped_(all, out.campMap); out.unmapped = u.list; out.linkCamps = u.camps; } catch (e) { uErr = true; out.unmapped = []; out.linkCamps = []; softFail_('SLA 캠프코드 후보 실패', e); } // (S727) 실패는 캐시 안 함
+     if (!uErr) try { const j = JSON.stringify(out); if (j.length < 95000) ck.put(key, j, 600); } catch (e) { /* 무시 */ }
+@@ -965,14 +965,14 @@ function adm_fbList(token) {
+   return run_(function () {
+     requireAdmin_(token);
+     const ck = cache_(), key = 'fb:l2:' + rpfVer_(), hit = ck.get(key);
+-    if (hit) { try { const o = JSON.parse(hit); o.set = fbSettings_(); return o; } catch (e) { /* 다시 */ } }
++    if (hit) { try { const o = JSON.parse(hit); o.set = fbSettings_(); o.campEnded = campEndedNames_(); return o; } catch (e) { /* 다시 */ } }
+     const all = fbLive_().map(fbView_);
+     const days = Object.keys(all.filter(function (o) { return o.kind === FBK.DAY; }).reduce(function (m, o) { m[o.date] = 1; return m; }, {})).sort().slice(-21);
+     const dset = {}; days.forEach(function (d) { dset[d] = 1; });
+     const periods = Object.keys(all.reduce(function (m, o) { m[o.period] = 1; return m; }, {})).sort();
+     let vol = null; try { vol = routeVolumesLinked_(); } catch (e) { vol = null; } // (S149) 바뀐 노선 코드도
+     const out = { ok: true, periods: periods, days: days, cum: all.filter(function (o) { return o.kind === FBK.CUM; }), day: all.filter(function (o) { return o.kind === FBK.DAY && dset[o.date]; }),
+-      month: all.filter(function (o) { return o.kind === FBK.MONTH; }), set: fbSettings_(), vol: vol && vol.vol ? vol.vol : {}, volMonths: vol ? vol.months : [], lineage: rlnEdges_() };
++      campEnded: campEndedNames_(), month: all.filter(function (o) { return o.kind === FBK.MONTH; }), set: fbSettings_(), vol: vol && vol.vol ? vol.vol : {}, volMonths: vol ? vol.months : [], lineage: rlnEdges_() };
+     try { const j = JSON.stringify(out); if (j.length < 95000) ck.put(key, j, 600); } catch (e) { /* 무시 */ }
+     return out;
+   });

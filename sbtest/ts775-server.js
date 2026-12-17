@@ -35,6 +35,13 @@ try {
   // 지원 가능 정보에 종료 캠프는 저장 안 함
   try { var av = api_pmAvailSave(tk, [], '', { campId: cid, crew: '1인', price: '1100', pay: '당일지급' }); out.avail = av; } catch (e) { out.avail = String(e.userMsg || e.message); }
   out.availMine = has(api_pmAvailMine(tk).camps);
+  // (S775-2) 배차일 기준: 내일 끝나는 캠프 → 모레 일감은 막힘 · 성과 목록에 종료 캠프 이름
+  var t3 = ymd_(new Date(Date.now() + 2 * 86400000));
+  adm_campSave(tk, { id: cid, name: cc.name, address: '', memo: '', endDate: t2 });
+  out.formTmr = has(api_pmForm(tk).camps);
+  var r2 = api_pmSave(tk, { campId: cid, date: t3, kind: '주간', route: '901A', price: '1100' }); out.pmAfter = r2 && r2.ok === false ? r2.msg : 'saved';
+  adm_campSave(tk, { id: cid, name: cc.name, address: '', memo: '', endDate: y });
+  out.ce = { sla: adm_slaList(tk, 24).campEnded, fb: adm_fbList(tk).campEnded, rp: adm_perfList(tk, 16).campEnded };
 } catch (e) { out.err = String(e && e.stack || e); }
 requireAdmin_ = oa; pmUser_ = op;
 JSON.stringify(out);`);
@@ -44,11 +51,14 @@ JSON.stringify(out);`);
   ok(a.saved, '종료일 저장');
   ok(a.after && !a.after.form && !a.after.notice && !a.after.acc, '종료 다음 날부터: 품앗이 · 공지 · 계정 목록에서 빠짐');
   ok(a.master, '마스터(지난 기록)에는 그대로 남음');
-  ok(/운영이 끝난 캠프/.test(a.pmNew + ' ' + a.pmNewR), '종료 캠프로 새 품앗이 막힘');
+  ok(/운영 종료일/.test(a.pmNew + ' ' + a.pmNewR), '종료 캠프로 새 품앗이 막힘');
   ok(a.today === true, '종료일 당일까지는 운영 중');
   ok(a.bad && a.bad.ok === false && /운영 종료일/.test(a.bad.msg), '잘못된 날짜 막음');
   ok(a.cleared, '비우면 다시 운영 중');
   ok(a.keep, 'endDate 를 안 보내면 그대로');
   ok(a.availMine === false, '지원 가능 캠프 목록에서도 빠짐');
   ok(!a.avail || a.avail.ok !== false || !/캠프/.test(a.avail.msg || ''), '지원 가능 저장은 종료 캠프만 빼고 진행 ' + JSON.stringify(a.avail).slice(0, 120));
+  ok(a.formTmr === true, '내일 끝나는 캠프는 오늘 품앗이 목록에 있음');
+  ok(/운영 종료일/.test(a.pmAfter || ''), '종료일 뒤 배차일 품앗이는 막힘 ' + a.pmAfter);
+  ok(a.ce && ['sla', 'fb', 'rp'].every((k) => (a.ce[k] || []).includes('끝남9')), '수행률 · SLA · 가중요인 목록에 종료 캠프 이름 ' + JSON.stringify(a.ce));
 })();
