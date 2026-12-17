@@ -1,0 +1,170 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 5db1f9b..1eeef9f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -14571,7 +14571,7 @@
+     if (all) return; // (S782) 「모두」는 합친 목록의 [모두 반영했어요]로만
+     if (UPSD.act || !confirm(d.dataset.cpfMsg || '쿠팡 어드민에 반영했나요?')) return;
+     d.disabled = true; updActStart();
+-    api('adm_cpFixDone', String(d.dataset.cpfDone).split(',')).then((r) => { updActEnd(true); if (!r || !r.ok) { d.disabled = false; return toast((r && r.msg) || '반영하지 못했습니다.'); } toast('반영 완료로 표시했습니다.' + (r.n ? ' (품앗이 ' + r.n + '건 · 기사에게 알림)' : '')); }).catch(() => { updActEnd(true); d.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
++    api('adm_cpFixDone', String(d.dataset.cpfDone).split(','), d.dataset.cpfCls ? { cls: d.dataset.cpfCls } : undefined).then((r) => { updActEnd(true); if (!r || !r.ok) { d.disabled = false; return toast((r && r.msg) || '반영하지 못했습니다.'); } toast('반영 완료로 표시했습니다.' + (r.n ? ' (품앗이 ' + r.n + '건 · 기사에게 알림)' : '')); }).catch(() => { updActEnd(true); d.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
+   });
+   setInterval(() => { if (currentView === 'sched' && !document.hidden && !UPSD.act) { upDiffPaint(); upDiffLoad(); } }, 60000); // (S782) 남은 시간 다시 그림 + 1분마다 새로 (반영 보내는 중에는 다시 그리지 않음 — 단추가 다시 눌리지 않게)
+   // ───── (S420) 어드민에 올린 뒤 바뀐 칸: 표 복사 · 엑셀을 받은 순간의 표를 기록해 두고, 그 뒤 스케줄이 바뀌어 업로드 표가 달라진 줄을 알려 줌 ─────
+@@ -14581,7 +14581,13 @@
+   function updActEnd(reload) { UPSD.act = false; if (UPSD.again || reload) { UPSD.again = false; upDiffLoad(true); } } // (S782-4) 다시 받을 일이 있으면 한 번만
+   /** (S782-4·5) [바뀐 줄만 복사 · 엑셀]을 누른 순간의 목록 → 내보내기가 끝난 뒤에만 UPSD.sent 로 (그 뒤 [모두 반영했어요]는 이 목록으로 견줌 — 내보낸 뒤 값이 또 바뀌었으면 서버가 거절)
+    *  마감 지난 줄이 빠진 내보내기(skip)는 남기지 않음 — 그때는 줄마다 [반영했어요]만 */
+-  function updSentSnap() { const r = UPSD.r || {}, chk = {}; (r.diffs || []).forEach((x) => { chk[x.k] = x.now; }); return { chk: chk, cp: [].concat.apply([], updModel(r).rows.filter((o) => o.pm).map((o) => o.pm.ids || [o.pm.id])), at: Date.now() }; }
++  function updSentSnap() { const r = UPSD.r || {}, chk = {}; (r.diffs || []).forEach((x) => { chk[x.k] = x.now; }); return { chk: chk, cp: [].concat.apply([], updModel(r).rows.filter((o) => o.pm).map((o) => o.pm.ids || [o.pm.id])), at: Date.now(), err: !!r.cpErr }; }
++  /** (S782-6) 내보내기 성공 뒤: UPSD.exp = 내보낸 줄 값(마감 지난 줄 빼고 · 줄마다 [반영했어요] 때 견줌) · UPSD.sent = 빠진 줄 없이 다 내보냈을 때만 */
++  function updSentSet(snap, skip) {
++    const late = {}; ((UPSD.r || {}).diffs || []).forEach((x) => { if (x.late) late[x.k] = 1; });
++    UPSD.exp = { chk: Object.keys(snap.chk).filter((k) => !late[k]).reduce((m, k) => { m[k] = snap.chk[k]; return m; }, {}), at: snap.at };
++    UPSD.sent = skip || snap.err ? null : snap;
++  }
+   const updOpen = () => { try { return localStorage.getItem('runner.sch.updOpen') !== '0'; } catch (e) { return true; } };
+   const updAt = (t) => esc(String(t || '').slice(5, 16).replace('-', '/'));
+   function updTable(L) {
+@@ -14623,9 +14629,9 @@
+   }
+   function updPmGroups(M) {
+     const one = (c) => '<div class="wi"><span class="pmb">🤝 품앗이 ' + (c.op === 'set' ? '확정' : '취소') + '</span>' + cpMd(c.date) + ' ' + esc(c.camp) + ' ' + esc(c.route || '') + ' · ' + updPmTxt(c) + '</div>';
+-    const ckH = (M.ck || []).map((c) => '<div class="cpw"><div class="wh">기사를 아이디로 다 찾지 못해 묶을 수 없음 · 쿠팡 어드민을 직접 확인해 주세요 ' + updDueH(c.due || updDue(c.date)) + '<button type="button" class="btn sm" data-cpf-done="' + esc((c.ids || [c.id]).join(',')) + '" data-cpf-msg="' + esc('이 품앗이 ' + (c.ids || [c.id]).length + '건을 쿠팡 어드민에서 직접 확인하고 고쳤나요?\n누르면 반영 완료로 정리하고 맡긴 · 받은 기사에게 알림이 갑니다.') + '">쿠팡에 고쳤어요</button></div>' + one(c) + '</div>').join('');
++    const ckH = (M.ck || []).map((c) => '<div class="cpw"><div class="wh">기사를 아이디로 다 찾지 못해 묶을 수 없음 · 쿠팡 어드민을 직접 확인해 주세요 ' + updDueH(c.due || updDue(c.date)) + '<button type="button" class="btn sm" data-cpf-done="' + esc((c.ids || [c.id]).join(',')) + '" data-cpf-cls="chk" data-cpf-msg="' + esc('이 품앗이 ' + (c.ids || [c.id]).length + '건을 쿠팡 어드민에서 직접 확인하고 고쳤나요?\n누르면 반영 완료로 정리하고 맡긴 · 받은 기사에게 알림이 갑니다.') + '">쿠팡에 고쳤어요</button></div>' + one(c) + '</div>').join('');
+     return ckH + Object.keys(M.wk).sort().map((w) => { const L = M.wk[w], ids = [].concat.apply([], L.map((c) => c.ids || [c.id]));
+-      return '<div class="cpw"><div class="wh">' + updWk(w) + ' 주 · 받은 표에 이미 들어 있음 · 쿠팡에 올린 뒤 눌러 주세요<button type="button" class="btn sm" data-cpf-done="' + esc(ids.join(',')) + '" data-cpf-msg="' + esc(updWk(w) + ' 주 표를 쿠팡 어드민에 실제로 올렸나요?\n누르면 이 주 품앗이 ' + ids.length + '건을 반영 완료로 정리하고 맡긴 · 받은 기사에게 알림이 갑니다.') + '">이 주 쿠팡에 올렸어요</button></div>' + L.map(one).join('') + '</div>'; }).join('') +
++      return '<div class="cpw"><div class="wh">' + updWk(w) + ' 주 · 받은 표에 이미 들어 있음 · 쿠팡에 올린 뒤 눌러 주세요<button type="button" class="btn sm" data-cpf-done="' + esc(ids.join(',')) + '" data-cpf-cls="week" data-cpf-msg="' + esc(updWk(w) + ' 주 표를 쿠팡 어드민에 실제로 올렸나요?\n누르면 이 주 품앗이 ' + ids.length + '건을 반영 완료로 정리하고 맡긴 · 받은 기사에게 알림이 갑니다.') + '">이 주 쿠팡에 올렸어요</button></div>' + L.map(one).join('') + '</div>'; }).join('') +
+       Object.keys(M.nw).sort().map((w) => '<div class="cpw nw"><div class="wh">' + updWk(w) + ' 주 · 아직 안 올림 — 이 주 표를 받을 때 같이 들어갑니다 (건수에서 뺌)</div>' + M.nw[w].map(one).join('') + '</div>').join('');
+   }
+   function upDiffPaint() {
+@@ -14645,13 +14651,16 @@
+     const keys = String(b.dataset.upa || '').split(',').filter(Boolean).map((k) => decodeURIComponent(k)), cp = String(b.dataset.upc || '').split(',').filter(Boolean);
+     if (!keys.length && !cp.length) return;
+     let chk = {}; try { chk = JSON.parse(b.dataset.upv || '{}') || {}; } catch (e) { chk = {}; }
+-    if (UPSD.act || !confirm('이 줄을 쿠팡 어드민에 고쳤나요?' + (cp.length ? '\n(품앗이 맡긴 · 받은 기사에게 반영 완료 알림이 갑니다)' : ''))) return;
++    // (S782-6) 내보낸 뒤 값이 또 바뀐 줄이면 두 값을 보여 주고 다시 물음 (쿠팡에는 내보낸 값이 올라가 있을 수 있음)
++    const ex = (UPSD.exp && Date.now() - UPSD.exp.at < 6 * 3600000) ? UPSD.exp.chk : {}, chg = keys.filter((k) => Object.prototype.hasOwnProperty.call(ex, k) && ex[k] !== chk[k]);
++    const warn = chg.length ? '\n\n⚠ 내보낸 뒤 값이 또 바뀐 줄이 있습니다:\n' + chg.map((k) => '· ' + k.split('|')[0] + ' ' + k.split('|')[2] + ': 내보낼 때 「' + ex[k] + '」 → 지금 「' + chk[k] + '」').join('\n') + '\n쿠팡 어드민에 「지금」 값으로 고쳤을 때만 눌러 주세요.' : '';
++    if (UPSD.act || !confirm('이 줄을 쿠팡 어드민에 고쳤나요?' + (cp.length ? '\n(품앗이 맡긴 · 받은 기사에게 반영 완료 알림이 갑니다)' : '') + warn)) return;
+     b.disabled = true; const my = updActStart();
+     api('adm_schUpAck', { keys: keys, cp: cp, chk: chk }).then((r) => { if (!r || !r.ok) { updActEnd(true); b.disabled = false; return toast((r && r.msg) || '반영하지 못했습니다.'); } UPSD.sent = null; upDiffSet(r, my); updActEnd(); toast('반영 완료로 표시했습니다.' + (r.cpDone ? ' (품앗이 ' + r.cpDone + '건 · 기사에게 알림)' : '')); }).catch(() => { updActEnd(true); b.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
+   }
+   document.addEventListener('click', (e) => { const b = e.target.closest('[data-upa]'); if (b) upDiffAck(b); });
+   /* (S782-2) my = 보낸 순번 (더 늦게 보낸 답을 이미 그렸으면 버림) */
+-  function upDiffSet(r, my) { if (my == null && UPSD.act) { UPSD.again = true; return; } if (my != null && my < UPSD.got) return; UPSD.got = my != null ? my : ++UPSD.seq; UPSD.r = r; UPSD.at = Date.now(); if (!((r && r.diffs) || []).length) UPSD.sent = null; upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
++  function upDiffSet(r, my) { if (my == null && UPSD.act) { UPSD.again = true; return; } if (my != null && my < UPSD.got) return; UPSD.got = my != null ? my : ++UPSD.seq; UPSD.r = r; UPSD.at = Date.now(); if (!((r && r.diffs) || []).length) { UPSD.sent = null; UPSD.exp = null; } upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
+   function upDiffLoad(force) {
+     if (UPSD.busy || UPSD.act) { if (force || UPSD.act) UPSD.again = true; return; }
+     if (!force && Date.now() - UPSD.at < 20000) return;
+@@ -14671,8 +14680,8 @@
+     const rows = upDiffCpRows(true), skip = ((UPSD.r || {}).diffs || []).length - rows.length;
+     if (!rows.length) return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.');
+     const tsv = [CP_HEAD].concat(rows).map((r) => r.map((v) => String(v == null ? '' : v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+-    const snap = skip ? null : updSentSnap(); UPSD.sent = null;
+-    const done = () => { UPSD.sent = snap; toast('바뀐 ' + rows.length + '줄을 복사했습니다 (쿠팡 업로드 양식 · 머리글 포함)' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + (skip ? '. 어드민에 고친 줄마다 [반영했어요]를 눌러 주세요 (빠진 줄이 있어 [모두 반영했어요]는 맞지 않음).' : '. 어드민에 고친 뒤 [모두 반영했어요]를 눌러 주세요.')); };
++    const snap = updSentSnap(); /* (S782-6) 복사가 된 뒤에만 바꿈 (실패하면 앞 기록 그대로) */
++    const done = () => { updSentSet(snap, skip); toast('바뀐 ' + rows.length + '줄을 복사했습니다 (쿠팡 업로드 양식 · 머리글 포함)' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + (skip ? '. 어드민에 고친 줄마다 [반영했어요]를 눌러 주세요 (빠진 줄이 있어 [모두 반영했어요]는 맞지 않음).' : '. 어드민에 고친 뒤 [모두 반영했어요]를 눌러 주세요.')); };
+     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(done).catch(() => upCopyFallback(tsv, done));
+     else upCopyFallback(tsv, done);
+   }
+@@ -14681,8 +14690,9 @@
+     if (!rows.length) return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.');
+     if (!r.cpVendor || !r.cpBizNo) return toast('쿠팡 벤더명 · 사업자번호가 비어 있습니다. [올인원 설정 › 🏢 사업자 정보]에서 넣어 주세요.');
+     const ds = (r.diffs || []).filter((x) => !x.late).map((x) => x.date).sort(), md = (d) => d.slice(5).replace('-', '');
+-    const snap = skip ? null : updSentSnap(); UPSD.sent = null;
+-    const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx([CP_HEAD].concat(rows))); UPSD.sent = snap; // (S782-5) 파일을 만든 뒤에만 a.download = '쿠팡_기사스케줄_바뀐줄_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
++    const snap = updSentSnap(); /* (S782-6) 누른 순간 목록 · 파일을 내린 뒤에만 바꿈 (실패하면 앞 기록 그대로) */
++    const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx([CP_HEAD].concat(rows))); a.download = '쿠팡_기사스케줄_바뀐줄_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
++    updSentSet(snap, skip);
+     toast('바뀐 ' + rows.length + '줄을 받았습니다' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + (skip ? '. 어드민에 올린 줄마다 [반영했어요]를 눌러 주세요 (빠진 줄이 있어 [모두 반영했어요]는 맞지 않음).' : '. 어드민에 올린 뒤 [모두 반영했어요]를 눌러 주세요.'));
+   }
+   function upDiffDone(btn) {
+@@ -14698,7 +14708,7 @@
+     if (!confirm('바뀐 ' + n + '건을 쿠팡 어드민에 모두 고쳤나요?\n누르면 지금 스케줄이 새 기준이 되고 이 목록이 비워집니다.' + (nc ? '\n(이 목록의 품앗이 ' + nc + '건도 반영 완료로 표시되고 기사에게 알림이 갑니다)' : ''))) return;
+     if (btn) btn.disabled = true;
+     const my = updActStart();
+-    api('adm_schUpMark', { how: '반영 확인', chk: chk, cp: cpIds }).then((r) => { if (btn) btn.disabled = false; if (!r || !r.ok) { UPSD.sent = null; updActEnd(true); const msg = (r && r.msg) || '반영하지 못했습니다.'; return toast(msg + (sent && /목록이 바뀌었/.test(msg) ? ' (바뀐 줄을 내보낸 뒤 목록이 달라졌습니다. 다시 복사 · 엑셀 하거나 줄마다 [반영했어요]를 눌러 주세요)' : '')); } UPSD.sent = null; upDiffSet(r, my); updActEnd(); toast('반영 완료로 표시했습니다.' + (r.cpDone ? ' (품앗이 수정 ' + r.cpDone + '건 포함)' : '')); }).catch(() => { updActEnd(true); if (btn) btn.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
++    api('adm_schUpMark', { how: '반영 확인', chk: chk, cp: cpIds }).then((r) => { if (btn) btn.disabled = false; if (!r || !r.ok) { const msg = (r && r.msg) || '반영하지 못했습니다.'; if (/목록이 바뀌었|마감이 지난|올린 기록이 없/.test(msg)) UPSD.sent = null; /* (S782-6) 내보낸 목록이 더는 맞지 않을 때만 버림 (잠깐 오류면 그대로) */ updActEnd(true); return toast(msg + (sent && /목록이 바뀌었/.test(msg) ? ' (바뀐 줄을 내보낸 뒤 목록이 달라졌습니다. 다시 복사 · 엑셀 하거나 줄마다 [반영했어요]를 눌러 주세요)' : '')); } UPSD.sent = null; upDiffSet(r, my); updActEnd(); toast('반영 완료로 표시했습니다.' + (r.cpDone ? ' (품앗이 수정 ' + r.cpDone + '건 포함)' : '')); }).catch(() => { updActEnd(true); if (btn) btn.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
+   }
+   document.addEventListener('click', (e) => {
+     const b = e.target.closest('[data-upd]'); if (!b) return;
+@@ -17998,7 +18008,7 @@
+   }
+   function upRenderChg() {
+     const u = UPSD.r || {}, L = u.diffs || [], M2 = updModel(u); // (S782-4) 스케줄 위 목록과 같은 표 (품앗이 한 줄 · 줄마다 [반영했어요])
+-    $('#upInfo').textContent = !u.has ? '아직 올린 기록이 없습니다. 주차 탭에서 [이 표 복사]나 [쿠팡 업로드 엑셀]을 누르면 그 순간의 표가 기록됩니다.' : u.cpErr ? '품앗이 목록을 읽지 못해 지금은 반영할 수 없습니다. 잠시 뒤 다시 열어 주세요.' : L.length ? '[이 표 복사]·[쿠팡 업로드 엑셀] = 바뀐 줄만 (쿠팡 양식) · 어드민에 고친 줄마다 [반영했어요] 또는 다 고쳤으면 [모두 반영했어요]' : '올린 뒤 바뀐 줄이 없습니다.';
++    $('#upInfo').textContent = !u.has ? '아직 올린 기록이 없습니다. 주차 탭에서 [이 표 복사]나 [쿠팡 업로드 엑셀]을 누르면 그 순간의 표가 기록됩니다.' : u.cpErr ? '품앗이 목록을 읽지 못해 지금은 반영할 수 없습니다. 잠시 뒤 다시 열어 주세요.' : L.length ? '[이 표 복사]·[쿠팡 업로드 엑셀] = 바뀐 줄만 (쿠팡 양식) · 어드민에 고친 줄마다 [반영했어요]' + (M2.rows.some((o) => o.late) ? ' (마감 지난 줄이 있어 [모두 반영했어요]는 쓸 수 없음)' : ' 또는 다 고쳤으면 [모두 반영했어요]') : (M2.nWk + M2.nNw + M2.nCk ? '올린 뒤 바뀐 줄은 없고, 아래 품앗이 건을 확인해 주세요.' : '올린 뒤 바뀐 줄이 없습니다.');
+     // (S782-5) 품앗이 묶음(직접 확인 · 받은 표에 들어 있음 · 아직 안 올림)과 읽기 오류도 스케줄 위 목록과 똑같이
+     const late2 = M2.rows.some((o) => o.late), grp = updPmGroups(M2), err2 = u.cpErr ? '<div class="cperr">⚠ 품앗이 「쿠팡 어드민 수정」 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요 (그동안 반영 단추는 숨김).</div>' : '';
+     $('#upWrap').innerHTML = L.length || grp || err2 ? '<div class="upd-tw" style="padding:0 4px">' + err2 + (L.length ? updMergedTable(M2.rows, u.cpErr) + '<div style="margin-top:10px;text-align:right">' + (u.cpErr ? '' : late2 ? '<span class="sub">마감 지난 줄이 있어 줄마다 [반영했어요]로 정리해 주세요</span>' : '<button type="button" class="btn sm" data-upd="done">모두 반영했어요</button>') + '</div>' : '') + grp + '</div>' : '<div class="empty">' + (u.has ? '올린 뒤 바뀐 줄이 없습니다.' : '아직 올린 기록이 없습니다.') + '</div>';
+diff --git a/src/Code.gs b/src/Code.gs
+index ae128ce..c764e71 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6995,11 +6995,14 @@ function upsWeek_(snap, cur0, tmr, pdd) {
+   const drvOf = {}, drvNm = {};
+   (data.drivers || []).forEach(function (d) { if (d.name && !drvNm[d.name]) drvNm[d.name] = d; const l = upsIdKey_(d.loginId); if (l) drvOf[l] = d; }); // (S782-5) 아이디 모양 통일
+   // (S782-3) 품앗이 줄 묶기용: 아이디(로그인 · 서브아이디 · 명의 아이디)로만 찾은 기사 — 이름으로 찾은 기사는 쓰지 않음
+-  const drvById = Object.create(null); // (S782-4) 같은 아이디가 두 기사에 걸리면 '' (모름 → 품앗이는 직접 확인으로)
+-  (data.drivers || []).forEach(function (d) {
+-    if (d.ex) return;
+-    [d.loginId].concat(d.subIds || []).concat((d.alias || []).map(function (x) { return x && (x.login || x.loginId); })).forEach(function (v) { const l = upsIdKey_(v); if (!l) return; if (drvById[l] === undefined) drvById[l] = d; else if (drvById[l] && drvById[l].id !== d.id) drvById[l] = null; });
+-  });
++  const drvById = Object.create(null); // (S782-4·6) 아이디마다 일하는 기사가 하나면 그 기사 · 없으면 나머지가 하나일 때만 · 아니면 null (모름 → 품앗이는 직접 확인으로)
++  { const act = Object.create(null), oth = Object.create(null);
++    (data.drivers || []).forEach(function (d) {
++      if (d.ex) return;
++      const M = d.status === ST.ACTIVE ? act : oth;
++      [d.loginId].concat(d.subIds || []).concat((d.alias || []).map(function (x) { return x && (x.login || x.loginId); })).forEach(function (v) { const l = upsIdKey_(v); if (!l) return; if (!M[l]) M[l] = []; if (M[l].indexOf(d) < 0) M[l].push(d); });
++    });
++    Object.keys(act).concat(Object.keys(oth)).forEach(function (l) { const a2 = act[l] || oth[l] || []; drvById[l] = a2.length === 1 ? a2[0] : null; }); }
+   const isOp = function () { return false; };
+   const A = upsMap_(was, okCamp, isOp), B = upsMap_(cur.rows, okCamp, isOp), keys = {};
+   Object.keys(A).forEach(function (k) { keys[k] = 1; }); Object.keys(B).forEach(function (k) { keys[k] = 1; });
+@@ -7087,9 +7090,9 @@ function upsCpJoin_(out, base, tmr) {
+     if (!any) unk = true;
+     const r = rg.filter(function (g) { return x.date >= g.from && x.date <= g.to; })[0];
+     const sameDay = r ? out.diffs.filter(function (d) { return d.date === x.date && sc(d.camp) === sc(x.camp); }) : [];
+-    const hit = unk ? [] : sameDay.filter(function (d) { return drv[str_(d.drv)]; });
+-    // (S782-5) 묶을 줄을 못 찾았는데 그날 그 캠프에 누구인지 모르는 바뀐 줄이 있으면 「받은 표에 들어 있음」이라고 말할 수 없음 → 직접 확인 (찾은 줄이 있으면 그대로 묶음)
+-    if (!hit.length && sameDay.some(function (d) { return !d.drv; })) unk = true;
++    let hit = unk ? [] : sameDay.filter(function (d) { return drv[str_(d.drv)]; });
++    // (S782-5·6) 그날 그 캠프에 누구인지 모르는 바뀐 줄이 있으면: 맡긴 · 받은 기사 모두의 줄을 찾았을 때만 묶음, 아니면 직접 확인 (모르는 줄이 빠진 기사의 줄일 수 있음)
++    if (sameDay.some(function (d) { return !d.drv; }) && !Object.keys(drv).every(function (id) { return hit.some(function (d) { return str_(d.drv) === id; }); })) { unk = true; hit = []; }
+     const o = { id: x.id, ids: (x.ids || [x.id]).slice(), date: x.date, camp: x.camp, route: x.route, op: x.op, out: x.out, outLogin: x.outLogin, inn: x.inn, innLogin: x.innLogin, at: x.at, due: x.due };
+     if (hit.length) {
+       o.cls = 'row'; o.keys = hit.map(function (d) { return d.k; });
+@@ -7168,7 +7171,7 @@ function adm_schUpAck(token, p) {
+       if (!(c.keys || []).every(function (k) { return ks[str_(k).toLowerCase()]; }) || !(c.ids || [c.id]).every(function (id) { return cs[str_(id)]; })) bad();
+     });
+     const n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0;
+-    if (n !== Object.keys(ks).length) bad(); // (S782-4) 보낸 줄이 모두 반영돼야 (품앗이 정리 전에 견줌)
++    if (n !== Object.keys(ks).length) softFail_('줄 반영 건수 다름', new Error(n + ' / ' + Object.keys(ks).length)); // (S782-6) 쓴 뒤라 거절하지 않음 (되돌릴 수 없어 다시 누를 수도 없게 됨) — 위에서 지금 목록과 미리 견줌
+     let c = 0;
+     if (Object.keys(cs).length) c = cpFixDoneCore_(a, function (o) { return !!cs[str_(o.id)]; }); // 위에서 지금 목록(마감 전)에 있는 것만 받음
+     logAdmin_(a, '어드민 업로드 기록', '줄 반영', n + '줄' + (c ? ' · 품앗이 수정 ' + c + '건 반영 완료' : ''));
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index d142d6b..19779c4 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2488,10 +2488,18 @@ function cpFixPend_() {
+   return list;
+ }
+ /** 관리자: [반영했어요] · ids = ['X…'] 또는 'all' (지금 목록 전부) */
+-function adm_cpFixDone(token, ids) {
++function adm_cpFixDone(token, ids, want) {
+   return run_(function () {
+     const a = requireAdmin_(token), first = cpFixFirst_();
+     const all = ids === 'all', set = {}; (Array.isArray(ids) ? ids : []).forEach(function (x) { set[str_(x)] = 1; });
++    // (S782-6) 합친 목록의 「이 주 쿠팡에 올렸어요」(week) · 「쿠팡에 고쳤어요」(chk): 누른 묶음이 지금도 그 분류 그대로일 때만 (그 사이 바뀌었으면 아무것도 안 씀)
++    if (want && want.cls) {
++      if (all || ['week', 'chk'].indexOf(str_(want.cls)) < 0) fail_('반영할 줄을 고르지 못했습니다.');
++      const cur = upsDiff_(); if (cur.cpErr) fail_('품앗이 목록을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
++      const clsOf = Object.create(null); (cur.cp || []).forEach(function (c) { (c.ids || [c.id]).forEach(function (id) { clsOf[str_(id)] = c; }); });
++      const ks = Object.keys(set), grp = [];
++      if (!ks.length || ks.some(function (id) { const c = clsOf[id]; if (c && grp.indexOf(c) < 0) grp.push(c); return !c || c.cls !== str_(want.cls); }) || grp.some(function (c) { return (c.ids || [c.id]).some(function (id) { return !set[str_(id)]; }); })) fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.');
++    }
+     const done = [];
+     const n = cpFixDoneCore_(a, function (o) { return all ? o.date >= first : !!set[o.id]; }, done);
+     logAdmin_(a, '쿠팡 어드민 반영했어요', all ? '전부' : Object.keys(set).join(','), n + '건');

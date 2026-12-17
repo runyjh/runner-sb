@@ -1,0 +1,97 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 92b6bfd..d0d2732 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -14669,7 +14669,7 @@
+   }
+   document.addEventListener('click', (e) => { const b = e.target.closest('[data-upa]'); if (b) upDiffAck(b); });
+   /* (S782-2) my = 보낸 순번 (더 늦게 보낸 답을 이미 그렸으면 버림) */
+-  function upDiffSet(r, my) { if (my == null && UPSD.act) { UPSD.again = true; return; } if (my != null && my < UPSD.got) return; UPSD.got = my != null ? my : ++UPSD.seq; UPSD.r = r; UPSD.at = Date.now(); if (!((r && r.diffs) || []).length && !UPSD.reg) UPSD.regFail = false; upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
++  function upDiffSet(r, my) { if (my == null && UPSD.act) { UPSD.again = true; return; } if (my != null && my < UPSD.got) return; UPSD.got = my != null ? my : ++UPSD.seq; UPSD.r = r; UPSD.at = Date.now(); if (!((r && r.diffs) || []).length && !UPSD.reg) { UPSD.regFail = false; UPSD.expId = ''; } /* (S782-12) 고칠 것이 없으면 이 화면의 내보낸 기록도 끝 */ upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
+   function upDiffLoad(force) {
+     if (UPSD.busy || UPSD.act) { if (force || UPSD.act) UPSD.again = true; return; }
+     if (!force && Date.now() - UPSD.at < 20000) return;
+@@ -14696,9 +14696,11 @@
+     if (!rows.length) { updRegCancel(); return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.'); }
+     const tsv = [CP_HEAD].concat(rows).map((r) => r.map((v) => String(v == null ? '' : v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+     const done = () => { updExpReg(L, seq).then((ok) => { if (ok) toast('바뀐 ' + rows.length + '줄을 복사했습니다 (쿠팡 업로드 양식 · 머리글 포함)' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + (skip ? '. 어드민에 고친 줄마다 [반영했어요]를 눌러 주세요 (빠진 줄이 있어 [모두 반영했어요]는 맞지 않음).' : '. 어드민에 고친 뒤 [모두 반영했어요]를 눌러 주세요.')); }); }; // (S782-9) 복사가 된 뒤 서버에 기록
+-    let copied = false; const ok = () => { copied = true; done(); };
+-    const fb = () => { try { upCopyFallback(tsv, ok); } catch (e) { /* 아래에서 풂 */ } if (!copied) updRegCancel(); }; // 복사 못 함 → 잠금만 풂 (기록 없음)
+-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(ok).catch(fb);
++    // (S782-12) 복사 실패와 기록 실패를 나눔: 복사가 되면 done(기록 · 잠금은 updExpReg 가 풂), done 이 바로 예외를 내면 여기서 풂 · 복사 못 하면 잠금만 풂
++    let copied = false;
++    const ok = () => { copied = true; try { done(); } catch (e) { updRegCancel(); toast('내보낸 기록을 남기지 못했습니다.'); } };
++    const fb = () => { try { upCopyFallback(tsv, ok); } catch (e) { /* 아래에서 풂 */ } if (!copied) updRegCancel(); };
++    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(ok, fb);
+     else fb();
+   }
+   function upDiffXlsx() {
+diff --git a/src/Code.gs b/src/Code.gs
+index 86d8eea..5e716ad 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7151,7 +7151,11 @@ function upsExpGet_() {
+   return new Date().getTime() - ms < 12 * 3600000 ? v : null;
+ }
+ /** (S782-11) 줄 [반영했어요]용: 깨진 기록이면 { bad: true } (마감 지난 줄만 남아 다시 내보낼 수 없을 때도 확인받고 반영할 수 있게) */
+-function upsExpGetSoft_() { try { return upsExpGet_(); } catch (e) { if (e && /내보낸 기록을 읽지 못했습니다/.test(String(e.message || e))) return { bad: true, id: 'BAD', chk: {} }; throw e; } }
++function upsExpGetSoft_() { try { return upsExpGet_(); } catch (e) { if (e && /내보낸 기록을 읽지 못했습니다/.test(String(e.userMsg || e.message || e))) return { bad: true, id: 'BAD', chk: {} }; throw e; } }
++/** (S782-12) 깨진 기록을 지우지 않고 「맞지 않음」 기록으로 바꿈 (남은 줄은 다시 내보낼 때까지 [모두 반영했어요] 막힘) */
++function upsExpStale_(who) { upsExpPut_({ id: 'E' + Utilities.getUuid().replace(/-/g, '').slice(0, 12), ms: new Date().getTime(), at: nowText_(), by: str_(who || '').slice(0, 20), chk: {}, cp: [], stale: true }); }
++/** UTF-8 바이트 수 */
++function utf8Len_(t) { let n = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); n += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c <= 0xdbff) ? (i++, 4) : 3; } return n; }
+ function upsExpPut_(v) { const P = PropertiesService.getScriptProperties(); if (v) P.setProperty('UPS_EXP', JSON.stringify(v)); else P.deleteProperty('UPS_EXP'); }
+ /**
+  * (S782-10) 지금 목록(cur)이 내보낸 기록과 맞는지 — 안 맞으면 fail_ (rowIds = 지금 묶인 품앗이 id)
+@@ -7189,7 +7193,7 @@ function adm_schUpExp(token, p) {
+     // (S782-11) 내보낸 값이 지금과 다르면(그 사이 다른 화면에서 고침 등) 기록은 남기되 「맞지 않음」 — [모두 반영했어요]는 다시 내보낼 때까지 막힘
+     const id = 'E' + Utilities.getUuid().replace(/-/g, '').slice(0, 12), rec = { id: id, ms: new Date().getTime(), at: nowText_(), by: str_(a.name || a.loginId).slice(0, 20), chk: chk, cp: cp, stale: !same };
+     const js = JSON.stringify(rec);
+-    if (unescape(encodeURIComponent(js)).length > 200000) fail_('내보낸 줄이 너무 많습니다.'); // UTF-8 바이트
++    if (utf8Len_(js) > 200000) fail_('내보낸 줄이 너무 많습니다.'); // UTF-8 바이트
+     upsExpPut_(rec);
+     return { ok: true, id: id, n: Object.keys(chk).length, same: same };
+   });
+@@ -7237,7 +7241,7 @@ function adm_schUpAck(token, p) {
+       if (dif.length) return { ok: false, expDiff: true, expId: rec.id, msg: '⚠ 내보낸 뒤 값이 또 바뀐 줄이 있습니다:\n' + dif.map(function (lk) { const pt = lk.split('|'); return '· ' + pt[0] + ' ' + (pt[2] || '') + ': 내보낼 때 「' + rec.chk[lk] + '」 → 지금 「' + nowOf[lk] + '」'; }).join('\n') };
+     }
+     // (S782-11) 기록에서 이 줄들을 먼저 뺌 (반영 중 오류가 나도 옛 내보낸 값이 남아 나중에 통과하지 않게 — 남은 줄은 기록과 달라져 [모두 반영했어요]가 막힘)
+-    if (rec && rec.bad) upsExpPut_(null);
++    if (rec && rec.bad) upsExpStale_(who); // (S782-12) 지우지 않고 「맞지 않음」으로
+     else if (rec) { Object.keys(ks).forEach(function (lk) { delete rec.chk[lk]; }); upsExpPut_(rec); }
+     const n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0;
+     const nk = Object.keys(ks).length;
+@@ -7247,7 +7251,8 @@ function adm_schUpAck(token, p) {
+     if (Object.keys(cs).length && n === nk) c = cpFixDoneCore_(a, function (o) { return !!cs[str_(o.id)]; }); // 위에서 지금 목록(마감 전)에 있는 것만 받음
+     logAdmin_(a, '어드민 업로드 기록', '줄 반영', n + '줄' + (c ? ' · 품앗이 수정 ' + c + '건 반영 완료' : ''));
+     const out = upsDiff_(); out.n = n; out.nk = nk; out.partial = n !== nk; out.cpDone = c;
+-    if (rec && !rec.bad) { // (S782-9·10) 목록이 비면 기록 지움 · 아니면 반영돼 목록에서 빠진 줄과 정리한 품앗이만 기록에서 뺌 (그 줄이 다시 바뀌어도 옛 내보낸 값으로 통과하지 않게)
++    if (rec && rec.bad) { if (!out.diffs.length) upsExpPut_(null); }
++    else if (rec) { // (S782-9·10) 목록이 비면 기록 지움 · 아니면 반영돼 목록에서 빠진 줄과 정리한 품앗이만 기록에서 뺌 (그 줄이 다시 바뀌어도 옛 내보낸 값으로 통과하지 않게)
+       if (!out.diffs.length) upsExpPut_(null);
+       else {
+         if (c && Array.isArray(rec.cp)) rec.cp = rec.cp.filter(function (id) { return !cs[str_(id)]; });
+@@ -7333,16 +7338,17 @@ function adm_schUpMark(token, p) {
+       const rows = upsRows_(p.rows).filter(function (r) { return r[0] >= target && r[0] <= to; });
+       adds.push({ id: uid(), week: week, target: target, to: to, at: at, by: who, how: how, n: rows.length, rows: JSON.stringify(rows) });
+     }
++    // (S782-12) 표를 새로 받음: 기록 손질을 저장 전에 (읽기 오류면 아무것도 쓰지 않고 실패) — 그 주 기간 줄은 기록에서 뺌 · 깨진 기록은 「맞지 않음」으로
++    if (how !== '반영 확인') {
++      const r0 = upsExpGetSoft_();
++      if (r0 && r0.bad) upsExpStale_(who);
++      else if (r0) { Object.keys(r0.chk).forEach(function (lk) { const dt = lk.slice(0, 10); if (adds.some(function (x) { return dt >= x.target && dt <= x.to; })) delete r0.chk[lk]; }); upsExpPut_(r0); }
++    }
+     upsSave_(adds);
+     if (how === '반영 확인') upsExpPut_(null); // (S782-9) 다 반영 → 내보낸 기록 지움
+     logAdmin_(a, '어드민 업로드 기록', how, adds.map(function (x) { return x.target + ' ~ ' + x.to + ' · ' + x.n + '줄'; }).join(' / ') + (cpDone ? ' · 품앗이 수정 ' + cpDone + '건 반영 완료' : ''));
+     const out = upsDiff_(); out.cpDone = cpDone;
+-    if (how !== '반영 확인' && PropertiesService.getScriptProperties().getProperty('UPS_EXP') !== null) {
+-      // (S782-10·11) 표를 새로 받음 → 바뀐 줄이 없어지면 기록 지움 · 남으면 그 주 기간의 줄을 기록에서 뺌 (그 기간 옛 내보낸 값이 남아 나중에 통과하지 않게 — 그 기간에 다시 바뀐 줄이 생기면 기록과 달라 막힘)
+-      let rec = null; try { rec = upsExpGet_(); } catch (e) { rec = null; }
+-      if (!out.diffs.length || !rec) upsExpPut_(null);
+-      else { Object.keys(rec.chk).forEach(function (lk) { const dt = lk.slice(0, 10); if (adds.some(function (x) { return dt >= x.target && dt <= x.to; })) delete rec.chk[lk]; }); upsExpPut_(rec); }
+-    }
++    if (how !== '반영 확인' && !out.diffs.length) { try { upsExpPut_(null); } catch (e) { softFail_('내보낸 기록 지우기', e); } } // 바뀐 줄이 없어지면 기록도 지움 (실패해도 할 일 없음 · 다음 반영 때 다시)
+     return out;
+   });
+ }
