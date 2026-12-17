@@ -586,6 +586,11 @@ public class MainActivity extends Activity {
                     break;
                 }
                 case "pullEnd": pullOff.run(); break; // (S760-20)
+                case "update": { // (S760-22) 스스로 업데이트: 화면이 새 버전 주소를 줌 · 설치 허용이 꺼져 있으면 ask 일 때만 설정 화면을 엶
+                    String u = a == null ? null : a.optString("u", null);
+                    String r = BuildConfig.ADMIN ? "bad" : Updater.start(this, u);
+                    if ("perm".equals(r) && a != null && a.optBoolean("ask", false)) openOut(Updater.permIntent(this));
+                    reply(px, id, r); break; }
                 case "pull": { // (S760-18 · S760-19) 답은 안 보냄 · 지금 손짓의 것인지 손 댄 자리로 맞춰 봄 (앞 손짓의 늦은 알림은 버림)
                     boolean ok = a != null && a.optBoolean("ok", false) && !pullBad && web != null;
                     if (ok) { int[] lo = new int[2]; web.getLocationOnScreen(lo); float dn = getResources().getDisplayMetrics().density;

@@ -1,0 +1,34 @@
+diff --git a/src/Index.html b/src/Index.html
+index 5253877..a76e653 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -6348,7 +6348,14 @@
+         if (j && verCmp(j.ver, cur) > 0) NU.j = j;
+       } catch (e) { NU.at = 0; return; } /* (S760-12) 인터넷 오류면 다음에 돌아올 때 바로 다시 */
+     }
+-    if (!NU.j || PG.st) return;
++    if (!NU.j) return;
++    // (S760-22) 러너 앱 1.4+: 앱이 스스로 받아 설치 — 막 열었고 쓰던 것이 없을 때는 묻지 않고 시작 (설치 허용이 꺼져 있으면 아래 창에서 한 번 켬)
++    if (natVer >= 1004 && (NU.perm || (!NU.auto && !(pullDirty && pullDirty === pullView()) && performance.now() < 120000))) { /* NU.perm = 방금 설치 허용 설정을 열었다 돌아옴 */
++      NU.auto = true; NU.perm = false;
++      const r = await natCall('update', { u: NU.j.url, ask: false }, 15000);
++      if (r === 'start' || r === 'busy') { NU.off = true; if (PG.st === 'up') { PG.st = ''; $('#pushPop').classList.add('hidden'); } toast('러너 ' + NU.j.ver + ' 업데이트를 받는 중입니다.'); return; }
++    }
++    if (PG.st) return;
+     PG_TXT.up = ['러너 ' + NU.j.ver + ' 새 버전', '받은 뒤 「설치」를 눌러 주세요.', '받기'];
+     if (NU.j.must) pushGate('up'); else natAsk('up');
+   }
+@@ -6456,6 +6463,13 @@
+   $('#pushPopLater').addEventListener('click', () => { if (PG.st === 'bat') { NB.skip = true; pushGateOff(); if (NB.pair) { NB.pair = false; natAsk('pair'); } return; } if (PG.st === 'pair' || PG.st === 'app' || PG.st === 'up' || PG.st === 'get') { if (PG.st === 'up' || PG.st === 'get') NU.off = true; if (PG.st === 'pair') lsSet(NAT_PAIR, String(Date.now())); PG.st = ''; $('#pushPop').classList.add('hidden'); return; } /* (S760) 러너 앱 안내는 「나중에」 하루 미루기와 상관없음 */ try { localStorage.setItem(pushLaterKey, pushToday()); } catch (e) { /* 무시 */ } $('#pushPop').classList.add('hidden'); });
+   $('#pushPopGo').addEventListener('click', async () => {
+     if (PG.st === 'app') { PG.st = ''; $('#pushPop').classList.add('hidden'); location.href = 'intent://open#Intent;scheme=runnerapp;package=com.runyjh.runner;S.browser_fallback_url=' + encodeURIComponent(location.href.replace(/#.*$/, '') + '#noapp=1') + ';end'; return; } // (S760-3 · S760-4) 러너 앱 열기 · 앱이 없으면 이 화면으로 돌아옴 (스토어로 가지 않게)
++    if (PG.st === 'up' && NAT && natVer >= 1004 && NU.j) { // (S760-22) 앱이 스스로 받아 설치 · 설치 허용이 꺼져 있으면 설정 화면이 열림 (켜고 돌아와 다시 누름)
++      const j = NU.j, r = await natCall('update', { u: j.url, ask: true }, 15000);
++      if (r === 'start' || r === 'busy') { NU.off = true; PG.st = ''; $('#pushPop').classList.add('hidden'); toast('러너 ' + j.ver + ' 업데이트를 받는 중입니다.'); }
++      else if (r === 'perm') NU.perm = true;
++      else { if (!j.must) { NU.off = true; PG.st = ''; $('#pushPop').classList.add('hidden'); } location.href = apkGo(j.url); }
++      return;
++    }
+     if (PG.st === 'up' || PG.st === 'get') { const u = NU.j && NU.j.url; if (!(NU.j && NU.j.must)) { NU.off = true; PG.st = ''; $('#pushPop').classList.add('hidden'); } if (u) location.href = NAT ? apkGo(u) : u; return; } // (S760-9) 설치파일 받기 · must 면 창은 그대로
+     if (PG.st === 'bat') { NB.n++; if (NB.n >= 3) $('#pushPopLater').classList.remove('hidden'); /* (S760-11) 절전 창을 못 여는 폰은 돌아옴 소식이 없음 → 여기서 바로 */ natCall('askBattery'); return; } // (S760 · S760-8 · S760-12 기기 등록 중에도 눌리게 위로) 러너 앱 절전 빼기 · 창은 그대로 — 돌아오면 앱이 소식(resume)을 보내 다시 확인
+     if (pushBusy) return; // (S101) 여러 번 눌러도 기기 등록은 한 번 (한 휴대폰에 등록이 10개 쌓였던 것)
