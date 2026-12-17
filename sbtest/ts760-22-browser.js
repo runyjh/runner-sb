@@ -37,6 +37,10 @@ JSON.stringify(out);`);
     const A = await run(b, S, '1.4', true, ['start']); let s = await A.st();
     let up = await A.q.evaluate(() => window.__up || []);
     ok(up.length === 1 && up[0].u === 'download/runner-1.2.apk' && up[0].ask === false && !s.on && !A.dl.length, '1 1.4: 막 열었으면 묻지 않고 앱에 맡김 · 창 없음 ' + JSON.stringify(up) + ' ' + JSON.stringify(s));
+    // (S760-23) 앱이 실패 · 취소를 알려 오면 받기 창이 다시 뜨고, 이번에는 크롬으로
+    await A.q.evaluate(() => window.RunnerApp.onmessage({ data: JSON.stringify({ ev: 'updFail', d: null }) })); await A.q.waitForTimeout(600); s = await A.st();
+    await A.q.click('#pushPopGo'); await A.q.waitForTimeout(600); up = await A.q.evaluate(() => window.__up || []);
+    ok(s.on && up.length === 1 && A.dl.length === 1 && /^intent:/.test(A.dl[0]), '1b 실패 알림 → 받기 창 다시 → 크롬 열기 ' + JSON.stringify(s) + ' ' + JSON.stringify(A.dl));
     await A.ctx.close();
     // ② 1.4 + 설치 허용 꺼짐: 창 → 받기(ask) → perm 이면 창 그대로 → 다시 누르면 시작 · 창 닫힘
     const B = await run(b, S, '1.4', true, ['perm', 'perm', 'start']); s = await B.st();

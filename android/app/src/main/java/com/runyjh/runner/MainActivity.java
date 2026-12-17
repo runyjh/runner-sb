@@ -417,6 +417,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); FRONT = true; CUR = new WeakReference<>(this);
+        if (!BuildConfig.ADMIN) Updater.resumed(this); // (S760-23)
         lockStale();
         if (web != null && lockTop) web.removeCallbacks(lockHide);
         if (lockNeed()) return; // (S765) 관리자 앱 잠금: 화면 잠금(지문 · PIN)을 풀어야 보임
@@ -485,6 +486,13 @@ public class MainActivity extends Activity {
     }
 
     static boolean isFront() { return FRONT && CUR.get() != null; }
+
+    /** (S760-23) 스스로 업데이트가 실패 · 취소됨 → 화면에 알림 (화면이 다시 받기 창을 띄움 · 그때는 크롬으로) */
+    static void updateFailed() {
+        MainActivity a = CUR.get();
+        if (a == null || a.isFinishing()) return;
+        a.runOnUiThread(() -> a.send("updFail", null));
+    }
 
     /** 새 토큰 → 화면이 있으면 화면이 서버에 등록 (true) · 없으면 false */
     static boolean tokenChanged() {

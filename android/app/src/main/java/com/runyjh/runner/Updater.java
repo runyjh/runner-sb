@@ -29,6 +29,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class Updater extends BroadcastReceiver {
     static final String ACT = "com.runyjh.runner.UPDATE_STATUS";
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    private static volatile long busyAt = 0; // 15분 넘게 안 풀리면 다시 받아 줌 (어디선가 소식이 끊긴 경우)
+    private static volatile Intent pendingAsk = null; // 앱이 뒤에 있을 때 온 「설치」 확인 창 → 다시 앞에 오면 띄움
+    private static final long WAIT_BG = 10 * 60 * 1000L;
+
+    private static void free(boolean fail) { BUSY.set(false); if (fail) MainActivity.updateFailed(); }
     private static final long MAX = 60L * 1024 * 1024;
 
     /** 「이 앱의 설치 허용」 이 켜져 있나 */
@@ -46,50 +51,68 @@ public class Updater extends BroadcastReceiver {
         final String url = okUrl(rel);
         if (BuildConfig.ADMIN || url == null) return "bad";
         if (!allowed(c)) return "perm";
+        if (BUSY.get() && System.currentTimeMillis() - busyAt > 15 * 60 * 1000L) BUSY.set(false);
         if (!BUSY.compareAndSet(false, true)) return "busy";
+        busyAt = System.currentTimeMillis();
         new Thread(() -> {
             boolean handed = false;
             try { handed = run(c, url); } catch (Throwable e) { handed = false; }
-            if (!handed) BUSY.set(false); // 설치로 넘겼으면 결과 소식(onReceive)에서 풂
+            if (!handed) free(true); // 설치로 넘겼으면 결과 소식(onReceive)에서 풂 · 실패는 화면에 알림 (화면이 다시 받기 창을 띄움)
         }).start();
         return "start";
     }
+
+    private static long verOf(PackageInfo p) { return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : (long) p.versionCode; } // (S760-23) 8.x 에는 getLongVersionCode 가 없음
 
     private static boolean run(Context c, String url) throws Exception {
         File dir = new File(c.getCacheDir(), "up");
         if (!dir.exists()) dir.mkdirs();
         File f = new File(dir, "update.apk");
-        HttpURLConnection h = (HttpURLConnection) new URL(url + "?t=" + System.currentTimeMillis()).openConnection();
-        h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setInstanceFollowRedirects(false);
-        try {
-            if (h.getResponseCode() != 200) return false;
-            long n = 0; byte[] buf = new byte[65536];
-            try (InputStream in = h.getInputStream(); OutputStream os = new FileOutputStream(f)) {
-                for (int r; (r = in.read(buf)) > 0; ) { n += r; if (n > MAX) return false; os.write(buf, 0, r); }
-            }
-        } finally { h.disconnect(); }
-        PackageInfo me = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
-        PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(), 0);
-        if (pi == null || !c.getPackageName().equals(pi.packageName) || pi.getLongVersionCode() <= me.getLongVersionCode()) { f.delete(); return false; }
         PackageInstaller inst = c.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        sp.setAppPackageName(c.getPackageName());
-        sp.setSize(f.length());
-        if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-        int id = inst.createSession(sp);
-        PackageInstaller.Session s = inst.openSession(id);
+        try { for (PackageInstaller.SessionInfo si : inst.getMySessions()) inst.abandonSession(si.getSessionId()); } catch (Exception e) { /* 남은 것 정리 · 무시 */ }
         try {
-            byte[] buf = new byte[65536];
-            try (InputStream in = new FileInputStream(f); OutputStream os = s.openWrite("runner.apk", 0, f.length())) {
-                for (int r; (r = in.read(buf)) > 0; ) os.write(buf, 0, r);
-                s.fsync(os);
-            }
-            Intent cb = new Intent(c, Updater.class).setAction(ACT);
-            PendingIntent pi2 = PendingIntent.getBroadcast(c, id, cb, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
-            s.commit(pi2.getIntentSender());
-        } catch (Exception e) { try { s.abandon(); } catch (Exception x) { /* 무시 */ } throw e; }
-        finally { try { s.close(); } catch (Exception e) { /* 무시 */ } f.delete(); }
-        return true;
+            HttpURLConnection h = (HttpURLConnection) new URL(url + "?t=" + System.currentTimeMillis()).openConnection();
+            h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setInstanceFollowRedirects(false);
+            try {
+                if (h.getResponseCode() != 200) return false;
+                long n = 0; byte[] buf = new byte[65536];
+                try (InputStream in = h.getInputStream(); OutputStream os = new FileOutputStream(f)) {
+                    for (int r; (r = in.read(buf)) > 0; ) { n += r; if (n > MAX) return false; os.write(buf, 0, r); }
+                }
+            } finally { h.disconnect(); }
+            PackageInfo me = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(), 0);
+            if (pi == null || !c.getPackageName().equals(pi.packageName) || verOf(pi) <= verOf(me)) return false;
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(c.getPackageName());
+            sp.setSize(f.length());
+            if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            int id = inst.createSession(sp);
+            PackageInstaller.Session s = inst.openSession(id);
+            try {
+                byte[] buf = new byte[65536];
+                try (InputStream in = new FileInputStream(f); OutputStream os = s.openWrite("runner.apk", 0, f.length())) {
+                    for (int r; (r = in.read(buf)) > 0; ) os.write(buf, 0, r);
+                    s.fsync(os);
+                }
+                // (S760-23) 누르지 않고 설치될 수 있는 폰(12+)은 쓰는 중에 앱이 꺼지지 않게, 앱을 나갔을 때 설치 · 10분 안에 안 나가면 이번에는 그만둠 (다음에 열 때 다시)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    long t0 = System.currentTimeMillis();
+                    while (MainActivity.isFront()) { if (System.currentTimeMillis() - t0 > WAIT_BG) { s.abandon(); BUSY.set(false); return true; } Thread.sleep(1500); }
+                }
+                Intent cb = new Intent(c, Updater.class).setAction(ACT);
+                PendingIntent pi2 = PendingIntent.getBroadcast(c, id, cb, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+                s.commit(pi2.getIntentSender());
+            } catch (Exception e) { try { s.abandon(); } catch (Exception x) { /* 무시 */ } throw e; }
+            finally { try { s.close(); } catch (Exception e) { /* 무시 */ } }
+            return true;
+        } finally { try { f.delete(); } catch (Exception e) { /* 무시 */ } }
+    }
+
+    /** 앱이 다시 앞에 왔을 때: 뒤에 있는 동안 온 「설치」 확인 창을 띄움 */
+    static void resumed(Context c) {
+        Intent ask = pendingAsk; pendingAsk = null;
+        if (ask != null) try { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { free(true); }
     }
 
     @Override
@@ -98,12 +121,14 @@ public class Updater extends BroadcastReceiver {
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) { if (!BuildConfig.ADMIN) done(c); return; }
         if (!ACT.equals(a)) return;
         int st = it.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) { // 안드로이드가 「설치」 를 물어야 하는 폰 → 그 창을 띄움 (앱이 앞에 있을 때)
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) { // 안드로이드가 「설치」 를 물어야 하는 폰 → 그 창을 띄움 · 앱이 뒤에 있으면(띄울 수 없음) 다시 앞에 올 때
             Intent ask = Build.VERSION.SDK_INT >= 33 ? it.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class) : (Intent) it.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (ask != null) try { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { BUSY.set(false); }
+            if (ask == null) { free(true); return; }
+            if (MainActivity.isFront()) { try { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { free(true); } }
+            else pendingAsk = ask;
             return;
         }
-        BUSY.set(false); // 성공(앱이 곧 닫힘) · 실패 · 취소
+        free(st != PackageInstaller.STATUS_SUCCESS); // 성공(앱이 곧 닫힘) · 실패 · 취소 → 실패 · 취소는 화면에 알림
     }
 
     /** 업데이트가 끝나 앱이 닫힌 뒤: 소리 없는 「눌러서 열기」 알림 */
@@ -111,7 +136,7 @@ public class Updater extends BroadcastReceiver {
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (nm == null) return;
-            nm.createNotificationChannel(new NotificationChannel("app_update", "앱 업데이트", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel("app_update", "앱 업데이트", NotificationManager.IMPORTANCE_DEFAULT));
             Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent p = PendingIntent.getActivity(c, 9101, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             nm.notify(9101, new Notification.Builder(c, "app_update").setSmallIcon(R.drawable.ic_stat)
