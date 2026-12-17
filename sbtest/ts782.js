@@ -47,6 +47,15 @@ df = call('adm_schUpDiff', [tok]);
 const c13 = cpOf(df, '2026-12-13')[0] || {};
 t(c13.cls === 'row' && c13.keys.length === 2 && df.diffs.length === 2 && c13.keys.every((k) => df.diffs.some((x) => x.k === k)), '2 올린 주의 품앗이 → row · 맡긴 · 받은 기사 바뀐 줄 2개 k (' + JSON.stringify(c13.keys) + ')');
 t(cpOf(df, '2026-12-22')[0].cls === 'new', '3 12/22 은 아직 안 올린 주라 그대로 new');
+// 3-0 (S782-4) 한쪽 기사를 아이디로 못 찾으면 묶지 않고 직접 확인(chk) · 아이디가 빈 경우도
+{ const setIn = (v) => ev("const r = readAll_(SH.CPFIX).filter(function (o) { return o.id === '" + c13.id + "'; })[0]; writeFields_(SH.CPFIX, r._row, { innLogin: '" + v + "' }); 1");
+  setIn('nobody99'); let d = call('adm_schUpDiff', [tok]);
+  t((cpOf(d, '2026-12-13')[0] || {}).cls === 'chk' && d.diffs.filter((x) => x.date === '2026-12-13').length === 2, '3-0a 받은 기사 아이디를 못 찾으면 chk · 바뀐 줄 2개는 따로 남음');
+  setIn(''); d = call('adm_schUpDiff', [tok]);
+  t((cpOf(d, '2026-12-13')[0] || {}).cls === 'chk', '3-0b 받은 기사 아이디가 비었으면 chk');
+  setIn('BDRV01@x'); d = call('adm_schUpDiff', [tok]);
+  t((cpOf(d, '2026-12-13')[0] || {}).cls === 'row', '3-0c 아이디 대소문자 · @ 뒤는 같은 기사로');
+  setIn('bdrv01'); }
 t(c13.ids && c13.ids.length >= 1 && /^\d{4}-\d{2}-\d{2} 10:00$/.test(c13.due), '4 품앗이 줄 ids · 마감');
 // 2. 다른 칸 수정 (그냥 바뀐 줄)
 call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-16', value: '휴무', old: '212A' }]]);
@@ -124,7 +133,7 @@ call('adm_createDriver', [tok, { name: '기사B', loginId: 'cdrv01', driverType:
   } else t(false, '16-1 기사C 만들기 실패'); }
 // 10. 화면
 const AD = require('fs').readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
-t(/📤 쿠팡 어드민 고칠 것 ' \+ M\.n \+ '건/.test(AD) && /data-upa="/.test(AD) && /api\('adm_schUpAck'/.test(AD), '17 화면: 합친 목록 제목 · 줄마다 [반영했어요]');
+t(/📤 쿠팡 어드민 고칠 것 ' \+ \(M\.n \+ M\.nCk\) \+ '건/.test(AD) && /data-upa="/.test(AD) && /api\('adm_schUpAck'/.test(AD), '17 화면: 합친 목록 제목 · 줄마다 [반영했어요]');
 t(/이 주 쿠팡에 올렸어요<\/button>/.test(AD) && /아직 안 올림 — 이 주 표를 받을 때 같이 들어갑니다/.test(AD), '18 화면: 받은 주 「이 주 쿠팡에 올렸어요」 · 안 올린 주는 단추 없음');
 t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.test(AD) && /cperr/.test(AD) && /data-upv="/.test(AD), '19 예전 🔄 상자는 늘 숨김 · 안 올린 주 회색 · 품앗이 읽기 실패 안내 · 화면 값 같이 보냄');
 { const a0 = AD.indexOf('  function updModel(r) {'), a1 = AD.indexOf('  function updMergedTable(rows, err) {');
