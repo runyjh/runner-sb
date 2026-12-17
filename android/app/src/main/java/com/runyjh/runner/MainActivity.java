@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
             pull = pl;
             pl.addView(web, new android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             pl.setOnChildScrollUpCallback((p, c) -> web == null || web.getScrollY() > 0 || (!pullDown && (!pullOk || pullBad))); // (S760-19) 화면이 내려가 있으면 늘 안 받음 · 손을 댄 순간(pullDown)에는 시작점만 적게 둠
-            pl.setOnRefreshListener(() -> { pullOk = false; if (web != null) web.reload(); pl.postDelayed(() -> pl.setRefreshing(false), 10000); }); // 화면이 다 뜨면(onPageFinished) 바로 끔 · 10초는 만일용
+            pl.setOnRefreshListener(() -> { pullOk = false; pl.removeCallbacks(pullOff); if (page != null && web != null) { send("pull", null); pl.postDelayed(pullOff, 10000); } else pl.setRefreshing(false); }); // (S760-20) 새로고침은 화면(웹)이 함 (쓰던 내용이 있으면 먼저 물어봄) · 다 뜨면(onPageFinished) 또는 그만두면(pullEnd) 돌림표를 끔 · 10초는 만일용
             root.addView(pl, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
         setContentView(root);
@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
                 if (r.isForMainFrame()) v.loadDataWithBaseURL(null, OFFLINE, "text/html", "utf-8", null);
             }
             @Override
-            public void onPageFinished(WebView v, String url) { if (pull != null) pull.setRefreshing(false); } // (S760-19)
+            public void onPageFinished(WebView v, String url) { pullOff.run(); } // (S760-19)
             @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { // 화면이 메모리 부족 등으로 죽으면 앱을 끄지 않고 새로 띄움
                 if (web == v) { if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); web = null; page = null; recreate(); }
@@ -535,17 +535,18 @@ public class MainActivity extends Activity {
     /** 화면에서 온 요청 (맨 위 화면 · 러너 주소만) */
     private androidx.swiperefreshlayout.widget.SwipeRefreshLayout pull; // (S760-18)
     private boolean pullOk, pullDown, pullBad, pullDec; private float pullX, pullY;
+    private final Runnable pullOff = () -> { if (pull != null) { pull.removeCallbacks(this.pullOff); pull.setRefreshing(false); } };
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) { // 손을 댈 때마다 「당겨도 됨」을 지움 (웹이 다시 알려야 함) · 손을 댄 순간에는 당김 시작점만 적게 둠
         int act = ev.getActionMasked();
-        boolean d = act == android.view.MotionEvent.ACTION_DOWN;
-        if (d) { pullOk = false; pullBad = false; pullDec = false; pullDown = true; pullX = ev.getRawX(); pullY = ev.getRawY(); }
-        else if (act == android.view.MotionEvent.ACTION_POINTER_DOWN || ev.getPointerCount() > 1) { pullBad = true; pullOk = false; } // (S760-19) 두 손가락(확대)은 당김이 아님
-        else if (act == android.view.MotionEvent.ACTION_MOVE && !pullDec) { // (S760-19) 처음 움직인 쪽이 옆이면 당김이 아님 (옆으로 넘기는 줄)
-            float dx = Math.abs(ev.getRawX() - pullX), dy = Math.abs(ev.getRawY() - pullY), sl = 8 * getResources().getDisplayMetrics().density;
-            if (dx > sl || dy > sl) { pullDec = true; if (dx > dy) { pullBad = true; pullOk = false; } }
+        boolean d = act == android.view.MotionEvent.ACTION_DOWN, end = act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL;
+        if (d) { pullOk = false; pullDec = false; pullDown = true; pullX = ev.getRawX(); pullY = ev.getRawY(); pullBad = web == null || web.getScrollY() > 0; }
+        else if (!pullDec && (act == android.view.MotionEvent.ACTION_POINTER_DOWN || ev.getPointerCount() > 1)) { pullBad = true; pullOk = false; } // (S760-19) 두 손가락(확대)은 당김이 아님 (이미 당기는 중이면 그대로 둠)
+        else if (act == android.view.MotionEvent.ACTION_MOVE && !pullDec) { // (S760-19 · S760-20) 처음 움직임이 아래쪽이 아니면 당김이 아님 (옆으로 넘기는 줄 · 위로 밀기)
+            float dx = Math.abs(ev.getRawX() - pullX), dy = ev.getRawY() - pullY, sl = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+            if (dx > sl || Math.abs(dy) > sl) { pullDec = true; if (dy <= 0 || dx > dy) { pullBad = true; pullOk = false; } }
         }
-        try { return super.dispatchTouchEvent(ev); } finally { if (d) pullDown = false; }
+        try { return super.dispatchTouchEvent(ev); } finally { if (d) pullDown = false; if (end) pullOk = false; } // 손을 떼면 지움 (늦게 온 알림이 다음 손짓에 쓰이지 않게)
     }
     private void onPage(WebView v, WebMessageCompat msg, boolean main, JavaScriptReplyProxy px) {
         if (!main || v != web || v.getUrl() == null || !allowed(v.getUrl())) return;
@@ -584,6 +585,7 @@ public class MainActivity extends Activity {
                     new Thread(() -> reply(px, id, saveFile(d, n))).start();
                     break;
                 }
+                case "pullEnd": pullOff.run(); break; // (S760-20)
                 case "pull": { // (S760-18 · S760-19) 답은 안 보냄 · 지금 손짓의 것인지 손 댄 자리로 맞춰 봄 (앞 손짓의 늦은 알림은 버림)
                     boolean ok = a != null && a.optBoolean("ok", false) && !pullBad && web != null;
                     if (ok) { int[] lo = new int[2]; web.getLocationOnScreen(lo); float dn = getResources().getDisplayMetrics().density;
