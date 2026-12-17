@@ -33,7 +33,7 @@ public class Updater extends BroadcastReceiver {
     private static volatile Intent pendingAsk = null; // 앱이 뒤에 있을 때 온 「설치」 확인 창 → 다시 앞에 오면 띄움
     private static final long WAIT_BG = 10 * 60 * 1000L;
 
-    private static void free(boolean fail) { BUSY.set(false); if (fail) MainActivity.updateFailed(); }
+    private static void free(boolean fail) { BUSY.set(false); pendingAsk = null; if (fail) MainActivity.updateEvent("updFail"); }
     private static final long MAX = 60L * 1024 * 1024;
 
     /** 「이 앱의 설치 허용」 이 켜져 있나 */
@@ -46,17 +46,17 @@ public class Updater extends BroadcastReceiver {
     }
 
     /** 받아서 설치 시작. 결과: "start" 시작함 · "busy" 이미 하는 중 · "perm" 설치 허용이 꺼짐 · "bad" 주소가 이상함 */
-    static String start(Context ctx, String rel) {
+    static String start(Context ctx, String rel, final boolean wait) { // wait = 묻지 않고 시작한 것 → 앱을 나갔을 때 설치 · 사용자가 「받기」 를 눌렀으면 바로
         final Context c = ctx.getApplicationContext();
         final String url = okUrl(rel);
         if (BuildConfig.ADMIN || url == null) return "bad";
         if (!allowed(c)) return "perm";
         if (BUSY.get() && System.currentTimeMillis() - busyAt > 15 * 60 * 1000L) BUSY.set(false);
         if (!BUSY.compareAndSet(false, true)) return "busy";
-        busyAt = System.currentTimeMillis();
+        busyAt = System.currentTimeMillis(); pendingAsk = null;
         new Thread(() -> {
             boolean handed = false;
-            try { handed = run(c, url); } catch (Throwable e) { handed = false; }
+            try { handed = run(c, url, wait); } catch (Throwable e) { handed = false; }
             if (!handed) free(true); // 설치로 넘겼으면 결과 소식(onReceive)에서 풂 · 실패는 화면에 알림 (화면이 다시 받기 창을 띄움)
         }).start();
         return "start";
@@ -64,7 +64,7 @@ public class Updater extends BroadcastReceiver {
 
     private static long verOf(PackageInfo p) { return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : (long) p.versionCode; } // (S760-23) 8.x 에는 getLongVersionCode 가 없음
 
-    private static boolean run(Context c, String url) throws Exception {
+    private static boolean run(Context c, String url, boolean wait) throws Exception {
         File dir = new File(c.getCacheDir(), "up");
         if (!dir.exists()) dir.mkdirs();
         File f = new File(dir, "update.apk");
@@ -96,9 +96,14 @@ public class Updater extends BroadcastReceiver {
                     s.fsync(os);
                 }
                 // (S760-23) 누르지 않고 설치될 수 있는 폰(12+)은 쓰는 중에 앱이 꺼지지 않게, 앱을 나갔을 때 설치 · 10분 안에 안 나가면 이번에는 그만둠 (다음에 열 때 다시)
-                if (Build.VERSION.SDK_INT >= 31) {
-                    long t0 = System.currentTimeMillis();
-                    while (MainActivity.isFront()) { if (System.currentTimeMillis() - t0 > WAIT_BG) { s.abandon(); BUSY.set(false); return true; } Thread.sleep(1500); }
+                //  (S760-24) 「받기」 를 눌러 시작한 것은 기다리지 않음 · 사진 찍기 · 파일 고르기로 잠깐 나간 것은 나간 것으로 안 침 · 20초 내리 나가 있어야 함
+                if (wait && Build.VERSION.SDK_INT >= 31) {
+                    long t0 = System.currentTimeMillis(), away = 0;
+                    while (away < 20000) {
+                        if (System.currentTimeMillis() - t0 > WAIT_BG) { s.abandon(); BUSY.set(false); MainActivity.updateEvent("updWait"); return true; } // 화면이 「받기」 창을 띄움 (누르면 바로 설치)
+                        Thread.sleep(1500);
+                        away = MainActivity.isAway() ? away + 1500 : 0;
+                    }
                 }
                 Intent cb = new Intent(c, Updater.class).setAction(ACT);
                 PendingIntent pi2 = PendingIntent.getBroadcast(c, id, cb, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
@@ -111,7 +116,8 @@ public class Updater extends BroadcastReceiver {
 
     /** 앱이 다시 앞에 왔을 때: 뒤에 있는 동안 온 「설치」 확인 창을 띄움 */
     static void resumed(Context c) {
-        Intent ask = pendingAsk; pendingAsk = null;
+        Intent ask = pendingAsk;
+        if (ask != null) try { pendingAsk = null; } finally { /* 아래에서 띄움 */ }
         if (ask != null) try { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { free(true); }
     }
 

@@ -311,7 +311,7 @@ public class MainActivity extends Activity {
         if (web != null) web.removeCallbacks(lockHide);
         if (FRONT) lockNeed();
     }
-    @Override protected void onStart() { super.onStart(); lockStale(); }
+    @Override protected void onStart() { super.onStart(); SHOWN = true; lockStale(); }
     /** 잠금 확인 창 (휴대폰에 화면 잠금이 없거나 창을 만들 수 없으면 null) */
     @SuppressWarnings("deprecation")
     private Intent lockIntent() {
@@ -474,7 +474,7 @@ public class MainActivity extends Activity {
                     .setOnCancelListener(d -> oldLater = System.currentTimeMillis() + 86400000L).show();
         } catch (Exception e) { /* 무시 */ }
     }
-    @Override protected void onStop() { super.onStop(); lockBackAt = 0; } // (S765-2) 뒤로 간 뒤 다시 열면 잠금을 다시 물음
+    @Override protected void onStop() { super.onStop(); SHOWN = false; lockBackAt = 0; } // (S765-2) 뒤로 간 뒤 다시 열면 잠금을 다시 물음
     @Override protected void onPause() { super.onPause(); FRONT = false; if (lockTop) lockLeft(); if (sndMp != null) { try { sndMp.release(); } catch (Exception e) { /* 무시 */ } sndMp = null; } }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); if (web != null) web.saveState(o); o.putBoolean("lkOk", lockOk); o.putLong("lkAt", lockAt); }
     @Override protected void onDestroy() {
@@ -487,12 +487,16 @@ public class MainActivity extends Activity {
 
     static boolean isFront() { return FRONT && CUR.get() != null; }
 
-    /** (S760-23) 스스로 업데이트가 실패 · 취소됨 → 화면에 알림 (화면이 다시 받기 창을 띄움 · 그때는 크롬으로) */
-    static void updateFailed() {
+    /** (S760-23 · S760-24) 스스로 업데이트 소식을 화면에: updFail = 실패 · 취소 (화면이 받기 창을 다시 · 크롬으로) · updWait = 쓰는 중이라 미룸 (화면이 받기 창을 띄움) */
+    static void updateEvent(String ev) {
         MainActivity a = CUR.get();
         if (a == null || a.isFinishing()) return;
-        a.runOnUiThread(() -> a.send("updFail", null));
+        a.runOnUiThread(() -> a.send(ev, null));
     }
+
+    /** (S760-24) 앱 화면이 안 보임 (다른 앱 · 홈으로 나감) — 사진 찍기 · 파일 고르기로 나간 것은 아님 */
+    private static volatile boolean SHOWN = false;
+    static boolean isAway() { MainActivity a = CUR.get(); return !SHOWN && !FRONT && (a == null || a.fileCb == null); }
 
     /** 새 토큰 → 화면이 있으면 화면이 서버에 등록 (true) · 없으면 false */
     static boolean tokenChanged() {
@@ -596,7 +600,7 @@ public class MainActivity extends Activity {
                 case "pullEnd": pullOff.run(); break; // (S760-20)
                 case "update": { // (S760-22) 스스로 업데이트: 화면이 새 버전 주소를 줌 · 설치 허용이 꺼져 있으면 ask 일 때만 설정 화면을 엶
                     String u = a == null ? null : a.optString("u", null);
-                    String r = BuildConfig.ADMIN ? "bad" : Updater.start(this, u);
+                    String r = BuildConfig.ADMIN ? "bad" : Updater.start(this, u, a == null || !a.optBoolean("ask", false));
                     if ("perm".equals(r) && a != null && a.optBoolean("ask", false)) openOut(Updater.permIntent(this));
                     reply(px, id, r); break; }
                 case "pull": { // (S760-18 · S760-19) 답은 안 보냄 · 지금 손짓의 것인지 손 댄 자리로 맞춰 봄 (앞 손짓의 늦은 알림은 버림)
