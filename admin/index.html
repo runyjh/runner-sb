@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c72a5246","vat":1797502103708,"upd":"S778 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-95bda21d","vat":1797502217997,"upd":"S778 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -1743,6 +1743,9 @@
   .sg td.c.run7:not(.sel) { background: #fee2e2 !important; box-shadow: inset 0 3px 0 #dc2626; }
   /* (S778) 일~토 한 주 근무 경고 (사람 기준) */
   .sg td.c.wk7:not(.sel) { background: #fee2e2 !important; outline: 2px solid #dc2626; outline-offset: -2px; }
+  .tg-wk { background: #dc2626; color: #fff; font-weight: 800; cursor: pointer; animation: pmChip 1.4s ease-in-out infinite; }
+  #sWk7 { animation: pmChip 1.4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .tg-wk, #sWk7 { animation: none; } }
   .sg td.c .wk-b { position: absolute; top: 1px; right: 2px; z-index: 1; font-size: 10px; line-height: 13px; font-weight: 700; font-style: normal; padding: 0 3px; border-radius: 6px; background: #b91c1c; color: #fff; pointer-events: auto; }
   #sGrid.rk-old .rk-b, #sGrid.rk-old .rk-m { opacity: .35; } #sGrid.rk-old td.c.run7:not(.sel) { background: #fef2f2 !important; }
   .sg td.fx.f3 .rk-w { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 13px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: #fff3e0; color: #c2410c; box-shadow: 0 0 0 1px #fdba74; vertical-align: 1px; }
@@ -15224,9 +15227,14 @@
   const wkDrv = (r) => (r.kind === 'p' ? (r.p && r.p.driverId) || '' : r.d ? r.d.mainId || r.d.id : '');
   function wkPaint() {
     const g = $('#sGrid'); if (!g) return;
-    $$('#sGrid .wk-b').forEach((x) => x.remove()); $$('#sGrid td.wk7').forEach((x) => x.classList.remove('wk7'));
+    $$('#sGrid .wk-b, #sGrid .tg-wk').forEach((x) => x.remove()); $$('#sGrid td.wk7').forEach((x) => x.classList.remove('wk7'));
     if (!WK.d || !WK.d.items.length) return;
-    const hit = new Map(); WK.d.items.forEach((x) => x.hit.forEach((dt) => hit.set(x.driverId + '|' + dt, x)));
+    const hit = new Map(), byDt = new Map(); WK.d.items.forEach((x) => x.hit.forEach((dt) => { hit.set(x.driverId + '|' + dt, x); if (!byDt.has(dt)) byDt.set(dt, []); byDt.get(dt).push(x); }));
+    // (S778-2) 품앗이 모집(🤝)처럼 날짜 머리에 한눈에: 그날 한 주 한도를 넘는 사람 수 · 누르면 그 칸으로
+    byDt.forEach((L, dt) => {
+      const th = $('#sGrid th.dc[data-col="' + SD.dates.indexOf(dt) + '"]'); if (!th) return;
+      th.insertAdjacentHTML('beforeend', '<i class="tg-wk" data-wkdt="' + esc(dt) + '" title="' + esc('일~토 한 주 ' + (WK.d.warn - 1) + '일 넘게 근무 — 누르면 그 칸으로\n' + L.map(wkTip).join('\n')) + '">⚠ 주' + WK.d.warn + '일 ' + L.length + '</i>');
+    });
     $$('#sGrid td.c[data-r][data-c]').forEach((td) => {
       const r = srows[+td.dataset.r], dt = SD.dates[+td.dataset.c]; if (!r || !dt || (r.kind !== 'd' && r.kind !== 'p')) return;
       const x = hit.get(wkDrv(r) + '|' + dt); if (!x || !String(sget(r.row, dt) || '').trim()) return;
@@ -15253,6 +15261,7 @@
     toast(wkTip(x));
   }
   document.addEventListener('click', (e) => {
+    const tg = e.target.closest('#sGrid .tg-wk'); if (tg) { e.stopPropagation(); const L = ((WK.d && WK.d.items) || []).filter((x) => x.hit.indexOf(tg.dataset.wkdt) >= 0); if (L.length) wkFlash(L[(WK.i++) % L.length]); return; }
     const bt = e.target.closest('#sWk7'); if (!bt) return;
     if (bt.dataset.err) return wkLoad();
     const L = (WK.d && WK.d.items) || []; if (!L.length) return;
