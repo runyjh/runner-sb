@@ -150,6 +150,16 @@ const ap0 = alerts('P', 'apply');
 r = call('api_pmApplyMany', [T.X, [ja, jb], '']);
 rep(r.ok && r.mine === 1 && !r.confirmed && job(ja).acceptedId === D.X && job(jb).status === '모집 중' && alerts('P', 'apply') - ap0 === 1, '9e', '선착순 코드만 바로 확정 · 나머지는 지원 (' + JSON.stringify(r) + ')');
 
+// 9f (S777-3) 마감 뒤 기다리던 본인이 다시 누르면 「이미 확정」이 아니라 내 확정으로
+const DY = '2026-12-05'; call('adm_schSave', [tok, [{ row: D.P, date: DY, value: '527AB', old: '' }, { row: D.Y, date: DY, value: '휴무', old: '' }]]);
+clock('2026-11-22T10:00:00'); const k12 = give(DY, '둘 다'); call('api_pmApply', [T.Y, k12, '']);
+clock('2026-12-04T18:02:00'); r = call('api_pmApply', [T.Y, k12, '']);
+rep(r.ok && r.confirmed === true && job(k12).acceptedId === D.Y, '9f', '기다리던 본인이 다시 지원 → 내 확정으로 안내 (' + JSON.stringify(r) + ')');
+// 9g (S777-3) 묶음 확인이 먼저: 다른 카드 코드를 섞으면 아무것도 확정하지 않고 막힘
+r = call('api_pmApplyMany', [T.Z, [k12, j1], '']);
+rep(r.ok === false && /같은 일감 카드/.test(r.msg || ''), '9g', '다른 카드 섞으면 먼저 막힘 (' + (r.msg || '') + ')');
+clock('2026-11-20T10:00:00');
+
 // 10 사무실 설정: 끄면 모두 「내가 골라서」 · 화면 숨김
 const cfg0 = call('adm_pmCfg', [tok]);
 rep(cfg0.ok && cfg0.cfg.pickOn === true && cfg0.cfg.pickCut === '18:00', '10a', '설정 읽기 pickOn · pickCut');

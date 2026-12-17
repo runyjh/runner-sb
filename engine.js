@@ -18078,7 +18078,7 @@ function pmCard_(j, me, apps, today) {
     taker: j.status === PST.DONE ? str_(j.accepted) : '', // (S202) 수행하는 기사 이름 (배차 확정 카드 · 정보 창)
     work: '', workAdd: '', // (S183) 다른 캠프 출근 → 신청 불가 · (S197) 같은 캠프 출근 → 추가 물량으로 신청 (경고)
     offerToMe: j.offerToId === me && !!my && my.status === PAST.OFFER, offerTo: mine && j.offerToId ? j.offerTo : '', offered: j.offerToId === me,
-    pick: pmPickOf_(j), pickAt: pmPickOf_(j) === PM_PICK.BOTH ? pmPickAtText_(j) : '', fast: !j.byOffice && pmPickAuto_(j) // (S777) 기사 일감 확정 방법 · fast = 지금 지원하면 바로 확정 (같은 캠프 출근일의 추가 물량은 빼고 · workAdd)
+    pick: pmPickOf_(j), pickAt: pmPickOf_(j) === PM_PICK.BOTH && j.status === PST.OPEN ? pmPickAtText_(j) : '', fast: !j.byOffice && j.status === PST.OPEN && pmPickAuto_(j) /* (S777-3) 모집 중일 때만 */ // (S777) 기사 일감 확정 방법 · fast = 지금 지원하면 바로 확정 (같은 캠프 출근일의 추가 물량은 빼고 · workAdd)
   };
   if (!mine && (j.status === PST.OPEN || j.status === PST.TALK) && !pmPast_(j, today)) { const w = pmWorkOf_(me, j); card.work = w.block; card.workAdd = w.add; }
   return card;
@@ -18553,7 +18553,7 @@ function api_pmSave(token, job) {
     f.desc = t(job.desc, 3000, '상세 설명');
     f.secret = t(job.secret, 1500, '비공개 정보');
     if (job.pick !== undefined && !ext && pmPickOn_()) f.pick = pmPickNorm_(job.pick); // (S777) 확정 방법 (내가 골라서 / 선착순 / 둘 다) · (S777-2) 설정이 꺼져 있으면 있던 값 그대로
-    let pickRun = false; // (S777) 고친 뒤 바로 자동 확정할 일감인가 (잠금을 놓은 뒤)
+    let pickRun = false, pickOk = false; // (S777) 고친 뒤 바로 자동 확정할 일감인가 (잠금을 놓은 뒤)
     // 단가가 평소 단가보다 낮으면 먼저 확인받는다 (okLow 로 다시 보내면 그대로 등록)
     if (f.price < PM_MIN) fail_(pmBelowMinMsg_(f.price)); // (S745-6) 1,000원보다 낮게는 못 올림 (러너 결정 12-16 · 높게는 자유)
     if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (!ext && f.price < pmBase_()) low = '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(f.price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' + (low ? '\n' + low : ''); if (low) return { ok: false, code: 'LOW', msg: low }; } // (S169) 내부용은 1,100원 아래도 확인
@@ -18598,6 +18598,7 @@ function api_pmSave(token, job) {
         oapps.forEach(function (a) { if (pmActiveApp_(a)) out.push(pmA_(a.driverId, a.name, Object.assign({}, o, f), 'edit')); });
         pmAlertAdd_(out);
         pmTouch_();
+        pickOk = true; // (S777-3) 끝까지 저장됐을 때만 자동 확정
         return { ok: true, id: o.id };
       }
       const id = uniqId_('J');
@@ -18626,11 +18627,12 @@ function api_pmSave(token, job) {
         try { pmNewJobAlerts_(row, u.info.name, [u.id]).forEach(function (a) { out.push(a); }); pmAlertAdd_(out); } catch (e) { errLog_('서버 오류', 'pmNewJobAlerts_', '새 일감 알림 실패: ' + String(e && e.message || e)); }
       }
       pmTouch_();
+      pickOk = true; // (S777-3) 끝까지 저장됐을 때만 자동 확정
       return { ok: true, id: id, offered: tgt ? tgt.name : '' };
     } finally {
       lock.releaseLock();
       pmAfter_(out);
-      if (pickRun && job.id) { try { pmPickFirst_(String(job.id)); } catch (e) { console.log('기사 일감 자동 확정 실패 ' + job.id + ': ' + (e && e.message)); } } // (S777) 선착순으로 바꿨고 기다리던 지원이 있으면 먼저 지원한 기사로
+      if (pickRun && pickOk && job.id) { try { pmPickFirst_(String(job.id)); } catch (e) { console.log('기사 일감 자동 확정 실패 ' + job.id + ': ' + (e && e.message)); } } // (S777) 선착순으로 바꿨고 기다리던 지원이 있으면 먼저 지원한 기사로
     }
   });
 }
@@ -18793,7 +18795,9 @@ function api_pmApply(token, id, memo) {
     lock.waitLock(20000);
     try {
       // (S777-2) 마감 지난 「둘 다」 · 선착순 일감에 먼저 기다리던 기사가 있으면 그 기사부터 확정한 뒤에 지원을 받음 (뒤에 온 지원이 먼저 확정되거나, 미선정인데 「확정」으로 안내되지 않게)
-      { const j1 = pmJobById_(id); if (!j1.byOffice && j1.status === PST.OPEN && pmPickAuto_(j1, nowText_()) && pmPickFirst_(j1.id)) return { ok: false, code: 'TAKEN', msg: '방금 먼저 지원해 기다리던 기사님으로 배차가 확정되었습니다.' }; }
+      { const j1 = pmJobById_(id); const g1 = !j1.byOffice && j1.status === PST.OPEN && pmPickAuto_(j1, nowText_()) ? pmPickFirst_(j1.id) : null;
+        if (g1 && g1.driverId === String(u.id)) return { ok: true, confirmed: true }; // (S777-3) 기다리던 사람이 나 (다시 누름)
+        if (g1) return { ok: false, code: 'TAKEN', msg: '방금 먼저 지원해 기다리던 기사님으로 배차가 확정되었습니다.' }; }
       const j = pmJobById_(id), today = todayText_();
       const apps = readAll_(SH.PAPP);
       const why = pmCanApply_(j, u.id, apps, today);
@@ -18805,7 +18809,7 @@ function api_pmApply(token, id, memo) {
       // (S777) 기사 일감도 맡긴 기사가 「선착순」(또는 「둘 다」 마감 지남)을 골랐으면 바로 확정 — 먼저 지원해 기다리던 기사가 있으면 그 기사가 먼저 (pmPickFirst_)
       if (!j.byOffice && pmPickAuto_(j, now) && pmPickCand_({ jobId: j.id, status: PAST.APPLY, driverId: u.id }, j)) {
         const got = pmPickFirst_(j.id);
-        if (got && got.driverId === u.id) return { ok: true, confirmed: true };
+        if (got && got.driverId === String(u.id)) return { ok: true, confirmed: true };
         if (got) return { ok: true, taken: true }; // (S777-2) 다른 기사로 확정 (내 지원은 미선정)
       }
       if (j.byOffice && !pmWorkOf_(u.id, j).add) { // (S234) 같은 캠프에 출근하는 날(추가 물량)은 여러 건 지원(S197)과 같게 바로 확정하지 않고 사무실이 고름
@@ -18855,7 +18859,8 @@ function api_pmApplyMany(token, ids, memo) {
     lock.waitLock(20000);
     try {
       { // (S777-2) 마감 지난 「둘 다」 · 선착순 코드에 먼저 기다리던 기사가 있으면 그 기사부터 확정 → 그 코드가 닫혔으면 다시 고르게
-        const took = ids.map(pmJobById_).filter(function (j) { return !j.byOffice && j.status === PST.OPEN && pmPickAuto_(j, nowText_()) && pmPickFirst_(j.id); });
+        const js0 = ids.map(pmJobById_); if (js0.some(function (j) { return pmGrpKey_(j) !== pmGrpKey_(js0[0]); })) fail_('같은 일감 카드의 코드만 한 번에 지원할 수 있습니다.'); // (S777-3) 묶음 확인을 먼저
+        const took = js0.filter(function (j) { if (j.byOffice || j.status !== PST.OPEN || !pmPickAuto_(j, nowText_())) return false; const g = pmPickFirst_(j.id); return g && g.driverId !== String(u.id); });
         if (took.length) return { ok: false, code: 'TAKEN', msg: pmCodesLabel_(took) + ' 코드는 방금 먼저 지원해 기다리던 기사님으로 배차가 확정되었습니다. 목록을 다시 보고 골라 주세요.' };
       }
       const today = todayText_(), jobs = ids.map(pmJobById_), j0 = jobs[0];
@@ -18869,13 +18874,13 @@ function api_pmApplyMany(token, ids, memo) {
       if (!j0.byOffice) { // (S777) 선착순 기사 일감: 코드마다 먼저 지원한 기사로 · (S777-2) 코드마다 따로 (확정 안 된 코드만 맡긴 기사에게 「지원」 알림)
         wait = made.filter(function (m) {
           if (!pmPickAuto_(m.j, now) || !pmPickCand_({ jobId: m.j.id, status: PAST.APPLY, driverId: u.id }, m.j)) return true;
-          const g = pmPickFirst_(m.j.id); if (g && g.driverId === u.id) mine++;
+          const g = pmPickFirst_(m.j.id); if (g && g.driverId === String(u.id)) mine++;
           return !g;
         });
         if (!wait.length) return mine === made.length ? { ok: true, confirmed: true, count: made.length } : { ok: true, count: made.length, mine: mine, taken: made.length - mine };
       }
       if (j0.byOffice && !made.some(function (m) { return pmWorkOf_(u.id, m.j).add; })) { made.forEach(function (m) { pmDecide_('', m.j.id, m.appId, 'accept', u.info.name); }); return { ok: true, confirmed: true, count: made.length }; }
-      out.push(pmA_(j0.posterId, j0.poster, Object.assign({}, j0, { route: pmCodesLabel_(wait.map(function (m) { return m.j; })) }), 'apply', u.info.name));
+      out.push(pmA_(j0.posterId, j0.poster, Object.assign({}, wait[0].j, { route: pmCodesLabel_(wait.map(function (m) { return m.j; })) }), 'apply', u.info.name)); // (S777-3) 알림은 아직 기다리는 코드로
       pmAlertAdd_(out);
       pmTouch_();
       return { ok: true, count: made.length, mine: mine, taken: made.length - wait.length - mine }; // (S777-2) mine = 바로 확정된 내 코드 수
@@ -20870,7 +20875,7 @@ function pmPickFirst_(jobId) {
       try { pmDecide_('', j.id, cand[i].id, 'accept', cand[i].name, sink); } catch (e) { if (e && e.userMsg) { console.log('기사 일감 자동 확정 건너뜀 ' + j.id + ' ' + cand[i].id + ': ' + e.userMsg); continue; } throw e; }
       done = { id: cand[i].id, driverId: String(cand[i].driverId), name: cand[i].name };
       // 「둘 다」 마감 전에 기다리던 지원을 마감으로 확정 → 맡긴 기사에게 「마감까지 안 골라 자동 확정」 알림 (마감 뒤 지원하자마자 확정 = autoOk 그대로)
-      const late = both && str_(cand[i].createdAt) < at;
+      const late = both && !!str_(cand[i].createdAt) && str_(cand[i].createdAt) < at;
       sink.forEach(function (a) { out.push(late && a.kind === 'autoOk' ? pmA_(j.posterId, j.poster, j, 'pickAuto', cand[i].name) : a); });
       break;
     }
