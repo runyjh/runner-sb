@@ -19103,9 +19103,9 @@ function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러 
   const cs = M.camps, c = cs.filter(function (x) { return x.id === j.campId; })[0];
   const camp = rpfCamp_(c ? c.name : j.camp); if (!camp) return null;
   const pc = c && str_(c.parent) ? cs.filter(function (x) { return x.id === str_(c.parent); })[0] : null, pcamp = pc ? rpfCamp_(pc.name) : ''; // 서브캠프(F_삼성1)에 자료가 없으면 상위 캠프(서초1)
-  const key = 'pmrs2:' + M.ver + ':' + (pOn ? 1 : 0) + (fOn ? 1 : 0) + ':' + set.th1 + '/' + set.th2 + ':' + camp + ':' + units.join(','); // (S790-2) 기준 % 도 열쇠에 (가중요인 · 개명 저장은 rpfBump_ 로 버전이 바뀜)
+  const key = 'pmrs2:' + M.ver + ':' + (pOn ? 1 : 0) + (fOn ? 1 : 0) + ':' + set.th1 + '/' + set.th2 + ':' + camp + '>' + pcamp + ':' + units.join(','); // (S790-2) 기준 % 도 열쇠에 (가중요인 · 개명 저장은 rpfBump_ 로 버전이 바뀜)
   if (M.res[key]) return M.res[key];
-  const hit = M.ck.get(key); if (hit) { try { return (M.res[key] = JSON.parse(hit)); } catch (e) { /* 다시 */ } }
+  let hit = null; try { hit = M.ck.get(key); } catch (e) { hit = null; } if (hit) { try { return (M.res[key] = JSON.parse(hit)); } catch (e) { /* 다시 */ } }
   let edges = M.edges; if (!edges) { try { edges = rlnEdges_(); } catch (e) { edges = []; } M.edges = edges; }
   const idx = function (rows) { const m = {}; rows.forEach(function (r) { (m[r.camp + '|' + r.code] = m[r.camp + '|' + r.code] || []).push(r); }); return m; };
   const keysOf = function (code) { // 이 캠프 → 상위 캠프 순, 개명 · 이관 전 코드까지
@@ -19122,7 +19122,7 @@ function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러 
   if (pOn) {
     pm = M.pIdx || (M.pIdx = idx((M.perf || (M.perf = rpfAll_())).filter(function (r) { return /^\d{4}-W\d{2}$/.test(str_(r.week)); })));
     // (S790-2) 최근 4주 = 이 일감 노선들에 자료가 있는 주 (다른 캠프가 새 주차를 먼저 올려도 이 노선 최신 주가 빈칸이 되지 않게)
-    const ws = {}; kk.forEach(function (keys) { rowsOf(pm, keys).forEach(function (r) { ws[r.week] = 1; }); });
+    const ws = {}; kk.forEach(function (keys) { rowsOf(pm, keys).forEach(function (r) { ws[str_(r.week)] = 1; }); });
     weeks = Object.keys(ws).sort().slice(-4);
     out.wks = weeks.map(function (w) { return 'WK' + Number(w.slice(6)); });
   }
@@ -19136,7 +19136,7 @@ function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러 
   out.rows = units.map(function (code, i) {
     const keys = kk[i], r = { code: code, perf: null, fb: null };
     if (pOn) {
-      const ps = weeks.map(function (w) { const x = first(pm, keys, function (o) { return o.week === w; }); return x ? { wk: x.wk, perf: num(x.perf), grade: x.grade ? Number(x.grade) : null, improve: x.improve === 'Y' } : null; });
+      const ps = weeks.map(function (w) { const x = first(pm, keys, function (o) { return str_(o.week) === w; }); return x ? { wk: x.wk, perf: num(x.perf), grade: x.grade ? Number(x.grade) : null, improve: x.improve === 'Y' } : null; });
       if (ps.some(Boolean)) r.perf = ps;
     }
     if (fOn && lp) { const x = first(cum, keys, function (o) { return str_(o.period) === lp; }); if (x) { r.fb = { f1pct: num(x.f1pct), f1: str_(x.f1), f2pct: num(x.f2pct), f2: str_(x.f2) }; if (str_(x.to) > cumTo) cumTo = str_(x.to); } }
