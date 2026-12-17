@@ -1,8 +1,8 @@
 // (S776) 휴대폰 관리자 화면 점검기: 폰 폭 × 글씨 배율(폰 「글자 크기」 흉내)에서 창 · 화면 밖으로 나가거나 잘리는 곳 찾기
-//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: node sbtest/ts776-browser.js [너비=360] · SCALES=1,1.3,1.5 · SHOTS=<폴더>
-//  배율 1.5 까지 0곳이어야 통과 (2배는 참고로만)
+//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: node sbtest/ts776-browser.js [너비=360] · SCALES=1,1.3,1.5,2 · SHOTS=<폴더>
+//  배율 2 까지 0곳이어야 통과
 const { chromium } = require('playwright'); const fs = require('fs');
-const W = +process.argv[2] || 360, SCALES = (process.env.SCALES || '1,1.3,1.5').split(',').map(Number);
+const W = +process.argv[2] || 360, SCALES = (process.env.SCALES || '1,1.3,1.5,2').split(',').map(Number);
 const scale = (k) => {
   document.querySelectorAll('[data-fz0]').forEach((e) => { e.style.fontSize = e.dataset.fz1 || ''; delete e.dataset.fz0; delete e.dataset.fz1; });
   if (window.dispatchEvent) window.dispatchEvent(new Event('resize'));
@@ -70,7 +70,7 @@ const scanA = () => {
   console.log('errs', errs.slice(0, 3));
   console.log('요약: 너비 ' + W + ' · 보통 글씨 ' + all.filter((x) => x[1] === 1).length + '곳 · 전체 ' + all.length + '곳');
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(all));
-  const bad = all.filter((x) => x[1] > 0 && x[1] <= 1.5);
-  console.log((bad.length ? 'FAIL' : 'OK  ') + ' 배율 1.5 까지 잘림 ' + bad.length + '곳');
+  const bad = all.filter((x) => x[1] > 0 && x[1] <= 2);
+  console.log((bad.length ? 'FAIL' : 'OK  ') + ' 배율 2 까지 잘림 ' + bad.length + '곳');
   if (bad.length) process.exitCode = 1;
 })();

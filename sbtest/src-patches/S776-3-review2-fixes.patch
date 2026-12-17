@@ -1,0 +1,41 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e321dab..a34c3f6 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2543,6 +2543,7 @@
+   html.m .ce-per input { width: auto; min-width: 0; flex: 1 1 9em; max-width: 100%; }
+   html.m .ce-lks .ce-lb { max-width: 100%; white-space: normal; text-align: left; }
+   html.m .modal .m-actions { flex-wrap: wrap; } html.m .modal .m-actions > .btn { max-width: 100%; white-space: normal; } /* 창 아래 단추가 길면 두 줄로 (왼쪽 단추가 창 밖으로 밀리던 것) */
++  html.m .d-head > * { min-width: 0; overflow-wrap: anywhere; } html.m .d-head { flex-wrap: wrap; } html.m #dClose { flex-shrink: 0; margin-left: auto; } /* 기사 정보 창: 이름이 길거나 글씨가 커도 닫기(×)가 화면 안에 */
+   html.m .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; } /* 직원급여 표: 화면 전체를 밀지 않고 표만 옆으로 */
+   html.m .al-tabs { flex-wrap: wrap; overflow: visible; } /* 앱확인 탭: 오른쪽 탭이 화면 밖에 숨지 않게 두 줄로 */
+   html.m #paRows b { overflow-wrap: anywhere; white-space: normal; }
+@@ -22275,7 +22276,7 @@
+     try {
+       const de = document.documentElement, iw = de.clientWidth; if (!iw) return;
+       if (MFG.w !== iw || MFG.reset || !isM) { MFG.w = iw; MFG.reset = false; MFG.any = false; document.querySelectorAll('[data-mfg]').forEach((e) => { e.style.fontSize = e.dataset.mfg === '-' ? '' : e.dataset.mfg; if (e.dataset.mfgw) { e.style.whiteSpace = ''; e.style.minWidth = ''; e.style.overflowWrap = ''; delete e.dataset.mfgw; } delete e.dataset.mfg; delete e.dataset.mfgf; }); }
+-      const inX = (e, stop) => { for (let p = e.parentElement; p && p !== stop && p !== document.body; p = p.parentElement) { if (p.tagName === 'TABLE' || /auto|scroll/.test(getComputedStyle(p).overflowX)) return true; } return false; }; // 창 자신(stop)이 아닌 굴림 칸 · 표 안은 일부러 넘친 것
++      const inX = (e, stop) => { for (let p = e.parentElement; p && p !== stop && p !== document.body; p = p.parentElement) { if (p.tagName === 'TABLE' || p.matches('.table-wrap, .tbl-wrap, .al-tabs, [class*="table"]') || (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.querySelector(':scope > table'))) return true; } return false; }; // 표 · 표를 담은 가로 굴림 칸 · 가로 탭 줄 안은 일부러 넘친 것 (세로 굴림 칸은 overflow-x 계산값도 auto 라 따로 보지 않음)
+       if (!isM) return; // PC 화면으로 바꾸면 줄였던 글씨만 되돌리고 끝
+       const wide = Math.max(de.scrollWidth, document.body.scrollWidth) > iw + 1; // 화면이 옆으로 넘칠 때만 화면 전체를 봄 (평소엔 떠 있는 창만 · 넘친 창만)
+       const roots = [...document.querySelectorAll('.modal:not(.hidden) .m-box' + (wide ? ', main [id^="view-"]:not(.hidden), #mMore:not(.hidden)' : ''))].filter((x) => !x.matches('.m-box') || x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > iw + 1);
+@@ -22284,8 +22285,8 @@
+         const rr = root.getBoundingClientRect(); if (!rr.width) continue;
+         const rs = getComputedStyle(root), edge = Math.min(iw, root.matches('.m-box') ? rr.right - (parseFloat(rs.borderRightWidth) || 0) : iw);
+         for (const e of root.querySelectorAll('button, a, label, select, .btn, .chip, .tag, b, span, em, strong, small, h2, h3, h4, p, div')) {
+-          if (n > 40 || ++seen > 2500) break; // 한 번에 보는 칸 · 고치는 칸 수 제한 (긴 목록에서 버벅이지 않게)
+-          if (!e.getClientRects().length) continue;
++          if (n > 40) break; // 한 번에 고치는 칸 수 제한
++          if (!e.getClientRects().length) continue; if (++seen > 2500) break; // 보이는 칸만 셈 (긴 목록에서 버벅이지 않게)
+           const r = e.getBoundingClientRect(); if (!r.width || r.right <= edge + 1) continue;
+           if (e.querySelector('button, a, label, select, input, textarea, table, img, canvas, svg') || inX(e, root)) continue; // 글자만 든 가장 안쪽 칸만
+           if (e.parentElement && e.parentElement.closest('[data-mfg]')) continue; // 바깥 칸을 이미 줄였으면 안쪽은 또 줄이지 않음 (이중으로 작아지지 않게)
+@@ -22304,7 +22305,7 @@
+   try {
+     { // 휴대폰 화면(html.m)일 때만 일함 · 나중에 PC 화면으로 바꾸면 되돌림
+       new MutationObserver((L) => { if (MFG.busy) return; if (L.some((m) => m.target.classList && m.target.classList.contains('modal'))) MFG.reset = true; mfgSoon(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); // 창을 열고 닫을 때는 처음 글씨로 되돌린 뒤 다시 잼
+-      new MutationObserver(() => { MFG.reset = true; mfgSoon(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] }); // 설정 › 글자 크기를 바꾸면 처음부터 다시
++      new MutationObserver(() => { MFG.reset = true; mfgSoon(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); // 설정 › 글자 크기를 바꾸면 처음부터 다시
+       window.addEventListener('resize', mfgSoon); window.addEventListener('orientationchange', mfgSoon);
+       if (document.fonts && document.fonts.ready) document.fonts.ready.then(mfgSoon);
+       mfgSoon();
