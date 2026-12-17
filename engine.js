@@ -9995,7 +9995,7 @@ function upsExpGet_() {
 }
 /** (S782-11) 줄 [반영했어요]용: 깨진 기록이면 { bad: true } (마감 지난 줄만 남아 다시 내보낼 수 없을 때도 확인받고 반영할 수 있게) */
 function upsExpGetSoft_() { try { return upsExpGet_(); } catch (e) { if (e && /내보낸 기록을 읽지 못했습니다/.test(String(e.userMsg || e.message || e))) return { bad: true, id: 'BAD', chk: {} }; throw e; } }
-function upsExpNowId_() { try { const r = upsExpGetSoft_(); return r ? str_(r.id) : ''; } catch (e) { return ''; } }
+function upsExpNowId_() { try { const r = upsExpGetSoft_(); return r ? str_(r.id) : ''; } catch (e) { return null; } } // (S782-14) 읽기 오류면 null (화면은 id 를 그대로 둠)
 /** (S782-12) 깨진 기록을 지우지 않고 「맞지 않음」 기록으로 바꿈 (남은 줄은 다시 내보낼 때까지 [모두 반영했어요] 막힘) */
 function upsExpStale_(who) { upsExpPut_({ id: 'E' + Utilities.getUuid().replace(/-/g, '').slice(0, 12), ms: new Date().getTime(), at: nowText_(), by: str_(who || '').slice(0, 20), chk: {}, cp: [], stale: true, fromBad: true }); }
 /** UTF-8 바이트 수 */
@@ -10103,7 +10103,7 @@ function adm_schUpAck(token, p) {
       if (!out.diffs.length) upsExpPut_(null);
       else {
         if (c && Array.isArray(rec.cp)) rec.cp = rec.cp.filter(function (id) { return !cs[str_(id)]; });
-        if (!rec.stale && !Object.keys(rec.chk).length) upsExpPut_(null); else upsExpPut_(rec); // (S782-13) 내보낸 줄이 다 정리되면 기록도 끝
+        if (!rec.fromBad && n === nk && !Object.keys(rec.chk).length) upsExpPut_(null); else upsExpPut_(rec); // (S782-14) 다 반영됐을 때만 · 깨졌던 기록은 다시 내보낼 때까지 // (S782-13) 내보낸 줄이 다 정리되면 기록도 끝
       }
     }
     out.expNow = upsExpNowId_();
@@ -10190,13 +10190,13 @@ function adm_schUpMark(token, p) {
     if (how !== '반영 확인') {
       const r0 = upsExpGetSoft_();
       if (r0 && r0.bad) upsExpStale_(who);
-      else if (r0) { Object.keys(r0.chk).forEach(function (lk) { const dt = lk.slice(0, 10); if (adds.some(function (x) { return dt >= x.target && dt <= x.to; })) delete r0.chk[lk]; }); if (!r0.stale && !Object.keys(r0.chk).length) upsExpPut_(null); else upsExpPut_(r0); }
+      else if (r0) { Object.keys(r0.chk).forEach(function (lk) { const dt = lk.slice(0, 10); if (adds.some(function (x) { return dt >= x.target && dt <= x.to; })) delete r0.chk[lk]; }); upsExpPut_(r0); } // (S782-14) 지우기는 저장 뒤에
     }
     upsSave_(adds);
     if (how === '반영 확인') upsExpPut_(null); // (S782-9) 다 반영 → 내보낸 기록 지움
     logAdmin_(a, '어드민 업로드 기록', how, adds.map(function (x) { return x.target + ' ~ ' + x.to + ' · ' + x.n + '줄'; }).join(' / ') + (cpDone ? ' · 품앗이 수정 ' + cpDone + '건 반영 완료' : ''));
     const out = upsDiff_(); out.cpDone = cpDone;
-    if (how !== '반영 확인' && !out.diffs.length) { try { upsExpPut_(null); } catch (e) { softFail_('내보낸 기록 지우기', e); } }
+    if (how !== '반영 확인') { try { const r1 = upsExpGetSoft_(); if (r1 && (!out.diffs.length || (!r1.bad && !r1.fromBad && !Object.keys(r1.chk).length))) upsExpPut_(null); } catch (e) { softFail_('내보낸 기록 지우기', e); } } // (S782-14) 저장 뒤: 바뀐 줄이 없거나 내보낸 줄이 다 정리되면 지움
     out.expNow = upsExpNowId_(); // 바뀐 줄이 없어지면 기록도 지움 (실패해도 할 일 없음 · 다음 반영 때 다시)
     return out;
   });
