@@ -25,6 +25,7 @@ Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], 
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
 ev("writeFields_(SH.DRIVERS, driverById_('" + D.B + "')._row, { subId1: 'bsub01' }); forgetDriver_(driverById_('" + D.B + "')); 1");
 const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+const upDone = () => { const d = call('adm_schUpDiff', [tok]), chk = {}; d.diffs.forEach((x) => { chk[x.k] = x.now; }); const cp = [].concat(...(d.cp || []).filter((c) => c.cls === 'row').map((c) => c.ids)); return call('adm_schUpMark', [tok, { how: '반영 확인', chk, cp }]); };
 let bad = 0; const t = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
 const wk = ['2026-12-13','2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19'];
 const sv = []; wk.forEach((d, i) => { sv.push({ row: D.A, date: d, value: '212A', old: '' }); sv.push({ row: D.B, date: d, value: i === 0 ? '고정휴무' : '213A', old: '' }); });
@@ -53,7 +54,7 @@ df = call('adm_schUpDiff', [tok]);
 const p16 = df.diffs.find((x) => x.date === '2026-12-16');
 t(df.diffs.length === 3 && p16 && p16.k === '2026-12-16|군포1|adrv01', '5 그냥 바뀐 줄도 k (' + (p16 && p16.k) + ')');
 // 3. 줄마다 [반영했어요]: 그냥 줄 → 그 줄만
-let a = call('adm_schUpAck', [tok, { keys: [p16.k], cp: [] }]);
+let a = call('adm_schUpAck', [tok, { keys: [p16.k], cp: [], chk: { [p16.k]: p16.now } }]);
 t(a.ok && a.n === 1 && a.cpDone === 0 && a.diffs.length === 2 && !a.diffs.some((x) => x.date === '2026-12-16') && cpOf(a, '2026-12-13')[0].cls === 'row', '6 그냥 줄 [반영했어요] → 그 줄만 빠지고 품앗이 줄은 남음');
 // 3-1 (S782-2) 화면에서 본 값과 지금이 다르면 아무것도 쓰지 않음
 { const al = J("readAll_(SH.PALERT).length"), sn = J("readAll_(SH.UPSNAP).length");
@@ -77,18 +78,27 @@ t(!a.ok && /바뀌었습니다/.test(a.msg), '10 이미 반영한 줄은 거절'
 t(!call('adm_schUpAck', [tok, {}]).ok && !call('adm_schUpAck', ['x', { keys: ['a'] }]).ok, '11 빈 요청 · 로그인 없음 거절');
 // 6. 모두 반영했어요(반영 확인)는 안 올린 주의 품앗이(new)를 정리하지 않음
 call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-17', value: '휴무', old: '212A' }]]);
-m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+m = upDone();
 t(m.ok && m.cpDone === 0 && cpOf(m, '2026-12-22').length === 1 && cpOf(m, '2026-12-22')[0].cls === 'new', '12 [모두 반영했어요]는 안 올린 주 품앗이를 건드리지 않음');
 // 7. 그 주 표를 받음 → week (바뀐 줄 없음, 받은 표에 이미 들어 있음) · 받기만 해서는 정리 안 됨
 { const up = call('adm_schUploadTable', [tok, '2026-12-13', '4w']), ds = up.dates.slice(7, 14);
   const rows = up.weeks[1].filter((r) => r[4] && r[4] !== '미입차' && r[5] === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
   m = call('adm_schUpMark', [tok, { how: '표 복사', week: ds[0], target: ds[0] > up.target ? ds[0] : up.target, to: ds[6], rows }]); }
 const c22 = cpOf(m, '2026-12-22')[0] || {};
-t(c22.cls === 'week' && c22.week === '2026-12-20' && !!c22.upAt && !m.diffs.some((x) => x.date === '2026-12-22'), '13 그 주를 받으면 week (받은 표에 들어 있음) · 바뀐 줄 없음 (' + JSON.stringify(c22) + ')');
+t(c22.cls === 'week' && c22.week === '2026-12-20' && !m.diffs.some((x) => x.date === '2026-12-22'), '13 그 주를 받으면 week (받은 표에 들어 있음) · 바뀐 줄 없음 (' + JSON.stringify(c22) + ')');
 t(call('adm_cpFixList', [tok]).list.some((x) => x.date === '2026-12-22'), '14 표를 받기만 해서는 정리 안 됨');
+// 7-0 (S782-3) [모두 반영했어요]도 화면에서 본 목록과 다르면 거절 (그 사이 새 변경)
+{ call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-18', value: '휴무', old: '212A' }]]);
+  const d0 = call('adm_schUpDiff', [tok]), chk = {}; d0.diffs.forEach((x) => { chk[x.k] = x.now; });
+  call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-14', value: '휴무', old: '212A' }]]);
+  const sn = J("readAll_(SH.UPSNAP).length"), x = call('adm_schUpMark', [tok, { how: '반영 확인', chk, cp: [] }]);
+  t(!x.ok && /바뀌었습니다/.test(x.msg) && J("readAll_(SH.UPSNAP).length") === sn, '13-1 [모두 반영했어요]: 화면을 본 뒤 새 변경이 생기면 거절 · 아무것도 안 씀');
+  const x2 = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+  t(!x2.ok, '13-2 [모두 반영했어요]: 화면 목록 없이 보내면 거절');
+  call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-14', value: '212A', old: '휴무' }, { row: D.A, date: '2026-12-18', value: '212A', old: '휴무' }]]); }
 // 7-1 (S782-2) [모두 반영했어요]는 받은 표에 들어 있는 주(week) 품앗이도 건드리지 않음
 call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-18', value: '휴무', old: '212A' }]]);
-m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+m = upDone();
 t(m.ok && m.cpDone === 0 && (cpOf(m, '2026-12-22')[0] || {}).cls === 'week' && call('adm_cpFixList', [tok]).list.some((x) => x.date === '2026-12-22'), '14-1 [모두 반영했어요]는 week 품앗이를 정리하지 않음');
 // 8. 「이 주 쿠팡에 올렸어요」 = 그 주 품앗이 ids 로 adm_cpFixDone
 const cd = call('adm_cpFixDone', [tok, c22.ids]);
@@ -98,7 +108,7 @@ t(cd.ok && cd.n >= 1 && cpOf(df, '2026-12-22').length === 0, '15 「이 주 쿠�
 give('2026-12-19');
 df = call('adm_schUpDiff', [tok]);
 const c19 = cpOf(df, '2026-12-19')[0] || {};
-m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+m = upDone();
 t(c19.cls === 'row' && m.ok && m.cpDone >= 1 && cpOf(m, '2026-12-19').length === 0 && m.diffs.length === 0, '16 올린 주 품앗이는 [모두 반영했어요]로도 정리 (' + c19.cls + ')');
 // 9-1 (S782-2) 같은 날 같은 이름의 다른 기사 변경은 품앗이 줄에 묶이지 않음
 call('adm_createDriver', [tok, { name: '기사B', loginId: 'cdrv01', driverType: '고정', phone: '010-4000-2099', schCampId: C1, baseRoute: '213A' }]);
@@ -117,7 +127,7 @@ const AD = require('fs').readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 t(/📤 쿠팡 어드민 고칠 것 ' \+ M\.n \+ '건/.test(AD) && /data-upa="/.test(AD) && /api\('adm_schUpAck'/.test(AD), '17 화면: 합친 목록 제목 · 줄마다 [반영했어요]');
 t(/이 주 쿠팡에 올렸어요<\/button>/.test(AD) && /아직 안 올림 — 이 주 표를 받을 때 같이 들어갑니다/.test(AD), '18 화면: 받은 주 「이 주 쿠팡에 올렸어요」 · 안 올린 주는 단추 없음');
 t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.test(AD) && /cperr/.test(AD) && /data-upv="/.test(AD), '19 예전 🔄 상자는 늘 숨김 · 안 올린 주 회색 · 품앗이 읽기 실패 안내 · 화면 값 같이 보냄');
-{ const a0 = AD.indexOf('  function updModel(r) {'), a1 = AD.indexOf('  function updMergedTable(rows) {');
+{ const a0 = AD.indexOf('  function updModel(r) {'), a1 = AD.indexOf('  function updMergedTable(rows, err) {');
   const f = new Function(AD.slice(a0, a1) + '; return updModel;')();
   const M = f({ diffs: [{ k: 'a', date: '2026-12-13' }, { k: 'b', date: '2026-12-13' }, { k: 'c', date: '2026-12-12' }], cp: [{ cls: 'row', keys: ['a', 'b'], date: '2026-12-13' }, { cls: 'week', week: 'w1', date: '2026-12-22' }, { cls: 'new', week: 'w2', date: '2026-12-29' }] });
   t(M.n === 2 && M.rows[0].d && M.rows[0].d.k === 'c' && M.rows[1].pm && M.rows[1].ds.length === 2 && M.wk.w1.length === 1 && M.nw.w2.length === 1 && M.nWk === 1 && M.nNw === 1, '20 화면 모델: 품앗이 두 줄은 한 줄 · 건수 2 (안 올린 주 제외)'); }

@@ -25,6 +25,7 @@ Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], 
 const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
 ev("writeFields_(SH.DRIVERS, driverById_('" + D.B + "')._row, { subId1: 'bsub01' }); forgetDriver_(driverById_('" + D.B + "')); 1");
 const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+const upDone = () => { const d = call('adm_schUpDiff', [tok]), chk = {}; d.diffs.forEach((x) => { chk[x.k] = x.now; }); const cp = [].concat(...(d.cp || []).filter((c) => c.cls === 'row').map((c) => c.ids)); return call('adm_schUpMark', [tok, { how: '반영 확인', chk, cp }]); };
 let bad = 0; const t = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
 const wk = ['2026-12-13','2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19'];
 const sv = []; wk.forEach((d, i) => { sv.push({ row: D.A, date: d, value: '212A', old: '' }); sv.push({ row: D.B, date: d, value: i === 0 ? '고정휴무' : '213A', old: '' }); });
@@ -57,7 +58,7 @@ t(fd('2026-12-13', 'adrv01').now === '휴무' && fd('2026-12-13', 'bsub01').now 
 t(fd('2026-12-13', 'bsub01').why === '품앗이', '9 참고 칸에 품앗이');
 const L0 = call('adm_cpFixList', [tok]).list.length;
 // 반영 확인 → 지금 표가 새 기준
-m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+m = upDone();
 t(L0 > 0 && m.cpDone > 0 && call('adm_cpFixList', [tok]).list.length === 0, '9-1 「어드민에 반영함」을 누르면 품앗이 「쿠팡 어드민 수정」 목록도 같이 반영 완료 (' + L0 + '건 → 0)');
 t(m.ok && m.diffs.length === 0 && m.log.length === 2 && m.log[0].how === '반영 확인', '10 「어드민에 반영함」 뒤에는 바뀐 것 0 · 기록 2개');
 const sn = call('adm_schUpSnap', [tok, m.log[1].id]);
@@ -74,7 +75,7 @@ t(n17 === 2 && df.diffs.length === 3, '11-1 품앗이 확정 2줄 + 다른 칸 1
 const cf = call('adm_cpFixDone', [tok, 'all']);
 df = call('adm_schUpDiff', [tok]);
 t(cf.ok && cf.n > 0 && df.diffs.length === 1 && df.diffs[0].date === '2026-12-19' && df.log[0].how === '품앗이 반영', '11-2 품앗이 [반영했어요] → 그 품앗이 줄만 빠지고 다른 줄은 남음');
-call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+upDone();
 // 다시 바뀜 → 날짜가 지나면 지난 날 줄은 빠짐
 call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-14', value: '휴무', old: '212A' }, { row: D.A, date: '2026-12-18', value: '휴무', old: '212A' }]]);
 df = call('adm_schUpDiff', [tok]);
