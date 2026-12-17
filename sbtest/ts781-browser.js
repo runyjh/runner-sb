@@ -32,9 +32,9 @@ const ok = (c, m) => { n++; if (!c) bad++; console.log((c ? 'OK   ' : 'FAIL ') +
   ok(st.reds.every((x) => /일~토 한 주 7일째/.test(x.title) && /쿠팡 업로드 안 됨/.test(x.title)), '빨강 표시 설명');
   ok(/아이디 주 7일/.test(st.chip) && /\d/.test(st.chip), '점검 줄 칩 「아이디 주 7일 N」: ' + st.chip.trim());
   ok(/연속 근무 7일\+/.test(st.wchip) && !/\bred\b/.test(st.wcls), '사람 기준 칩 「연속 근무 7일+ N」 (빨강 아님): ' + st.wchip.trim());
-  ok(st.wk.length > 0 && st.wk.every((x) => /^연속 \d+일$/.test(x.t) && parseInt(x.t.slice(3), 10) >= 7), '칸의 연속 표시는 「연속 N일」 (7일째부터) ' + st.wk.length + '칸 · ' + st.wk.slice(0, 4).map((x) => x.t).join(','));
+  ok(st.wk.length > 0 && st.wk.every((x) => /^연속 \d+일\+?$/.test(x.t) && parseInt(x.t.slice(3), 10) >= 7), '칸의 연속 표시는 「연속 N일」 (7일째부터) ' + st.wk.length + '칸 · ' + st.wk.slice(0, 4).map((x) => x.t).join(','));
   ok(st.wk.every((x) => /연속 근무/.test(x.title) && !/rgb\(185, 28, 28\)|rgb\(220, 38, 38\)/.test(x.bg)), '연속 표시는 빨강이 아님 · 설명에 기간');
-  ok(st.tg.length > 0 && st.tg.every((t) => /^연속7일\+ \d+$/.test(t)), '날짜 머리 「연속7일+ N」 ' + st.tg.join(','));
+  ok(st.tg.length === 0, '(S785) 날짜 머리에 「연속7일+ N」 표시 없음 ' + st.tg.join(','));
   ok(errs.length === 0, '화면 오류 없음 ' + errs.join(' | '));
   await b.close();
   console.log(bad ? 'FAIL ' + bad + ' / ' + n : 'ALL OK ' + n); process.exit(bad ? 1 : 0);
