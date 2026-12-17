@@ -118,7 +118,7 @@ t(/id="sUpDiff"/.test(AD) && /try \{ upDiffLoad\(\); \}/.test(AD) && /if \(st ==
 t(/if \(wk\) upMark\('표 복사', tab0\)/.test(AD) && /upMark\('엑셀', upTab\); \/\/ \(S420\)/.test(AD), '20 [이 표 복사] · [쿠팡 업로드 엑셀] 을 누르면 기록');
 t(/data-up="chg"/.test(AD) && /data-up="log"/.test(AD) && /if \(upTab === 'chg'\) return upDiffCopy\(\)/.test(AD) && /if \(upTab === 'chg'\) return upDiffXlsx\(\)/.test(AD), '21 업로드 창: 「올린 뒤 바뀜」 · 「올린 기록」 탭 · 바뀐 줄만 복사 / 엑셀');
 t(/updActEnd\(true\); if \(!r \|\| !r\.ok\) \{ d\.disabled = false;/.test(AD) && /function loadCpFix\(force\) \{ return upDiffLoad\(force\); \}/.test(AD), '22 품앗이 [반영했어요] ↔ [어드민에 반영함] 서로 새로 고침 (S782: 합친 목록 하나를 다시 받음)');
-{ const a0 = AD.indexOf('  function upDiffCpRows(asText) {'), a1 = AD.indexOf('  function upDiffCopy() {');
+{ const a0 = AD.indexOf('  function upDiffCpRows(asText, L0) {'), a1 = AD.indexOf('  function upDiffCopy() {');
   const f = new Function('UPSD', AD.slice(a0, a1) + '; return upDiffCpRows;')({ r: { cpVendor: '러너/R', cpBizNo: '111-22-33333', diffs: [{ date: '2026-12-15', camp: '군포1', id: 'adrv01', name: '기사A', work: false, rots: '', routes: '' }, { date: '2026-12-16', camp: '군포1', id: 'bdrv01', name: '기사B(대타)', work: true, rots: 'D1,D2', routes: '212A,213A' }, { date: '2026-12-02', camp: '군포1', id: 'x', name: 'X', work: true, rots: 'D1', routes: '1A', late: true }] } });
   const rr = f(true);
   t(rr.length === 2 && rr[0].join('|') === '2026-12-15|러너/R|1112233333|군포1|WAVE1|기사A|adrv01|휴무||' && rr[1].join('|') === '2026-12-16|러너/R|1112233333|군포1|WAVE1|기사B|bdrv01|출근|D1,D2|212A,213A' && f(false)[0][0] instanceof Date, '23 바뀐 줄 → 쿠팡 양식 10열 (없어진 줄은 휴무 줄 · 마감 지난 날은 뺌)'); }

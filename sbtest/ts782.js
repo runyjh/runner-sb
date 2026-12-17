@@ -149,8 +149,8 @@ t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.tes
   const a2 = x16 ? call('adm_schUpAck', [tok, { keys: [x16.k], cp: [], chk: { [x16.k]: x16.now } }]) : {};
   t(a2.ok && a2.n === 1, '22 마감 지난 줄도 줄마다 [반영했어요]는 됨'); }
 t(J("upsIdKey_(' A Drv 01@x ')") === 'adrv01', '23 아이디 모양: 안쪽 공백 · 대소문자 · @ 뒤 통일');
-t(/function updExpSnap\(\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent/.test(AD) && /const done = \(\) => \{ fin\(\); updExpSave\(snap\);/.test(AD) && /localStorage\.setItem\(UPD_EXP_KEY/.test(AD), '24 화면: 내보낸 기록 하나 · 복사가 된 뒤에만 바꿈 · 이 기기에 저장');
-t(/if \(M\.rows\.some\(\(o\) => o\.late\)\) return toast\('쿠팡 어드민 수정 마감이 지난 줄이 있어/.test(AD) && /\(err \|\| nLate \? '' :/.test(AD) && /UPSD\.exp = null; \}/.test(AD), '25 화면: 마감 지난 줄이 있으면 모두 반영 막음 · 목록 비면 내보낸 목록 버림');
+t(/function updExpReg\(L\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent|UPSD\.exp|updExpSave|copying/.test(AD) && /const done = \(\) => \{ updExpReg\(L\)/.test(AD), '24 화면: 내보낸 기록은 서버에 · 복사가 된 뒤 기록');
+t(/if \(M\.rows\.some\(\(o\) => o\.late\) \|\| \(\(UPSD\.r \|\| \{\}\)\.diffs \|\| \[\]\)\.some\(\(x\) => x\.late\)\)/.test(AD) && /\(err \|\| nLate \? '' :/.test(AD), '25 화면: 마감 지난 줄이 있으면 모두 반영 막음');
 t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.due/.test(AD), '26 업로드 창에도 품앗이 묶음 · 직접 확인 마감 글자 모양');
 // 12. (S782-6) 그날 그 캠프에 모르는 줄이 있으면: 맡긴 · 받은 기사 줄을 모두 찾았을 때만 묶음
 { call('adm_schSave', [tok, [{ row: D.B, date: '2026-12-23', value: '휴무', old: '213A' }]]);
@@ -175,6 +175,23 @@ t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.du
   t(!r1.ok, '33 지금 목록에 없는 id로 「쿠팡에 고쳤어요」 거절');
   const r2 = call('adm_cpFixDone', [tok, [], { cls: 'week', week: '2026-12-20' }]);
   t(!r2.ok, '34 빈 묶음 거절'); }
-t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    updExpSave\(snap\);/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
-t(/if \(chg \|\| cpBad\) return toast\('바뀐 줄을 내보낸 뒤 목록이 달라졌습니다'/.test(AD) && /if \(ex && !ex\.cp\) return toast/.test(AD) && /updActEnd\(true\); return toast\(msg\); \} updExpSave\(null\);/.test(AD) && /if \(!left\[k\]\) delete e2\.chk\[k\]/.test(AD) && /UPSD\.copying = true/.test(AD) && /function updLateNow\(\)/.test(AD) && /data-cpf-wk="/.test(AD), '32 화면: 모두 반영은 기록과 같을 때만 · 품앗이 못 읽은 기록이면 막음 · 실제 빠진 줄만 기록에서 뺌 · 복사 중 잠금 · 지금 시각으로 마감');
+// 14. (S782-9) 내보낸 기록(서버): 내보낸 뒤 값이 또 바뀌면 [모두 반영했어요] 거절 · 줄 반영은 두 값 확인 뒤에만
+{ call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-24', value: '휴무', old: '212A' }]]);
+  let d = call('adm_schUpDiff', [tok]); const chk = {}; d.diffs.forEach((x) => { chk[x.k] = x.now; });
+  const e = call('adm_schUpExp', [tok, { chk }]);
+  t(e.ok && e.same === true && !d.diffs.some((x) => x.late), '35 내보낸 기록 남김');
+  call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-24', value: '213A', old: '휴무' }]]);
+  const sn = J("readAll_(SH.UPSNAP).length"), m2 = upDone();
+  t(!m2.ok && /내보낸 뒤 목록이 달라졌습니다/.test(m2.msg) && J("readAll_(SH.UPSNAP).length") === sn, '36 내보낸 뒤 값이 바뀌면 [모두 반영했어요] 거절 · 화면이 새로 받아도 (' + (m2.msg || '') + ')');
+  d = call('adm_schUpDiff', [tok]); const x24 = d.diffs.find((x) => x.date === '2026-12-24' && x.id === 'adrv01');
+  const r1 = call('adm_schUpAck', [tok, { keys: [x24.k], cp: [], chk: { [x24.k]: x24.now } }]);
+  t(!r1.ok && r1.expDiff && /내보낼 때 「휴무」/.test(r1.msg) && d.diffs.some((x) => x.k === x24.k), '37 줄 반영: 내보낸 값과 다르면 두 값을 알려 주고 안 씀');
+  const r2 = call('adm_schUpAck', [tok, { keys: [x24.k], cp: [], chk: { [x24.k]: x24.now }, okExp: true }]);
+  t(r2.ok && r2.n === 1 && !r2.diffs.some((x) => x.k === x24.k), '38 확인(okExp) 뒤에는 반영');
+  const e2 = call('adm_schUpExp', [tok, { chk: {} }]);
+  t(!e2.ok, '39 빈 기록 거절');
+  const m3 = upDone();
+  t(m3.ok && m3.diffs.length === 0 && J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") == null, '40 나머지는 기록과 같아 [모두 반영했어요] 됨 · 기록 지움 (' + (m3.msg || '') + ')'); }
+t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    updExpReg\(L\)/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
+t(/if \(UPSD\.reg\) return toast/.test(AD) && /if \(UPSD\.regFail\) return toast/.test(AD) && /r\.expDiff && !okExp/.test(AD) && /function updLateNow\(\)/.test(AD) && /data-cpf-wk="/.test(AD), '32 화면: 기록 남기는 중 · 못 남김이면 모두 반영 막음 · 내보낸 값과 다르면 다시 물음 · 지금 시각으로 마감');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
