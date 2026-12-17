@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-fe0419c9","vat":1797550265141,"upd":"S782-19 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-540fec3f","vat":1797550514552,"upd":"S789 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -14218,6 +14218,12 @@
     const p = ds.split('-').map(Number), dow1 = new Date(p[0], p[1] - 1, 1).getDay();
     return Math.floor((p[2] - 1 + dow1) / 7) + 1;
   };
+  /** (S789) 쿠팡 주차 (WK50 = 12/6 일 ~ 12/12 토 · 쿠팡 수행률 파일 · 노선 수행률과 같은 번호) = 다음 날(월요일 쪽)의 ISO 주차 · 해 넘김 52 · 53주차 그대로 */
+  const cpWeek = (ds) => {
+    const p = ds.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)), day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  };
   const dsOnDuty = (d, today) => d.workStatus !== '퇴사' || (/^\d{4}-\d{2}-\d{2}/.test(String(d.leaveDate || '')) && String(d.leaveDate).slice(0, 10) >= today); // (S322) 홈 검색 노선 줄의 「담당」
   const ymdLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const shiftDays = (ds, n) => { const p = ds.split('-').map(Number); return ymdLocal(new Date(p[0], p[1] - 1, p[2] + n)); };
@@ -15158,7 +15164,7 @@
       if (SD.holidays[dt]) tags.push('<i class="tg-hol">' + esc(SD.holidays[dt]) + '</i>');
       { const po = (SD.pmOpen || []).filter((j) => j.date === dt), w = po.filter((j) => !(j.apps || []).length).length; if (po.length) tags.push('<i class="tg-pm' + (w ? ' hot' : '') + '" title="확정 전 품앗이 — 모집 ' + w + ' · 지원 받음 ' + (po.length - w) + '">🤝 ' + po.length + '</i>'); } // (S699) 날짜 머리에 확정 전 품앗이 수
       return '<th class="dc' + (dt === today ? ' today' : '') + (dow === 0 || SD.holidays[dt] ? ' sun' : dow === 6 ? ' sat' : '') + (sepCol(i) ? ' wk2' : '') + '" data-col="' + i + '">' +
-        '<b>' + +p[1] + '/' + +p[2] + ' (' + DOW[dow] + ')</b><small>' + weekOfMonth(dt) + '주차</small>' + tags.join('') + '</th>';
+        '<b>' + +p[1] + '/' + +p[2] + ' (' + DOW[dow] + ')</b><small title="쿠팡 주차 (일~토)">' + cpWeek(dt) + '주차</small>' + tags.join('') + '</th>';
     };
     const head = '<thead><tr class="h1"><th class="fx f2" rowspan="2">이름</th><th class="fx f3" rowspan="2">아이디</th><th class="fx f4" rowspan="2">기본노선</th>' +
       (sMode === 'month' ? '<th colspan="' + dates.length + '" class="wk-a">' + esc($('#sTitle').textContent) + ' · ' + dates.length + '일</th>'
@@ -16242,7 +16248,7 @@
     if (!sMiWk || (sMiWk !== 'all' && !wkOf[sMiWk])) sMiWk = 'all';
     const P = K.mip.filter((x) => sMiWk === 'all' || sunOf(dates[x.i]) === sMiWk);
     const cnt = { A: 0, B: 0, C: 0, X: 0 }; P.forEach((x) => { cnt[x.cat]++; });
-    const wLab = (w) => weekOfMonth(dates[w.is[0]]) + '주차 ' + mdS(dates[w.is[0]]) + '~' + mdS(dates[w.is[w.is.length - 1]]);
+    const wLab = (w) => cpWeek(dates[w.is[0]]) + '주차 ' + mdS(dates[w.is[0]]) + '~' + mdS(dates[w.is[w.is.length - 1]]);
     const wseg = '<div class="seg">' + '<button type="button" data-miwk="all" class="' + (sMiWk === 'all' ? 'on' : '') + '">기간 전체 <small>' + K.mip.filter((x) => x.cat !== 'X').length + '</small></button>' + wks.map((w) => '<button type="button" data-miwk="' + w.k + '" class="' + (sMiWk === w.k ? 'on' : '') + '">' + wLab(w) + ' <small>' + w.n + '</small></button>').join('') + '</div>';
     const cards = '<div class="mi-kp3">' +
       '<div class="mi-k3 t"><h4>수행률 영향</h4><b>' + (cnt.A + cnt.B) + '건</b><p>= 미입차 ' + cnt.A + ' + 물량조율 ' + cnt.B + ' — 원인이 무엇이든 우리 업체 수행률이 깎이는 날</p></div>' +
