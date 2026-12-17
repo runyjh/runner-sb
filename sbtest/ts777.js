@@ -77,7 +77,7 @@ const j4 = give(DAYS[3], '둘 다'); // 11-26 → 마감 11-25 18:00
 clock('2026-11-22T09:00:00'); call('api_pmApply', [T.Y, j4, '']);
 clock('2026-11-25T18:01:00'); // 5분 작업 전
 r = call('api_pmApply', [T.X, j4, '']);
-rep(r.ok && !r.confirmed && job(j4).acceptedId === D.Y, '5', '마감 뒤 새 지원(X)이 와도 먼저 기다리던 Y 로 확정 (' + JSON.stringify(r) + ' ' + job(j4).acceptedId + ')');
+rep(!r.ok && r.code === 'TAKEN' && job(j4).acceptedId === D.Y && !apps(j4).some((a) => a.d === D.X), '5', '마감 뒤 새 지원(X)이 와도 먼저 기다리던 Y 로 확정 · X 는 지원 안 생기고 「이미 확정」 안내 (S777-2) (' + JSON.stringify(r) + ' ' + job(j4).acceptedId + ')');
 
 // 6 맡긴 기사가 마감 전에 직접 고르면 자동 확정 없음
 clock('2026-11-20T13:00:00');
@@ -108,6 +108,47 @@ clock('2026-11-20T16:00:00');
 const j7 = give(DAYS[6], '선착순');
 r = call('api_pmApplyMany', [T.Z, [j7], '']);
 rep(r.ok && r.confirmed === true && job(j7).acceptedId === D.Z, '9', '묶음 지원도 선착순이면 바로 확정');
+
+// 9b~9e (S777-2 검토 반영)
+const DX = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'], cx = [];
+DX.forEach((dt) => { cx.push({ row: D.P, date: dt, value: '527AB', old: '' }); ['X', 'Y', 'Z'].forEach((k) => cx.push({ row: D[k], date: dt, value: '휴무', old: '' })); });
+call('adm_schSave', [tok, cx]);
+const appOf = (jid, k) => J("readAll_(SH.PAPP).filter(function (a) { return a.jobId === '" + jid + "' && a.driverId === '" + D[k] + "'; })[0]");
+// 9b 맡긴 기사가 협의 중으로 손댄 일감은 마감이 지나도 자동 확정 안 함
+clock('2026-11-21T09:00:00');
+const k8 = give(DX[3], '둘 다'); // 12-04 → 마감 12-03 18:00
+call('api_pmApply', [T.Y, k8, '']); call('api_pmApply', [T.Z, k8, '']);
+{ const a = appOf(k8, 'Y'), jr = J("readAll_(SH.PJOB).filter(function (x) { return x.id === '" + k8 + "'; })[0]._row");
+  ev("writeFields_(SH.PAPP, " + a._row + ", { status: PAST.TALK, updatedAt: nowText_() }); writeFields_(SH.PJOB, " + jr + ", { status: PST.TALK }); pmTouch_(); 1"); }
+clock('2026-12-03T18:10:00'); ev('pmPickTick_(); 1'); call('api_pmList', [T.X, {}]);
+rep(!job(k8).acceptedId && job(k8).status === '배차 협의중', '9b', '협의 중인 일감은 마감 지나도 자동 확정 안 함 (' + job(k8).status + ')');
+// 9c 먼저 지원한 기사의 지원 줄이 다른 일로 고쳐졌어도(updatedAt 바뀜) 순서는 지원 시각대로
+clock('2026-11-21T10:00:00');
+const k9 = give(DX[0], '둘 다'); // 12-01 → 마감 11-30 18:00
+clock('2026-11-21T10:01:00'); call('api_pmApply', [T.Y, k9, '']);
+clock('2026-11-21T10:02:00'); call('api_pmApply', [T.Z, k9, '']);
+clock('2026-11-22T08:00:00'); { const a = appOf(k9, 'Y'); ev("writeFields_(SH.PAPP, " + a._row + ", { updatedAt: nowText_() }); 1"); }
+clock('2026-11-30T18:05:00'); ev('pmPickTick_(); 1');
+rep(job(k9).acceptedId === D.Y, '9c', '지원 줄이 고쳐진 Y 도 먼저 지원한 순서대로 확정 (' + job(k9).acceptedId + ')');
+// 9d 2시간 전 알림은 마감 시각으로 기억 → 마감 시각을 바꾸면 새 마감에 다시
+clock('2026-11-21T11:00:00');
+const k10 = give(DX[1], '둘 다'); // 12-02 → 마감 12-01 18:00
+call('api_pmApply', [T.Y, k10, '']);
+const s0 = alerts('P', 'pickSoon');
+clock('2026-12-01T17:00:00'); ev('pmPickTick_(); 1'); ev('pmPickTick_(); 1');
+const s1 = alerts('P', 'pickSoon');
+ev("appSetPut_('pmPickCut', '18:30', ''); 1");
+clock('2026-12-01T17:05:00'); ev('pmPickTick_(); 1');
+const s2 = alerts('P', 'pickSoon');
+ev("appSetPut_('pmPickCut', '18:00', ''); 1");
+rep(s1 - s0 === 1 && s2 - s1 === 1, '9d', '같은 마감엔 한 번 · 마감 시각이 바뀌면 다시 알림 (' + [s0, s1, s2] + ')');
+// 9e 묶음 지원에 선착순 코드 · 내가 골라서 코드가 섞이면 코드마다 따로
+clock('2026-11-21T12:00:00');
+const ja = give(DX[2], '선착순'), jb = 'JTEST9E'; // 기사는 노선 통째로 1건만 올림 → 같은 묶음의 다른 코드(옛 자료 · 다른 길)를 시트에 직접 만들어 섞인 묶음 확인
+ev("(function(){ var o = readAll_(SH.PJOB).filter(function (x) { return x.id === '" + ja + "'; })[0]; var n = {}; Object.keys(o).forEach(function (k) { if (k !== '_row') n[k] = o[k]; }); n.id = 'JTEST9E'; n.pick = ''; appendObj_(SH.PJOB, n); pmTouch_(); })(); 1");
+const ap0 = alerts('P', 'apply');
+r = call('api_pmApplyMany', [T.X, [ja, jb], '']);
+rep(r.ok && r.mine === 1 && !r.confirmed && job(ja).acceptedId === D.X && job(jb).status === '모집 중' && alerts('P', 'apply') - ap0 === 1, '9e', '선착순 코드만 바로 확정 · 나머지는 지원 (' + JSON.stringify(r) + ')');
 
 // 10 사무실 설정: 끄면 모두 「내가 골라서」 · 화면 숨김
 const cfg0 = call('adm_pmCfg', [tok]);
