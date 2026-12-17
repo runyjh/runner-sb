@@ -35,9 +35,12 @@ const man = JSON.parse(fs.readFileSync(path.join(SITE, 'manifest.webmanifest'), 
 // 기사앱 앱 범위 = index.html 만 (S33): 예전 './' 는 관리자앱(admin/)까지 덮어서 기사앱이 깔린 폰에서는 관리자앱이 기사앱 창으로 열리고 따로 설치 · 홈 화면 아이콘이 안 됨
 //   (앱 id 는 그대로 './' → 이미 깐 기사앱은 그대로 같은 앱으로 새 설정을 받음)
 man.id = './'; man.start_url = './index.html'; man.scope = './index.html';
+// (S774) PC에서 앱 아이콘을 다시 누르면 새 창이 또 뜨던 것 → 이미 열린 창을 앞으로 (크롬 기본값은 누를 때마다 새 창)
+man.launch_handler = { client_mode: ['focus-existing', 'auto'] };
 fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), JSON.stringify(man, null, 2));
 // (S497) 앱 id 는 크롬이 "주소 맨 앞(https://runyjh.github.io/)" 기준으로 읽음 → './' 이면 기사앱과 같은 앱으로 봐서, 기사앱을 깔면 관리자앱 아이콘이 기사앱으로 열림 · 관리자앱만 따로 id (기사앱 id 는 그대로 = 기사 휴대폰에 깔린 앱 그대로)
 const am = JSON.parse(fs.readFileSync(path.join(SITE, 'admin.webmanifest'), 'utf8')); am.id = '/runner-sb/admin/'; am.start_url = './?app=1'; am.scope = './'; // ?app=1 = 관리자앱 아이콘으로 열었음 (S33 · 설치 여부 기억용) am.name = '러너 관리자 (수파베이스)'; am.short_name = '러너S 관리';
+am.launch_handler = { client_mode: ['focus-existing', 'auto'] }; // (S774) 관리자앱도 이미 열린 창을 앞으로
 am.icons = am.icons.map((i) => Object.assign({}, i, { src: '../' + i.src.replace(/^\.\//, '') }));
 fs.writeFileSync(path.join(OUT, 'admin', 'manifest.webmanifest'), JSON.stringify(am, null, 2));
 // (S547) img-src · media-src 에 파일 저장소의 서명된 보기 주소(/storage/v1/object/sign/…)만 더 엶 — 업무스케줄 첨부 사진 · 동영상이 이 제한에 막혀 안 보였음 (올리기는 connect-src 라 됐음)
