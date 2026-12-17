@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index a34c3f6..6e443eb 100644
+index a34c3f6..0ab74cd 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -3907,6 +3907,7 @@
@@ -17,15 +17,17 @@ index a34c3f6..6e443eb 100644
 -  function upMark(how, tab) {
 +  function upMark(how, tab, quiet) { // (S779) quiet: 4주 한 번에 받기 — 주차마다 안내를 띄우지 않고 기록만 (끝나면 한 번에 알림)
      const said = UPSD.said || ''; UPSD.said = ''; /* (S442) 바로 앞에 띄운 안내 글 */
-     const w = upWk(tab); if (w < 0 || !upRes) return;
-     const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return;
+-    const w = upWk(tab); if (w < 0 || !upRes) return;
+-    const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return;
++    const w = upWk(tab); if (w < 0 || !upRes) return Promise.resolve(false);
++    const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return Promise.resolve(false);
      const rows = upRows(tab).filter((r) => r && r[4] && r[4] !== '미입차' && (r[5] || '출근') === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
 -    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return; upDiffSet(r); const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => {}); // (S421) 어느 기간이 기록됐는지 알려 줌
-+    return api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return; upDiffSet(r); if (quiet) return; const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => {}); // (S421) 어느 기간이 기록됐는지 알려 줌
++    return api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return false; upDiffSet(r); if (quiet) return true; const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => false); // (S421) 어느 기간이 기록됐는지 알려 줌
    }
    const SPIN = { at: 0, list: null, busy: false };
    const spinOpen = () => { try { return localStorage.getItem('runner.sch.pinOpen') !== '0'; } catch (e) { return true; } };
-@@ -17963,6 +17964,32 @@
+@@ -17963,6 +17964,36 @@
        if (upWk(tab) >= 0 && !upRes.wkOn[upWk(tab)]) { upTab = upRes.wkOn.indexOf(true) >= 0 ? 'w' + (upRes.wkOn.indexOf(true) + 1) : 'mi'; upTabsRender(); upRender(); } /* (S521) 그 사이 이 주차 스케줄이 모두 비워졌으면 창을 열 때처럼 스케줄이 든 첫 주차로 */
      }).catch(() => { b.disabled = false; b.textContent = t0; });
    });
@@ -43,22 +45,26 @@ index a34c3f6..6e443eb 100644
 +      if (!upRes.cpVendor || !upRes.cpBizNo) { end(); return toast('쿠팡 벤더명 · 사업자번호가 비어 있습니다. [올인원 설정 › 🏢 사업자 정보]에서 넣어 주세요.'); }
 +      const tabs = (upRes.weeks || []).slice(0, 4).map((_, i) => 'w' + (i + 1)).filter((t) => upRes.wkOn[upWk(t)] && upCpRows(t).src.length);
 +      if (!tabs.length) { end(); return toast('받을 주차가 없습니다 (스케줄이 든 주차가 없음).'); }
-+      const got = [];
-+      for (const t of tabs) {
-+        const cp = upCpRows(t), ds = cp.src.map((x) => String(x[0]).slice(0, 10)).sort();
-+        upXlsxSave([CP_HEAD].concat(cp.rows), upXlsxName(t, ds));
++      const got = [], fail = [], lefts = new Set();
++      $('#upXlsx').disabled = true; // 받는 동안 한 주차 받기로 표가 바뀌지 않게
++      for (let i = 0; i < tabs.length; i++) {
++        const t = tabs[i], cp = upCpRows(t), ds = cp.src.map((x) => String(x[0]).slice(0, 10)).sort();
++        try { upXlsxSave([CP_HEAD].concat(cp.rows), upXlsxName(t, ds)); } catch (e) { fail.push(upWkName(t) + ' 파일'); continue; }
++        upLefts(cp.rows).forEach((n) => lefts.add(n));
 +        got.push(upWkName(t) + ' ' + cp.src.length + '줄');
-+        await new Promise((ok) => setTimeout(ok, 700)); // 브라우저가 여러 파일을 한꺼번에 막지 않게 조금씩 띄움
++        const okMark = await upMark('엑셀', t, true).catch(() => false); // 받은 그 표 그대로 바로 기록
++        if (!okMark) fail.push(upWkName(t) + ' 기록');
++        if (i < tabs.length - 1) await new Promise((ok) => setTimeout(ok, 700)); // 브라우저가 여러 파일을 한꺼번에 막지 않게 조금씩 띄움
 +      }
-+      for (const t of tabs) { try { await upMark('엑셀', t, true); } catch (e) { /* 기록만 실패 — 받기는 됨 */ } }
++      $('#upXlsx').disabled = false;
 +      end(); upTabsRender(); upRender();
-+      toast(tabs.length + '개 파일을 받았습니다: ' + got.join(' · ') + ' — 주차마다 올린 기록도 남겼습니다. (브라우저가 "여러 파일 다운로드"를 물으면 허용을 눌러 주세요)');
-+    }).catch(() => end());
++      toast(got.length + '개 파일을 받았습니다: ' + got.join(' · ') + (fail.length ? ' · ⚠ 실패: ' + fail.join(', ') + ' — 그 주차 탭에서 [쿠팡 업로드 엑셀]로 다시 받아 주세요' : ' — 주차마다 올린 기록도 남겼습니다') + (lefts.size ? ' · 퇴사자 아이디 포함: ' + [...lefts].join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : '') + '. (브라우저가 "여러 파일 다운로드"를 물으면 허용을 누르고, 받은 파일 수를 확인해 주세요)');
++    }).catch(() => { $('#upXlsx').disabled = false; end(); toast('받는 중 문제가 생겼습니다. 다시 눌러 주세요 (이미 받은 주차는 받은 파일을 확인해 주세요).'); });
 +  });
    /**
     * 쿠팡 업로드 엑셀 = 지금 고른 주차 표의 줄을 그대로 (표와 같은 규칙 · 같은 줄 · 같은 순서) 쿠팡 양식 10열로만 바꿈.
     * 업무일 → 날짜 · 벤더명 · 사업자등록번호(숫자만) · 캠프명 · 웨이브 · 이름(명단, '이용(김고은)' 이면 아이디 주인 '이용') · 아이디 · 업무상태 · 회전 · 업무라우트. 비고·명단 열은 뺌.
-@@ -17975,13 +18002,22 @@
+@@ -17975,16 +18006,29 @@
      const toDate = (d) => { const p = String(d).slice(0, 10).split('-'); return asText || p.length !== 3 ? String(d).slice(0, 10) : new Date(+p[0], +p[1] - 1, +p[2]); };
      return { src, rows: src.map((r) => [toDate(r[0]), vendor, biz, String(r[2] || '').replace(/\s*캠프\s*$/, '').trim(), r[3] || 'WAVE1', String(r[10] || '').split('(')[0].trim(), r[4], r[5] || '출근', r[6] || '', String(r[7] || '').replace(/\s+/g, '')]) };
    }
@@ -71,6 +77,11 @@ index a34c3f6..6e443eb 100644
 +  /** (S779) 받는 파일 이름: '12월 3주차_쿠팡업로드_1219-1219.xlsx' */
 +  function upXlsxName(tab, ds) { const md = (d) => d.slice(5).replace('-', ''); return (upWkName(tab) ? upWkName(tab) + '_' : '') + '쿠팡업로드_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; }
 +  function upXlsxSave(rows, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx(rows)); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000); }
++  /** (S156) 퇴사 후 근무: 출근 줄의 퇴사자 아이디 → 이름 목록 (한 주차 받기 · 4주 한 번에 같이) */
++  function upLefts(cpRows) {
++    const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
++    return [...new Set(cpRows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
++  }
    function upXlsxNow() {
      const cp = upCpRows(upTab), src = cp.src;
      if (!src.length) return toast('이 주차 표에 출력할 줄이 없습니다.');
@@ -80,23 +91,29 @@ index a34c3f6..6e443eb 100644
 -    const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx(rows)); a.download = '쿠팡_기사스케줄_업로드_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
 +    upXlsxSave(rows, upXlsxName(upTab, ds));
      // (S156) 퇴사 후 근무: 퇴사자 아이디가 출근 줄에 있으면 알림 (쿠팡 벤더에서 탈퇴한 아이디면 그 줄은 올라가지 않음)
-     const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
-     const lefts = [...new Set(cp.rows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
+-    const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
+-    const lefts = [...new Set(cp.rows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
++    const lefts = upLefts(cp.rows);
+     UPSD.said = '받았습니다: 표와 같은 ' + src.length + '줄 (' + md(ds[0]) + '~' + md(ds[ds.length - 1]) + ')' + (lefts.length ? ' · 퇴사자 아이디 포함: ' + lefts.join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : ''); /* (S442) 이 안내를 올린 기록 안내가 덮어쓰지 않게 넘겨 둠 */
+     toast(UPSD.said);
+     upMark('엑셀', upTab); // (S420) 올린 기록
 diff --git a/src/Code.gs b/src/Code.gs
-index 09c1079..cde7c37 100644
+index 09c1079..511188e 100644
 --- a/src/Code.gs
 +++ b/src/Code.gs
-@@ -8106,6 +8106,9 @@ function schBuildUpload_(data, opt) {
+@@ -8106,6 +8106,11 @@ function schBuildUpload_(data, opt) {
      // 담당 없음 노선 (노선관리에 사용 중인데 그날 기본노선 주인도, 용차업체도 없음): 아무도 안 뛰면 미입차로 · 비고 '담당 없음'
      //  (화면 아래 '미입차 노선' 줄과 같게 · 이관 예약으로 그날부터 다른 캠프로 옮겨 가는 노선은 뺀다 — 적용일에 자동 정지됨)
      const movedOut = function (cid, rt, date) { return (data.rcMoves || []).some(function (m) { return m.fromCampId === cid && m.date <= date && String(rt).indexOf(String(m.fromRoute)) === 0; }); };
 +    // (S779) 이관 예약으로 옮겨 올 노선(예: 안양1 116 → 203, 12/24 적용)은 적용일 전에는 아직 없는 노선 — 새 노선 담당은 적용일부터라 그 전 날짜가 '담당 없음' 미입차로 잡히던 것 (화면 기사스케줄 빗금과 같게)
 +    const rtNum = function (x) { return String(x || '').replace(/\s+/g, '').replace(/[A-Za-z]+$/, ''); };
-+    const movedIn = function (cid, rt, date) { return (data.rcMoves || []).some(function (m) { return m.toCampId === cid && m.date && date < m.date && rtNum(m.toRoute) && rtNum(rt) === rtNum(m.toRoute); }); };
++    //  옮겨 오는 글자만 (옛 노선의 글자: 116C → 203C 의 C) — 같은 번호에 이미 있던 다른 글자(203A)의 진짜 미입차는 그대로
++    const mvLetters = function (m) { const L = {}; (data.routes[m.fromCampId] || []).forEach(function (code) { routeExpand(code).forEach(function (u) { if (rtNum(u) === rtNum(m.fromRoute)) L[String(u).slice(rtNum(u).length).toUpperCase()] = 1; }); }); return L; };
++    const movedIn = function (cid, rt, date) { return (data.rcMoves || []).some(function (m) { if (!(m.toCampId === cid && m.date && date < m.date && rtNum(m.toRoute) && rtNum(rt) === rtNum(m.toRoute))) return false; const L = mvLetters(m), ks = Object.keys(L); return !ks.length || !!L[String(rt).replace(/\s+/g, '').slice(rtNum(rt).length).toUpperCase()]; }); };
      Object.keys(data.routes || {}).forEach(function (cid) {
        const camp = campById[cid];
        if (!camp || !campReal[camp]) return;
-@@ -8114,7 +8117,7 @@ function schBuildUpload_(data, opt) {
+@@ -8114,7 +8119,7 @@ function schBuildUpload_(data, opt) {
            dates.forEach(function (date) {
              if (date < opt.target) return;
              const bk = [date, camp, rt].join('|');
@@ -105,17 +122,21 @@ index 09c1079..cde7c37 100644
              baseRouteSet[bk] = 1; vacant[bk] = 1;
            });
          });
-@@ -8676,6 +8679,18 @@ function rcApplyDue_() {
+@@ -8676,13 +8681,32 @@ function rcApplyDue_() {
    try { cache_().put(ck, '1', 1800); } catch (e) { /* 무시 */ }
    return n;
  }
-+/** (S779) 잠금 안에서: 이관 받을 노선 중 '이관 취소로 정지'된 줄을 다시 사용으로 — 취소한 이관이 정지시킨 노선을 새 이관 예약이 다시 쓸 때 */
-+function rcRouteRevive_(campId, num, date, now) {
-+  if (!campId || !num) return 0;
++/** (S779) 잠금 안에서: 이관 받을 노선 중 '이관 취소로 정지'된 줄을 다시 사용으로 — 취소한 이관이 정지시킨 노선을 새 이관 예약이 다시 쓸 때
++ *  letters: 이번 이관으로 옮겨 오는 글자만 (그 글자가 하나도 없는 정지 줄은 그대로) · mark: 이번 이관 표시 — 메모에 붙여 두어 이 이관을 또 취소하면 다시 정지되게 */
++function rcRouteRevive_(campId, num, letters, mark, now) {
++  if (!campId || !num || !letters || !letters.length) return 0;
 +  let n = 0;
 +  readAll_(SH.ROUTES).forEach(function (r) {
-+    if (r.campId !== campId || normCode_(splitCode_(r.code).g1) !== normCode_(num) || str_(r.status) !== RST.OFF || str_(r.memo).split(' / ').pop().indexOf('이관 취소로 정지') < 0) return; // 마지막으로 정지한 까닭이 이관 취소일 때만 (손으로 정지한 노선은 그대로)
-+    writeFields_(SH.ROUTES, r._row, { status: RST.ON, memo: str_(r.memo) + ' / 다시 이관 예약으로 사용 (' + str_(date) + ')', updatedAt: now });
++    if (r.campId !== campId || normCode_(splitCode_(r.code).g1) !== normCode_(num) || str_(r.status) !== RST.OFF) return;
++    if (str_(r.memo).split(' / ').pop().indexOf('이관 취소로 정지 (') !== 0) return; // 마지막으로 정지한 까닭이 이관 취소일 때만 (손으로 정지한 노선은 그대로)
++    const sp = splitCode_(r.code), has = [sp.g2, sp.g3, sp.g4, sp.g5].some(function (ch) { return ch && letters.indexOf(ch) >= 0; });
++    if (!has) return;
++    writeFields_(SH.ROUTES, r._row, { status: RST.ON, memo: str_(r.memo) + ' / ' + mark + ' 로 다시 사용', updatedAt: now });
 +    n++;
 +  });
 +  if (n) bumpMaster_();
@@ -124,19 +145,21 @@ index 09c1079..cde7c37 100644
  /** 잠금 안에서: 변경 하나 적용 */
  function rcApply_(c, now) {
    if (c.kind === RCK.MOVE) {
-@@ -8683,6 +8698,7 @@ function rcApply_(c, now) {
++    const mvL = []; // (S779) 옮겨 가는 글자
+     readAll_(SH.ROUTES).forEach(function (r) {
        if (r.campId !== c.fromCampId || splitCode_(r.code).g1 !== c.fromRoute) return;
++      { const sp = splitCode_(r.code); [sp.g2, sp.g3, sp.g4, sp.g5].forEach(function (ch) { if (ch && mvL.indexOf(ch) < 0) mvL.push(ch); }); }
        writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: (r.memo ? r.memo + ' / ' : '') + c.date + ' ' + c.toCamp + ' ' + josaRo_(c.toRoute) + ' 이관', updatedAt: now });
      });
-+    rcRouteRevive_(c.toCampId, c.toRoute, c.date, now); // (S779) 적용일에도 한 번 더 (이미 예약된 것 · 예약 뒤 취소된 다른 이관이 정지시킨 것)
++    rcRouteRevive_(c.toCampId, c.toRoute, mvL, str_(c.fromCamp) + ' ' + str_(c.fromRoute) + '에서 이관 (' + str_(c.date) + ')', now); // (S779) 적용일에도 한 번 더 (이미 예약된 것 · 예약 뒤 취소된 다른 이관이 정지시킨 것)
      // (S135) 적용된 이관은 취소할 수 없으니 되돌리기 기록을 지운다
      try { if (props_()[RC_UNDO + c.id]) { PropertiesService.getScriptProperties().deleteProperty(RC_UNDO + c.id); _props = null; } } catch (e) { /* 남아도 쓰지 않음 */ }
    } else {
-@@ -9070,6 +9086,7 @@ function adm_rcMove(token, f, dry) {
-       }
-       // (S133) 새 캠프에 같은 번호 노선이 있어도 옮겨 오는 글자가 다 있는지 본다 (예전: 212A 만 있으면 212C · 212D 를 안 만들어 기사 예약이 없는 노선을 가리킴)
-       const haveL = {};
-+      if (routeExists) rcRouteRevive_(toCamp.id, toNum, date, now); // (S779) 취소한 이관 때문에 정지된 같은 노선을 다시 예약하면 '사용'으로 (예: 안양1 723→209 취소 뒤 다시 예약 — 209ABCD 가 정지로 남던 것)
-       if (routeExists) readAll_(SH.ROUTES).forEach(function (r) { if (r.campId === toCamp.id && normCode_(r.g1) === toNum) [r.g2, r.g3, r.g4, r.g5].forEach(function (ch) { if (ch) haveL[ch] = 1; }); });
+@@ -9074,6 +9098,7 @@ function adm_rcMove(token, f, dry) {
        // 옮겨 가는 기사 노선의 글자도 (옛 캠프 노선이 지워졌거나 다른 예약으로 오는 기사 · 무작위 시험에서 찾음)
        const needL = letters.slice();
+       drivers.forEach(function (x) { rcUnits_(x.to).units.forEach(function (u) { if (u.num === toNum) u.letters.split('').forEach(function (ch) { if (needL.indexOf(ch) < 0) needL.push(ch); }); }); });
++      if (routeExists) rcRouteRevive_(toCamp.id, toNum, needL, fromCamp.name + ' ' + fromNum + '에서 이관 (' + date + ')', now); // (S779) 취소한 이관 때문에 정지된 같은 노선을 다시 예약하면 옮겨 오는 글자만 '사용'으로 (예: 안양1 723→209 취소 뒤 다시 예약 — 209ABCD 가 정지로 남던 것)
+       const missL = needL.filter(function (ch) { return !haveL[ch]; });
+       if (missL.length) appendObj_(SH.ROUTES, routeRowObj_(toCamp.id, toCamp.name, toNum + missL.join(''), RST.ON, fromCamp.name + ' ' + fromNum + '에서 이관 (' + date + ')', now));
+       let copied = 0;

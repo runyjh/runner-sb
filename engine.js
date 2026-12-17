@@ -10950,7 +10950,9 @@ function schBuildUpload_(data, opt) {
     const movedOut = function (cid, rt, date) { return (data.rcMoves || []).some(function (m) { return m.fromCampId === cid && m.date <= date && String(rt).indexOf(String(m.fromRoute)) === 0; }); };
     // (S779) 이관 예약으로 옮겨 올 노선(예: 안양1 116 → 203, 12/24 적용)은 적용일 전에는 아직 없는 노선 — 새 노선 담당은 적용일부터라 그 전 날짜가 '담당 없음' 미입차로 잡히던 것 (화면 기사스케줄 빗금과 같게)
     const rtNum = function (x) { return String(x || '').replace(/\s+/g, '').replace(/[A-Za-z]+$/, ''); };
-    const movedIn = function (cid, rt, date) { return (data.rcMoves || []).some(function (m) { return m.toCampId === cid && m.date && date < m.date && rtNum(m.toRoute) && rtNum(rt) === rtNum(m.toRoute); }); };
+    //  옮겨 오는 글자만 (옛 노선의 글자: 116C → 203C 의 C) — 같은 번호에 이미 있던 다른 글자(203A)의 진짜 미입차는 그대로
+    const mvLetters = function (m) { const L = {}; (data.routes[m.fromCampId] || []).forEach(function (code) { routeExpand(code).forEach(function (u) { if (rtNum(u) === rtNum(m.fromRoute)) L[String(u).slice(rtNum(u).length).toUpperCase()] = 1; }); }); return L; };
+    const movedIn = function (cid, rt, date) { return (data.rcMoves || []).some(function (m) { if (!(m.toCampId === cid && m.date && date < m.date && rtNum(m.toRoute) && rtNum(rt) === rtNum(m.toRoute))) return false; const L = mvLetters(m), ks = Object.keys(L); return !ks.length || !!L[String(rt).replace(/\s+/g, '').slice(rtNum(rt).length).toUpperCase()]; }); };
     Object.keys(data.routes || {}).forEach(function (cid) {
       const camp = campById[cid];
       if (!camp || !campReal[camp]) return;
@@ -11521,13 +11523,17 @@ function rcApplyDue_() {
   try { cache_().put(ck, '1', 1800); } catch (e) { /* 무시 */ }
   return n;
 }
-/** (S779) 잠금 안에서: 이관 받을 노선 중 '이관 취소로 정지'된 줄을 다시 사용으로 — 취소한 이관이 정지시킨 노선을 새 이관 예약이 다시 쓸 때 */
-function rcRouteRevive_(campId, num, date, now) {
-  if (!campId || !num) return 0;
+/** (S779) 잠금 안에서: 이관 받을 노선 중 '이관 취소로 정지'된 줄을 다시 사용으로 — 취소한 이관이 정지시킨 노선을 새 이관 예약이 다시 쓸 때
+ *  letters: 이번 이관으로 옮겨 오는 글자만 (그 글자가 하나도 없는 정지 줄은 그대로) · mark: 이번 이관 표시 — 메모에 붙여 두어 이 이관을 또 취소하면 다시 정지되게 */
+function rcRouteRevive_(campId, num, letters, mark, now) {
+  if (!campId || !num || !letters || !letters.length) return 0;
   let n = 0;
   readAll_(SH.ROUTES).forEach(function (r) {
-    if (r.campId !== campId || normCode_(splitCode_(r.code).g1) !== normCode_(num) || str_(r.status) !== RST.OFF || str_(r.memo).split(' / ').pop().indexOf('이관 취소로 정지') < 0) return; // 마지막으로 정지한 까닭이 이관 취소일 때만 (손으로 정지한 노선은 그대로)
-    writeFields_(SH.ROUTES, r._row, { status: RST.ON, memo: str_(r.memo) + ' / 다시 이관 예약으로 사용 (' + str_(date) + ')', updatedAt: now });
+    if (r.campId !== campId || normCode_(splitCode_(r.code).g1) !== normCode_(num) || str_(r.status) !== RST.OFF) return;
+    if (str_(r.memo).split(' / ').pop().indexOf('이관 취소로 정지 (') !== 0) return; // 마지막으로 정지한 까닭이 이관 취소일 때만 (손으로 정지한 노선은 그대로)
+    const sp = splitCode_(r.code), has = [sp.g2, sp.g3, sp.g4, sp.g5].some(function (ch) { return ch && letters.indexOf(ch) >= 0; });
+    if (!has) return;
+    writeFields_(SH.ROUTES, r._row, { status: RST.ON, memo: str_(r.memo) + ' / ' + mark + ' 로 다시 사용', updatedAt: now });
     n++;
   });
   if (n) bumpMaster_();
@@ -11536,11 +11542,13 @@ function rcRouteRevive_(campId, num, date, now) {
 /** 잠금 안에서: 변경 하나 적용 */
 function rcApply_(c, now) {
   if (c.kind === RCK.MOVE) {
+    const mvL = []; // (S779) 옮겨 가는 글자
     readAll_(SH.ROUTES).forEach(function (r) {
       if (r.campId !== c.fromCampId || splitCode_(r.code).g1 !== c.fromRoute) return;
+      { const sp = splitCode_(r.code); [sp.g2, sp.g3, sp.g4, sp.g5].forEach(function (ch) { if (ch && mvL.indexOf(ch) < 0) mvL.push(ch); }); }
       writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: (r.memo ? r.memo + ' / ' : '') + c.date + ' ' + c.toCamp + ' ' + josaRo_(c.toRoute) + ' 이관', updatedAt: now });
     });
-    rcRouteRevive_(c.toCampId, c.toRoute, c.date, now); // (S779) 적용일에도 한 번 더 (이미 예약된 것 · 예약 뒤 취소된 다른 이관이 정지시킨 것)
+    rcRouteRevive_(c.toCampId, c.toRoute, mvL, str_(c.fromCamp) + ' ' + str_(c.fromRoute) + '에서 이관 (' + str_(c.date) + ')', now); // (S779) 적용일에도 한 번 더 (이미 예약된 것 · 예약 뒤 취소된 다른 이관이 정지시킨 것)
     // (S135) 적용된 이관은 취소할 수 없으니 되돌리기 기록을 지운다
     try { if (props_()[RC_UNDO + c.id]) { PropertiesService.getScriptProperties().deleteProperty(RC_UNDO + c.id); _props = null; } } catch (e) { /* 남아도 쓰지 않음 */ }
   } else {
@@ -11928,11 +11936,11 @@ function adm_rcMove(token, f, dry) {
       }
       // (S133) 새 캠프에 같은 번호 노선이 있어도 옮겨 오는 글자가 다 있는지 본다 (예전: 212A 만 있으면 212C · 212D 를 안 만들어 기사 예약이 없는 노선을 가리킴)
       const haveL = {};
-      if (routeExists) rcRouteRevive_(toCamp.id, toNum, date, now); // (S779) 취소한 이관 때문에 정지된 같은 노선을 다시 예약하면 '사용'으로 (예: 안양1 723→209 취소 뒤 다시 예약 — 209ABCD 가 정지로 남던 것)
       if (routeExists) readAll_(SH.ROUTES).forEach(function (r) { if (r.campId === toCamp.id && normCode_(r.g1) === toNum) [r.g2, r.g3, r.g4, r.g5].forEach(function (ch) { if (ch) haveL[ch] = 1; }); });
       // 옮겨 가는 기사 노선의 글자도 (옛 캠프 노선이 지워졌거나 다른 예약으로 오는 기사 · 무작위 시험에서 찾음)
       const needL = letters.slice();
       drivers.forEach(function (x) { rcUnits_(x.to).units.forEach(function (u) { if (u.num === toNum) u.letters.split('').forEach(function (ch) { if (needL.indexOf(ch) < 0) needL.push(ch); }); }); });
+      if (routeExists) rcRouteRevive_(toCamp.id, toNum, needL, fromCamp.name + ' ' + fromNum + '에서 이관 (' + date + ')', now); // (S779) 취소한 이관 때문에 정지된 같은 노선을 다시 예약하면 옮겨 오는 글자만 '사용'으로 (예: 안양1 723→209 취소 뒤 다시 예약 — 209ABCD 가 정지로 남던 것)
       const missL = needL.filter(function (ch) { return !haveL[ch]; });
       if (missL.length) appendObj_(SH.ROUTES, routeRowObj_(toCamp.id, toCamp.name, toNum + missL.join(''), RST.ON, fromCamp.name + ' ' + fromNum + '에서 이관 (' + date + ')', now));
       let copied = 0;
