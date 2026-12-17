@@ -207,6 +207,31 @@ t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.du
   const m5 = upDone('');
   t(!m5.ok && /읽지 못했습니다/.test(m5.msg), '42 깨진 기록은 「기록 없음」으로 넘기지 않음');
   ev("PropertiesService.getScriptProperties().deleteProperty('UPS_EXP'); 1"); }
+// 15. (S782-11) 기록이 지워졌는데 이 화면이 내보낸 id 를 들고 있으면 막음 · 내보낸 사이 바뀐 기록은 막음 · 표를 새로 받으면 그 기간 줄은 기록에서 뺌 · 깨진 기록도 줄 반영은 확인 뒤 가능
+{ let d = call('adm_schUpDiff', [tok]); const c1 = {}; d.diffs.filter((x) => !x.late).forEach((x) => { c1[x.k] = x.now; });
+  const e1 = call('adm_schUpExp', [tok, { chk: c1 }]);
+  ev("PropertiesService.getScriptProperties().deleteProperty('UPS_EXP'); 1");
+  const m1 = upDone(e1.id);
+  t(!m1.ok && /기록이 지워졌습니다/.test(m1.msg), '43 내보낸 화면인데 기록이 지워졌으면 화면 목록으로 넘기지 않음');
+  const c2 = Object.assign({}, c1); const k0 = Object.keys(c2)[0]; c2[k0] = '옛값';
+  const e2 = call('adm_schUpExp', [tok, { chk: c2 }]);
+  const m2 = upDone(e2.id);
+  t(e2.ok && e2.same === false && !m2.ok && /맞지 않습니다/.test(m2.msg), '44 내보낸 값이 지금과 다르면 기록은 「맞지 않음」 → 모두 반영 막음');
+  const e3 = call('adm_schUpExp', [tok, { chk: c1 }]);
+  t(e3.same === true, '45 같은 줄을 다시 내보내면 맞음');
+  const up = call('adm_schUploadTable', [tok, '2026-12-13', '4w']), ds = up.dates.slice(7, 14);
+  const rows = up.weeks[1].filter((r) => r[4] && r[4] !== '미입차' && r[5] === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
+  const mk = call('adm_schUpMark', [tok, { how: '표 복사', week: ds[0], target: ds[0] > up.target ? ds[0] : up.target, to: ds[6], rows }]);
+  const rv = J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')");
+  const left = rv ? Object.keys(JSON.parse(rv).chk) : [];
+  t(mk.ok && !left.some((k) => k >= ds[0] && k.slice(0, 10) <= ds[6]), '46 표를 새로 받으면 그 주 기간 줄은 기록에서 빠짐 (' + left.length + ')');
+  ev("PropertiesService.getScriptProperties().setProperty('UPS_EXP', ''); 1");
+  d = call('adm_schUpDiff', [tok]); const y = d.diffs[0];
+  if (y) { const a1 = call('adm_schUpAck', [tok, { keys: [y.k], cp: [], chk: { [y.k]: y.now } }]);
+    const a2 = call('adm_schUpAck', [tok, { keys: [y.k], cp: [], chk: { [y.k]: y.now }, okExp: 'BAD' }]);
+    t(!a1.ok && a1.expDiff && a1.expId === 'BAD' && a2.ok && J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") == null, '47 깨진(빈) 기록: 줄 반영은 확인 뒤 되고 깨진 기록은 지움'); }
+  else t(J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") === '', '47 (바뀐 줄 없음)');
+  ev("PropertiesService.getScriptProperties().deleteProperty('UPS_EXP'); 1"); }
 t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    updExpReg\(L, seq\)/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
 t(/if \(UPSD\.reg\) return toast/.test(AD) && /if \(UPSD\.regFail\) return toast/.test(AD) && /r\.expDiff && !okExp/.test(AD) && /send\(r\.expId \|\| ''\)/.test(AD) && /expId: UPSD\.expId/.test(AD) && /const seq = updRegStart\(\); if \(!seq\) return;/.test(AD) && /function updLateNow\(\)/.test(AD), '32 화면: 내보내기 누른 순간부터 기록 끝까지 잠금 · 기록 id 같이 보냄 · 내보낸 값과 다르면 그 기록 id 로 다시 물음');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-346f2575","vat":1797528589874,"upd":"S782-10 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d45d4695","vat":1797529020807,"upd":"S782-11 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -14581,6 +14581,7 @@
     if (!d) return;
     const all = d.dataset.cpfDone === 'all';
     if (all) return; // (S782) 「모두」는 합친 목록의 [모두 반영했어요]로만
+    if (UPSD.reg) return toast('내보낸 기록을 남기는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     if (UPSD.act || !confirm(d.dataset.cpfMsg || '쿠팡 어드민에 반영했나요?')) return;
     d.disabled = true; updActStart();
     api('adm_cpFixDone', String(d.dataset.cpfDone).split(','), d.dataset.cpfCls ? { cls: d.dataset.cpfCls, week: d.dataset.cpfWk || '' } : undefined).then((r) => { updActEnd(true); if (!r || !r.ok) { d.disabled = false; return toast((r && r.msg) || '반영하지 못했습니다.'); } toast('반영 완료로 표시했습니다.' + (r.n ? ' (품앗이 ' + r.n + '건 · 기사에게 알림)' : '')); }).catch(() => { updActEnd(true); d.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
@@ -14680,7 +14681,7 @@
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-upa]'); if (b) upDiffAck(b); });
   /* (S782-2) my = 보낸 순번 (더 늦게 보낸 답을 이미 그렸으면 버림) */
-  function upDiffSet(r, my) { if (my == null && UPSD.act) { UPSD.again = true; return; } if (my != null && my < UPSD.got) return; UPSD.got = my != null ? my : ++UPSD.seq; UPSD.r = r; UPSD.at = Date.now(); upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
+  function upDiffSet(r, my) { if (my == null && UPSD.act) { UPSD.again = true; return; } if (my != null && my < UPSD.got) return; UPSD.got = my != null ? my : ++UPSD.seq; UPSD.r = r; UPSD.at = Date.now(); if (!((r && r.diffs) || []).length && !UPSD.reg) UPSD.regFail = false; upDiffPaint(); try { if (upRes && !$('#upModal').classList.contains('hidden')) { upTabsRender(); upRender(); } } catch (e) { /* 창이 닫혀 있음 */ } }
   function upDiffLoad(force) {
     if (UPSD.busy || UPSD.act) { if (force || UPSD.act) UPSD.again = true; return; }
     if (!force && Date.now() - UPSD.at < 20000) return;
@@ -14700,12 +14701,15 @@
     if (UPSD.act) return;
     updLateNow();
     const seq = updRegStart(); if (!seq) return;
+    try { upDiffCopyGo(seq); } catch (e) { updRegCancel(); toast('복사하지 못했습니다.'); } // (S782-11) 예외가 나도 잠금이 남지 않게
+  }
+  function upDiffCopyGo(seq) {
     const L = ((UPSD.r || {}).diffs || []).filter((x) => !x.late), rows = upDiffCpRows(true, L), skip = ((UPSD.r || {}).diffs || []).length - rows.length;
     if (!rows.length) { updRegCancel(); return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.'); }
     const tsv = [CP_HEAD].concat(rows).map((r) => r.map((v) => String(v == null ? '' : v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
     const done = () => { updExpReg(L, seq).then((ok) => { if (ok) toast('바뀐 ' + rows.length + '줄을 복사했습니다 (쿠팡 업로드 양식 · 머리글 포함)' + (skip ? ' · 마감 지난 날 ' + skip + '줄은 뺌' : '') + (skip ? '. 어드민에 고친 줄마다 [반영했어요]를 눌러 주세요 (빠진 줄이 있어 [모두 반영했어요]는 맞지 않음).' : '. 어드민에 고친 뒤 [모두 반영했어요]를 눌러 주세요.')); }); }; // (S782-9) 복사가 된 뒤 서버에 기록
     let copied = false; const ok = () => { copied = true; done(); };
-    const fb = () => { upCopyFallback(tsv, ok); if (!copied) updRegCancel(); }; // 복사 못 함 → 잠금만 풂 (기록 없음)
+    const fb = () => { try { upCopyFallback(tsv, ok); } catch (e) { /* 아래에서 풂 */ } if (!copied) updRegCancel(); }; // 복사 못 함 → 잠금만 풂 (기록 없음)
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(ok).catch(fb);
     else fb();
   }
@@ -14713,6 +14717,9 @@
     if (UPSD.act) return;
     updLateNow();
     const seq = updRegStart(); if (!seq) return;
+    try { upDiffXlsxGo(seq); } catch (e) { updRegCancel(); toast('엑셀을 만들지 못했습니다.'); }
+  }
+  function upDiffXlsxGo(seq) {
     const r = UPSD.r || {}, L = (r.diffs || []).filter((x) => !x.late), rows = upDiffCpRows(false, L), skip = (r.diffs || []).length - rows.length;
     if (!rows.length) { updRegCancel(); return toast(skip ? '바뀐 줄이 모두 어드민 수정 마감이 지난 날짜입니다.' : '바뀐 줄이 없습니다.'); }
     if (!r.cpVendor || !r.cpBizNo) { updRegCancel(); return toast('쿠팡 벤더명 · 사업자번호가 비어 있습니다. [올인원 설정 › 🏢 사업자 정보]에서 넣어 주세요.'); }
@@ -14734,7 +14741,7 @@
     if (!confirm('바뀐 ' + n + '건을 쿠팡 어드민에 모두 고쳤나요?\n누르면 지금 스케줄이 새 기준이 되고 이 목록이 비워집니다.' + (nc ? '\n(이 목록의 품앗이 ' + nc + '건도 반영 완료로 표시되고 기사에게 알림이 갑니다)' : ''))) return;
     if (btn) btn.disabled = true;
     const my = updActStart();
-    api('adm_schUpMark', { how: '반영 확인', chk: chk, cp: cpIds, expId: UPSD.expId }).then((r) => { if (btn) btn.disabled = false; if (!r || !r.ok) { const msg = (r && r.msg) || '반영하지 못했습니다.'; updActEnd(true); return toast(msg); } upDiffSet(r, my); updActEnd(); toast('반영 완료로 표시했습니다.' + (r.cpDone ? ' (품앗이 수정 ' + r.cpDone + '건 포함)' : '')); }).catch(() => { updActEnd(true); if (btn) btn.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
+    api('adm_schUpMark', { how: '반영 확인', chk: chk, cp: cpIds, expId: UPSD.expId }).then((r) => { if (btn) btn.disabled = false; if (!r || !r.ok) { const msg = (r && r.msg) || '반영하지 못했습니다.'; updActEnd(true); return toast(msg); } UPSD.expId = ''; UPSD.regFail = false; upDiffSet(r, my); updActEnd(); toast('반영 완료로 표시했습니다.' + (r.cpDone ? ' (품앗이 수정 ' + r.cpDone + '건 포함)' : '')); }).catch(() => { updActEnd(true); if (btn) btn.disabled = false; toast('반영 결과를 확인하지 못했습니다. 목록을 다시 받습니다.'); });
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-upd]'); if (!b) return;
