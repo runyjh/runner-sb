@@ -11,7 +11,7 @@ index 9a09947..af59865 100644
 +  .is-src { display: flex; gap: 8px; flex-wrap: wrap; } .is-src button { flex: 1 1 160px; text-align: left; border: 1.5px solid var(--line, #cfd5df); border-radius: 10px; padding: 7px 10px; background: #fff; cursor: pointer; line-height: 1.35; font: inherit; }
 +  .is-src button small { display: block; color: #778; } .is-src button.on { border-color: #7c3aed; background: #f5f0ff; } .is-src button.on b { color: #6d28d9; } .is-src button:disabled { cursor: default; opacity: .75; }
 +  .is-pmpay { border: 1.5px solid #f0a35e; background: #fff8f1; border-radius: 10px; padding: 9px 12px; } .is-pmpay .t { font-weight: 700; color: #b45309; margin-bottom: 4px; } .is-pmpay label { display: block; padding: 2px 0; cursor: pointer; } .is-pmpay small { color: #8a6a4a; }
-+  .ikc.pm { background: #f5f0ff; color: #6d28d9; } /* (S788) 품앗이 노선 이슈 */
++  .ikc.pm { background: #f5f0ff; color: #6d28d9; } /* (S791) 품앗이 노선 이슈 */
    .ikc.k-고장 { background: #eef2ff; color: #4338ca; } .ikc.k-물량조율 { background: #e7f6ee; color: #0b6b3a; } .ikc.k-노쇼 { background: #2b2f36; color: #fff; }
    .ikc.mi { background: #e5484d; color: #fff; }
    .is-tb td { vertical-align: middle; }
@@ -45,7 +45,7 @@ index 9a09947..af59865 100644
      const byId = new Map(rows.map((r) => [r.d.id, r]));
      IS.list.forEach((x) => {
 -      const r = byId.get(x.driverId); if (!r || !x.result) return;
-+      const r = byId.get(x.pm && x.pm.p ? x.pm.p : x.driverId); if (!r || !x.result) return; // (S788) 품앗이 노선 이슈는 맡긴 기사 노선에서
++      const r = byId.get(x.pm && x.pm.p ? x.pm.p : x.driverId); if (!r || !x.result) return; // (S791) 품앗이 노선 이슈는 맡긴 기사 노선에서
 +      const pmU = x.pm ? (isUnits(x.pm.r, r.rots) || {}) : null, uu = pmU ? Object.keys(r.u).reduce((o, rt) => { if (pmU[rt]) o[rt] = r.u[rt]; return o; }, {}) : r.u;
        isDays(x.date, x.end || x.date).filter((d) => d >= from && d <= to).forEach(() => {
          let n = 0;
@@ -65,7 +65,7 @@ index 9a09947..af59865 100644
    }
    // ── 등록 · 수정 창 ──
 -  const ISM = { res: '', cut: [], cutU: [], cutRaw: '', kind: '', sub: '' };
-+  const ISM = { res: '', cut: [], cutU: [], cutRaw: '', kind: '', sub: '', pmList: [], pm: null, pmPay: 'mark', pmSeq: 0 }; // (S788) pm = 품앗이 노선을 고름 (그날 받은 품앗이 일감)
++  const ISM = { res: '', cut: [], cutU: [], cutRaw: '', kind: '', sub: '', pmList: [], pm: null, pmPay: 'mark', pmSeq: 0 }; // (S791) pm = 품앗이 노선을 고름 (그날 받은 품앗이 일감)
    /** 뺀 물량 글자: 노선만 → '405C' · 회전만 → 'D2,F3' · 둘 다 → '405C (D2)' (그 노선의 그 회전만) */
    function isCutStr() {
      if (ISM.cutRaw) return ISM.cutRaw; // (S326) 노선마다 뺀 회전이 다른 기록(400A(D1),400B)은 단추로 못 나타냄 → 다시 고르기 전에는 기록 그대로
@@ -73,7 +73,7 @@ index 9a09947..af59865 100644
    }
    /** 이슈를 넣을 노선: 고른 날 칸이 노선이면 그 칸(백업 기사·다른 캠프 일), 아니면 기본노선 */
    function isSrcRoute(d) {
-+    if (ISM.pm) return String(ISM.pm.rot || '').replace(/\(.*$/, '').trim() || ISM.pm.route || ''; // (S788) 품앗이 노선 (나눈 조각이면 그 노선)
++    if (ISM.pm) return String(ISM.pm.rot || '').replace(/\(.*$/, '').trim() || ISM.pm.route || ''; // (S791) 품앗이 노선 (나눈 조각이면 그 노선)
      const c = String(IS.cellNow || '').trim();
      if (isEditOwnCut(d, c)) return d.baseRoute || '';
      if (c && c !== '출근' && !/미입차|노쇼|병가|휴무|휴가/.test(c) && isUnits(c, isCampRots(d.campId))) return c.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, '').replace(/추가업무등록|업무등록/g, '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
@@ -84,9 +84,9 @@ index 9a09947..af59865 100644
 -    const d = isDrvOf($('#isMDrv').value), rots = d ? isCampRots(d.campId) : IS_ROTS;
 +    const d = isDrvOf($('#isMDrv').value), rots = ISM.pm ? isCampRots(ISM.pm.campId) : d ? isCampRots(d.campId) : IS_ROTS;
      $('#isMCutW').classList.toggle('hidden', ISM.res !== '물량조율');
-+    isPaintPm(); // (S788)
++    isPaintPm(); // (S791)
      const units = d ? Object.keys(isUnits(isSrcRoute(d), rots) || {}).sort() : [];
-+    const pmRots = ISM.pm && /\(([^)]*)\)/.test(ISM.pm.rot || '') ? isNormRot(RegExp.$1) : null; // (S788) 나눈 조각이면 그 회전만
++    const pmRots = ISM.pm && /\(([^)]*)\)/.test(ISM.pm.rot || '') ? isNormRot(RegExp.$1) : null; // (S791) 나눈 조각이면 그 회전만
      $('#isMCut').innerHTML = (units.length > 1 ? '<div class="is-rotl">노선</div>' + units.map((u) => '<button type="button" data-unit="' + u + '" class="' + (ISM.cutU.includes(u) ? 'cut' : '') + '">' + u + (ISM.cutU.includes(u) ? ' 뺌' : '') + '</button>').join('') + '<div class="is-rotbr"></div>' : '') +
 -      '<div class="is-rotl">회전</div>' + rots.map((r) => '<button type="button" data-rot="' + r + '" class="' + (ISM.cut.includes(r) ? 'cut' : '') + '">' + r + (ISM.cut.includes(r) ? ' 뺌' : '') + '</button>').join('') +
 +      '<div class="is-rotl">회전</div>' + (pmRots && pmRots.length ? rots.filter((r) => pmRots.includes(r)) : rots).map((r) => '<button type="button" data-rot="' + r + '" class="' + (ISM.cut.includes(r) ? 'cut' : '') + '">' + r + (ISM.cut.includes(r) ? ' 뺌' : '') + '</button>').join('') +
@@ -105,7 +105,7 @@ index 9a09947..af59865 100644
    function isPreview() {
      const a = $('#isMDate').value, b = $('#isMEnd').value || a, d = isDrvOf($('#isMDrv').value);
      if (!a || !d) { $('#isMCell').innerHTML = ''; return; }
-+    if (ISM.pm) { // (S788) 품앗이 노선 이슈 = 기록만 (칸은 그대로) · 수행률은 맡긴 기사 기본노선에서
++    if (ISM.pm) { // (S791) 품앗이 노선 이슈 = 기록만 (칸은 그대로) · 수행률은 맡긴 기사 기본노선에서
 +      $('#isMCell').innerHTML = '이슈로 기록: <b>' + esc(d.name) + ' · 품앗이 ' + esc(isSrcRoute(d)) + '</b>' + (ISM.res ? ' · ' + esc(ISM.res) + (ISM.res === '물량조율' && isCutStr() ? ' ' + esc(isCutStr()) : '') : '') +
 +        '<br>수행률: ' + esc(ISM.pm.poster) + ' 기사 노선에서 셈 · 위험 점수는 ' + esc(d.name) + '<br><span class="sub">기사스케줄 칸은 그대로 (품앗이 줄 · 본인 줄 모두)</span>';
 +      return;
@@ -117,7 +117,7 @@ index 9a09947..af59865 100644
        $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value;
        ISM.res = x ? (x.result || (x.kind === '노쇼' ? '노쇼' : x.mi ? '미입차' : x.kind === '물량조율' ? '물량조율' : '')) : '';
        ISM.cut = []; ISM.cutU = []; ISM.cutRaw = '';
-+      ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = 'mark'; // (S788) 고칠 때는 노선을 못 바꿈
++      ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = 'mark'; // (S791) 고칠 때는 노선을 못 바꿈
        if (x && x.cut) {
          if (/\d{3}/.test(x.cut)) {
            const xd = isDrvOf(x.driverId), xr = xd ? isCampRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {};
@@ -126,7 +126,7 @@ index 9a09947..af59865 100644
        $('#isMDel').classList.toggle('hidden', !x);
        $('#isModal').classList.remove('hidden');
 -      isPaintModal(); isLoadCell();
-+      isPaintModal(); isLoadCell(); isLoadPm(); // (S788)
++      isPaintModal(); isLoadCell(); isLoadPm(); // (S791)
        setTimeout(() => (x ? $('#isMReason') : $('#isMDrv')).focus(), 30);
      };
      if (!IS.drivers.length) api('adm_issueList', { from: isYmd(new Date()), to: isYmd(new Date()) }).then((r) => { if (r.ok) isTakeMeta(r); done(); }).catch(done);
@@ -138,7 +138,7 @@ index 9a09947..af59865 100644
 -  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; isPaintModal(); isLoadCell(); });
 +  $('#isMDrv').addEventListener('change', () => { isFillSubWho($('#isMSubWho').value); isPaintModal(); isLoadCell(); isLoadPm(); });
 +  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; isPaintModal(); isLoadCell(); isLoadPm(); });
-+  /** (S788) 고른 기사 · 날짜에 받은 품앗이가 있으면 「어느 노선에서」 고르기 */
++  /** (S791) 고른 기사 · 날짜에 받은 품앗이가 있으면 「어느 노선에서」 고르기 */
 +  function isLoadPm() {
 +    const id = $('#isMDrv').value, dt = $('#isMDate').value, seq = ++ISM.pmSeq;
 +    if (!(ISM.pm && ISM.pm.fixed)) ISM.pm = null;
@@ -187,7 +187,7 @@ index 9a09947..af59865 100644
        result: ISM.res, cut: ISM.res === '물량조율' ? isCutStr() : '', kind: ISM.kind || (ISM.res === '노쇼' ? '노쇼' : ''), reason: $('#isMReason').value.trim(),
 -      sub: ISM.sub, subWho: IS_OURS(ISM.sub) ? $('#isMSubWho').value : '', qty: ISM.res === '물량조율' ? $('#isMQty').value.trim() : '', action: $('#isMAction').value.trim(), eodItem: IS.eod ? IS.eod.id : '' };
 +      sub: ISM.sub, subWho: IS_OURS(ISM.sub) ? $('#isMSubWho').value : '', qty: ISM.res === '물량조율' ? $('#isMQty').value.trim() : '', action: $('#isMAction').value.trim(), eodItem: IS.eod ? IS.eod.id : '',
-+      pmJob: ISM.pm ? ISM.pm.id : '', pmNopay: ISM.pm && ISM.pmPay === 'mark' && !(ISM.pm.nopay && ISM.pm.nopay.st === '정함') ? 'mark' : '' }; // (S788)
++      pmJob: ISM.pm ? ISM.pm.id : '', pmNopay: ISM.pm && ISM.pmPay === 'mark' && !(ISM.pm.nopay && ISM.pm.nopay.st === '정함') ? 'mark' : '' }; // (S791)
 +    if (o.pmJob && !['미입차', '노쇼', '물량조율'].includes(o.result)) return toast('품앗이 노선 이슈는 결과를 미입차 · 노쇼 · 물량조율 중에서 골라 주세요.');
 +    if (o.pmJob) o.end = o.date;
      if (o.eodItem && o.result !== '물량조율') return toast('마감보고 물량조율은 결과를 「물량조율」로 골라 주세요.');
@@ -197,7 +197,7 @@ index 9a09947..af59865 100644
        if (!r) return back();
        dqIssueSend(dqSt, Object.assign({ name: (isDrvOf(o.driverId) || {}).name || '' }, o), (r.issue && r.issue.id) || o.id);
        if (o.eodItem) { try { loadEodAdm(); eodNavLoad(); } catch (e) { /* 마감보고 화면이 없음 */ } }
-+      if (r.pmNopay && r.pmJob) setTimeout(() => { if (confirm('품앗이를 「미수행 · 금액 미정」으로 표시했습니다 (정산 보류).\n지금 품앗이 일감 창을 열어 건당 금액을 정할까요?')) { try { openPumasi(r.pmJob); } catch (e) { toast('품앗이 메뉴에서 그 일감을 열어 금액을 정해 주세요.'); } } }, 300); // (S788)
++      if (r.pmNopay && r.pmJob) setTimeout(() => { if (confirm('품앗이를 「미수행 · 금액 미정」으로 표시했습니다 (정산 보류).\n지금 품앗이 일감 창을 열어 건당 금액을 정할까요?')) { try { openPumasi(r.pmJob); } catch (e) { toast('품앗이 메뉴에서 그 일감을 열어 금액을 정해 주세요.'); } } }, 300); // (S791)
        toast((o.eodItem ? '물량조율을 승인했습니다 · ' : '') + '이슈를 ' + (o.id ? '고쳤습니다' : '기록했습니다') + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 바꿈' + (o.subWho && r.cells.some((c) => c.row !== o.driverId) ? ' (' + o.subWho + ' 칸 포함)' : '') : '') + '.'); loadIssue();
      }).catch(() => { back(); toast('저장하지 못했습니다. 다시 눌러 주세요.'); }).finally(() => { b.disabled = false; b.textContent = '저장'; });
    });
@@ -205,12 +205,12 @@ index 9a09947..af59865 100644
          '<div class="pa-h">' + esc(paAppHead(r.apps)) + '</div>' +
          (r.apps.length ? '<div class="table-wrap"><table class="pa-ap"><thead><tr><th>기사</th><th>상태</th><th>연락처</th><th>캠프 · 차량</th><th>자격증 번호</th><th>한마디</th><th>' + who + '</th><th></th></tr></thead><tbody>' + apps + '</tbody></table></div>' : '<div class="sub" style="font-size:13px">아직 ' + who + '자가 없습니다.</div>') +
          (r.split ? '<div class="pa-split"><b>✂ 여러 기사에게 나눔</b>' + (r.split.kids.length ? r.split.kids.map((k) => '<span>' + esc(k.name) + ' <b>' + esc(k.route) + '</b>' + (k.useId === '주는 기사 아이디' ? ' <small class="sub">맡긴 ID</small>' : '') + '</span>').join('') : '<span class="sub">배정된 조각 없음</span>') + (r.split.leftN ? '<span class="ps-tag no">미배정 ' + esc(r.split.left) + '</span>' : '') + (r.canSplit ? '<button class="btn sm" data-pasplit="' + esc(r.split.rootId) + '">✂ 나누기 고치기</button>' : '') + '</div>' : '') +
-+        paNopayHtml(j) + // (S788) 미수행 처리 (배차 확정 일감)
++        paNopayHtml(j) + // (S791) 미수행 처리 (배차 확정 일감)
          '<div class="pa-acts">' + (r.canSplit && !r.split ? '<button class="btn ghost" data-pasplit="' + esc(j.id) + '" title="노선 글자 · 회전(D1·D2·F3)별로 여러 기사에게 나눠 바로 확정">✂ 나누기</button>' : '') + acts.join('') + '<span class="sub" style="font-size:12px;align-self:center;margin-left:auto">처리하면 ' + (ext ? '올린 기사·지원 기사' : '맡긴 기사·지원 기사') + '에게 알림이 갑니다.</span></div>';
        $('#paBody').dataset.jid = id;
      }).catch(() => { if (PA.cur === id && /불러오는 중/.test($('#paTitle').textContent)) $('#paModal').classList.add('hidden'); }); // (S330)
    }
-+  /** (S788) 품앗이 미수행: 러너가 건당 금액을 정함 (받은 기사 = 품앗이 단가 대신 · 맡긴 기사 = 공제 건당) */
++  /** (S791) 품앗이 미수행: 러너가 건당 금액을 정함 (받은 기사 = 품앗이 단가 대신 · 맡긴 기사 = 공제 건당) */
 +  function paNopayHtml(j) {
 +    if (j.status !== '배차 확정' || !j.acceptedId) return '';
 +    const np = j.nopayV, o = j.nopayOrig || {}, set = np && np.st === '정함';
@@ -230,9 +230,9 @@ index 9a09947..af59865 100644
 +      '<div class="sub pa-np-n">쿠팡 정산서에 그 아이디로 잡힌 건수 × 건당 금액으로 정산에서 자동 계산 · 마감한 달은 바꿀 수 없어요</div></div>';
 +  }
    $('#paBody').addEventListener('click', (e) => {
-+    const nq = e.target.closest('[data-panpq]'); // (S788)
++    const nq = e.target.closest('[data-panpq]'); // (S791)
 +    if (nq) { const k = nq.dataset.panpq; if (k === 'd-usual') $('#paNpD').value = '0'; else if (k === 'p-0') $('#paNpP').value = '0'; else if (k === 'd-orig') { const t = nq.textContent.replace(/[^\d]/g, ''); $('#paNpD').value = t; } return; }
-+    const nr = e.target.closest('[data-panpr]'); // (S788) 사유 빠른 넣기
++    const nr = e.target.closest('[data-panpr]'); // (S791) 사유 빠른 넣기
 +    if (nr) { const m = $('#paNpM'), w = nr.dataset.panpr; if (m && m.value.indexOf(w) < 0) m.value = (w + (m.value ? ' · ' + m.value : '')).slice(0, 200); return; }
 +    const np = e.target.closest('[data-panp]');
 +    if (np) {
@@ -271,7 +271,7 @@ index 2c6bf53..4c413e6 100644
    urg: '당일 할증(원/건)', urgBy: '할증 부담', // (S681) 처음 올릴 때 정해진 값 그대로 (설정을 바꿔도 지난 일감은 그대로)
    rot: '맡은 회전', parentId: '나눈 원래 일감ID', split: '나누기', pick: '확정 방법' /* (S777) 기사 일감: 비면 맡긴 기사가 고름 · 선착순 · 둘 다(배차일 전날 18시부터 선착순) */ // (S703) 사무실이 한 일감을 노선 글자 · 회전별로 여러 기사에게 나눔: 조각 = rot(예 527A,527B(D1,D2) · 비면 전 회전) + parentId · 원래 일감 = split '나눔' (모집 마감)
  };
-+PJ.nopay = '미수행 처리'; // (S788) 확정된 품앗이를 제대로 못 했을 때 러너가 정한 건당 금액 JSON { a: 확정 기사ID, st: 미정|정함, d: 받은 기사 건당, p: 맡긴 기사 건당 공제, m: 메모, iss: 이슈ID, by, at } — a 가 지금 확정 기사와 다르면 무시
++PJ.nopay = '미수행 처리'; // (S791) 확정된 품앗이를 제대로 못 했을 때 러너가 정한 건당 금액 JSON { a: 확정 기사ID, st: 미정|정함, d: 받은 기사 건당, p: 맡긴 기사 건당 공제, m: 메모, iss: 이슈ID, by, at } — a 가 지금 확정 기사와 다르면 무시
  const PJ_NOTES = {
    status: '모집 중 / 배차 협의중 / 배차 확정 / 모집 마감 / 취소',
    kind: '주간 / 야간 / 일택',
@@ -280,7 +280,7 @@ index 2c6bf53..4c413e6 100644
  // ───────────────────────── 스케줄 이슈 (칸별 사유: 부상·병가·차량 등) ─────────────────────────
  // 스케줄 DB 파일의 'issues' 탭. 시트에서 직접 고쳐도 된다 (이슈ID 는 비워 두면 다음에 자동으로 채워짐).
 -const SCH_ISSUE = { SHEET: 'issues', HEAD: ['이슈ID', '날짜', '기사ID', '이름', '구분', '사유', '조치', '작성자', '작성일시', '미입차', '미입차일수', '결과', '뺀 회전', '대체', '대체 기사', '종료일', '원래 칸', '연동', '수량'],
-+const SCH_ISSUE = { SHEET: 'issues', HEAD: ['이슈ID', '날짜', '기사ID', '이름', '구분', '사유', '조치', '작성자', '작성일시', '미입차', '미입차일수', '결과', '뺀 회전', '대체', '대체 기사', '종료일', '원래 칸', '연동', '수량', '품앗이'], // (S788) 품앗이 = 받은 기사가 품앗이로 뛴 노선의 이슈 { j: 일감ID, p: 맡긴 기사ID, r: 노선, t: 품앗이 칸 글자 } (기록만 · 칸은 그대로)
++const SCH_ISSUE = { SHEET: 'issues', HEAD: ['이슈ID', '날짜', '기사ID', '이름', '구분', '사유', '조치', '작성자', '작성일시', '미입차', '미입차일수', '결과', '뺀 회전', '대체', '대체 기사', '종료일', '원래 칸', '연동', '수량', '품앗이'], // (S791) 품앗이 = 받은 기사가 품앗이로 뛴 노선의 이슈 { j: 일감ID, p: 맡긴 기사ID, r: 노선, t: 품앗이 칸 글자 } (기록만 · 칸은 그대로)
    // 이슈 관리의 이슈 항목 코드 (+ 지시 = 칸 편집기의 '지시사항', 기사스케줄 칸에 표시). 예전 구분(병가·차량 등)도 그대로 읽어 보여 준다
    CODES: ['질병', '부상', '사고', '고장', '물량조율', '노쇼'],
    KINDS: ['질병', '부상', '사고', '고장', '물량조율', '노쇼', '지시'],
@@ -297,7 +297,7 @@ index 2c6bf53..4c413e6 100644
      lock.waitLock(25000);
      try {
        schIssueHeadFix_(sh);
-+      const pmIt = issPmCheck_(o, drv, date, result, kind); // (S788) 품앗이로 뛴 노선의 이슈 (기록만 · 칸은 그대로)
++      const pmIt = issPmCheck_(o, drv, date, result, kind); // (S791) 품앗이로 뛴 노선의 이슈 (기록만 · 칸은 그대로)
        const eodIt = o.eodItem ? eodAdjCheck_(o.eodItem, drv.id, date) : null; // (S714) 마감보고 물량조율 승인 = 이 이슈 저장과 한 번에
        if (eodIt && result !== '물량조율') fail_('마감보고 물량조율은 결과를 물량조율로 저장해 주세요.');
        if (eodIt && str_(o.end) && (!parseYmd_(o.end) || ymd_(parseYmd_(o.end)) !== date)) fail_('마감보고 물량조율은 그 근무일 하루만 이슈로 만들 수 있습니다.');
@@ -306,7 +306,7 @@ index 2c6bf53..4c413e6 100644
        if (o.id && hit && hit.link === 'Y' && str_(hit.driverId) && str_(hit.driverId) !== str_(drv.id)) fail_('기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요.');
        // 두 번 눌림 · 다시 보내기: 같은 기사 · 같은 날 · 같은 결과 · 같은 뺀 회전의 이슈가 이미 있으면 새로 만들지 않고 그 이슈를 고친다
 -      if (!o.id && result && kind !== '지시') hit = list.filter(function (x) { return x.driverId === drv.id && x.date === date && x.result === result && str_(x.cut) === cut && x.kind !== '지시'; })[0] || null;
-+      if (o.id && hit && !!hit.pm !== !!pmIt) fail_(hit.pm ? '품앗이 노선 이슈는 내 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.' : '내 노선 이슈를 품앗이 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.'); // (S788)
++      if (o.id && hit && !!hit.pm !== !!pmIt) fail_(hit.pm ? '품앗이 노선 이슈는 내 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.' : '내 노선 이슈를 품앗이 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.'); // (S791)
 +      if (o.id && hit && hit.pm && pmIt && hit.pm.j !== pmIt.pm.j) fail_('다른 품앗이 일감으로 바꾸려면 지우고 새로 등록해 주세요.');
 +      if (!o.id && result && kind !== '지시') hit = list.filter(function (x) { return x.driverId === drv.id && x.date === date && x.result === result && str_(x.cut) === cut && x.kind !== '지시' && (pmIt ? !!x.pm && x.pm.j === pmIt.pm.j : !x.pm); })[0] || null;
        // 기간: end 가 있으면 그대로, 없으면 예전 방식(mi + miDays)
@@ -316,13 +316,13 @@ index 2c6bf53..4c413e6 100644
          }
        }
        if (!end || end < date) end = date;
-+      if (pmIt) end = date; // (S788) 품앗이 노선 이슈는 그 하루만
++      if (pmIt) end = date; // (S791) 품앗이 노선 이슈는 그 하루만
        if (issDates_(date, end).length > 366) fail_('기간은 1년까지 고를 수 있습니다.');
        const next = {
          id: hit ? hit.id : issNewId_(), row: hit ? hit.row : 0, date: date, end: end, driverId: drv.id, name: drv.name, kind: kind, reason: reason, action: action,
          by: hit ? hit.by : a.name, at: hit ? hit.at : nowText_(), result: result, cut: cut, sub: str_(o.sub).slice(0, 20), subWho: str_(o.subWho).slice(0, 40), qty: str_(o.qty).slice(0, 20),
 -        link: kind === '지시' ? '' : (hit ? (hit.link || (date >= ISS.RULE_FROM && result ? 'Y' : '')) : (result ? 'Y' : '')), orig: hit ? (hit.orig || {}) : {}
-+        link: kind === '지시' ? '' : pmIt ? 'N' : (hit ? (hit.link || (date >= ISS.RULE_FROM && result ? 'Y' : '')) : (result ? 'Y' : '')), orig: hit ? (hit.orig || {}) : {}, pm: pmIt ? pmIt.pm : null // (S788) 품앗이 노선 = 연동 안 함 (N) — 본인 칸 · 칸→이슈 다시 보기에 안 걸림
++        link: kind === '지시' ? '' : pmIt ? 'N' : (hit ? (hit.link || (date >= ISS.RULE_FROM && result ? 'Y' : '')) : (result ? 'Y' : '')), orig: hit ? (hit.orig || {}) : {}, pm: pmIt ? pmIt.pm : null // (S791) 품앗이 노선 = 연동 안 함 (N) — 본인 칸 · 칸→이슈 다시 보기에 안 걸림
        };
        // 이슈 → 칸 (덮어쓸 특별한 칸이 있으면 먼저 확인)
        let sync = { cells: [], orig: next.orig, conflicts: [] };
@@ -331,7 +331,7 @@ index 2c6bf53..4c413e6 100644
        if (hit) { if (rowOfId[hit.id]) next.row = rowOfId[hit.id]; else { next.row = 0; } }
        if (kind !== '지시' && result) {
 -        fresh.filter(function (x) { return x.id !== next.id && x.driverId === drv.id && x.kind !== '지시' && (x.result || x.mi) && x.date <= end && date <= (x.end || x.date); }).forEach(function (x) {
-+        fresh.filter(function (x) { return x.id !== next.id && x.driverId === drv.id && x.kind !== '지시' && (x.result || x.mi) && x.date <= end && date <= (x.end || x.date) && !x.pm && !next.pm; }).forEach( /* (S788) 품앗이 노선 이슈와 내 노선 이슈는 서로 겹쳐도 그대로 (다른 노선) */function (x) {
++        fresh.filter(function (x) { return x.id !== next.id && x.driverId === drv.id && x.kind !== '지시' && (x.result || x.mi) && x.date <= end && date <= (x.end || x.date) && !x.pm && !next.pm; }).forEach( /* (S791) 품앗이 노선 이슈와 내 노선 이슈는 서로 겹쳐도 그대로 (다른 노선) */function (x) {
            const xe = x.end || x.date, o2 = x.orig || {};
            if (next.link === 'Y') issDates_(date > x.date ? date : x.date, end < xe ? end : xe).forEach(function (d) { if (o2[d] !== undefined) next.orig[d] = o2[d]; });
            const L = x.date < date ? [x.date, schAddDays_(date, -1)] : null, R = xe > end ? [schAddDays_(end, 1), xe] : null;
@@ -340,7 +340,7 @@ index 2c6bf53..4c413e6 100644
        }
        issWriteRow_(sh, next);
 +      let pmNopay = null;
-+      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next); // (S788) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
++      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next); // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
        delRows.sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
        // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
        const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
@@ -349,7 +349,7 @@ index 2c6bf53..4c413e6 100644
        if (trim.changed.length || trim.removed.length) logAdmin_(a, '스케줄 이슈 겹침 정리', drv.name + ' ' + date + (end !== date ? '~' + end : ''), '줄임 ' + trim.changed.length + ' · 지움 ' + trim.removed.length);
        logAdmin_(a, hit ? '스케줄 이슈 수정' : '스케줄 이슈 기록', drv.name + ' ' + date + (end !== date ? '~' + end : ''), (result ? result + (cut ? '(' + cut + ')' : '') + ' · ' : '') + kind + (reason ? ' · ' + reason : '') + (sync.cells.length ? ' · 스케줄 ' + sync.cells.length + '칸' : ''));
 -      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a) }; /* (S511) */
-+      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a), pmNopay: pmNopay, pmJob: pmIt ? pmIt.pm.j : '' }; /* (S511) · (S788) */
++      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a), pmNopay: pmNopay, pmJob: pmIt ? pmIt.pm.j : '' }; /* (S511) · (S791) */
      } finally { lock.releaseLock(); }
    });
  }
@@ -357,7 +357,7 @@ index 2c6bf53..4c413e6 100644
        // 연동 이슈: 칸이 아직 이 이슈가 넣은 값이면 원래 값으로 되돌림
        let cells = [];
        // keepCell: '이슈 아님' (동승 · 계획 조정 등) — 이슈만 지우고 칸은 지금 값 그대로 (S17)
-+      if (hit.pm) return issPmDel_(a, sh, hit); // (S788) 품앗이 노선 이슈: 칸은 안 건드렸으니 줄만 지움 (+ 이 이슈로 건 「금액 미정」 풀기)
++      if (hit.pm) return issPmDel_(a, sh, hit); // (S791) 품앗이 노선 이슈: 칸은 안 건드렸으니 줄만 지움 (+ 이 이슈로 건 「금액 미정」 풀기)
        if (hit.link === 'Y' && !keepCell) {
          const drv = readAll_(SH.DRIVERS).filter(function (x) { return x.id === hit.driverId; })[0];
          if (drv) cells = issSyncCells_(a, drv, hit, null, false).cells;
@@ -366,7 +366,7 @@ index 2c6bf53..4c413e6 100644
    const adjDay = {};
    (data.issues || []).forEach(function (x) {
 -    if (x.result !== '물량조율' || !x.driverId || !x.date) return;
-+    if (x.result !== '물량조율' || !x.driverId || !x.date || x.pm) return; // (S788) 품앗이 노선 이슈는 본인 줄 올리기와 상관없음
++    if (x.result !== '물량조율' || !x.driverId || !x.date || x.pm) return; // (S791) 품앗이 노선 이슈는 본인 줄 올리기와 상관없음
      try { issDates_(x.date, x.end || x.date).forEach(function (d) { adjDay[d + '|' + x.driverId] = 1; }); } catch (e) { adjDay[x.date + '|' + x.driverId] = 1; }
    });
    const weeks = [];
@@ -379,7 +379,7 @@ index fcdc2fa..fbf13ef 100644
    if (!o) return null;
    const cell = schCellsOf_(String(o.id), [date])[date] || '';
 -  if (!schIsWork_(cell, schSubIdsOf_(o))) return null;
-+  const pm = eodPmOf_(String(o.id), date); // (S788) 그날 받은 품앗이 노선도 내 노선 (물량조율 고르기 · 품앗이만 뛴 날도 보고)
++  const pm = eodPmOf_(String(o.id), date); // (S791) 그날 받은 품앗이 노선도 내 노선 (물량조율 고르기 · 품앗이만 뛴 날도 보고)
 +  if (!schIsWork_(cell, schSubIdsOf_(o))) {
 +    if (!pm.length) return null;
 +    const pc = pm[0].campId || str_(o.schCampId), pr = eodRouteText_(pm.map(function (x) { return x.text; }).join(' '));
@@ -394,7 +394,7 @@ index fcdc2fa..fbf13ef 100644
 +  if (pm.length) w.routes = rt + ' · 품앗이 ' + eodRouteText_(pm.map(function (x) { return x.text; }).join(' '));
 +  return w;
 +}
-+/** (S788) 그날 그 기사가 받은(배차 확정) 품앗이 → [{ campId, camp, text: 노선(나눈 조각이면 그 노선) }] */
++/** (S791) 그날 그 기사가 받은(배차 확정) 품앗이 → [{ campId, camp, text: 노선(나눈 조각이면 그 노선) }] */
 +function eodPmOf_(driverId, date) {
 +  let jobs = [];
 +  try { jobs = pmData_().jobs; } catch (e) { return []; }
@@ -408,7 +408,7 @@ index fcdc2fa..fbf13ef 100644
          rows.push(Object.assign({ noMenu: !canSee(id), driverId: id, name: str_(o.name), login: str_(o.loginId), campId: campId, camp: camp, routes: routes, cell: v, report: rep ? repView(rep) : null }, eodBaseOf_(base, camp, eodCodes_(routes))));
        });
      }
-+    // (S788) 본인 칸은 근무가 아니고 품앗이만 받은 기사도 그날 근무자로 (보고 · 미제출 · 알림)
++    // (S791) 본인 칸은 근무가 아니고 품앗이만 받은 기사도 그날 근무자로 (보고 · 미제출 · 알림)
 +    try {
 +      pmData_().jobs.forEach(function (j) {
 +        if (j.status !== PST.DONE || pmDate_(j.date) !== d || !j.acceptedId || j.posterId === j.acceptedId || seen[j.acceptedId]) return;
@@ -431,7 +431,7 @@ index 1b9f83c..5b89b35 100644
      return false;
    }
    /** 확인 창 (input=true 면 한마디 입력칸) → Promise<string|null> */
-+const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완벽히 수행하지 못할 시 품앗이 단가 변경됩니다.'; // (S788) 지원할 때 안내 (핵심만)
++const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완벽히 수행하지 못할 시 품앗이 단가 변경됩니다.'; // (S791) 지원할 때 안내 (핵심만)
    function pmAsk(title, body, okText, input) {
      return new Promise((res) => {
        $('#pmAskT').textContent = title; $('#pmAskB').textContent = body || '';
@@ -489,7 +489,7 @@ index 61468be..271d502 100644
    return out;
  }
 +
-+// ───────────────────────── (S788) 품앗이로 뛴 노선의 이슈 (받은 기사 · 기록만) ─────────────────────────
++// ───────────────────────── (S791) 품앗이로 뛴 노선의 이슈 (받은 기사 · 기록만) ─────────────────────────
 +/**
 + * o.pmJob 이 있으면: 그 기사가 그날 받은(배차 확정) 품앗이 일감인지 확인 → { pm: { j, p, r, t }, mark(a, issue) } · 없으면 null
 + * 칸(본인 줄 · 품앗이 줄)은 바꾸지 않는다 — 품앗이 확정 · 풀기가 품앗이 줄 글자로 찾아 지우므로 글자를 바꾸면 엉킴
@@ -522,7 +522,7 @@ index 61468be..271d502 100644
 +    }
 +  };
 +}
-+/** (S788) 품앗이 노선 이슈 지우기: 줄만 지우고, 이 이슈로 건 「금액 미정」은 풀기 (금액을 정한 뒤면 그대로 · 알림) */
++/** (S791) 품앗이 노선 이슈 지우기: 줄만 지우고, 이 이슈로 건 「금액 미정」은 풀기 (금액을 정한 뒤면 그대로 · 알림) */
 +function issPmDel_(a, sh, hit) {
 +  const now = schIssues_().filter(function (x) { return x.id === hit.id; })[0];
 +  if (now && now.row) sh.deleteRow(now.row);
@@ -550,7 +550,7 @@ index d2370a9..5352948 100644
    talk: function (j) { return ['📞 배차 협의 중', j.poster + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 협의 중으로 바꿨습니다. 전화를 받아 주세요.']; },
 -  accept: function (j) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감이 기사님으로 확정되었습니다. 배송지코드·연락처를 확인하세요.']; },
 -  picked: function (j, who) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감을 ' + who + ' 기사님으로 배차 확정했습니다. 스케줄에 반영되었습니다.']; }, // (S202) 맡긴 기사 본인이 골라 확정해도 확정 알림
-+  accept: function (j) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감이 기사님으로 확정되었습니다. 배송지코드·연락처를 확인하세요.' + PM_NOPAY_NOTE]; }, // (S788) 미수행 안내
++  accept: function (j) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감이 기사님으로 확정되었습니다. 배송지코드·연락처를 확인하세요.' + PM_NOPAY_NOTE]; }, // (S791) 미수행 안내
 +  picked: function (j, who) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감을 ' + who + ' 기사님으로 배차 확정했습니다. 스케줄에 반영되었습니다.' + PM_NOPAY_NOTE]; }, // (S202) 맡긴 기사 본인이 골라 확정해도 확정 알림
    lost: function (j) { return ['미선정', pmJobLabel_(j) + ' 일감은 다른 기사님으로 확정되었습니다.']; },
    reject: function (j) { return ['미선정', pmJobLabel_(j) + ' 일감에 선정되지 않았습니다.']; },
@@ -569,7 +569,7 @@ index d2370a9..5352948 100644
      }
      const canSplit = !pmExtOn_() && !pmPast_(j, today) && pmUnits_(j.route).length > 0 && (split ? !!split.rootOk : (j.status === PST.OPEN || j.status === PST.TALK)); // (S703 검토) 라우트 없으면 안 됨
 -    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice) }), apps: apps };
-+    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice), nopayV: pmNopayOf_(j), nopayOrig: pmNopayOrig_(j) }) /* (S788) */, apps: apps };
++    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice), nopayV: pmNopayOf_(j), nopayOrig: pmNopayOrig_(j) }) /* (S791) */, apps: apps };
    });
  }
  /** 관리자 처리: action = talk / accept / reject / back (지원자) · close / reopen / cancel (일감) */
@@ -577,9 +577,9 @@ index d2370a9..5352948 100644
      return { ok: true };
    });
  }
-+// ───────────────────────── (S788) 품앗이 미수행 처리 · 러너가 정한 건당 금액 ─────────────────────────
++// ───────────────────────── (S791) 품앗이 미수행 처리 · 러너가 정한 건당 금액 ─────────────────────────
 +const PM_NOPAY = { WAIT: '미정', SET: '정함' };
-+const PM_NOPAY_NOTE = ' 미수행(물량조율, 프레시백 회수율) 완벽히 수행하지 못할 시 품앗이 단가 변경됩니다.'; // (S788) 확정 알림 끝 한 줄 (사용자: 문구는 핵심만)
++const PM_NOPAY_NOTE = ' 미수행(물량조율, 프레시백 회수율) 완벽히 수행하지 못할 시 품앗이 단가 변경됩니다.'; // (S791) 확정 알림 끝 한 줄 (사용자: 문구는 핵심만)
 +const PM_NOPAY_MAX = 20000; // 건당 금액 한도 (잘못 넣은 큰 수 막기)
 +/** 일감의 미수행 처리 (지금 확정 기사 · 배차 확정일 때만 유효) → null | { st, d, p, m, iss, by, at } */
 +function pmNopayOf_(j) {
@@ -601,7 +601,7 @@ index d2370a9..5352948 100644
 +  try { m = stlMonthOfDate_(j.date); } catch (e) { m = ''; }
 +  if (m && stlClosedInfo_(m)) fail_(m + ' 정산이 이미 마감되어 바꿀 수 없습니다. 다음 달 공제 · 가감으로 처리해 주세요.');
 +}
-+/** (S788) 잠금 안에서: 미수행 처리 쓰기 — act = 'set' { d, p, m } | 'wait' { m, iss } | 'clear' → 바뀐 값 (알림용) */
++/** (S791) 잠금 안에서: 미수행 처리 쓰기 — act = 'set' { d, p, m } | 'wait' { m, iss } | 'clear' → 바뀐 값 (알림용) */
 +function pmNopayWrite_(a, j, row, act, o) {
 +  o = o || {};
 +  if (j.status !== PST.DONE || !j.acceptedId) fail_('배차 확정된 품앗이만 미수행 처리할 수 있습니다.');
@@ -626,7 +626,7 @@ index d2370a9..5352948 100644
 +    next && next.st === PM_NOPAY.SET ? '받은 기사 건당 ' + won_(next.d) + ' · 맡긴 기사 건당 ' + won_(next.p) + (next.m ? ' · ' + next.m : '') : (next && next.m) || '');
 +  return next;
 +}
-+/** (S788) 관리자: 품앗이 미수행 처리 — o = { act: 'set' | 'wait' | 'clear', d, p, m, notify } */
++/** (S791) 관리자: 품앗이 미수행 처리 — o = { act: 'set' | 'wait' | 'clear', d, p, m, notify } */
 +function adm_pmNopaySet(token, jobId, o) {
 +  return run_(function () {
 +    const a = requireAdmin_(token);
@@ -650,7 +650,7 @@ index d2370a9..5352948 100644
 +    return { ok: true, nopay: next ? pmNopayOf_(Object.assign({}, j, { nopay: JSON.stringify(next) })) : null };
 +  });
 +}
-+/** (S788) 이슈 창: 그 기사가 그날 받은(확정) 품앗이 → [{ id, route, rot, camp, campId, poster, posterId, base, nopay }] */
++/** (S791) 이슈 창: 그 기사가 그날 받은(확정) 품앗이 → [{ id, route, rot, camp, campId, poster, posterId, base, nopay }] */
 +function pmDoneOf_(driverId, date) {
 +  let jobs = [];
 +  try { jobs = pmData_().jobs; } catch (e) { return []; }
@@ -667,7 +667,7 @@ index d2370a9..5352948 100644
 +    return { ok: true, list: pmDoneOf_(str_(driverId), ymd_(d)) };
 +  });
 +}
-+/** (S788) 미수행 창에 보일 원래 건당 금액: 받은 기사 = 일감 단가(비우면 노선관리 품앗이단가) + 당일 할증 · 맡긴 기사 공제 = 그 금액 − 받은 기사 평소 단가 (정산서가 없으면 평소 단가는 모름) */
++/** (S791) 미수행 창에 보일 원래 건당 금액: 받은 기사 = 일감 단가(비우면 노선관리 품앗이단가) + 당일 할증 · 맡긴 기사 공제 = 그 금액 − 받은 기사 평소 단가 (정산서가 없으면 평소 단가는 모름) */
 +function pmNopayOrig_(j) {
 +  if (!j || j.status !== PST.DONE) return null;
 +  const urg = Number(j.urg) > 0 ? Number(j.urg) : 0, price = Number(String(j.price || '').replace(/[^\d.]/g, '')) || 0;
@@ -683,7 +683,7 @@ index 1fd023b..83214df 100644
        _row: 'pm:' + j.id, _auto: true, _job: j.id, _from: from, _camp: stlShort_(j.camp), _hitLogin: j.useId === '주는 기사 아이디' && poster && poster.loginId ? poster.loginId : '',
 -      _piece: j.parentId && j.useId === '주는 기사 아이디' ? pmUnits_(j.route) : null, _doerId: doer.id
 +      _piece: j.parentId && j.useId === '주는 기사 아이디' ? pmUnits_(j.route) : null, _doerId: doer.id,
-+      _nopay: typeof pmNopayOf_ === 'function' ? pmNopayOf_(j) : null // (S788) 미수행 처리 (러너가 정한 건당 금액 · 미정이면 보류)
++      _nopay: typeof pmNopayOf_ === 'function' ? pmNopayOf_(j) : null // (S791) 미수행 처리 (러너가 정한 건당 금액 · 미정이면 보류)
      });
    });
    return out;
@@ -691,7 +691,7 @@ index 1fd023b..83214df 100644
    const yong = yongMan.concat(pmAuto);
    const pmSplitWait = [], pmSplitBad = [], pmPieceUsed = {}; // (S705) 같은 노선을 둘이 나눈 맡긴 아이디 조각 · 건수 입력 전
    const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [];
-+  const pmNopayWait = [], pmNopayDone = []; // (S788) 미수행: 금액 미정(보류) · 러너가 정한 건당 금액으로 반영
++  const pmNopayWait = [], pmNopayDone = []; // (S791) 미수행: 금액 미정(보류) · 러너가 정한 건당 금액으로 반영
    yong.forEach(function (y) {
      const date = stlYmd_(y.date), routes = stlYongRoutes_(y.route);
      const route = routes.length === 1 ? routes[0] : '';                 // 라우트 하나
@@ -699,7 +699,7 @@ index 1fd023b..83214df 100644
      const whoKey = stlAcct_(X, D, y.who, y.whoId);
      const wg = whoKey ? X.groups[whoKey] : null;
      if (whoKey && stlAcct_(X, D, y.payer, y.payerId) === whoKey) { yongSelf.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + stlAcctLabel_(X, D, whoKey) + ' ' + (routeLabel || '그날 전체')); return; } // (S128) 수행자 = 차액부담 → 반영 안 함
-+    const NP = y._auto && y._nopay ? y._nopay : null; // (S788)
++    const NP = y._auto && y._nopay ? y._nopay : null; // (S791)
 +    if (NP && NP.st !== '정함') { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + y._camp + ' ' + routeLabel + (NP.m ? ' · ' + NP.m : '')); return; } // 금액을 정하기 전에는 추가지급 · 공제 모두 보류
      let autoQty = 0, sales = 0, camp = '', perfUnitSum = 0, found = false;
      const hits = [];
@@ -708,7 +708,7 @@ index 1fd023b..83214df 100644
      // 업체 실지급액: 용차업체가 일당 등으로 청구할 때 그 줄에 실제로 주는 총액 (예: 264,000 × 2명 = 528,000)
      //  → 업체 정산서에 (실지급액 − 지급 단가 × 건수) 자동 반영 · 단가 칸을 비우면 그 금액 그대로 차액부담 기사에게 청구
      const vPay = isVendor ? stlR0_(stlNum_(y.vendorPay)) : 0;
-+    if (NP) { // (S788) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
++    if (NP) { // (S791) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
 +      const pO = stlAcct_(X, D, y.payer, y.payerId);
 +      const want = stlR0_(NP.d * qty), paidN = Math.max(existing, want), extraN = paidN - existing, cutN = pO && qty ? stlR0_(NP.p * qty) : 0;
 +      const lineN = {
@@ -732,7 +732,7 @@ index 1fd023b..83214df 100644
    W('pmNoPerf', '품앗이 배차 확정인데 쿠팡 정산서에 수행 기록 없음 (정산 안 함 · 실제로 뛰었으면 캠프·노선·배송 아이디를 확인하거나 품앗이 · 용차에 직접 적어 주세요)', pmNoPerf, 'warn');
    W('pmNoPrice', '품앗이 자동 반영 보류 — 수행자의 그 노선 단가가 비어 있음 (노선관리에 단가를 넣으면 반영 · 급하면 품앗이 · 용차에 직접 적어 주세요)', pmNoPrice, 'warn');
    W('yongSelf', '품앗이·용차 지정에 수행자와 차액부담이 같은 줄 — 반영하지 않음 (차액부담을 노선을 맡긴 기사로 고쳐 주세요)', yongSelf, 'warn');
-+  W('pmNopayWait', '품앗이 미수행 · 금액 미정 (러너가 건당 금액을 정하기 전이라 추가지급 · 맡긴 기사 공제 보류 · 품앗이 일감 창에서 정해 주세요)', pmNopayWait, 'warn'); // (S788)
++  W('pmNopayWait', '품앗이 미수행 · 금액 미정 (러너가 건당 금액을 정하기 전이라 추가지급 · 맡긴 기사 공제 보류 · 품앗이 일감 창에서 정해 주세요)', pmNopayWait, 'warn'); // (S791)
 +  W('pmNopay', '품앗이 미수행 · 러너가 정한 건당 금액으로 반영', pmNopayDone, 'info');
    W('pmLow', '품앗이 일감 단가가 수행자 평소 단가보다 낮음 → 평소 단가로만 지급 (추가지급·공제 0)', pmLow, 'warn');
    W('pmAuto', '품앗이 자동 반영 (배차 확정 + 실제 수행 · 일감 단가 · 비우면 노선관리 품앗이단가 · 맡긴 쪽이 러너·직원이면 러너 부담)', pmApplied, 'info');
