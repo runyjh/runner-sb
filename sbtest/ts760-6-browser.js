@@ -55,5 +55,16 @@ JSON.stringify(out);`);
   // ③ 브라우저 (크롬 · 러너S) → 칸 안 보임
   const C = await run(b, S, { app: false });
   ok(await hid(C.q, '#mySndBtn'), '11 브라우저에서는 칸이 안 보임'); ok(!C.errs.length, '12 브라우저 화면 오류 없음 ' + C.errs.slice(0, 2).join(' | '));
+  // ④ (S760-26) 앱 1.5 — 소리 26가지 (여자 10 · 남자 10 더함) · 목록 안에서 넘김 · 20번 고르기
+  const D = await run(b, S, { app: true, st: { snd: 1, snds: 26 } });
+  await D.q.evaluate(() => document.getElementById('mySndBtn').click()); await D.q.waitForTimeout(400);
+  const M = await D.q.evaluate(() => { const l = document.getElementById('sndList'); const bs = Array.from(l.querySelectorAll('button')); const r = l.getBoundingClientRect(); return { n: bs.length, t7: bs[6] && bs[6].textContent.replace('✓', ''), t26: bs[25] && bs[25].textContent.replace('✓', ''), sc: l.scrollHeight > l.clientHeight, fit: r.bottom <= innerHeight && r.top >= 0, h: bs.every((x) => x.getBoundingClientRect().height >= 44) }; });
+  ok(M.n === 26 && M.t7 === '여자 러너!' && M.t26 === '남자 메시지 왔어요!', '13 26가지 이름 ' + JSON.stringify(M));
+  ok(M.sc && M.fit && M.h, '14 목록이 화면 안에 있고 안에서 넘김 · 단추 높이 유지 ' + JSON.stringify(M));
+  await D.q.evaluate(() => { window.__nat.length = 0; document.querySelector('#sndList button[data-snd="20"]').click(); }); await D.q.waitForTimeout(400);
+  const N2 = await D.q.evaluate(() => ({ nat: window.__nat.filter((x) => x[0] === 'snd' || x[0] === 'sndPlay'), now: document.getElementById('mySndNow').textContent }));
+  ok(N2.nat.some((x) => x[0] === "snd" && x[1].k === 20) && N2.now === '남자 알림 왔어요!', '15 20번 고르면 앱에 전하고 이름 바뀜 ' + JSON.stringify(N2));
+  ok(!D.errs.length, '16 화면 오류 없음 ' + D.errs.slice(0, 2).join(' | '));
+  await D.ctx.close();
   await b.close();
 })();
