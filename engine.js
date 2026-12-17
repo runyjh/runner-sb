@@ -9835,7 +9835,7 @@ function upsWeek_(snap, cur0, tmr, pdd) {
   // 화면의 「표 복사」·「쿠팡 업로드 엑셀」이 표의 출근 줄을 모두 내보내므로 여기서도 캠프 · 사람을 가리지 않고 모두 견준다
   const okCamp = function () { return true; };
   const drvOf = {}, drvNm = {};
-  (data.drivers || []).forEach(function (d) { if (d.name && !drvNm[d.name]) drvNm[d.name] = d; if (!d.loginId) return; const l = String(d.loginId).toLowerCase(); drvOf[l] = d; });
+  (data.drivers || []).forEach(function (d) { if (d.name && !drvNm[d.name]) drvNm[d.name] = d; const l = upsIdKey_(d.loginId); if (l) drvOf[l] = d; }); // (S782-5) 아이디 모양 통일
   // (S782-3) 품앗이 줄 묶기용: 아이디(로그인 · 서브아이디 · 명의 아이디)로만 찾은 기사 — 이름으로 찾은 기사는 쓰지 않음
   const drvById = Object.create(null); // (S782-4) 같은 아이디가 두 기사에 걸리면 '' (모름 → 품앗이는 직접 확인으로)
   (data.drivers || []).forEach(function (d) {
@@ -9858,7 +9858,7 @@ function upsWeek_(snap, cur0, tmr, pdd) {
     const a = A[k], b = B[k], o = a || b;
     if (o.date < from || o.date > to) return;
     if ((a ? a.val : '') === (b ? b.val : '')) return;
-    const d = drvOf[String(o.id).toLowerCase()] || drvNm[(b && b.name) || (a && a.name) || ''], did = d ? d.id : ''; // 서브아이디 줄은 이름으로 찾음
+    const d = drvOf[upsIdKey_(o.id)] || drvNm[(b && b.name) || (a && a.name) || ''], did = d ? d.id : ''; // 서브아이디 줄은 이름으로 찾음
     const txt = function (x) { return x ? '출근 · ' + x.routes + (x.rots ? ' (' + x.rots + ')' : '') : '휴무'; };
     const dI = drvById[upsIdKey_(o.id)];
     diffs.push({ k: k, drv: dI ? str_(dI.id) : '', week: week, date: o.date, camp: o.camp, id: o.id, name: (b && b.name) || (a && a.name) || (d ? d.name : ''), was: txt(a), now: txt(b), work: !!b, rots: b ? b.rots : '', routes: b ? b.routes : '', late: o.date < pdd,
@@ -9886,7 +9886,7 @@ function upsDiff_() {
   return out;
 }
 /** (S782-4) 기사 아이디 견줄 때 한 가지 모양으로 (upsWeek_ · upsCpJoin_ 같이 씀) */
-function upsIdKey_(v) { return str_(v).replace(/@.*/, '').trim().toLowerCase(); }
+function upsIdKey_(v) { return str_(v).replace(/@.*/, '').replace(/\s+/g, '').toLowerCase(); } // (S782-5) 안쪽 공백도 뺌
 /**
  * (S782) 합친 목록: 품앗이 「쿠팡 어드민 수정」 줄(cp_fix)을 바뀐 줄에 붙인다 → out.cp = [{ …, cls }]
  *  - row : 올린 주의 바뀐 줄(같은 날 · 맡긴/받은 기사)과 같은 변경 → 한 줄로 보여 주고 [반영했어요] 한 번에 둘 다 정리 (keys = 바뀐 줄 k)
@@ -9900,12 +9900,15 @@ function upsCpJoin_(out, base, tmr) {
   try {
     L = cpFixPend_();
     // (S782-3) 기사 명단을 못 읽으면 품앗이 줄을 나누지 않고 오류로 · (S782-4) 같은 아이디가 두 기사면 모름(null) · 일하는 기사가 먼저
-    const ds = readAll_(SH.DRIVERS).filter(function (d) { return d.loginId; });
-    ds.sort(function (a, b) { return (a.status === ST.ACTIVE ? 0 : 1) - (b.status === ST.ACTIVE ? 0 : 1); }).forEach(function (d) {
-      const l = upsIdKey_(d.loginId);
-      if (byLogin[l] === undefined) byLogin[l] = str_(d.id);
-      else if (byLogin[l] && byLogin[l] !== str_(d.id) && d.status === ST.ACTIVE) byLogin[l] = null;
+    // (S782-5) 아이디마다 일하는 기사가 하나면 그 기사 · 일하는 기사가 없으면 나머지가 하나일 때만 · 둘 이상이면 모름(null)
+    const act = Object.create(null), oth = Object.create(null);
+    readAll_(SH.DRIVERS).forEach(function (d) {
+      const l = upsIdKey_(d.loginId); if (!l) return;
+      const M = d.status === ST.ACTIVE ? act : oth, id = str_(d.id);
+      if (!M[l]) M[l] = [];
+      if (M[l].indexOf(id) < 0) M[l].push(id);
     });
+    Object.keys(act).concat(Object.keys(oth)).forEach(function (l) { const a2 = act[l] || oth[l] || []; byLogin[l] = a2.length === 1 ? a2[0] : null; });
   } catch (e) { softFail_('합친 목록 품앗이 줄', e); out.cpErr = 1; return out; }
   // (S782-2) 같은 변경인지: 날짜 · 캠프 · 기사(로그인 아이디 → 기사ID)가 모두 같을 때만 (이름 · 다른 캠프로는 묶지 않음)
   const sc = function (c) { return str_(c).replace(/\s+/g, '').replace(/캠프$/, '').toLowerCase(); };
@@ -9926,8 +9929,9 @@ function upsCpJoin_(out, base, tmr) {
     if (!any) unk = true;
     const r = rg.filter(function (g) { return x.date >= g.from && x.date <= g.to; })[0];
     const sameDay = r ? out.diffs.filter(function (d) { return d.date === x.date && sc(d.camp) === sc(x.camp); }) : [];
-    if (sameDay.some(function (d) { return !d.drv; })) unk = true; // 그날 그 캠프에 누구인지 모르는 바뀐 줄이 있으면 「받은 표에 들어 있음」이라고 말할 수 없음
     const hit = unk ? [] : sameDay.filter(function (d) { return drv[str_(d.drv)]; });
+    // (S782-5) 묶을 줄을 못 찾았는데 그날 그 캠프에 누구인지 모르는 바뀐 줄이 있으면 「받은 표에 들어 있음」이라고 말할 수 없음 → 직접 확인 (찾은 줄이 있으면 그대로 묶음)
+    if (!hit.length && sameDay.some(function (d) { return !d.drv; })) unk = true;
     const o = { id: x.id, ids: (x.ids || [x.id]).slice(), date: x.date, camp: x.camp, route: x.route, op: x.op, out: x.out, outLogin: x.outLogin, inn: x.inn, innLogin: x.innLogin, at: x.at, due: x.due };
     if (hit.length) {
       o.cls = 'row'; o.keys = hit.map(function (d) { return d.k; });
@@ -10072,6 +10076,7 @@ function adm_schUpMark(token, p) {
       if (pre.cpErr) fail_('품앗이 목록을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
       // (S782-3) 화면에서 본 목록(바뀐 줄 · 값 · 묶인 품앗이)과 지금이 똑같을 때만 — 그 사이 새로 생긴 변경 · 품앗이까지 반영 완료로 만들지 않게
       const rowIds = upsSameAsSeen_(pre, p.chk, p.cp);
+      if (pre.diffs.some(function (d) { return d.late; })) fail_('쿠팡 어드민 수정 마감이 지난 줄이 있어 [모두 반영했어요]를 쓸 수 없습니다. 고친 줄마다 [반영했어요]를 눌러 주세요.'); // (S782-5) 복사 · 엑셀에 빠진 줄까지 반영 완료가 되지 않게
       const today = todayText_(), tmr = ymd_(addDays_(parseYmd_(today), 1)), co = companyInfo_();
       const base = upsBase_(upsRead_(), tmr), cur = base.length ? upsCur_(base, co) : { rows: {} };
       base.forEach(function (snap) {

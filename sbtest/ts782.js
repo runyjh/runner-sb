@@ -140,4 +140,16 @@ t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.tes
   const f = new Function(AD.slice(a0, a1) + '; return updModel;')();
   const M = f({ diffs: [{ k: 'a', date: '2026-12-13' }, { k: 'b', date: '2026-12-13' }, { k: 'c', date: '2026-12-12' }], cp: [{ cls: 'row', keys: ['a', 'b'], date: '2026-12-13' }, { cls: 'week', week: 'w1', date: '2026-12-22' }, { cls: 'new', week: 'w2', date: '2026-12-29' }] });
   t(M.n === 2 && M.rows[0].d && M.rows[0].d.k === 'c' && M.rows[1].pm && M.rows[1].ds.length === 2 && M.wk.w1.length === 1 && M.nw.w2.length === 1 && M.nWk === 1 && M.nNw === 1, '20 화면 모델: 품앗이 두 줄은 한 줄 · 건수 2 (안 올린 주 제외)'); }
+// 11. (S782-5) 마감 지난 줄이 있으면 [모두 반영했어요] 거절 (복사 · 엑셀에 빠진 줄까지 반영 완료가 되지 않게) · 줄마다는 됨
+{ KDate.__setClock(() => Date.parse('2026-12-15T11:00:00+09:00'));
+  call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-16', value: '212A', old: '휴무' }]]);
+  const d = call('adm_schUpDiff', [tok]), x16 = d.diffs.find((x) => x.date === '2026-12-16' && x.id === 'adrv01');
+  const sn = J("readAll_(SH.UPSNAP).length"), r = upDone();
+  t(x16 && x16.late && !r.ok && /마감이 지난 줄/.test(r.msg) && J("readAll_(SH.UPSNAP).length") === sn, '21 마감 지난 줄이 있으면 [모두 반영했어요] 거절 · 아무것도 안 씀 (' + (r.msg || '') + ')');
+  const a2 = x16 ? call('adm_schUpAck', [tok, { keys: [x16.k], cp: [], chk: { [x16.k]: x16.now } }]) : {};
+  t(a2.ok && a2.n === 1, '22 마감 지난 줄도 줄마다 [반영했어요]는 됨'); }
+t(J("upsIdKey_(' A Drv 01@x ')") === 'adrv01', '23 아이디 모양: 안쪽 공백 · 대소문자 · @ 뒤 통일');
+t(/function updSentSnap\(\)/.test(AD) && /const snap = skip \? null : updSentSnap\(\); UPSD\.sent = null;\n    const done = \(\) => \{ UPSD\.sent = snap;/.test(AD) && /cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); UPSD\.sent = snap;/.test(AD) && !/updSentKeep/.test(AD), '24 화면: 내보낸 목록은 복사 성공 · 파일 만든 뒤에만 · 마감 지난 줄이 빠지면 남기지 않음');
+t(/if \(M\.rows\.some\(\(o\) => o\.late\)\) return toast\('쿠팡 어드민 수정 마감이 지난 줄이 있어/.test(AD) && /\(err \|\| nLate \? '' :/.test(AD) && /UPSD\.sent = null; updActEnd\(true\); const msg/.test(AD) && /if \(!\(\(r && r\.diffs\) \|\| \[\]\)\.length\) UPSD\.sent = null;/.test(AD), '25 화면: 마감 지난 줄이 있으면 모두 반영 막음 · 거절 · 목록 비면 내보낸 목록 버림');
+t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.due/.test(AD), '26 업로드 창에도 품앗이 묶음 · 직접 확인 마감 글자 모양');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
