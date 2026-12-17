@@ -1,0 +1,74 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index bf04c13..10ef3b3 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2532,6 +2532,23 @@
+   .hq-att { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 10px 0 0; } .hq-att .f { background: var(--gray-weak); border-radius: 6px; padding: 2px 8px; }
+   .hq-tip { font-size: 12.5px; color: var(--sub); margin: 8px 0 0; }
+   .btn.hq-nt-btn { background: #7048d0; }
++  /* (S776) 휴대폰 화면 잘림: 폰의 「글자 크기」가 크거나 화면이 좁을 때 창 · 화면이 오른쪽으로 넘치던 것
++     — 창은 화면 폭을 넘지 않음 · 칸 안의 줄은 제 글자 폭만큼 늘어나지 않고 창 폭에 맞춤 · 화면 전체가 옆으로 밀리지 않게 */
++  html.m { overflow-x: hidden; }
++  html.m .modal .m-box { max-width: calc(100vw - 16px) !important; min-width: 0; }
++  html.m .modal .m-box > *, html.m .ce-ln > div, html.m .ce-ln > span { min-width: 0; }
++  html.m .ce-ln { grid-template-columns: minmax(0, 1fr); }
++  html.m .ce-g5 { grid-template-columns: repeat(auto-fit, minmax(3.7em, 1fr)); } /* 상태 단추 5개: 글씨가 크면 한 줄 4개 · 3개로 */
++  html.m .ce-g5 .ce-c { min-width: 0; }
++  html.m .ce-per input { width: auto; min-width: 0; flex: 1 1 9em; max-width: 100%; }
++  html.m .ce-lks .ce-lb { max-width: 100%; white-space: normal; text-align: left; }
++  html.m .modal .m-actions { flex-wrap: wrap; } html.m .modal .m-actions > .btn { max-width: 100%; white-space: normal; } /* 창 아래 단추가 길면 두 줄로 (왼쪽 단추가 창 밖으로 밀리던 것) */
++  html.m .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; } /* 직원급여 표: 화면 전체를 밀지 않고 표만 옆으로 */
++  html.m .al-tabs { flex-wrap: wrap; overflow: visible; } /* 앱확인 탭: 오른쪽 탭이 화면 밖에 숨지 않게 두 줄로 */
++  html.m #paRows b { overflow-wrap: anywhere; white-space: normal; }
++  /* 피크 표 · 정산 표: 왼쪽에 붙는 칸의 머리글이 내려온 줄에 덮이던 것 (머리글이 늘 위) */
++  html.m .pk-table th:nth-child(2) { z-index: 3; background: #fafbfc; } html.m .pk-table th { z-index: 2; }
++  .pt th:first-child { z-index: 3; }
+ </style>
+ </head>
+ <body>
+@@ -22250,6 +22267,45 @@
+   /** 넓혀 둔 것을 모두 풀고 다시 잼 (글자 크기 설정 · 창 폭이 바뀐 때) */
+   function ctlFitReset() { if (typeof CTLFIT === 'undefined' || !CTLFIT) return; CTLFIT.set.forEach(ctlFitOff); CTLFIT.set.clear(); CTLFIT.sig = new WeakMap(); CTLFIT.again = 0; ctlFitSoon(); }
+   function ctlFitSoon() { if (CTLFIT.t) return; CTLFIT.t = setTimeout(() => { CTLFIT.t = 0; requestAnimationFrame(ctlFitRun); }, 120); }
++  // (S776) 휴대폰 화면 맞춤 지킴이 (기사앱 S760-14 와 같은 방식): 폰 글씨 크기가 커서 어떤 칸이 창(또는 화면) 오른쪽 밖으로 나가면
++  //  그 칸(과 같은 줄 이웃)의 글씨를 들어올 때까지 줄임 (원래의 60% · 9px 까지) · 그래도 안 들어오면 줄을 바꿈 · 옆으로 미는 칸(표 등) 안은 그대로 · 휴대폰 화면(html.m)만
++  const MFG = { t: 0, busy: false, w: 0 };
++  function mfgRun() {
++    if (MFG.busy || !document.documentElement.classList.contains('m')) return; MFG.busy = true;
++    try {
++      const de = document.documentElement, iw = de.clientWidth; if (!iw) return;
++      if (MFG.w !== iw) { MFG.w = iw; document.querySelectorAll('[data-mfg]').forEach((e) => { e.style.fontSize = e.dataset.mfg === '-' ? '' : e.dataset.mfg; if (e.dataset.mfgw) { e.style.whiteSpace = ''; e.style.minWidth = ''; e.style.overflowWrap = ''; delete e.dataset.mfgw; } delete e.dataset.mfg; delete e.dataset.mfgf; }); }
++      const inX = (e, stop) => { for (let p = e.parentElement; p && p !== stop && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (/auto|scroll/.test(cs.overflowX) && !/auto|scroll/.test(cs.overflowY)) return true; if (p.tagName === 'TABLE') return true; } return false; };
++      const wide = Math.max(de.scrollWidth, document.body.scrollWidth) > iw + 1; // 화면이 옆으로 넘칠 때만 화면 전체를 봄 (평소엔 떠 있는 창만 · 넘친 창만)
++      const roots = [...document.querySelectorAll('.modal:not(.hidden) .m-box' + (wide ? ', main [id^="view-"]:not(.hidden), #mMore:not(.hidden)' : ''))].filter((x) => !x.matches('.m-box') || x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > iw + 1);
++      let n = 0;
++      for (const root of roots) {
++        const rr = root.getBoundingClientRect(); if (!rr.width) continue;
++        const rs = getComputedStyle(root), edge = Math.min(iw, root.matches('.m-box') ? rr.right - (parseFloat(rs.borderRightWidth) || 0) : iw);
++        for (const e of root.querySelectorAll('button, a, label, select, .btn, .chip, .tag, b, span, em, strong, small, h2, h3, h4, p, div')) {
++          if (n > 60) break;
++          if (!e.getClientRects().length) continue;
++          const r = e.getBoundingClientRect(); if (!r.width || r.right <= edge + 1) continue;
++          if (e.querySelector('button, a, label, select, input, textarea, table, img, canvas, svg') || inX(e, root)) continue; // 글자만 든 가장 안쪽 칸만
++          const pd = e.parentElement ? getComputedStyle(e.parentElement).display : '', G = /grid|flex/.test(pd) ? [...e.parentElement.children].filter((x) => x.getClientRects().length) : [e];
++          G.forEach((x) => { if (x.dataset.mfg == null) { x.dataset.mfg = x.style.fontSize || '-'; x.dataset.mfgf = parseFloat(getComputedStyle(x).fontSize) || 0; } });
++          const F = G.map((x) => +x.dataset.mfgf || 0);
++          for (let k = 0.96; k >= 0.6 && e.getBoundingClientRect().right > edge + 1; k -= 0.04) G.forEach((x, i) => { if (F[i]) x.style.fontSize = Math.max(9, F[i] * k) + 'px'; });
++          if (e.getBoundingClientRect().right > edge + 1) G.forEach((x) => { x.dataset.mfgw = '1'; x.style.whiteSpace = 'normal'; x.style.minWidth = '0'; x.style.overflowWrap = 'anywhere'; });
++          n++;
++        }
++      }
++    } catch (e) { /* 맞춤은 없어도 화면은 그대로 */ } finally { MFG.busy = false; }
++  }
++  function mfgSoon() { clearTimeout(MFG.t); MFG.t = setTimeout(() => requestAnimationFrame(mfgRun), 160); }
++  try {
++    if (document.documentElement.classList.contains('m')) {
++      new MutationObserver(() => { if (!MFG.busy) mfgSoon(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
++      window.addEventListener('resize', mfgSoon); window.addEventListener('orientationchange', mfgSoon);
++      if (document.fonts && document.fonts.ready) document.fonts.ready.then(mfgSoon);
++      mfgSoon();
++    }
++  } catch (e) { /* 예전 브라우저 */ }
+   /** 넓힐 수 있는 한도: 들어 있는 창 · 옆 창의 안쪽 폭 (창 밖으로 나가지 않게) · 줄을 혼자 쓰는 칸은 그 줄 폭 */
+   function ctlFitCap(el) {
+     let cap = Math.max(120, window.innerWidth - 48);
