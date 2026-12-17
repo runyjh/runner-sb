@@ -1,0 +1,65 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 42ea270..597d919 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -1230,7 +1230,7 @@ function stlPmAuto_(month, D, X, manual) {
+   const ak = function (id) { const w = D.byId[id]; return (w && stlAcct_(X, D, w.name, w.loginId)) || ('d:' + id); }; // (S786-4) 정산 묶음 키: 같은 묶음(명의자 · 서브) 기사끼리는 한 사람으로 봄 (자동 줄이 묶음 전체 아이디 건수를 세므로)
+   out.ak = ak; out.cno = [];
+   const cused = {}; // (S786-3) 협업 줄이 이미 가져간 날짜|노선|기사 (두 일감에 같은 기사 · 같은 노선 = 한 번만)
+-  jobs.forEach(function (j) { if (j.status !== PST.DONE || !j.acceptedId || !j.date || stlMonthOfDate_(j.date) !== month) return; pmUnits_(j.route).forEach(function (u) { out.taken[j.date + '|' + normCode_(u) + '|' + ak(j.acceptedId)] = 1; }); }); // (S786-3) 먼저 다 모음: 그날 그 노선을 품앗이로 받은 기사 (조각 포함)
++  jobs.forEach(function (j) { if (j.status !== PST.DONE || !j.acceptedId || !j.date || stlMonthOfDate_(j.date) !== month) return; const p0 = j.posterId ? D.byId[j.posterId] : null, tk = ak(str_(j.useId) === '주는 기사 아이디' && p0 && str_(p0.loginId) ? p0.id : j.acceptedId); /* (S786-5) 건수를 실제로 쓰는 쪽: 맡긴 기사 아이디 일감 = 맡긴 기사 묶음 */ pmUnits_(j.route).forEach(function (u) { out.taken[j.date + '|' + normCode_(u) + '|' + tk] = 1; }); }); // (S786-3) 먼저 다 모음: 그날 그 노선을 품앗이로 받은 기사 (조각 포함)
+   out.skip = []; // (S139) 확정인데 정산에 못 넣은 일감 (라우트 없음 · 받은 기사 없음) → 경고 (예전: 말없이 빠짐)
+   jobs.forEach(function (j) {
+     if (j.status !== PST.DONE || !j.acceptedId || !j.date || stlMonthOfDate_(j.date) !== month) return;
+@@ -1255,8 +1255,7 @@ function stlPmAuto_(month, D, X, manual) {
+     const scanLogin = doer.loginId || '';
+     const sp = stlPmShared_(D, j, manual, X), shOn = !dup && sp.hs.length > 0; // (S786-2) 조각(stlPmPieces_)과 같은 판단
+     const held = sp.held; // (S786-3) 같은 아이디 협업인데 직접 적은 줄이 있음 → 자동으로 못 나눔: 받은 기사 자동 줄도 보류 + 경고 (말없이 한쪽만 지급하지 않게)
+-    if (held && !sp.allMan) out.cman.push(lab);
+-    if (!held && !sp.hs.length && helpers.some(function (h) { return h.sh; })) out.cno.push(lab); // (S786-4) 같은 아이디 협업이 적혀 있는데 나눌 수 없게 됨 (받은 기사 아이디 없음 · 맡긴 기사 아이디 일감) → 알림
++    if (held && !sp.allMan) (sp.cant ? out.cno : out.cman).push(lab); // cno = 나눌 수 없게 된 일감 (S786-5: 이때도 받은 기사 자동 줄 보류)
+     if (cOk) out.cjobs.push({ id: j.id, date: j.date, camp: stlShort_(j.camp), campId: str_(j.campId), campName: str_(j.camp), units: pmUnits_(j.route).map(normCode_), doerId: doer.id, posterId: str_(j.posterId), scan: stlLogin_(str_(j.useId) === '주는 기사 아이디' && poster && poster.loginId ? poster.loginId : scanLogin), has: helpers.map(function (h) { return h.id; }), lab: lab });
+     const from = poster ? poster.name + (runner ? ' (러너)' : '') : '러너';
+     const urg = stlNum_(j.urg) > 0 ? stlNum_(j.urg) : 0, urgRunner = urg > 0 && (runner || str_(j.urgBy) === '러너'); // (S681) 당일 요청 할증 (건당) · 부담
+@@ -1369,11 +1368,12 @@ function stlAcctLabel_(X, D, key) {
+  */
+ function stlPmShared_(D, j, yong, X) { // (S786-3) → { hs: 같은 아이디로 나눌 협업 기사, held: 직접 적은 줄 때문에 못 나눔 } · 자동 줄과 조각이 같은 판단 (X = 아이디 묶음)
+   const no = { hs: [], held: false };
+-  if (typeof pmCollabOk_ !== 'function' || !pmCollabOk_(j) || !pmCollabShOk_(j)) return no;
++  if (typeof pmCollabOk_ !== 'function' || !pmCollabOk_(j)) return no;
+   const doer = D.byId[str_(j.acceptedId)];
+-  if (!doer || !doer.loginId) return no;
++  if (!doer) return no;
+   const hs = pmCollabOf_(j).filter(function (h) { return h.sh && D.byId[h.id]; });
+   if (!hs.length) return no;
++  const cant = !pmCollabShOk_(j) || !doer.loginId; // (S786-5) 같은 아이디 협업이 적혀 있는데 나눌 수 없게 됨 (맡긴 기사 아이디 일감 · 받은 기사 아이디 없음) → 보류 + 경고 (받은 기사에게 전부 지급하지 않게)
+   const date = stlYmd_(j.date), routes = stlYongRoutes_(j.route), ids = {}, keys = {};
+   [doer].concat(hs.map(function (h) { return D.byId[h.id]; })).forEach(function (w) { ids[w.id] = 1; const k = X ? stlAcct_(X, D, w.name, w.loginId) : ''; if (k) keys[k] = 1; });
+   const got = {}; let man = false;
+@@ -1386,9 +1386,9 @@ function stlPmShared_(D, j, yong, X) { // (S786-3) → { hs: 같은 아이디로
+     if (str_(y.memo).indexOf(j.id) < 0 && r.length && !r.some(function (x) { return routes.indexOf(x) >= 0; })) return;
+     man = true; if (who && ids[who]) got[who] = 1; if (k) got['k:' + k] = 1;
+   });
+-  if (!man) return { hs: hs, held: false };
++  if (!man && !cant) return { hs: hs, held: false };
+   const allMan = [doer].concat(hs.map(function (h) { return D.byId[h.id]; })).every(function (w) { const k = X ? stlAcct_(X, D, w.name, w.loginId) : ''; return got[w.id] || (k && got['k:' + k]); }); // (S786-4) 받은 기사 · 같은 아이디 협업 기사 모두 직접 적었으면 경고 없이 직접 적은 줄대로
+-  return { hs: [], held: true, allMan: allMan };
++  return { hs: [], held: true, allMan: allMan, cant: cant };
+ }
+ function stlPmPieces_(D, want) { // want(date) → 그 날짜만 (다른 달 조각 오류로 이번 달 계산이 멈추지 않게)
+   let d;
+@@ -2394,12 +2394,12 @@ function stlCompute_(month, opts) {
+     W('pmSplitDone', '✂ 한 아이디를 나눠 쓴 날 · 넣은 건수 (고치려면 [건수 고치기])', L2, 'info', A2); }
+   W('pmSplitBad', '품앗이 나누기 조각을 정산에서 못 알아봄 — 보류 (품앗이 일감 · 받은 기사 정보를 확인한 뒤 다시 계산)', pmSplitBad, 'bad');
+   W('pmSplitWait', '품앗이 나누기 정산 보류 — 같은 노선을 두 기사가 한 아이디로 나눠 뛰어 건수 입력이 필요함 (위 「한 아이디 나눠 쓴 날」)', pmSplitWait, 'warn');
+-  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 (협업 기사 몫은 품앗이 · 용차에 직접 적어 주세요)', pmAuto.cno || [], 'warn');
++  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적거나 일감 창에서 협업 기사를 빼 주세요)', pmAuto.cno || [], 'bad');
+   W('pmCollabMan', '🤝 같은 아이디 협업 일감에 직접 적은 품앗이 · 용차 줄이 있어 자동으로 못 나눔 — 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 직접 적거나 직접 적은 줄을 지워 주세요)', pmAuto.cman || [], 'bad');
+   { // (S786) 확정 품앗이 노선이 받은 기사 말고 같은 캠프 다른 기사 아이디로도 배송됨 → 협업이면 한 번 눌러 품앗이로
+     const ak = pmAuto.ak || function (id) { return 'd:' + id; };
+     const L = [], A = [], taken = Object.assign({}, pmAuto.taken || {}), extOn = typeof pmExtOn_ === 'function' && pmExtOn_();
+-    (pmAuto.cjobs || []).forEach(function (c) { c.units.forEach(function (u) { [c.doerId].concat(c.has).forEach(function (id) { taken[c.date + '|' + u + '|' + ak(id)] = 1; }); }); });
++    (pmAuto.cjobs || []).forEach(function (c) { c.units.forEach(function (u) { c.has.forEach(function (id) { taken[c.date + '|' + u + '|' + ak(id)] = 1; }); }); }); // 받은 기사는 pmAuto.taken 에 이미 (S786-5)
+     const manOf = function (own, date, units) { // (S786-3) 그 기사 · 날짜 · 노선에 직접 적은 줄이 이미 있으면 찾기에서 뺌 (넣어도 직접 적은 줄이 이김)
+       const o = D.byId[own], wk = stlAcct_(X, D, o.name, o.loginId);
+       return yongMan.some(function (y) { if (stlYmd_(y.date) !== date) return false; if (stlPerson_(D, y.who, y.whoId) !== own && !(wk && stlAcct_(X, D, y.who, y.whoId) === wk)) return false; const r = stlYongRoutes_(y.route); return !r.length || r.some(function (u) { return units.indexOf(u) >= 0; }); }); // 일감 단위 (자동 줄 hdup 과 같은 기준)

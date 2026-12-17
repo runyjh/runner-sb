@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 24e82cf..010a436 100644
+index aa7a6d6..49595c1 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -380,6 +380,11 @@
@@ -14,7 +14,7 @@ index 24e82cf..010a436 100644
    .pa-txt { white-space: pre-wrap; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin-top: 6px; }
    .pa-h { font-size: 13.5px; font-weight: 700; margin: 14px 0 6px; }
    .pa-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-@@ -8274,6 +8279,28 @@
+@@ -8276,6 +8281,28 @@
    $('#paClose').addEventListener('click', () => { PA.cur = ''; $('#paModal').classList.add('hidden'); });
    // (S345) 일감 창 「지원자 N명」: 목록의 「지원 N명」과 같은 기준(살아 있는 지원 — 지원 · 협의 중 · 확정 · 제안)으로 세고, 미선정 · 지원 취소는 따로 적음 (예전: 취소한 기사까지 세어 목록 2명 · 창 3명)
    function paAppHead(apps) { const n = (st) => (apps || []).filter((a) => st.includes(a.status)).length, no = n(['미선정']), cx = n(['지원 취소']); return '지원자 ' + n(['지원', '협의 중', '확정', '제안']) + '명' + (no ? ' · 미선정 ' + no + '명' : '') + (cx ? ' · 지원 취소 ' + cx + '명' : ''); }
@@ -43,7 +43,7 @@ index 24e82cf..010a436 100644
    function openPumasi(id) {
      PA.cur = id;
      $('#paTitle').textContent = '불러오는 중…'; $('#paBody').dataset.jid = '';
-@@ -8318,6 +8345,7 @@
+@@ -8320,6 +8347,7 @@
          cell(ext ? '올린 기사' : '맡긴 기사', esc(j.poster) + ' · ' + tel(j.posterPhone)) + cell('확정 기사', j.accepted ? esc(j.accepted) + ' · ' + tel(j.acceptedPhone) : '-') +
          (officeTxt ? cell('등록 방법', officeTxt) + cell('', '') : '') +
          cell('등록', esc(j.createdAt || '')) + cell('수정', esc(j.updatedAt || '')) + '</div>' +
@@ -163,7 +163,7 @@ index 1b9f83c..f58e5e2 100644
        loading(true);
        api('api_pmApply', pmTok(), id, v).then((r) => { if (fromSheet) pmSheetClose(); if (pmOk(r)) { if (r.confirmed) { toast('배차 확정되었습니다.'); return openPmDetail(id, 'pumasi'); } toast(r.taken ? '먼저 지원해 기다리던 기사님으로 배차가 확정되었습니다.' : '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.'); } loadPmList(); }).catch(netErr).finally(() => loading(false));
 diff --git a/src/Pumasi.gs b/src/Pumasi.gs
-index d2370a9..e0ecff2 100644
+index a8b10c5..dc51f33 100644
 --- a/src/Pumasi.gs
 +++ b/src/Pumasi.gs
 @@ -399,6 +399,8 @@ function api_pmList(token, f) {
@@ -258,12 +258,12 @@ index d2370a9..e0ecff2 100644
  // ───────────────────────── (S165) 내부용 맡기기: 내 스케줄 라우트를 코드별로 ─────────────────────────
  /** 차명으로 탑 추정 (하이탑 · 상탑 → 하이탑 / 저상 · 로우 → 로우탑 / 냉 · 내장 → 냉탑 / 모르면 빈칸) */
  function pmTopOf_(o) {
-@@ -3548,7 +3619,7 @@ function adm_pmJob(token, id) {
-       } catch (e) { softFail_('품앗이 나누기 상태', e); }
+@@ -3549,7 +3620,7 @@ function adm_pmJob(token, id) {
      }
      const canSplit = !pmExtOn_() && !pmPast_(j, today) && pmUnits_(j.route).length > 0 && (split ? !!split.rootOk : (j.status === PST.OPEN || j.status === PST.TALK)); // (S703 검토) 라우트 없으면 안 됨
--    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice) }), apps: apps };
-+    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice), rstat: (function () { try { return pmRouteStat_(j, false); } catch (e) { softFail_('품앗이 노선 수행률', e); return null; } })() /* (S790) */ }), apps: apps };
+     let collab = null; try { collab = pmCollabView_(j); } catch (e) { softFail_('품앗이 협업 상태', e); }
+-    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, collab: collab, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice) }), apps: apps };
++    return { ok: true, extOn: pmExtOn_(), split: split, canSplit: canSplit, collab: collab, job: Object.assign({}, j, { view: pmView_(j, today), posterPhone: ph(j.posterId), acceptedPhone: j.acceptedId ? ph(j.acceptedId) : '', vq: pmVolOf_(j), vqs: pmVolParts_(j.camp, j.route, j.date), office: str_(j.byOffice), rstat: (function () { try { return pmRouteStat_(j, false); } catch (e) { softFail_('품앗이 노선 수행률', e); return null; } })() /* (S790) */ }), apps: apps };
    });
  }
- /** 관리자 처리: action = talk / accept / reject / back (지원자) · close / reopen / cancel (일감) */
+ /**
