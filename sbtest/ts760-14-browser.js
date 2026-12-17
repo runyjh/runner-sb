@@ -17,5 +17,23 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const r2 = await q.evaluate(() => [document.getElementById('fgA').style.fontSize, document.getElementById('fgB').style.fontSize]);
   ok(r2[0] === '22px' && r2[1] === '22px', '4 화면이 넓어지면 원래 크기로 ' + JSON.stringify(r2));
   ok(!errs.length, '5 화면 오류 없음 ' + errs.slice(0, 2).join(' | '));
+  // (검토 반영) 떠 있는 창 · 여러 줄 칸 · 칸 안에서 잘린 단추 · 업무 마감 보고 칸 제외
+  await q.setViewportSize({ width: 360, height: 780 }); await q.waitForTimeout(500);
+  await q.evaluate(() => {
+    const v = document.querySelector('.view.on');
+    const g = document.createElement('div'); g.id = 'fgG'; g.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:0 12px';
+    g.innerHTML = '<span id="g1" style="font-size:20px">가</span><span id="g2" style="font-size:20px">나</span><span id="g3" style="font-size:20px;white-space:nowrap">아주 긴 글자가 화면 밖으로 나가는 칸입니다</span><span id="g4" style="font-size:20px">라</span>'
+      + '<button type="button" id="gc" style="grid-column:1/3;width:120px;overflow:hidden;white-space:nowrap;font-size:20px;padding:0">칸 안에서 잘리는 단추 글자</button>'
+      + '<span class="eo-fit" id="ge" style="grid-column:1/3;white-space:nowrap;font-size:20px">업무 마감 보고 칸은 따로 맡으니 여기서는 건드리지 않습니다 건드리지 않습니다</span>';
+    v.appendChild(g);
+    const h = document.createElement('div'); h.className = 'ihelp center'; h.id = 'fgP'; h.innerHTML = '<div class="ibox" style="width:260px"><b id="pp" style="white-space:nowrap;font-size:20px;display:inline-block">창 안에서 상자 밖으로 나가는 긴 제목 글자입니다</b></div>'; document.body.appendChild(h);
+  });
+  await q.waitForTimeout(700);
+  const r3 = await q.evaluate(() => { const f = (i) => document.getElementById(i).style.fontSize, R = (i) => Math.round(document.getElementById(i).getBoundingClientRect().right); const c = document.getElementById('gc'); return { g1: f('g1'), g2: f('g2'), g3: f('g3'), g4: f('g4'), g3r: R('g3'), gc: f('gc'), gcCut: c.scrollWidth > c.clientWidth + 1, ge: f('ge'), pp: f('pp'), ppr: R('pp'), box: Math.round(document.querySelector('#fgP .ibox').getBoundingClientRect().right) }; });
+  ok(r3.g1 === '20px' && r3.g2 === '20px' && parseFloat(r3.g3) < 20 && r3.g3 === r3.g4 && r3.g3r <= 361, '6 여러 줄 칸은 넘친 줄만 줄임 (윗줄 그대로) ' + JSON.stringify(r3));
+  ok(parseFloat(r3.gc) < 20 && parseFloat(r3.gc) >= 12, '7 칸 안에서 잘린 단추도 글씨를 줄임 ' + r3.gc + ' ' + r3.gcCut);
+  ok(r3.ge === '20px', '8 업무 마감 보고 칸(.eo-fit)은 건드리지 않음 ' + r3.ge);
+  ok(parseFloat(r3.pp) < 20 && r3.ppr <= r3.box + 1, '9 떠 있는 창 안에서 상자 밖으로 나간 글자도 줄임 ' + r3.pp + ' ' + r3.ppr + '/' + r3.box);
+  ok(!errs.length, '10 화면 오류 없음 ' + errs.slice(0, 2).join(' | '));
   await b.close();
 })();
