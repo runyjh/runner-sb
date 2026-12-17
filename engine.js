@@ -19091,52 +19091,61 @@ function pmJobInfo_(j) {
  *  forDrv = 기사앱: 관리자가 수행률 · 가중요인의 「기사 앱 표시」를 꺼 두었으면 그 부분은 빼고 보냄 (기사앱 내 노선 성과 화면과 같은 스위치)
  *  가중요인 금액(원/건)은 보내지 않음 · 노선 코드가 없는 일감(배송지만 적은 외부용 등)은 null
  */
-function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러 일감을 볼 때 자료를 한 번만 읽게 (목록)
+function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러 일감을 볼 때 자료 · 설정을 한 번만 읽게 (목록)
   M = M || {};
   const units = pmUnits_(j && j.route).map(rpfCode_).filter(function (u, i, L) { return /^\d+[A-Z]+$/.test(u) && L.indexOf(u) === i; }).slice(0, 12);
   if (!units.length) return null;
-  const set = fbSettings_(), pOn = !forDrv || perfDrvOn_(), fOn = !forDrv || set.drvOn;
+  if (M.ext === undefined) M.ext = forDrv ? pmExtOn_() : false;
+  if (M.ext) return null; // (S790-2) 외부용(남에게 올리는 일감)에는 안 보냄 · 내부용 기사끼리만
+  if (!M.set) { M.set = fbSettings_(); M.pOn = !forDrv || perfDrvOn_(); M.fOn = !forDrv || M.set.drvOn; M.camps = master_().camps || []; M.ver = rpfVer_(); M.ck = cache_(); M.res = {}; }
+  const set = M.set, pOn = M.pOn, fOn = M.fOn;
   if (!pOn && !fOn) return null;
-  const cs = master_().camps || [], c = cs.filter(function (x) { return x.id === j.campId; })[0];
+  const cs = M.camps, c = cs.filter(function (x) { return x.id === j.campId; })[0];
   const camp = rpfCamp_(c ? c.name : j.camp); if (!camp) return null;
   const pc = c && str_(c.parent) ? cs.filter(function (x) { return x.id === str_(c.parent); })[0] : null, pcamp = pc ? rpfCamp_(pc.name) : ''; // 서브캠프(F_삼성1)에 자료가 없으면 상위 캠프(서초1)
-  const ck = cache_(), key = 'pmrs1:' + rpfVer_() + ':' + (pOn ? 1 : 0) + (fOn ? 1 : 0) + ':' + camp + ':' + units.join(',');
-  const hit = ck.get(key); if (hit) { try { return JSON.parse(hit); } catch (e) { /* 다시 */ } }
+  const key = 'pmrs2:' + M.ver + ':' + (pOn ? 1 : 0) + (fOn ? 1 : 0) + ':' + set.th1 + '/' + set.th2 + ':' + camp + ':' + units.join(','); // (S790-2) 기준 % 도 열쇠에 (가중요인 · 개명 저장은 rpfBump_ 로 버전이 바뀜)
+  if (M.res[key]) return M.res[key];
+  const hit = M.ck.get(key); if (hit) { try { return (M.res[key] = JSON.parse(hit)); } catch (e) { /* 다시 */ } }
   let edges = M.edges; if (!edges) { try { edges = rlnEdges_(); } catch (e) { edges = []; } M.edges = edges; }
+  const idx = function (rows) { const m = {}; rows.forEach(function (r) { (m[r.camp + '|' + r.code] = m[r.camp + '|' + r.code] || []).push(r); }); return m; };
   const keysOf = function (code) { // 이 캠프 → 상위 캠프 순, 개명 · 이관 전 코드까지
     const out = [];
     [camp, pcamp].filter(Boolean).forEach(function (cp) { out.push(cp + '|' + code); rlnChain_(edges, cp, code).forEach(function (x) { out.push(x.camp + '|' + x.code); }); });
     return out;
   };
-  const pickBy = function (rows, keys) { let best = null, bi = 1e9; rows.forEach(function (r) { const i = keys.indexOf(r.camp + '|' + r.code); if (i >= 0 && i < bi) { best = r; bi = i; } }); return best; };
-  const out = { perf: pOn, fb: fOn, th1: set.th1, th2: set.th2, wks: [], cumFrom: '', cumTo: '', rows: [] };
-  let pAll = [], weeks = [], cum = [];
+  const kk = units.map(keysOf);
+  const out = { perf: pOn, fb: fOn, th1: fOn ? set.th1 : null, th2: fOn ? set.th2 : null, wks: [], cumFrom: '', cumTo: '', rows: [] };
+  const num = function (v) { return v === '' || v == null || isNaN(Number(v)) ? null : Number(v); };
+  const rowsOf = function (m, keys) { let o = []; keys.forEach(function (k) { o = o.concat(m[k] || []); }); return o; };
+  const first = function (m, keys, ok) { for (let i = 0; i < keys.length; i++) { const x = (m[keys[i]] || []).filter(ok)[0]; if (x) return x; } return null; }; // 앞 열쇠(지금 코드 · 이 캠프) 먼저
+  let weeks = [], pm = null, cum = null;
   if (pOn) {
-    const all = M.perf || (M.perf = rpfAll_());
-    weeks = Object.keys(all.reduce(function (m, r) { m[r.week] = 1; return m; }, {})).sort().slice(-4);
-    pAll = all.filter(function (r) { return weeks.indexOf(r.week) >= 0; });
+    pm = M.pIdx || (M.pIdx = idx((M.perf || (M.perf = rpfAll_())).filter(function (r) { return /^\d{4}-W\d{2}$/.test(str_(r.week)); })));
+    // (S790-2) 최근 4주 = 이 일감 노선들에 자료가 있는 주 (다른 캠프가 새 주차를 먼저 올려도 이 노선 최신 주가 빈칸이 되지 않게)
+    const ws = {}; kk.forEach(function (keys) { rowsOf(pm, keys).forEach(function (r) { ws[r.week] = 1; }); });
+    weeks = Object.keys(ws).sort().slice(-4);
     out.wks = weeks.map(function (w) { return 'WK' + Number(w.slice(6)); });
   }
   if (fOn) {
-    const live = (M.fb || (M.fb = fbLive_())).filter(function (r) { return r.kind === FBK.CUM; });
-    const lp = Object.keys(live.reduce(function (m, r) { m[r.period] = 1; return m; }, {})).sort().pop() || '';
-    cum = live.filter(function (r) { return r.period === lp; });
-    out.cumTo = cum.reduce(function (m, r) { return str_(r.to) > m ? str_(r.to) : m; }, '');
-    out.cumFrom = out.cumTo ? fbCumFromMd_(out.cumTo) : '';
+    cum = M.fIdx || (M.fIdx = idx((M.fb || (M.fb = fbLive_())).filter(function (r) { return r.kind === FBK.CUM && /^\d{4}-\d{2}-\d{2}$/.test(str_(r.period)); })));
   }
-  const num = function (v) { return v === '' || v == null || isNaN(Number(v)) ? null : Number(v); };
-  out.rows = units.map(function (code) {
-    const keys = keysOf(code), r = { code: code, perf: null, fb: null };
+  // 프레시백 기간 = 이 일감 노선들의 가장 최근 정산기간 (노선마다 그 기간의 줄)
+  let lp = '';
+  if (fOn) kk.forEach(function (keys) { rowsOf(cum, keys).forEach(function (r) { if (str_(r.period) > lp) lp = str_(r.period); }); });
+  let cumTo = '';
+  out.rows = units.map(function (code, i) {
+    const keys = kk[i], r = { code: code, perf: null, fb: null };
     if (pOn) {
-      const ps = weeks.map(function (w) { const x = pickBy(pAll.filter(function (o) { return o.week === w; }), keys); return x ? { wk: x.wk, perf: num(x.perf), grade: x.grade ? Number(x.grade) : null, improve: x.improve === 'Y' } : null; });
+      const ps = weeks.map(function (w) { const x = first(pm, keys, function (o) { return o.week === w; }); return x ? { wk: x.wk, perf: num(x.perf), grade: x.grade ? Number(x.grade) : null, improve: x.improve === 'Y' } : null; });
       if (ps.some(Boolean)) r.perf = ps;
     }
-    if (fOn) { const x = pickBy(cum, keys); if (x) r.fb = { f1pct: num(x.f1pct), f1: str_(x.f1), f2pct: num(x.f2pct), f2: str_(x.f2) }; }
+    if (fOn && lp) { const x = first(cum, keys, function (o) { return str_(o.period) === lp; }); if (x) { r.fb = { f1pct: num(x.f1pct), f1: str_(x.f1), f2pct: num(x.f2pct), f2: str_(x.f2) }; if (str_(x.to) > cumTo) cumTo = str_(x.to); } }
     return r;
   });
+  out.cumTo = cumTo; out.cumFrom = cumTo ? fbCumFromMd_(cumTo) : '';
   if (!out.rows.some(function (r) { return r.perf || r.fb; })) out.rows = [];
-  try { ck.put(key, JSON.stringify(out), 1800); } catch (e) { /* 무시 */ }
-  return out;
+  try { M.ck.put(key, JSON.stringify(out), 1800); } catch (e) { /* 무시 */ }
+  return (M.res[key] = out);
 }
 
 /** (S790) 위험 노선 한 줄 (지원 확인창 경고용 · Gemini 안): 최신 주 3·4등급 또는 프레시백 미해당인 코드만 '527C 수행률 4등급 · 프백 미해당' · 없으면 '' */
