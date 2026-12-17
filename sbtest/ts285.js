@@ -40,7 +40,7 @@ L = call('api_pmList', [TK('기사X'), {}]); const c2 = (L.jobs || []).find((j) 
 ok(c2 && typeof c2.canApply === 'string' && c2.canApply !== '', 'S295-2 이미 지원한 일감은 안 되는 까닭이 실려 옴 (' + (c2 && c2.canApply) + ')');
 ok(/!j\.work && !j\.canApply;/.test(ix) && /else if \(j\.canApply\) \{ cls = 'x';/.test(ix), 'S295-3 카드가 그 판단을 씀 (고를 수 있게 보였다가 거절되지 않게)');
 ok(/const PM_ADD_T = '⚠ 출근입니다\. 추가물량 지원하시는 겁니까\?';/.test(ix) && /pmAsk\(add \? PM_ADD_T : off \|\| !pmExt/.test(ix) && /pmAsk\(add \? PM_ADD_T : '이 코드에 품앗이 지원할까요\?'/.test(ix) && /add \? PM_ADD_T : lab \+ ' 품앗이 지원할까요\?'/.test(ix), 'S295-4 추가 물량 확인 창이 카드 · 상세 · 정보 창 세 곳 모두에 (S197 문구 하나)');
-ok(/off = PM_DET_OFFICE && !add;/.test(ix), 'S295-5 사무실 일감이라도 추가 물량이면 「바로 확정」이라고 하지 않음 (S234)');
+ok(/off = (PM_DET_OFFICE|\(PM_DET_OFFICE \|\| PM_DET_FAST\)) && !add;/.test(ix), /* (S777) 선착순 기사 일감도 같은 규칙 */ 'S295-5 사무실 일감이라도 추가 물량이면 「바로 확정」이라고 하지 않음 (S234)');
 // ── S285: 확인 숫자
 const m1 = call('api_pmList', [TK('김나봄'), {}]), m2 = call('api_pmMine', [TK('김나봄'), 'posted']), m3 = call('api_myInfo', [TK('김나봄')]);
 ok(m1.chk && m1.chk.waiting === 1 && m1.chk.offers === 0 && m2.chk && m2.chk.waiting === 1, 'S285-1 목록 · 확인 탭이 같은 숫자를 받음 (새 지원 ' + (m1.chk && m1.chk.waiting) + ')');

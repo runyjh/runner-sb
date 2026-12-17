@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-9c274f97","vat":1797504037053,"upd":"S778 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-667aad9f","vat":1797504116668,"upd":"S778 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3926,6 +3926,7 @@
       <span class="up-info" id="upInfo"></span>
       <button type="button" class="btn ghost" id="upCopy">이 표 복사</button>
       <button type="button" class="btn" id="upXlsx" title="지금 보고 있는 주차 표의 줄 그대로 쿠팡 어드민 업로드 양식(업무일·벤더명·사업자등록번호·캠프명·웨이브·이름·아이디·업무상태·회전·업무라우트)으로">⬇ 쿠팡 업로드 엑셀</button>
+      <button type="button" class="btn" id="upXlsxAll" title="스케줄이 든 주차 탭 전부를 주차마다 한 파일씩 한 번에 받습니다 (파일 이름: 12월 3주차 …)">⬇ 4주 한 번에</button>
     </div>
     <div class="up-bar hidden" style="margin-top:-4px">
       <span class="up-info" id="upRoster"></span>
@@ -14654,12 +14655,12 @@
     if (k === 'snap') return upSnapShow(b.dataset.id);
   });
   /** 표 복사 · 엑셀 받기를 한 순간의 그 주차 출근 줄을 기록 (실패해도 복사 · 받기는 그대로) */
-  function upMark(how, tab) {
+  function upMark(how, tab, quiet) { // (S779) quiet: 4주 한 번에 받기 — 주차마다 안내를 띄우지 않고 기록만 (끝나면 한 번에 알림)
     const said = UPSD.said || ''; UPSD.said = ''; /* (S442) 바로 앞에 띄운 안내 글 */
-    const w = upWk(tab); if (w < 0 || !upRes) return;
-    const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return;
+    const w = upWk(tab); if (w < 0 || !upRes) return Promise.resolve(false);
+    const ds = upRes.dates.slice(w * 7, w * 7 + 7); if (ds.length < 7) return Promise.resolve(false);
     const rows = upRows(tab).filter((r) => r && r[4] && r[4] !== '미입차' && (r[5] || '출근') === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
-    api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return; upDiffSet(r); const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => {}); // (S421) 어느 기간이 기록됐는지 알려 줌
+    return api('adm_schUpMark', { how: how, week: ds[0], target: ds[0] > upRes.target ? ds[0] : upRes.target, to: ds[6], rows: rows }).then((r) => { if (!r || !r.ok) return false; upDiffSet(r); if (quiet) return true; const tg = ds[0] > upRes.target ? ds[0] : upRes.target; toast((said ? String(said).replace(/\.\s*$/, '') : how === '엑셀' ? '엑셀을 받았습니다' : rows.length + '줄을 복사했습니다') /* (S442) 바로 앞 안내(받은 줄 수 · 기간 · 퇴사자 아이디 경고 / 복사한 줄 수)를 이 안내가 1초도 안 돼 덮어쓰던 것 → 앞 안내를 그대로 두고 뒤에 붙임 (복사 줄 수도 실제 복사한 수로) */ + ' · ' + cpMd(tg) + ' ~ ' + cpMd(ds[6]) + ' 표를 올린 기록으로 남겼습니다. 이 기간(이 주차) 스케줄이 바뀌면 알려 드립니다 — 다른 주차는 그 주차 탭에서 따로 받아야 기록됩니다.'); }).catch(() => false); // (S421) 어느 기간이 기록됐는지 알려 줌
   }
   const SPIN = { at: 0, list: null, busy: false };
   const spinOpen = () => { try { return localStorage.getItem('runner.sch.pinOpen') !== '0'; } catch (e) { return true; } };
@@ -18072,6 +18073,36 @@
       if (upWk(tab) >= 0 && !upRes.wkOn[upWk(tab)]) { upTab = upRes.wkOn.indexOf(true) >= 0 ? 'w' + (upRes.wkOn.indexOf(true) + 1) : 'mi'; upTabsRender(); upRender(); } /* (S521) 그 사이 이 주차 스케줄이 모두 비워졌으면 창을 열 때처럼 스케줄이 든 첫 주차로 */
     }).catch(() => { b.disabled = false; b.textContent = t0; });
   });
+  // (S779) 4주 한 번에: 표를 새로 만든 뒤 스케줄이 든 주차 탭마다 한 파일씩 (주차마다 [쿠팡 업로드 엑셀]을 누른 것과 같은 줄 · 같은 기록)
+  $('#upXlsxAll').addEventListener('click', () => {
+    if (!upRes) return;
+    if (Object.keys(sPending).length) return toast('저장 중인 칸이 있습니다. "모두 저장됨" 이 된 뒤 다시 눌러 주세요.');
+    if ($('#upXlsx').disabled) return toast('한 주차 받기가 끝난 뒤 눌러 주세요.');
+    const b = $('#upXlsxAll'), tab = upTab, roster = upRes.roster, keepV = upRes.cpVendor, keepB = upRes.cpBizNo;
+    b.disabled = true; $('#upXlsx').disabled = true; const t0 = b.textContent; b.textContent = '새로 만드는 중…';
+    const end = () => { b.disabled = false; $('#upXlsx').disabled = false; b.textContent = t0; };
+    api('adm_schUploadTable', (SD.dates && SD.dates[0]) || SD.start || '', '4w').then(async (r) => {
+      if (!r.ok) { end(); return toast(r.msg); }
+      upRes = upLiveWeeks(r); if (!upRes.roster || !upRes.roster.length) { upRes.roster = roster; upRes.cpVendor = upRes.cpVendor || keepV; upRes.cpBizNo = upRes.cpBizNo || keepB; }
+      upTab = upWk(tab) >= 0 && !upRes.wkOn[upWk(tab)] ? (upRes.wkOn.indexOf(true) >= 0 ? 'w' + (upRes.wkOn.indexOf(true) + 1) : 'mi') : tab; upTabsRender(); upRender();
+      if (!upRes.cpVendor || !upRes.cpBizNo) { end(); return toast('쿠팡 벤더명 · 사업자번호가 비어 있습니다. [올인원 설정 › 🏢 사업자 정보]에서 넣어 주세요.'); }
+      const tabs = (upRes.weeks || []).slice(0, 4).map((_, i) => 'w' + (i + 1)).filter((t) => upRes.wkOn[upWk(t)] && upCpRows(t).src.length);
+      if (!tabs.length) { end(); return toast('받을 주차가 없습니다 (스케줄이 든 주차가 없음).'); }
+      const got = [], fail = [], lefts = new Set();
+      b.textContent = '받는 중…';
+      for (let i = 0; i < tabs.length; i++) {
+        const t = tabs[i], cp = upCpRows(t), ds = cp.src.map((x) => String(x[0]).slice(0, 10)).sort();
+        try { upXlsxSave([CP_HEAD].concat(cp.rows), upXlsxName(t, ds)); } catch (e) { fail.push(upWkName(t) + ' 파일'); continue; }
+        upLefts(cp.rows).forEach((n) => lefts.add(n));
+        got.push(upWkName(t) + ' ' + cp.src.length + '줄');
+        const okMark = await upMark('엑셀', t, true).catch(() => false); // 받은 그 표 그대로 바로 기록
+        if (!okMark) fail.push(upWkName(t) + ' 기록');
+        if (i < tabs.length - 1) await new Promise((ok) => setTimeout(ok, 700)); // 브라우저가 여러 파일을 한꺼번에 막지 않게 조금씩 띄움
+      }
+      end(); upTabsRender(); upRender();
+      toast((got.length ? got.length + '개 파일을 받았습니다: ' + got.join(' · ') : '파일을 받지 못했습니다') + (fail.length ? ' · ⚠ 실패: ' + fail.join(', ') + ' — 그 주차 탭에서 [쿠팡 업로드 엑셀]로 다시 받아 주세요' : ' — 주차마다 올린 기록도 남겼습니다') + (lefts.size ? ' · 퇴사자 아이디 포함: ' + [...lefts].join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : '') + '. (브라우저가 "여러 파일 다운로드"를 물으면 허용을 누르고, 받은 파일 수를 확인해 주세요)');
+    }).catch(() => { end(); toast('받는 중 문제가 생겼습니다. 다시 눌러 주세요 (이미 받은 주차는 받은 파일을 확인해 주세요).'); });
+  });
   /**
    * 쿠팡 업로드 엑셀 = 지금 고른 주차 표의 줄을 그대로 (표와 같은 규칙 · 같은 줄 · 같은 순서) 쿠팡 양식 10열로만 바꿈.
    * 업무일 → 날짜 · 벤더명 · 사업자등록번호(숫자만) · 캠프명 · 웨이브 · 이름(명단, '이용(김고은)' 이면 아이디 주인 '이용') · 아이디 · 업무상태 · 회전 · 업무라우트. 비고·명단 열은 뺌.
@@ -18084,16 +18115,29 @@
     const toDate = (d) => { const p = String(d).slice(0, 10).split('-'); return asText || p.length !== 3 ? String(d).slice(0, 10) : new Date(+p[0], +p[1] - 1, +p[2]); };
     return { src, rows: src.map((r) => [toDate(r[0]), vendor, biz, String(r[2] || '').replace(/\s*캠프\s*$/, '').trim(), r[3] || 'WAVE1', String(r[10] || '').split('(')[0].trim(), r[4], r[5] || '출근', r[6] || '', String(r[7] || '').replace(/\s+/g, '')]) };
   }
+  /** (S779) 주차 탭 → 'N월 M주차' (한 주 = 일~토 · 그 주 일요일이 든 달 · 1일이 든 주가 1주차 — 탭 · 스케줄 머리글과 같은 셈법) */
+  function upWkName(tab) {
+    const w = upWk(tab); if (w < 0 || !upRes) return '';
+    const sun = upRes.dates[w * 7]; if (!sun) return '';
+    return +sun.slice(5, 7) + '월 ' + weekOfMonth(sun) + '주차';
+  }
+  /** (S779) 받는 파일 이름: '12월 3주차_쿠팡업로드_1219-1219.xlsx' */
+  function upXlsxName(tab, ds) { const md = (d) => d.slice(5).replace('-', ''); return (upWkName(tab) ? upWkName(tab) + '_' : '') + '쿠팡업로드_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; }
+  function upXlsxSave(rows, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx(rows)); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000); }
+  /** (S156) 퇴사 후 근무: 출근 줄의 퇴사자 아이디 → 이름 목록 (한 주차 받기 · 4주 한 번에 같이) */
+  function upLefts(cpRows) {
+    const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
+    return [...new Set(cpRows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
+  }
   function upXlsxNow() {
     const cp = upCpRows(upTab), src = cp.src;
     if (!src.length) return toast('이 주차 표에 출력할 줄이 없습니다.');
     if (!upRes.cpVendor || !upRes.cpBizNo) return toast('쿠팡 벤더명 · 사업자번호가 비어 있습니다. [올인원 설정 › 🏢 사업자 정보]에서 넣어 주세요.');
     const rows = [CP_HEAD].concat(cp.rows);
     const ds = src.map((r) => String(r[0]).slice(0, 10)).sort(), md = (d) => d.slice(5).replace('-', '');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(cpXlsx(rows)); a.download = '쿠팡_기사스케줄_업로드_' + md(ds[0]) + '-' + md(ds[ds.length - 1]) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 180000);
+    upXlsxSave(rows, upXlsxName(upTab, ds));
     // (S156) 퇴사 후 근무: 퇴사자 아이디가 출근 줄에 있으면 알림 (쿠팡 벤더에서 탈퇴한 아이디면 그 줄은 올라가지 않음)
-    const ymdOf = (x) => (x instanceof Date ? ymdLocal(x) : String(x).slice(0, 10));
-    const lefts = [...new Set(cp.rows.filter((r) => r[7] === '출근').map((r) => { const d = (SD.drivers || []).find((x) => !x.ex && x.workStatus === '퇴사' && x.loginId && String(x.loginId).toLowerCase() === String(r[6] || '').toLowerCase()); return d && (!d.leaveDate || ymdOf(r[0]) >= d.leaveDate) ? d.name : ''; }).filter(Boolean))];
+    const lefts = upLefts(cp.rows);
     UPSD.said = '받았습니다: 표와 같은 ' + src.length + '줄 (' + md(ds[0]) + '~' + md(ds[ds.length - 1]) + ')' + (lefts.length ? ' · 퇴사자 아이디 포함: ' + lefts.join(', ') + ' — 쿠팡 벤더에 아이디가 남아 있어야 올라갑니다' : ''); /* (S442) 이 안내를 올린 기록 안내가 덮어쓰지 않게 넘겨 둠 */
     toast(UPSD.said);
     upMark('엑셀', upTab); // (S420) 올린 기록
@@ -22495,6 +22539,11 @@
     const f = CPM.f, a = hm(f.qtFrom) || '01:00', b = hm(f.qtTo) || '07:00', w = (k) => f[k] === '바로' ? '바로' : b + '에';
     return a === b ? '매너 시간 없음 · 모든 알림 바로' : a + '~' + b + ' 알림 → 새 품앗이 ' + w('qtNew') + ' · 지원·확정·취소 ' + w('qtPm') + ' · 그 밖 ' + w('qtEtc');
   }
+  function cfgPmKPrev() { // (S777) 기사 일감 확정 방법 미리보기
+    const m = String(CPM.f.pickCut || '').match(/^(\d{1,2}):(\d{2})$/), h = m ? +m[1] : -1; // (S777-3) hm 은 cfgPmQPrev 안 함수라 따로 · 잘못된 시각은 미리보기에도 안 씀
+    const f = CPM.f, t = m && h <= 23 && +m[2] <= 59 ? String(h).padStart(2, '0') + ':' + m[2] : '18:00';
+    return f.pickOn === false ? '끔 · 기사가 맡긴 일감은 모두 맡긴 기사가 골라서 확정 (사무실 일감은 그대로 선착순)' : '맡길 때 「내가 골라서 확정」 · 「선착순 자동 확정」 체크 · 둘 다 체크하면 배차일 전날 ' + t + '까지 안 고를 때 먼저 지원한 기사로 자동 확정 (2시간 전 알림)';
+  }
   function cfgPmPaint() {
     const r = CPM.r, f = CPM.f; if (!r) return;
     $('#cfgPm').innerHTML =
@@ -22515,9 +22564,13 @@
       [['qtNew', '새 품앗이'], ['qtPm', '지원·확정·취소'], ['qtEtc', '그 밖 알림']].map(([k, l]) => '<div class="cfg-it"><b>' + l + '</b><div class="seg">' +
         [['나중', '끝난 뒤'], ['바로', '바로']].map(([v, t]) => '<button type="button" data-cpmqt="' + k + '" data-v="' + v + '"' + (f[k] === v ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div></div>').join('') +
       '</div><div class="cpm-pv" id="cpmQv">' + esc(cfgPmQPrev()) + '</div></div>' +
+      '<div class="cfg-box"><h4>기사 일감 확정 방법</h4><div class="cfg-g2">' + // (S777) 맡긴 기사가 「내가 골라서 확정」 · 「선착순 자동 확정」 체크 (둘 다 = 마감까지 고르고 못 고르면 선착순)
+      '<div class="cfg-it"><div><b>기사가 고르기</b></div>' + cfgSw(f.pickOn !== false, 'data-cpmsw="pick"') + '</div>' +
+      '<label class="cfg-it"><b>둘 다 체크 마감</b><span class="cpm-u"><i>배차일 전날</i><input class="inp" data-cpm="pickCut" value="' + esc(f.pickCut || '18:00') + '" style="width:76px"><i>까지</i></span></label>' +
+      '</div><div class="cpm-pv" id="cpmKv">' + esc(cfgPmKPrev()) + '</div></div>' +
       '<div style="max-width:900px;text-align:right"><button type="button" class="btn" id="cpmSave">저장</button></div>';
   }
-  $('#cfgPm').addEventListener('input', (e) => { const i = e.target.closest('[data-cpm]'); if (!i || !CPM.f) return; CPM.f[i.dataset.cpm] = i.value.trim(); const pv = $('#cpmPv'); if (pv) pv.textContent = cfgPmPrev(); const qv = $('#cpmQv'); if (qv) qv.textContent = cfgPmQPrev(); });
+  $('#cfgPm').addEventListener('input', (e) => { const i = e.target.closest('[data-cpm]'); if (!i || !CPM.f) return; CPM.f[i.dataset.cpm] = i.value.trim(); const pv = $('#cpmPv'); if (pv) pv.textContent = cfgPmPrev(); const qv = $('#cpmQv'); if (qv) qv.textContent = cfgPmQPrev(); const kv = $('#cpmKv'); if (kv) kv.textContent = cfgPmKPrev(); });
   $('#cfgPm').addEventListener('click', (e) => {
     const r = CPM.r; if (!r) return;
     const by = e.target.closest('[data-cpmby]'); if (by) { CPM.f.urgBy = by.dataset.cpmby; cfgPmPaint(); return; }
@@ -22526,13 +22579,14 @@
     if (sw) {
       const k = sw.dataset.cpmsw;
       if (k === 'urg') { CPM.f.urgOn = !CPM.f.urgOn; cfgPmPaint(); return; }
+      if (k === 'pick') { CPM.f.pickOn = CPM.f.pickOn === false; cfgPmPaint(); return; } // (S777) 저장 단추로 저장
       const on = !(k === 'offer' ? r.offerOn : k === 'ext' ? r.extOn : r.postOn);
       api('adm_pmPostSet', on, k === 'post' ? undefined : k).then((x) => { if (!x || !x.ok) return toast((x && x.msg) || '바꾸지 못했습니다.'); r.postOn = x.postOn; r.offerOn = x.offerOn; r.extOn = x.extOn; PMC.meta = null; cfgPmPaint(); try { paintPostSw(x.postOn, x.offerOn, x.extOn); } catch (e2) { /* 품앗이 화면 안 열림 */ } toast('저장했습니다.'); }).catch(() => {});
       return;
     }
     if (e.target.closest('#cpmSave')) {
       const b = $('#cpmSave'); b.disabled = true;
-      api('adm_pmCfg', { price: CPM.f.price, urgOn: !!CPM.f.urgOn, urgDays: CPM.f.urgDays, urgCut: CPM.f.urgCut, urgAdd: CPM.f.urgAdd, urgBy: CPM.f.urgBy, qtFrom: CPM.f.qtFrom, qtTo: CPM.f.qtTo, qtNew: CPM.f.qtNew, qtPm: CPM.f.qtPm, qtEtc: CPM.f.qtEtc }).then((x) => { b.disabled = false; if (!x || !x.ok) return toast((x && x.msg) || '저장하지 못했습니다.'); CPM.r = x; CPM.f = Object.assign({}, x.cfg); PMC.meta = null; cfgPmPaint(); toast('저장했습니다.'); }).catch(() => { b.disabled = false; });
+      api('adm_pmCfg', { price: CPM.f.price, urgOn: !!CPM.f.urgOn, urgDays: CPM.f.urgDays, urgCut: CPM.f.urgCut, urgAdd: CPM.f.urgAdd, urgBy: CPM.f.urgBy, qtFrom: CPM.f.qtFrom, qtTo: CPM.f.qtTo, qtNew: CPM.f.qtNew, qtPm: CPM.f.qtPm, qtEtc: CPM.f.qtEtc, pickOn: CPM.f.pickOn !== false, pickCut: CPM.f.pickCut || '18:00' }).then((x) => { b.disabled = false; if (!x || !x.ok) return toast((x && x.msg) || '저장하지 못했습니다.'); CPM.r = x; CPM.f = Object.assign({}, x.cfg); PMC.meta = null; cfgPmPaint(); toast('저장했습니다.'); }).catch(() => { b.disabled = false; });
     }
   });
   // ── (S42) 사업자 정보: 러너 사업자 등록 정보 · 도장 · 쿠팡(배번호 서류) 정보를 한 곳에서 — 배번호 서류 · 세금계산서 · 정산 · 공단 신고 · 쿠팡 업로드 엑셀이 모두 여기 값을 씀
