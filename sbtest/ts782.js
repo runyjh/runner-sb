@@ -234,6 +234,16 @@ t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.du
     if (a2.diffs.length) { const m6 = upDone(''); t(!m6.ok && /맞지 않습니다|이 화면의 내보낸 기록이 아닙니다/.test(m6.msg), '48 맞지 않음 기록이면 다시 내보낼 때까지 모두 반영 막힘'); } }
   else t(J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") === '', '47 (바뀐 줄 없음)');
   ev("PropertiesService.getScriptProperties().deleteProperty('UPS_EXP'); 1"); }
+// 16. (S782-13) 목록 답에 지금 기록 id · 내보낸 줄이 다 정리되면 기록도 끝 · 목록이 비었을 때 내보내기 기록은 남기지 않음
+{ call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-25', value: '휴무', old: '212A' }]]);
+  let d = call('adm_schUpDiff', [tok]); const one = d.diffs.find((x) => x.date === '2026-12-25' && x.id === 'adrv01');
+  const e1 = call('adm_schUpExp', [tok, { chk: { [one.k]: one.now } }]);
+  d = call('adm_schUpDiff', [tok]);
+  t(e1.ok && d.expNow === e1.id, '49 목록 답에 지금 기록 id (expNow)');
+  const a1 = call('adm_schUpAck', [tok, { keys: [one.k], cp: [], chk: { [one.k]: one.now } }]);
+  t(a1.ok && (a1.diffs.length === 0 || J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") == null) && a1.expNow === '', '50 내보낸 줄이 다 정리되면 기록 지움 → 화면 id 도 버림 (남은 줄 ' + a1.diffs.length + ')');
+  if (!a1.diffs.length) { const e2 = call('adm_schUpExp', [tok, { chk: { 'x|y|z': '휴무' } }]); t(e2.ok && e2.empty && J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") == null, '51 목록이 비었으면 기록 안 남김'); } }
+t(/r\.expNow !== UPSD\.expId && !UPSD\.reg\) UPSD\.expId = '';/.test(AD) && /UPSD\.got = \+\+UPSD\.seq;/.test(AD), '52 화면: 서버 기록 id 가 바뀌면 이 화면 id 버림 · 등록 전에 보낸 조회 답은 버림');
 t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    updExpReg\(L, seq\)/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
 t(/UPSD\.regFail = false; UPSD\.expId = ''; \}/.test(AD) && /writeText\(tsv\)\.then\(ok, fb\)/.test(AD) && /if \(UPSD\.reg\) return toast/.test(AD) && /if \(UPSD\.regFail\) return toast/.test(AD) && /r\.expDiff && !okExp/.test(AD) && /send\(r\.expId \|\| ''\)/.test(AD) && /expId: UPSD\.expId/.test(AD) && /const seq = updRegStart\(\); if \(!seq\) return;/.test(AD) && /function updLateNow\(\)/.test(AD), '32 화면: 내보내기 누른 순간부터 기록 끝까지 잠금 · 기록 id 같이 보냄 · 내보낸 값과 다르면 그 기록 id 로 다시 물음');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
