@@ -10005,7 +10005,7 @@ function upsCpRetryIds_() { // (S782-17) 속성이 없을 때만 빈 목록 · �
   const s = PropertiesService.getScriptProperties().getProperty('UPS_CPRETRY');
   if (s == null) return []; // (S782-18) 빈 글자는 깨진 것으로
   let o = null; try { o = JSON.parse(s); } catch (e) { o = null; }
-  if (!o || !Array.isArray(o.ids) || o.ids.some(function (x) { return typeof x !== 'string' || !x; })) fail_('품앗이 다시 하기 목록을 읽지 못했습니다.');
+  if (!o || !Array.isArray(o.ids) || o.ids.some(function (x) { return typeof x !== 'string' || !str_(x); })) fail_('품앗이 다시 하기 목록을 읽지 못했습니다.');
   return o.ids.slice();
 }
 /** 반환 = 저장했는지 (읽기 오류면 덮어쓰지 않고 false) */
