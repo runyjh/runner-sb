@@ -81,6 +81,13 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
   ok(!!(await pop()), '11a2 마우스를 떼도 목록 창은 그대로');
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   ok(!(await pop()), '11a3 Esc 로 닫힘');
+  // (S784-4) 키보드로 열면 창 안으로 포커스 · Esc 로 닫으면 📌 로 돌아오고 미리보기가 다시 뜨지 않음 · 창 높이 제한
+  await p.focus('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(250); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
+  const kf = await p.evaluate(() => ({ inTip: !!(document.activeElement && document.activeElement.closest('#sPinTip')), mh: getComputedStyle(document.querySelector('#sPinTip')).maxHeight, oy: getComputedStyle(document.querySelector('#sPinTip')).overflowY }));
+  ok(kf.inTip && kf.mh !== 'none' && kf.oy === 'auto', '11a4 키보드로 열면 창 안 첫 항목에 포커스 · 높이 제한 (' + JSON.stringify(kf) + ')');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(450);
+  const ek = await p.evaluate(() => ({ back: !!(document.activeElement && document.activeElement.classList.contains('tg-pin')), tip: document.querySelector('#sPinTip').classList.contains('hidden') }));
+  ok(ek.back && ek.tip, '11a5 창 안에서 Esc → 📌 로 돌아오고 미리보기 다시 안 뜸 (' + JSON.stringify(ek) + ')');
   await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(300);
   await p.click('#sPinTip [data-pg^="c:"]'); await p.waitForTimeout(500);
   const fl = await p.evaluate(() => ({ sched: !document.querySelector('#view-sched').classList.contains('hidden'), flash: !!document.querySelector('#sGrid td.c.flash'), closed: document.querySelector('#sPinTip').classList.contains('hidden') }));
@@ -91,7 +98,9 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
   await p.click('#view-sched h2, #view-sched .head', { position: { x: 5, y: 5 } }).catch(() => p.mouse.click(400, 40)); await p.waitForTimeout(200);
   ok(!(await pop()), '11c 바깥을 누르면 닫힘');
   await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(7) + '"]'); await p.waitForTimeout(300);
-  await p.click('#sPinTip .tr[data-pg^="m:"]'); await p.waitForTimeout(2500);
+  const pgs = await p.evaluate(() => Array.from(document.querySelectorAll('#sPinTip .tr[data-pg^="m:"]')).map((x) => x.dataset.pg));
+  ok(pgs.includes('m:' + D(5)) && pgs.includes('m:' + D(7)), '11d 끝나는 기간 일정은 그 시작일(' + D(5) + ')로 · 하루 일정은 그날로 (' + pgs.join(',') + ')');
+  await p.click('#sPinTip .tr[data-pg="m:' + D(7) + '"]'); await p.waitForTimeout(2500);
   const mv = await p.evaluate(() => ({ memo: !document.querySelector('#view-memo').classList.contains('hidden'), sel: (document.querySelector('#calGrid .cal-day.sel') || {}).dataset, tip: (document.querySelector('#sPinTip') || { classList: { contains: () => true } }).classList.contains('hidden') }));
   ok(mv.memo && mv.sel && mv.sel.date === D(7) && mv.tip, '12 누르면 업무스케줄 ' + D(7) + ' 로 (' + JSON.stringify(mv.sel || null) + ')');
   ok(!errs.length, '13 화면 오류 없음 ' + errs.join(' | '));
