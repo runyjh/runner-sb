@@ -84,7 +84,15 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFFFFFFFF);
         web = new WebView(this);
-        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (BuildConfig.ADMIN) root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        else { // (S760-18) 기사앱: 당겨서 새로고침 — 화면(웹)이 「당겨도 되는 자리」라고 알린 손짓만 받음
+            androidx.swiperefreshlayout.widget.SwipeRefreshLayout pl = new androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this);
+            pull = pl;
+            pl.addView(web, new android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            pl.setOnChildScrollUpCallback((p, c) -> !pullDown && (!pullOk || web == null || web.getScrollY() > 0));
+            pl.setOnRefreshListener(() -> { pullOk = false; if (web != null) web.reload(); pl.postDelayed(() -> pl.setRefreshing(false), 1200); });
+            root.addView(pl, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
         setContentView(root);
         lockFlag(); // (S765-2)
         if (lockOn()) { // (S765-3) 잠금을 켠 앱은 가린 채로 시작 (확인이 끝나야 보임) · 화면이 다시 만들어져도 방금 푼 것은 기억
@@ -122,7 +130,7 @@ public class MainActivity extends Activity {
             }
             @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { // 화면이 메모리 부족 등으로 죽으면 앱을 끄지 않고 새로 띄움
-                if (web == v) { ((FrameLayout) v.getParent()).removeView(v); v.destroy(); web = null; page = null; recreate(); }
+                if (web == v) { ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); web = null; page = null; recreate(); }
                 return true;
             }
         });
@@ -523,6 +531,14 @@ public class MainActivity extends Activity {
     }
 
     /** 화면에서 온 요청 (맨 위 화면 · 러너 주소만) */
+    private androidx.swiperefreshlayout.widget.SwipeRefreshLayout pull; // (S760-18)
+    private volatile boolean pullOk; private boolean pullDown;
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) { // 손을 댈 때마다 「당겨도 됨」을 지움 (웹이 다시 알려야 함) · 손을 댄 순간에는 당김 시작점만 적게 둠
+        boolean d = ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN;
+        if (d) { pullOk = false; pullDown = true; }
+        try { return super.dispatchTouchEvent(ev); } finally { if (d) pullDown = false; }
+    }
     private void onPage(WebView v, WebMessageCompat msg, boolean main, JavaScriptReplyProxy px) {
         if (!main || v != web || v.getUrl() == null || !allowed(v.getUrl())) return;
         page = px;
@@ -560,6 +576,7 @@ public class MainActivity extends Activity {
                     new Thread(() -> reply(px, id, saveFile(d, n))).start();
                     break;
                 }
+                case "pull": pullOk = a != null && a.optBoolean("ok", false); break; // (S760-18) 답은 안 보냄
                 default: reply(px, id, null);
             }
         } catch (Exception e) { reply(px, id, null); }
