@@ -149,7 +149,7 @@ t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = '';/.test(AD) && /cpw nw/.tes
   const a2 = x16 ? call('adm_schUpAck', [tok, { keys: [x16.k], cp: [], chk: { [x16.k]: x16.now } }]) : {};
   t(a2.ok && a2.n === 1, '22 마감 지난 줄도 줄마다 [반영했어요]는 됨'); }
 t(J("upsIdKey_(' A Drv 01@x ')") === 'adrv01', '23 아이디 모양: 안쪽 공백 · 대소문자 · @ 뒤 통일');
-t(/function updExpReg\(L, seq\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent|UPSD\.exp\b|updExpSave|copying/.test(AD) && /const done = \(\) => \{ updExpReg\(L, seq\)/.test(AD), '24 화면: 내보낸 기록은 서버에 · 복사가 된 뒤 기록');
+t(/function updExpReg\(L, seq, cpSeen\)/.test(AD) && !/updSentKeep|updSentSet|UPSD\.sent|UPSD\.exp\b|updExpSave|copying/.test(AD) && /const done = \(\) => \{ updExpReg\(L, seq, cpSeen\)/.test(AD), '24 화면: 내보낸 기록은 서버에 · 복사가 된 뒤 기록');
 t(/if \(M\.rows\.some\(\(o\) => o\.late\) \|\| \(\(UPSD\.r \|\| \{\}\)\.diffs \|\| \[\]\)\.some\(\(x\) => x\.late\)\)/.test(AD) && /\(err \|\| nLate \? '' :/.test(AD), '25 화면: 마감 지난 줄이 있으면 모두 반영 막음');
 t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.due/.test(AD), '26 업로드 창에도 품앗이 묶음 · 직접 확인 마감 글자 모양');
 // 12. (S782-6) 그날 그 캠프에 모르는 줄이 있으면: 맡긴 · 받은 기사 줄을 모두 찾았을 때만 묶음
@@ -244,14 +244,21 @@ t(/grp = updPmGroups\(M2\)/.test(AD) && /:is\(\.updf, \.upd-tw\) \.cpw \.wh \.du
   t(a1.ok && (a1.diffs.length === 0 || J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") == null) && a1.expNow === '', '50 내보낸 줄이 다 정리되면 기록 지움 → 화면 id 도 버림 (남은 줄 ' + a1.diffs.length + ')');
   if (!a1.diffs.length) { const e2 = call('adm_schUpExp', [tok, { chk: { 'x|y|z': '휴무' } }]); t(e2.ok && e2.empty && J("PropertiesService.getScriptProperties().getProperty('UPS_EXP')") == null, '51 목록이 비었으면 기록 안 남김'); } }
 t(/r\.expNow !== UPSD\.expId && !UPSD\.reg\) UPSD\.expId = '';/.test(AD) && /UPSD\.got = \+\+UPSD\.seq;/.test(AD), '52 화면: 서버 기록 id 가 바뀌면 이 화면 id 버림 · 등록 전에 보낸 조회 답은 버림');
-t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    let pr = null; try \{ pr = updExpReg\(L, seq\)/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
+t(/a\.href = URL\.createObjectURL\(cpXlsx\(\[CP_HEAD\]\.concat\(rows\)\)\); a\.download = /.test(AD) && !/\/\/[^\n]*a\.download = '쿠팡_기사스케줄_바뀐줄_/.test(AD) && /a\.click\(\); setTimeout[^\n]*\n    let pr = null; try \{ pr = updExpReg\(L, seq, cpSeen\)/.test(AD), '31 화면: 바뀐 줄 엑셀이 실제로 내려받아짐 · 내린 뒤 기록');
 t(/UPSD\.regFail = false; \} \/\* \(S782-15\)/.test(AD) && /writeText\(tsv\)\.then\(ok, fb\)/.test(AD) && /if \(UPSD\.reg\) return toast/.test(AD) && /if \(UPSD\.regFail\) return toast/.test(AD) && /r\.expDiff && !okExp/.test(AD) && /send\(r\.expId \|\| ''\)/.test(AD) && /expId: UPSD\.expId/.test(AD) && /const seq = updRegStart\(\); if \(!seq\) return;/.test(AD) && /function updLateNow\(\)/.test(AD), '32 화면: 내보내기 누른 순간부터 기록 끝까지 잠금 · 기록 id 같이 보냄 · 내보낸 값과 다르면 그 기록 id 로 다시 물음');
 { const GS = require('fs').readFileSync(path.join(SRC, 'Code.gs'), 'utf8'), m0 = GS.indexOf('function adm_schUpMark('), m1 = GS.indexOf('function adm_schUpSnap('), MK = GS.slice(m0, m1);
-  const iSave = MK.indexOf('upsSave_(adds);'), iTrim = MK.indexOf('upsExpGetSoft_();'), iCp = MK.indexOf('cpFixDoneCore_(');
-  t(iSave > 0 && iTrim > iSave && iCp > iSave && /catch \(e\) \{ cpFail = true;/.test(MK) && /softFail_\('내보낸 기록 손질'/.test(MK), '53 서버: 기준표 저장이 먼저 · 기록 손질 · 품앗이 정리는 그 뒤 (실패해도 표 저장은 됨)');
+  const iSave = MK.indexOf('upsSave_(adds);'), iTrim = MK.indexOf('upsExpGetSoft_();'), iCp = MK.indexOf('upsCpClose_(a, markIds)');
+  t(iSave > 0 && iTrim > iSave && iCp > iSave && /cpFail = cc\.fail;/.test(MK) && /softFail_\('내보낸 기록 손질'/.test(MK), '53 서버: 기준표 저장이 먼저 · 기록 손질 · 품앗이 정리는 그 뒤 (실패해도 표 저장은 됨)');
   const x0 = GS.indexOf('function adm_schUpExp('), XP = GS.slice(x0, GS.indexOf('function adm_schUpAck('));
   t(!/length > 400\)/.test(XP) && /> 4000000\)/.test(XP) && /const seen = Array\.isArray\(p\.cp\)/.test(XP), '54 서버: 400줄 한도 없음 · 내보낼 때 본 품앗이만 기록');
   const k0 = GS.indexOf('function adm_schUpAck('), AK = GS.slice(k0, GS.indexOf('function upsAck_('));
   t(/took\[lk\] = rec\.chk\[lk\]/.test(AK) && /if \(left\[lk\]\) rec\.chk\[lk\] = took\[lk\]/.test(AK) && /softFail_\('내보낸 기록 정리'/.test(AK), '55 서버: 줄 반영이 일부만 되면 못 쓴 줄의 내보낸 값 되돌림 · 쓴 뒤 정리 실패는 실패로 안 돌려줌');
   t(/cp: cpSeen \}\)/.test(AD) && /toast\('지금 고칠 줄이 없습니다\.'\)/.test(AD) && /function upDiffPaint\(\) \{\n    try \{ updLateNow\(\); \}/.test(AD) && /r\.cpFail \?/.test(AD), '56 화면: 본 품앗이 같이 보냄 · 빈 목록 안내 · 그릴 때 마감 다시 매김 · 품앗이 정리 실패 안내'); }
+{ const GS = require('fs').readFileSync(path.join(SRC, 'Code.gs'), 'utf8'), AK = GS.slice(GS.indexOf('function adm_schUpAck('), GS.indexOf('function upsAck_(')), XP = GS.slice(GS.indexOf('function adm_schUpExp('), GS.indexOf('function adm_schUpAck('));
+  t(/function upsCpClose_\(a, set\)/.test(GS) && /function adm_schCpRetry\(token\)/.test(GS) && /out\.cpRetry = upsCpRetryLeft_\(\)\.length/.test(GS) && /const cc = upsCpClose_\(a, cs\); c = cc\.n; cpFail = cc\.fail;/.test(AK) && /out\.cpFail = cpFail;/.test(AK), '57 서버: 품앗이 반영 완료 실패 · 덜 됨 → 다시 하기 목록 (마감 지나도) · 줄 반영은 성공으로');
+  t(/catch \(e\) \{ putBack\(\); throw e; \}/.test(AK) && /if \(nk && !n\) \{ putBack\(\); bad\(\); \}/.test(AK), '58 서버: 줄 반영 0건 · 오류면 뺀 내보낸 값 되돌림');
+  t(!/length > 20000\)/.test(XP) && /same = !cpNew &&/.test(XP) && /if \(p\.chk == null\) fail_\('관리자 화면이 새 버전으로/.test(GS), '59 서버: 줄 수 한도 없음 · 못 본 품앗이 · 읽기 오류면 same 아님 · 옛 화면은 새로고침 안내');
+  t(/data-upd="cprt"/.test(AD) && /api\('adm_schCpRetry'\)/.test(AD) && /cpSeen = updCpSeen\(\), rows = upDiffCpRows\(true, L\)/.test(AD) && /cpSeen = updCpSeen\(\), rows = upDiffCpRows\(false, L\)/.test(AD) && /function upRenderChg\(\) \{\n    try \{ updLateNow\(\); \}/.test(AD), '60 화면: 품앗이 다시 하기 띠 · 줄 뽑는 순간 품앗이 같이 잡음 · 탭에서도 마감 다시 매김'); }
+{ ev("PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', JSON.stringify({ ids: ['NOPE1'] }))"); const d1 = call('adm_schUpDiff', [tok]); const r1 = call('adm_schCpRetry', [tok]);
+  t(d1.ok && d1.cpRetry === 0 && r1.ok && r1.cpDone === 0 && J("PropertiesService.getScriptProperties().getProperty('UPS_CPRETRY')") == null, '61 서버 실행: 다시 하기 목록에 없는 id 는 세지 않음 · [다시 하기] 뒤 남은 것 없으면 지움 (' + JSON.stringify([d1.cpRetry, r1.ok, r1.msg]) + ')'); }
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
