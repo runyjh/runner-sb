@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-264fd6a5","vat":1797496875187,"upd":"S776-3 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6bf63800","vat":1797501720023,"upd":"S777 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -269,6 +269,10 @@
   #pfForm.pmint .pmx-ext { display: none; } #pfForm.pmgv .rpk-d { display: none; } /* (S168) 내 스케줄 맡기기: 노선 직접 입력 없음 */ #pfForm:not(.pmint) .pmx-int { display: none; }
   .pmgive { margin-top: 10px; width: 100%; }
   /* (S719) 당일 할증 안내 띠 + 확인창 */
+  .pfpk { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--line, #e3e6ec); border-radius: 12px; margin: 6px 0 0; cursor: pointer; } /* (S777) 확정 방법 체크 */
+  .pfpk input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; } .pfpk b { display: block; font-size: 15px; } .pfpk small { display: block; color: var(--sub); font-size: 12.5px; font-weight: 500; }
+  .pfpk:has(input:checked) { border-color: var(--brand); background: #f0f6ff; }
+  #pfPkHint { margin-top: 6px; } #pfPkHint.bad { color: #d22030; font-weight: 700; }
   .pmurg { background: #fff4e6; border: 1.5px solid #f76707; color: #7a3300; border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; }
   .pmurg .tg { display: inline-block; background: #c2410c; color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 800; margin-right: 4px; }
   .pmurg b { display: block; color: #c2410c; font-size: 15px; font-weight: 800; } .pmurg small { display: block; font-size: 12px; color: #8a4b14; }
@@ -1366,6 +1370,10 @@
           <div class="field pmx-ext"><label class="lb" for="pfPay">지급방법<span class="req">*</span></label><select id="pfPay"></select></div>
         </div>
         <div id="pfUrg" class="pmurg hidden"></div>
+        <div class="field hidden" id="pfPickF"><label class="lb">확정 방법 <small style="font-weight:500;color:var(--sub)">둘 다 체크할 수 있어요</small></label><!-- (S777) 맡긴 기사가 고름 (대표 12/17) -->
+          <label class="pfpk"><input type="checkbox" id="pfPkMine"><span><b>내가 골라서 확정</b><small>지원한 기사님을 보고 내가 고릅니다</small></span></label>
+          <label class="pfpk"><input type="checkbox" id="pfPkFirst"><span><b>⚡ 선착순 자동 확정</b><small>먼저 지원한 기사님으로 바로 확정됩니다</small></span></label>
+          <div class="hint" id="pfPkHint"></div></div>
         <div class="field pmx-ext"><label class="lb" for="pfUse">배송 아이디 <small style="font-weight:500;color:var(--sub)">누구 쿠팡 아이디로 배송할지 (정산에 자동 반영)</small></label><select id="pfUse"></select></div>
       </div>
       <div class="card">
@@ -4158,7 +4166,7 @@
   function pmCardHtml(j, extra) {
     const myOk = j.accepted && j.status === '배차 확정'; // 내가 맡은 일감 (배차일 전)
     const sk = myOk ? 'open' : PM_ST[j.status] || 'open';
-    const tags = (j.offerToMe ? '<span class="bdg of">💌 나에게 온 제안</span> ' : '') + (j.offerTo ? '<span class="bdg of">💌 ' + escH(j.offerTo) + ' 기사님께 제안</span> ' : '') + (j.mine ? '<span class="bdg me">내 일감</span> ' : '') + (j.office && !j.mine && (j.status === '모집 중' || j.status === '배차 협의중') ? '<span class="bdg of">' + (j.workAdd ? '🏢 사무실 일감' : '🏢 사무실 · 지원하면 바로 확정') + '</span> ' : '') + (myOk ? '<span class="bdg okk">✅ 배차 확정</span> ' : '') + (!myOk && j.myApp && j.myApp !== '지원 취소' && j.myApp !== '제안' ? '<span class="bdg ap">' + (j.myApp === '지원' ? '지원함' : escH(j.myApp)) + '</span> ' : '') +
+    const tags = (j.offerToMe ? '<span class="bdg of">💌 나에게 온 제안</span> ' : '') + (j.offerTo ? '<span class="bdg of">💌 ' + escH(j.offerTo) + ' 기사님께 제안</span> ' : '') + (j.mine ? '<span class="bdg me">내 일감</span> ' : '') + pmPickBdg(j) /* (S777) */ + (j.office && !j.mine && (j.status === '모집 중' || j.status === '배차 협의중') ? '<span class="bdg of">' + (j.workAdd ? '🏢 사무실 일감' : '🏢 사무실 · 지원하면 바로 확정') + '</span> ' : '') + (myOk ? '<span class="bdg okk">✅ 배차 확정</span> ' : '') + (!myOk && j.myApp && j.myApp !== '지원 취소' && j.myApp !== '제안' ? '<span class="bdg ap">' + (j.myApp === '지원' ? '지원함' : escH(j.myApp)) + '</span> ' : '') +
       (j.newApps ? '<span class="bdg nw">새 ' + (pmExt ? '지원' : '지원') + ' ' + j.newApps + '</span> ' : '');
     const over = sk === 'open' ? '' : '<div class="pmst"><span>' + escH(PM_STL[j.status] || j.status) + '</span></div>';
     return '<div class="pmc s-' + sk + (myOk ? ' my-ok' : '') + '" data-pj="' + escH(j.id) + '">' + (myOk ? '<div class="okline">✅ 배차 확정 · 내가 맡은 품앗이입니다</div>' : '') +
@@ -4299,6 +4307,7 @@
       '<div class="top" data-pji="' + escH(j0.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (j0.time ? ' · 입차 ' + escH(j0.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
       '<div class="ar" data-pji="' + escH(j0.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + ' <small style="font-size:13px;color:var(--brand);font-weight:700">ⓘ 정보</small></div>' +
       '<div class="ln">' + (j0.office ? '<span class="bdg of">' + (!js.some((j) => j.work) && js.some((j) => j.workAdd) ? '🏢 사무실 일감' /* (S343) 같은 캠프 출근(추가 물량)은 바로 확정이 아니라 사무실이 고름 (S197 · S295) — 예전: 바로 아래 「추가 물량」 안내와 함께 「지원하면 바로 확정」 */ : '🏢 사무실 · 지원하면 바로 확정') + '</span>' : '맡기는 기사 <b>' + escH(j0.poster) + '</b>') + (j0.car || j0.top ? ' · ' + escH(carTop(j0.car, j0.top)) : '') + '</div>' +
+      (!j0.office && j0.pick ? '<div class="ln">' + pmPickBdg(Object.assign({}, j0, { fast: js.every((j) => j.fast), workAdd: (js.find((j) => j.workAdd) || {}).workAdd || '' })) + '</div>' : '') + // (S777) 기사 일감 확정 방법
       (qN ? '<div class="ln" style="margin-top:8px;font-size:12.5px;color:var(--sub)">📦 코드 아래 숫자 = ' + (js.every((j) => !pmQtyNum(j) || j.vq) ? '최근 한 달 같은 요일 평균 수량' : js.some((j) => j.vq) ? '최근 한 달 같은 요일 평균 수량 (* 정산 자료가 없어 올린 쪽이 적은 수량)' : '올린 쪽이 적은 수량 (정산 자료 없음)') + '</div>' : '') + // (S178)
       '<div class="cchips">' + chips + '</div>' +
       (qN && js.length > 1 && canN > 1 && selN.length && selN.length < canN ? '<div class="ln" style="font-size:13.5px">고른 코드 <b style="color:var(--brand)">' + escH(pmCodesJoin(js.filter((j) => selN.includes(cl.labs[js.indexOf(j)])).map((j) => j.route))) + ' · ' + selQ.toLocaleString('ko-KR') + '개</b></div>' : '') + // (S202) 합계는 캠프 옆 (212CD (316개))
@@ -4326,8 +4335,9 @@
   function pmApplyGrp(k) {
     const js = PMT.jobs.filter((j) => (j.grp || j.id) === k && !j.mine && pmCanTake(j) && pmSel[j.id] !== false); if (!js.length) return;
     const cl = pmCodeLab(js.map((j) => j.route)), lab = (cl.head || '') + cl.labs.join('·'), office = js[0].office, q = js.reduce((n, j) => n + pmQtyNum(j), 0);
+    const fast = !office && js.every((j) => j.fast), pkAt = !office && !fast && js[0].pick === '둘 다' ? js[0].pickAt : ''; // (S777) 선착순 기사 일감
     const add = (js.find((j) => j.workAdd) || {}).workAdd; // (S197) 같은 캠프에 출근하는 날 → 추가 물량 지원 경고
-    return pmAsk(add ? PM_ADD_T : lab + ' 품앗이 지원할까요?', (add ? '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + ' 일감을 추가 물량으로 지원합니다.\n' : '') + (q ? '최근 한 달 같은 요일 평균 합계 ' + q.toLocaleString('ko-KR') + '개\n' : '') + (office && !add ? '사무실 일감이라 바로 배차 확정됩니다.' : office ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (js.length > 1 ? ' 일부 코드만 확정될 수도 있습니다.' : '') /* (S208) 노선 1건이면 빼기 */), add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
+    return pmAsk(add ? PM_ADD_T : lab + ' 품앗이 지원할까요?', (add ? '이 날 기사스케줄: ' + add + (/출근/.test(add) ? '' : ' (출근)') + '\n' + lab + ' 일감을 추가 물량으로 지원합니다.\n' : '') + (q ? '최근 한 달 같은 요일 평균 합계 ' + q.toLocaleString('ko-KR') + '개\n' : '') + (office && !add ? '사무실 일감이라 바로 배차 확정됩니다.' : office ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : fast && !add ? '⚡ 선착순 일감이라 먼저 지원한 기사님으로 바로 배차 확정됩니다. (먼저 지원해 기다리던 기사님이 있으면 그 기사님이 먼저)' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (js.length > 1 ? ' 일부 코드만 확정될 수도 있습니다.' : '') /* (S208) 노선 1건이면 빼기 */ + (pkAt && !add ? '\n' + pkAt + '까지 안 고르면 먼저 지원한 기사님으로 자동 확정됩니다.' : '')), add ? '추가물량 지원' : fast ? '지원하고 확정' : '지원하기', '한마디 (선택)').then((v) => {
       if (v === null) return;
       loading(true);
       api('api_pmApplyMany', pmTok(), js.map((j) => j.id), v).then((r) => {
@@ -4393,6 +4403,7 @@
     }).catch(() => { if (id0 !== pmCurId) return; failBox('#pmDet'); netErr(); });
   }
   let PM_DET_ADD = ''; // (S295) 같은 캠프 출근일이면 그 칸 글자 (추가 물량)
+  let PM_DET_FAST = false, PM_DET_AT = ''; // (S777) 선착순 기사 일감 · 「둘 다」 자동 확정 시각
   let PM_DET_OFFICE = false; // 사무실 일감이면 지원하면 바로 확정 (S177: 기사가 올린 일감은 내부용도 맡긴 기사가 고름)
   /** (S166) 일감 기본 정보: 캠프 주소 · 상차지 · 평균 수량 · 입차 차량 · 사무실 필수 안내 · 노선 정보 글 · 캠프 사진 (노선관리 · 전월 정산서에서 자동) */
   function pmInfoHtml(j) {
@@ -4411,7 +4422,7 @@
     return h + '</div>';
   }
   function renderPmDetail(j) {
-    PM_DET_OFFICE = !!j.office; PM_DET_ADD = j.workAdd || '';
+    PM_DET_OFFICE = !!j.office; PM_DET_ADD = j.workAdd || ''; PM_DET_FAST = !j.office && !!j.fast; PM_DET_AT = !j.office && !j.fast && j.pick === '둘 다' ? j.pickAt || '' : ''; // (S777)
     const sk = PM_ST[j.status] || 'open';
     let h = '<div class="pmd"><h3><span class="pmstat s-' + sk + '">' + escH(j.status) + '</span><span class="bdg k-' + escH(j.kind) + '">' + escH(PM_KIND[j.kind] || j.kind) + '</span>' +
       '<span class="bdg pay' + (j.pay === '당일지급' ? '' : ' m') + '">' + (j.pay === '당일지급' ? '⭐ ' : '') + escH(j.pay) + '</span>' + (j.mine ? '<span class="bdg me">내 일감</span>' : '') + '</h3><dl>' +
@@ -4437,9 +4448,9 @@
       const active = j.myApp === '지원' || j.myApp === '협의 중' || j.myApp === '확정';
       if (active) h += '<div class="pmacts"><div class="btn gray" style="display:flex;align-items:center;justify-content:center;cursor:default">' + (j.myApp === '지원' ? (pmExt ? '지원 완료 · 연락을 기다려 주세요' : '지원함 · 맡긴 기사님이 고르면 알림이 옵니다') : j.myApp === '협의 중' ? '협의 중 · 통화로 정해 주세요' : '배차 확정') + '</div>' +
         (j.myApp === '확정' && j.status === '완료' ? '' : '<button class="btn red" type="button" data-act="cancelApply">' + (pmExt ? '지원 취소' : j.myApp === '확정' ? '확정 취소' : '지원 취소') + '</button>') + '</div>'; // (S118) 지난 확정은 기사앱에서 못 풂
-      else if (!j.canApply) h += '<div class="pmacts"><button class="btn" type="button" data-act="apply">' + (PM_DET_OFFICE ? '품앗이 지원하기 (사무실 일감)' : !pmExt ? '품앗이 지원하기' : '지원하기') + '</button></div>'; // (S177) 내부용도 선착순 없음 (S176)
+      else if (!j.canApply) h += '<div class="pmacts"><button class="btn" type="button" data-act="apply">' + (PM_DET_OFFICE ? '품앗이 지원하기 (사무실 일감)' : PM_DET_FAST && !PM_DET_ADD ? '품앗이 지원하기 (⚡ 바로 확정)' : !pmExt ? '품앗이 지원하기' : '지원하기') + '</button></div>'; // (S177) 내부용도 선착순 없음 (S176)
       else h += '<div class="pmacts"><button class="btn" type="button" disabled>' + escH(j.myApp === '미선정' ? '다른 기사님으로 정해졌습니다' : j.canApply) + '</button></div>';
-      if (!active && !j.canApply) h += '<p class="hint" style="text-align:center">' + (pmExt ? '지원하면 올린 기사님이 전화로 연락합니다. 같은 배차일에는 2번까지 지원할 수 있습니다.' : PM_DET_OFFICE ? '사무실 일감이라 먼저 지원한 기사님으로 바로 확정됩니다. (같은 캠프 출근일의 추가 물량은 사무실이 고릅니다)' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.') + '</p>';
+      if (!active && !j.canApply) h += '<p class="hint" style="text-align:center">' + (pmExt ? '지원하면 올린 기사님이 전화로 연락합니다. 같은 배차일에는 2번까지 지원할 수 있습니다.' : PM_DET_OFFICE ? '사무실 일감이라 먼저 지원한 기사님으로 바로 확정됩니다. (같은 캠프 출근일의 추가 물량은 사무실이 고릅니다)' : PM_DET_FAST ? '⚡ 선착순 일감이라 먼저 지원한 기사님으로 바로 확정됩니다. (같은 캠프 출근일의 추가 물량은 맡긴 기사님이 고릅니다)' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (PM_DET_AT ? ' ' + PM_DET_AT + '까지 안 고르면 먼저 지원한 기사님으로 자동 확정됩니다.' : '')) + '</p>';
     }
     if (j.desc) h += '<div class="pmd"><h3>' + (pmExt ? '상세 설명' : '💬 한마디') + '</h3><div class="txt">' + escH(j.desc) + '</div></div>';
     if (j.open) {
@@ -4488,7 +4499,7 @@
     }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
-    if (act === 'apply') { const add = PM_DET_ADD, off = PM_DET_OFFICE && !add; return pmAsk(add ? PM_ADD_T : off || !pmExt ? '이 코드에 품앗이 지원할까요?' : '이 일감에 지원할까요?', add ? pmAddBody(add, '이') + (PM_DET_OFFICE ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.') : off ? '사무실에서 올린 일감이라 바로 배차 확정됩니다. 기사스케줄에도 바로 적힙니다.' : !pmExt ? '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '올린 기사님이 전화로 연락드립니다. 하고 싶은 말을 남길 수 있습니다.', add ? '추가물량 지원' : off ? '지원하고 확정' : '지원하기', '한마디 (선택) 예: 이 노선 해 봤습니다').then((v) => { if (v !== null) pmRun('api_pmApply', [pmCurId, v], off ? '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' : !pmExt ? '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.' : '지원했습니다. 연락을 기다려 주세요.'); }); }
+    if (act === 'apply') { const add = PM_DET_ADD, off = (PM_DET_OFFICE || PM_DET_FAST) && !add; /* (S777) 선착순 기사 일감도 바로 확정 */ return pmAsk(add ? PM_ADD_T : off || !pmExt ? '이 코드에 품앗이 지원할까요?' : '이 일감에 지원할까요?', add ? pmAddBody(add, '이') + (PM_DET_OFFICE ? '사무실에서 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.') : off ? (PM_DET_OFFICE ? '사무실에서 올린 일감이라' : '⚡ 선착순 일감이라') + ' 바로 배차 확정됩니다. 기사스케줄에도 바로 적힙니다.' : !pmExt ? '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' + (PM_DET_AT ? '\n' + PM_DET_AT + '까지 안 고르면 먼저 지원한 기사님으로 자동 확정됩니다.' : '') : '올린 기사님이 전화로 연락드립니다. 하고 싶은 말을 남길 수 있습니다.', add ? '추가물량 지원' : off ? '지원하고 확정' : '지원하기', '한마디 (선택) 예: 이 노선 해 봤습니다').then((v) => { if (v !== null) pmRun('api_pmApply', [pmCurId, v], off ? '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' : !pmExt ? '품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.' : '지원했습니다. 연락을 기다려 주세요.'); }); }
     if (act === 'offerYes') return pmAsk('제안을 수락할까요?', '수락하면 바로 배차 확정됩니다. 올린 기사님께 알림이 갑니다.', '수락').then((v) => { if (v !== null) pmRun('api_pmOfferReply', [pmCurId, true], '배차 확정되었습니다. 배송지코드·연락처를 확인하세요.'); });
     if (act === 'offerNo') return pmAsk('제안을 거절할까요?', '올린 기사님께 거절 알림이 갑니다.', '거절').then((v) => { if (v !== null) pmRun('api_pmOfferReply', [pmCurId, false], '거절했습니다.', () => pmBackFromDetail()); });
     if (act === 'cancelApply') return pmAsk(pmExt ? '지원을 취소할까요?' : '품앗이 지원을 취소할까요?', '', pmExt ? '지원 취소' : '지원 취소').then((v) => { if (v !== null) pmRun('api_pmCancelApply', [pmCurId], pmExt ? '지원을 취소했습니다.' : '지원을 취소했습니다.'); });
@@ -4671,6 +4682,36 @@
       n.textContent = '이 날 일할 수 있는 기사 ' + list.length + '명'; n.classList.remove('hidden');
     });
   }
+  /** (S777) 일감 주기 · 고치기: 확정 방법 체크 2개 ('' = 내가 골라서 · '선착순' · '둘 다') — 새로 올릴 때는 지난번 고른 값 */
+  let PF_PICK = null;
+  const PF_PICK_KEY = 'runner.pm.pick';
+  function pfPickSet(f, raw) {
+    const show = !pmExt && !!(f && f.pickOn) && !pmOffer && !(raw && raw.office);
+    $('#pfPickF').classList.toggle('hidden', !show);
+    PF_PICK = show ? { cut: f.pickCut || '18:00', orig: raw ? (raw.pick || '') : null, n: raw ? (Number(raw.applicants) || 0) : 0 } : null;
+    if (!show) return;
+    let v = raw ? (raw.pick || '') : ''; if (!raw) { try { v = localStorage.getItem(PF_PICK_KEY) || ''; } catch (e) { v = ''; } }
+    if (v !== '선착순' && v !== '둘 다') v = '';
+    $('#pfPkMine').checked = v !== '선착순'; $('#pfPkFirst').checked = v === '선착순' || v === '둘 다';
+    pfPickHint();
+  }
+  function pfPickVal() { if (!PF_PICK) return undefined; const a = $('#pfPkMine').checked, b = $('#pfPkFirst').checked; return !a && !b ? null : a && b ? '둘 다' : b ? '선착순' : ''; }
+  function pfPickHint() {
+    const v = pfPickVal(), h = $('#pfPkHint'); if (!h || v === undefined) return;
+    h.classList.toggle('bad', v === null);
+    h.textContent = v === null ? '하나 이상 골라 주세요.' : v === '둘 다' ? '배차일 전날 ' + PF_PICK.cut + '까지 내가 고르고, 그때까지 안 고르면 먼저 지원한 기사님으로 자동 확정됩니다. (2시간 전에 알림)'
+      : v === '선착순' ? '먼저 지원한 기사님으로 바로 확정됩니다. (그날 같은 캠프에 출근하는 기사님의 추가 물량 지원은 내가 고릅니다)' : '지원한 기사님 중에서 내가 골라 확정합니다.';
+  }
+  $('#pfPkMine').addEventListener('change', pfPickHint); $('#pfPkFirst').addEventListener('change', pfPickHint);
+  function pfPickKeep(v) { try { if (v === '' || v === '선착순' || v === '둘 다') localStorage.setItem(PF_PICK_KEY, v); } catch (e) { /* 무시 */ } }
+  /** (S777) 목록 · 정보 배지: 기사 일감의 확정 방법 */
+  function pmPickBdg(j) {
+    if (!j || j.office || !j.pick) return '';
+    if (j.mine) return '<span class="bdg me">' + (j.pick === '선착순' ? '⚡ 선착순으로 맡김' : '⏰ ' + escH(j.pickAt) + '부터 선착순') + '</span> ';
+    if (j.status !== '모집 중' && j.status !== '배차 협의중') return '';
+    if (j.fast && !j.workAdd) return '<span class="bdg of">⚡ 선착순 · 지원하면 바로 확정</span> ';
+    return j.pick === '둘 다' && j.pickAt ? '<span class="bdg of">⏰ ' + escH(j.pickAt) + '부터 선착순</span> ' : '';
+  }
   function openPmForm(id, from, raw, offer, preDate) {
     if (!id && !offer && !pmPostOn) return toast('지금은 사무실에서 품앗이 일감 올리기를 잠시 멈춰 두었습니다.');
     if (!id && offer && !pmOfferOn) return toast('지금은 사무실에서 품앗이 일감 제안을 잠시 멈춰 두었습니다.');
@@ -4700,6 +4741,7 @@
       { const tab = !pmExt && !id && !pmOffer; $('#v-pmform').classList.toggle('pmtab', tab); $('#pfAvail').classList.add('hidden'); $('#pfAvN').classList.add('hidden'); if (tab) { $('#pfTitle').textContent = '품앗이'; $('#pfBtn').textContent = '맡기기'; pmTabsOn('give'); } } // (S176) 일감 주기 칸
       if (pmExt && preDate && !id && !pmOffer) { $('#pfDate').value = preDate; pmCampFill(''); pmSuggestPrice(); $('#pfTitle').textContent = '품앗이 맡기기'; $('#pfBtn').textContent = '맡기기'; } // (S163) 내 스케줄 그날에서 바로
       ob.classList.toggle('hidden', !pmOffer);
+      pfPickSet(f, id ? raw : null); // (S777)
       show('pmform');
     };
     if (pmFormData && id) return go(pmFormData);
@@ -4753,12 +4795,14 @@
       const codes = RPK.units.slice();
       if (!codes.length) return toast('맡길 노선 코드를 골라 주세요.');
       if (!(Number(job.price) > 0)) return toast('건당 단가를 입력해 주세요.');
+      const pk = pfPickVal(); if (pk === null) { pfPickHint(); return toast('확정 방법을 하나 이상 골라 주세요.'); } // (S777)
       const btn = $('#pfBtn'); btn.disabled = true; loading(true, '올리는 중…');
       const g = { date: job.date, codes, time: job.time, memo: job.desc.trim(), price: job.price };
+      if (pk !== undefined) { g.pick = pk; pfPickKeep(pk); }
       const send = (x) => pmSendAsk('api_pmGive', x, '올릴까요'); // (S719) 당일 할증 확인 포함
       return send(g).then((r) => {
         if (r === null || !pmOk(r)) return;
-        toast((r.route || '노선') + ' 노선을 맡겼습니다. 지원이 오면 알림이 가고, 품앗이 확인에서 맡길 기사님을 고릅니다.');
+        toast((r.route || '노선') + ' 노선을 맡겼습니다. ' + (g.pick === '선착순' ? '먼저 지원한 기사님으로 바로 확정되고 알림이 갑니다.' : g.pick === '둘 다' ? '지원이 오면 알림이 갑니다. 배차일 전날 ' + ((PF_PICK && PF_PICK.cut) || '18:00') + '까지 안 고르면 먼저 지원한 기사님으로 확정됩니다.' : '지원이 오면 알림이 가고, 품앗이 확인에서 맡길 기사님을 고릅니다.'));
         if (pmFormFrom === 'sched') { show('sched'); return loadSched(); }
         openPmCheck('posted'); // (S176)
       }).catch(netErr).finally(() => { btn.disabled = false; loading(false); });
@@ -4766,6 +4810,12 @@
     if (pmOffer && job.date !== pmOffer.date && !confirm(pmOffer.name + ' 기사님의 근무 가능일(' + pmDay(pmOffer.date) + ')과 배차일이 다릅니다. 그래도 보낼까요?')) return;
     const need = (pmExt ? [['date', '배차일자'], ['time', '입차시간'], ['campId', '캠프'], ['route', '노선'], ['area', '배송지'], ['qty', '평균 물량'], ['price', '건당 단가']] : [['date', '배차일자'], ['campId', '캠프'], ['route', '노선'], ['price', '건당 단가']]).find((x) => !job[x[0]]);
     if (need) return toast(eulReul(need[1]) + ' 입력해 주세요.');
+    { const pk = pfPickVal(); // (S777) 확정 방법
+      if (pk === null) { pfPickHint(); return toast('확정 방법을 하나 이상 골라 주세요.'); }
+      if (pk !== undefined) {
+        if (pmEditId && pk === '선착순' && PF_PICK.orig !== '선착순' && PF_PICK.n > 0 && !confirm('선착순으로 바꾸면 지금 기다리는 지원 중 가장 먼저 지원한 기사님으로 바로 배차 확정됩니다. 바꿀까요?')) return;
+        job.pick = pk; if (!pmEditId) pfPickKeep(pk);
+      } }
     const btn = $('#pfBtn'); btn.disabled = true; loading(true, pmAttach ? '사진 올리는 중…' : '저장하는 중…');
     // 단가가 평소 단가보다 낮으면 서버가 먼저 물어본다 → 확인하면 그대로 다시 보냄
     const send = (j) => pmSendAsk('api_pmSave', j, '올릴까요'); // (S719) 당일 할증 확인 포함 (고칠 때는 서버가 묻지 않음)
@@ -4861,13 +4911,13 @@
         '</dl></div>' +
         (j.desc ? '<div class="pmd"><h3 style="font-size:15px">💬 한마디</h3><div class="txt">' + escH(j.desc) + '</div></div>' : '') +
         pmInfoHtml(j) +
-        (can ? '<button class="btn" type="button" data-sheettake="' + escH(j.id) + '" data-add="' + escH(j.workAdd || '') + '">' + (j.office ? '품앗이 지원하기 (사무실 일감)' : '품앗이 지원하기') + '</button>' : '<button class="btn ghost" type="button" data-sheetdet="' + escH(j.id) + '">자세히 보기</button>'));
+        (can ? '<button class="btn" type="button" data-sheettake="' + escH(j.id) + '" data-add="' + escH(j.workAdd || '') + '">' + (j.office ? '품앗이 지원하기 (사무실 일감)' : j.fast && !j.workAdd ? '품앗이 지원하기 (⚡ 바로 확정)' : '품앗이 지원하기') + '</button>' : '<button class="btn ghost" type="button" data-sheetdet="' + escH(j.id) + '">자세히 보기</button>'));
     }).catch(netErr).finally(() => loading(false));
   }
   /** 맡기 (목록 카드 · 팝업 공용) */
   function pmTake(id, fromSheet, add) {
     // (S176) 선착순 없음: 지원 → 맡긴 기사가 고름 (사무실 일감만 바로 확정)
-    return pmAsk(add ? PM_ADD_T : '이 코드에 품앗이 지원할까요?', add ? pmAddBody(add, '이') + '맡긴 기사님(사무실 일감은 사무실)이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다. (사무실 일감은 바로 확정)', add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
+    return pmAsk(add ? PM_ADD_T : '이 코드에 품앗이 지원할까요?', add ? pmAddBody(add, '이') + '맡긴 기사님(사무실 일감은 사무실)이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다.' : '맡긴 기사님이 지원한 기사님 중에서 고르면 확정되고 알림이 옵니다. (사무실 일감 · ⚡ 선착순 일감은 바로 확정)', add ? '추가물량 지원' : '지원하기', '한마디 (선택)').then((v) => {
       if (v === null) return;
       loading(true);
       api('api_pmApply', pmTok(), id, v).then((r) => { if (fromSheet) pmSheetClose(); if (pmOk(r)) { if (r.confirmed) { toast('배차 확정되었습니다.'); return openPmDetail(id, 'pumasi'); } toast('품앗이 지원했습니다. 맡긴 기사님이 고르면 알림이 옵니다.'); } loadPmList(); }).catch(netErr).finally(() => loading(false));
@@ -5456,6 +5506,7 @@
       '<div class="top" data-pjd="' + escH(jd.id) + '"><span>' + pmDay(j0.date) + pddTag(j0.kind) + (jd.time ? ' · 입차 ' + escH(jd.time) : '') + '</span><span class="bdg k-' + escH(j0.kind) + '">' + escH(PM_KIND[j0.kind] || j0.kind) + '</span></div>' +
       '<div class="ar" data-pjd="' + escH(jd.id) + '">' + escH(j0.camp) + (cl.head ? ' · ' + escH(cl.head) : '') + '</div>' +
       (j0.office ? '<div class="ln"><span class="bdg of">🏢 사무실 등록 · 먼저 지원한 기사님으로 바로 확정</span></div>' : '') +
+      (!j0.office && open(jd) && jd.pick ? '<div class="ln">' + pmPickBdg(Object.assign({}, jd, { mine: true })) + '</div>' : '') + // (S777) 맡긴 일감: 확정 방법
       '<div class="cchips">' + st + '</div>' +
       (ppl.size ? '<div class="ln" style="font-weight:800;color:var(--ink);margin-top:8px">지원한 기사 ' + ppl.size + '명</div>' + rows + (js.length > 1 ? '<p class="hint" style="margin:8px 0 0">코드마다 다른 기사님을 골라도 됩니다. 고르면 그 코드의 다른 기사님에게 알림이 갑니다.</p>' : '') : '') /* (S208) 노선 1건이면 안내 빼기 */ +
       '<div class="bot"><span class="pr">' + pmPrG(js, jd) + '<small>건당 · VAT포함</small></span><button type="button" class="more" data-pjd="' + escH(jd.id) + '">내용 보기</button></div></div>';
