@@ -1,0 +1,99 @@
+// (S782) 합친 목록 「📤 쿠팡 어드민 고칠 것」: 품앗이 줄을 바뀐 줄에 붙임 (row · week · new) · 줄마다 [반영했어요] · 「이 주 쿠팡에 올렸어요」
+//  사용: node sbtest/ts782.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+KDate.__setClock(() => Date.parse('2026-12-01T09:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+['212A', '213A'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+const NM = { A: '기사A', B: '기사B' };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'drv01', driverType: '고정', phone: '010-4000-20' + (10 + i), schCampId: C1, baseRoute: ['212A', '213A'][i] }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
+ev("writeFields_(SH.DRIVERS, driverById_('" + D.B + "')._row, { subId1: 'bsub01' }); forgetDriver_(driverById_('" + D.B + "')); 1");
+const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+let bad = 0; const t = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+const wk = ['2026-12-13','2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19'];
+const sv = []; wk.forEach((d, i) => { sv.push({ row: D.A, date: d, value: '212A', old: '' }); sv.push({ row: D.B, date: d, value: i === 0 ? '고정휴무' : '213A', old: '' }); });
+call('adm_schSave', [tok, sv]);
+// 화면이 하는 그대로: 업로드 표 → 그 주차 출근 줄을 기록
+const mark = (how) => { const up = call('adm_schUploadTable', [tok, '2026-12-13', '4w']); const rows = up.weeks[0].filter((r) => r[4] && r[4] !== '미입차' && r[5] === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]); return call('adm_schUpMark', [tok, { how, week: up.dates[0], target: up.target, to: up.dates[6], rows }]); };
+const give = (date) => { call('api_pmGive', [T.A, { date, codes: ['212A'], price: 1100 }]); const jb = call('api_pmMine', [T.A, 'posted']).jobs.find((x) => x.date === date && x.status !== '취소'); call('api_pmApplyMany', [T.B, [jb.id], '']); const j2 = call('api_pmMine', [T.A, 'posted']).jobs.find((x) => x.id === jb.id); return call('api_pmPick', [T.A, [j2.apps[0].id]]); };
+const cpOf = (r, date) => (r.cp || []).filter((c) => c.date === date);
+// 0. 기록이 없을 때 품앗이 → 「new」 (첫 업로드에 들어감)
+const wk2 = ['2026-12-20','2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-25','2026-12-26'];
+call('adm_schSave', [tok, wk2.map((d) => ({ row: D.A, date: d, value: '212A', old: '' })).concat(wk2.map((d) => ({ row: D.B, date: d, value: d === '2026-12-22' ? '고정휴무' : '213A', old: '' })))]);
+give('2026-12-22');
+let df = call('adm_schUpDiff', [tok]);
+t(df.ok && df.has === false && df.diffs.length === 0 && cpOf(df, '2026-12-22').length === 1 && cpOf(df, '2026-12-22')[0].cls === 'new' && cpOf(df, '2026-12-22')[0].week === '2026-12-20', '1 올린 기록이 없으면 품앗이는 new (주 12/20) (' + JSON.stringify(df.cp) + ')');
+// 1. 첫 주 올림 → 품앗이 확정 → 바뀐 두 줄과 한 줄로 (row)
+let m = mark('엑셀');
+give('2026-12-13');
+df = call('adm_schUpDiff', [tok]);
+const c13 = cpOf(df, '2026-12-13')[0] || {};
+t(c13.cls === 'row' && c13.keys.length === 2 && df.diffs.length === 2 && c13.keys.every((k) => df.diffs.some((x) => x.k === k)), '2 올린 주의 품앗이 → row · 맡긴 · 받은 기사 바뀐 줄 2개 k (' + JSON.stringify(c13.keys) + ')');
+t(cpOf(df, '2026-12-22')[0].cls === 'new', '3 12/22 은 아직 안 올린 주라 그대로 new');
+t(c13.ids && c13.ids.length >= 1 && /^\d{4}-\d{2}-\d{2} 10:00$/.test(c13.due), '4 품앗이 줄 ids · 마감');
+// 2. 다른 칸 수정 (그냥 바뀐 줄)
+call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-16', value: '휴무', old: '212A' }]]);
+df = call('adm_schUpDiff', [tok]);
+const p16 = df.diffs.find((x) => x.date === '2026-12-16');
+t(df.diffs.length === 3 && p16 && p16.k === '2026-12-16|군포1|adrv01', '5 그냥 바뀐 줄도 k (' + (p16 && p16.k) + ')');
+// 3. 줄마다 [반영했어요]: 그냥 줄 → 그 줄만
+let a = call('adm_schUpAck', [tok, { keys: [p16.k], cp: [] }]);
+t(a.ok && a.n === 1 && a.cpDone === 0 && a.diffs.length === 2 && !a.diffs.some((x) => x.date === '2026-12-16') && cpOf(a, '2026-12-13')[0].cls === 'row', '6 그냥 줄 [반영했어요] → 그 줄만 빠지고 품앗이 줄은 남음');
+// 4. 품앗이 줄 [반영했어요] → 바뀐 두 줄 + 쿠팡 어드민 수정 줄 + 기사 알림
+const al0 = J("readAll_(SH.PALERT).filter(function (x) { return x.kind === 'cpdone'; }).length");
+a = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids }]);
+const al1 = J("readAll_(SH.PALERT).filter(function (x) { return x.kind === 'cpdone'; }).length");
+t(a.ok && a.n === 2 && a.cpDone >= 1 && a.diffs.length === 0 && cpOf(a, '2026-12-13').length === 0, '7 품앗이 줄 [반영했어요] → 두 줄 + 품앗이 수정 줄 모두 정리');
+t(al1 > al0, '8 맡긴 · 받은 기사에게 반영 완료 알림 (' + al0 + ' → ' + al1 + ')');
+t(call('adm_cpFixList', [tok]).list.filter((x) => x.date === '2026-12-13').length === 0, '9 예전 목록(adm_cpFixList)에서도 빠짐');
+// 5. 이미 정리한 줄을 다시 누르면 거절 (목록 새로 받으라는 말)
+a = call('adm_schUpAck', [tok, { keys: c13.keys, cp: c13.ids }]);
+t(!a.ok && /이미 반영/.test(a.msg), '10 이미 반영한 줄은 거절');
+t(!call('adm_schUpAck', [tok, {}]).ok && !call('adm_schUpAck', ['x', { keys: ['a'] }]).ok, '11 빈 요청 · 로그인 없음 거절');
+// 6. 모두 반영했어요(반영 확인)는 안 올린 주의 품앗이(new)를 정리하지 않음
+call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-17', value: '휴무', old: '212A' }]]);
+m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+t(m.ok && m.cpDone === 0 && cpOf(m, '2026-12-22').length === 1 && cpOf(m, '2026-12-22')[0].cls === 'new', '12 [모두 반영했어요]는 안 올린 주 품앗이를 건드리지 않음');
+// 7. 그 주 표를 받음 → week (바뀐 줄 없음, 받은 표에 이미 들어 있음) · 받기만 해서는 정리 안 됨
+{ const up = call('adm_schUploadTable', [tok, '2026-12-13', '4w']), ds = up.dates.slice(7, 14);
+  const rows = up.weeks[1].filter((r) => r[4] && r[4] !== '미입차' && r[5] === '출근').map((r) => [r[0], r[2], r[4], r[6], r[7], r[10]]);
+  m = call('adm_schUpMark', [tok, { how: '표 복사', week: ds[0], target: ds[0] > up.target ? ds[0] : up.target, to: ds[6], rows }]); }
+const c22 = cpOf(m, '2026-12-22')[0] || {};
+t(c22.cls === 'week' && c22.week === '2026-12-20' && !!c22.upAt && !m.diffs.some((x) => x.date === '2026-12-22'), '13 그 주를 받으면 week (받은 표에 들어 있음) · 바뀐 줄 없음 (' + JSON.stringify(c22) + ')');
+t(call('adm_cpFixList', [tok]).list.some((x) => x.date === '2026-12-22'), '14 표를 받기만 해서는 정리 안 됨');
+// 8. 「이 주 쿠팡에 올렸어요」 = 그 주 품앗이 ids 로 adm_cpFixDone
+const cd = call('adm_cpFixDone', [tok, c22.ids]);
+df = call('adm_schUpDiff', [tok]);
+t(cd.ok && cd.n >= 1 && cpOf(df, '2026-12-22').length === 0, '15 「이 주 쿠팡에 올렸어요」 → 그 주 품앗이 정리');
+// 9. 올린 주에 품앗이 → [모두 반영했어요] 로도 정리 (row)
+give('2026-12-19');
+df = call('adm_schUpDiff', [tok]);
+const c19 = cpOf(df, '2026-12-19')[0] || {};
+m = call('adm_schUpMark', [tok, { how: '반영 확인' }]);
+t(c19.cls === 'row' && m.ok && m.cpDone >= 1 && cpOf(m, '2026-12-19').length === 0 && m.diffs.length === 0, '16 올린 주 품앗이는 [모두 반영했어요]로도 정리 (' + c19.cls + ')');
+// 10. 화면
+const AD = require('fs').readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
+t(/📤 쿠팡 어드민 고칠 것 ' \+ M\.n \+ '건/.test(AD) && /data-upa="/.test(AD) && /api\('adm_schUpAck'/.test(AD), '17 화면: 합친 목록 제목 · 줄마다 [반영했어요]');
+t(/이 주 쿠팡에 올렸어요<\/button>/.test(AD) && /아직 안 올림 — 이 주 표를 받을 때 같이 들어갑니다/.test(AD), '18 화면: 받은 주 「이 주 쿠팡에 올렸어요」 · 안 올린 주는 단추 없음');
+t(/bx\.classList\.add\('hidden'\); bx\.innerHTML = ''; return;/.test(AD), '19 예전 🔄 상자는 늘 숨김');
+{ const a0 = AD.indexOf('  function updModel(r) {'), a1 = AD.indexOf('  function updMergedTable(rows) {');
+  const f = new Function(AD.slice(a0, a1) + '; return updModel;')();
+  const M = f({ diffs: [{ k: 'a', date: '2026-12-13' }, { k: 'b', date: '2026-12-13' }, { k: 'c', date: '2026-12-12' }], cp: [{ cls: 'row', keys: ['a', 'b'], date: '2026-12-13' }, { cls: 'week', week: 'w1', date: '2026-12-22' }, { cls: 'new', week: 'w2', date: '2026-12-29' }] });
+  t(M.n === 2 && M.rows[0].d && M.rows[0].d.k === 'c' && M.rows[1].pm && M.wk.w1.length === 1 && M.nw.w2.length === 1, '20 화면 모델: 품앗이 두 줄은 한 줄 · 건수 2 (안 올린 주 제외)'); }
+console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
