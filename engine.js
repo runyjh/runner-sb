@@ -11194,7 +11194,7 @@ function schWeekOverCalc_(data, warn) {
   (data.drivers || []).forEach(function (d) { if (!d.ex && !byId[d.id]) byId[d.id] = d; });
   const person = function (k) {
     if (P[k]) return P[k];
-    const m = byId[k] || {}, subs = (m.subIds || []).concat((m.alias || []).map(function (x) { return String(x.login || '').replace(/@.*/, ''); })).filter(Boolean);
+    const m = byId[k] || {}, subs = (m.subIds || []).concat((m.alias || []).map(function (x) { return String((x && x.login) || '').replace(/@.*/, '').trim(); })).filter(Boolean);
     return (P[k] = { name: m.name || '', subs: subs, days: {} });
   };
   const add = function (k, rowId, cells) {
@@ -11203,8 +11203,9 @@ function schWeekOverCalc_(data, warn) {
   };
   (data.drivers || []).forEach(function (d) {
     const k = d.mainId || d.id; if (!byId[k]) return;
-    add(k, d.id, pmGaveCells_(d.ex ? Object.assign({}, d, { id: k }) : d, (data.cells || {})[d.id] || {})); // EX 줄도 본기사가 넘긴 일감 중 그 칸 노선과 같은 것만 빠짐 ('출근'은 그 줄 기본노선)
-    if (!d.ex) (d.alias || []).forEach(function (a) { if (a && a.id) add(k, a.id, (data.cells || {})[a.id] || {}); }); // 명의 줄에 남은 칸
+    const raw = (data.cells || {})[d.id] || {};
+    add(k, d.id, pmErr ? raw : pmGaveCells_(d.ex ? Object.assign({}, d, { id: k }) : d, raw)); // EX 줄도 본기사가 넘긴 일감 중 그 칸 노선과 같은 것만 빠짐 ('출근'은 그 줄 기본노선)
+    if (!d.ex) (d.alias || []).forEach(function (a) { if (!a || !a.id) return; const ar = (data.cells || {})[a.id] || {}; add(k, a.id, pmErr ? ar : pmGaveCells_({ id: a.id, baseRoute: '' }, ar)); }); // 명의 줄에 남은 칸 (schRead_ 가 명의 기사를 drivers 에서 빼고 근무자 alias 로 붙임 → 따로 세지 않음) · 명의로 넘긴 품앗이 날은 뺌
   });
   (data.pmRows || []).forEach(function (pr) { if (byId[pr.driverId]) add(pr.driverId, pr.id, (data.cells || {})[pr.id] || {}); });
   const items = [];
