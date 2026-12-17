@@ -54,7 +54,7 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
   await p.evaluate((d) => document.querySelector('#sGrid th.dc .tg-pin[data-pindt="' + d + '"]').scrollIntoView({ block: 'nearest', inline: 'center' }), D(4)); await p.waitForTimeout(300);
   await p.hover('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(250);
   tip = await p.evaluate(() => { const x = document.querySelector('#sPinTip'); return x && !x.classList.contains('hidden') ? { n: x.querySelectorAll('.tr').length, t: x.textContent } : null; });
-  ok(!!tip && tip.n === 2 && /완료 1/.test(tip.t) && /지시 1/.test(tip.t) && /8시까지 입차/.test(tip.t) && /그 칸으로/.test(tip.t), '9 지시 + 완료한 일정 날: 「📌 1」 · 미리보기 지시 · 누르면 그 칸 안내 (' + (tip ? tip.t.slice(0, 60) : '안 뜸') + ')');
+  ok(!!tip && tip.n === 2 && /완료 1/.test(tip.t) && /지시 1/.test(tip.t) && /8시까지 입차/.test(tip.t) && /칸으로/.test(tip.t), '9 지시 + 완료한 일정 날: 미리보기에 완료 1 · 지시 (칸으로) (' + (tip ? tip.t.slice(0, 60) : '안 뜸') + ')');
   await p.mouse.move(5, 880); await p.waitForTimeout(150);
   // (S780-2) 키보드로 꼬리표에 가면 미리보기 · 미리보기를 연 채 표를 다시 그리면 닫힘
   await p.focus('#sGrid th.dc .tg-pin[data-pindt="' + D(3) + '"]'); await p.waitForTimeout(400);
@@ -71,11 +71,27 @@ const evalSrv = (code) => new Promise((res, rej) => { const r = http.request({ h
   if (shots) await p.screenshot({ path: shots + '/S780_한달.png', clip: { x: 0, y: 0, width: 1600, height: 460 } });
   // 누르면 업무스케줄 그 날짜
   await p.evaluate(() => { const x = Array.from(document.querySelectorAll('#view-sched button')).find((x) => x.textContent.trim() === '2주'); x && x.click(); });
-  await p.waitForTimeout(3000);
-  await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(400);
-  const fl = await p.evaluate(() => ({ sched: !document.querySelector('#view-sched').classList.contains('hidden'), flash: !!document.querySelector('#sGrid td.c.flash') }));
-  ok(fl.sched && fl.flash, '11b (S784) 지시만 있는 날을 누르면 그 칸으로 가서 반짝 (' + JSON.stringify(fl) + ')');
-  await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(7) + '"]'); await p.waitForTimeout(2500);
+  // (S784-3) 누르면 목록 창 (고정) · 항목마다 바로 가기
+  const pop = () => p.evaluate(() => { const x = document.querySelector('#sPinTip'); return x && !x.classList.contains('hidden') ? { on: x.classList.contains('on'), pg: Array.from(x.querySelectorAll('[data-pg]')).map((g) => g.dataset.pg) } : null; });
+  await p.evaluate((d) => document.querySelector('#sGrid th.dc .tg-pin[data-pindt="' + d + '"]').scrollIntoView({ block: 'nearest', inline: 'center' }), D(4)); await p.waitForTimeout(300);
+  await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(300);
+  let pp = await pop();
+  ok(!!pp && pp.on && pp.pg.some((g) => /^c:\d+$/.test(g)) && pp.pg.includes('x'), '11a 누르면 목록 창 (고정 · 지시 항목 · ✕) ' + JSON.stringify(pp));
+  await p.mouse.move(5, 880); await p.waitForTimeout(200);
+  ok(!!(await pop()), '11a2 마우스를 떼도 목록 창은 그대로');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  ok(!(await pop()), '11a3 Esc 로 닫힘');
+  await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(4) + '"]'); await p.waitForTimeout(300);
+  await p.click('#sPinTip [data-pg^="c:"]'); await p.waitForTimeout(500);
+  const fl = await p.evaluate(() => ({ sched: !document.querySelector('#view-sched').classList.contains('hidden'), flash: !!document.querySelector('#sGrid td.c.flash'), closed: document.querySelector('#sPinTip').classList.contains('hidden') }));
+  ok(fl.sched && fl.flash && fl.closed, '11b 목록 창의 지시 항목을 누르면 그 칸으로 가서 반짝 (' + JSON.stringify(fl) + ')');
+  await p.evaluate((d) => document.querySelector('#sGrid th.dc .tg-pin[data-pindt="' + d + '"]').scrollIntoView({ block: 'nearest', inline: 'center' }), D(7)); await p.waitForTimeout(300);
+  await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(7) + '"]'); await p.waitForTimeout(300);
+  if (shots) await p.screenshot({ path: shots + '/S784_목록창.png', clip: { x: 0, y: 0, width: 1600, height: 620 } });
+  await p.click('#view-sched h2, #view-sched .head', { position: { x: 5, y: 5 } }).catch(() => p.mouse.click(400, 40)); await p.waitForTimeout(200);
+  ok(!(await pop()), '11c 바깥을 누르면 닫힘');
+  await p.click('#sGrid th.dc .tg-pin[data-pindt="' + D(7) + '"]'); await p.waitForTimeout(300);
+  await p.click('#sPinTip .tr[data-pg^="m:"]'); await p.waitForTimeout(2500);
   const mv = await p.evaluate(() => ({ memo: !document.querySelector('#view-memo').classList.contains('hidden'), sel: (document.querySelector('#calGrid .cal-day.sel') || {}).dataset, tip: (document.querySelector('#sPinTip') || { classList: { contains: () => true } }).classList.contains('hidden') }));
   ok(mv.memo && mv.sel && mv.sel.date === D(7) && mv.tip, '12 누르면 업무스케줄 ' + D(7) + ' 로 (' + JSON.stringify(mv.sel || null) + ')');
   ok(!errs.length, '13 화면 오류 없음 ' + errs.join(' | '));
