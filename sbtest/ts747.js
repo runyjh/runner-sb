@@ -30,18 +30,22 @@ const run = (cellsJs, target) => JSON.parse(ev(`(function () { var r = schBuildU
 let r = run(`{ D2: on('2026-12-16', '2026-12-22') }`);
 const c6 = r.cells['D2|2026-12-21'], c7 = r.cells['D2|2026-12-22'];
 t(r.maxD === 6 && c6 && c6.n === 6 && c6.len === 7 && c7 && c7.n === 7 && c7.s === '2026-12-16' && c7.id === 'main02', '1 연속 6일째 · 7일째 ' + JSON.stringify([c6, c7]));
+// 1b) (S783) w = 그 주(일~토) 그 아이디 몇 일째 — 수~화 7일 연속이어도 주마다 4일 · 3일 → 빨강(w > 6) 아님
+t(c6.w === 2 && c7.w === 3 && !Object.keys(r.cells).some((k) => r.cells[k].w > 6), '1b 주를 넘어가는 연속은 주 일수 4 · 3 ' + JSON.stringify([c6.w, c7.w]));
+r = run(`{ D2: on('2026-12-13', '2026-12-19') }`);
+t(r.cells['D2|2026-12-19'] && r.cells['D2|2026-12-19'].w === 7 && r.cells['D2|2026-12-18'].w === 6 && Object.keys(r.cells).filter((k) => r.cells[k].w > 6).join() === 'D2|2026-12-19', '1c 일~토 7일 → 토요일 칸만 w 7 ' + JSON.stringify(r.cells['D2|2026-12-19']));
 // 2) 5일 연속 · 본인 메인 아이디 → 첫날(복귀 배지용)만 보냄 (S747-2)
 r = run(`{ D2: on('2026-12-16', '2026-12-20') }`);
 t(Object.keys(r.cells).join() === 'D2|2026-12-16' && r.cells['D2|2026-12-16'].n === 1, '2 짧은 연속은 첫날만 ' + JSON.stringify(r.cells));
 // 3) 7일째 품앗이 → 품앗이 줄 칸이 서브로 (m) · 메인 연속은 6일
-r = run(`{ D1: on('2026-12-16', '2026-12-21'), PMD1: { '2026-12-22': '인천7 919CD' } }`);
-const pm = r.cells['PMD1|2026-12-22'], d16 = r.cells['D1|2026-12-21'];
-t(pm && pm.id === 'sub01' && pm.m === 1 && pm.n === 1 && d16 && d16.n === 6 && d16.len === 6, '3 품앗이 날 서브로 · 메인 6일 ' + JSON.stringify([pm, d16]));
+r = run(`{ D1: on('2026-12-13', '2026-12-18'), PMD1: { '2026-12-19': '인천7 919CD' } }`);
+const pm = r.cells['PMD1|2026-12-19'], d16 = r.cells['D1|2026-12-18'];
+t(pm && pm.id === 'sub01' && pm.m === 1 && pm.n === 1 && pm.w === 1 && d16 && d16.n === 6 && d16.len === 6 && d16.w === 6, '3 주 7일째 품앗이 날 서브로 · 메인 6일 ' + JSON.stringify([pm, d16]));
 // 4) '(sub03) 업무등록' 칸 = 서브 아이디 (짧아도 보냄)
 r = run(`{ D3: { '2026-12-18': '529A (sub03) 업무등록' } }`);
 t(r.cells['D3|2026-12-18'] && r.cells['D3|2026-12-18'].id === 'sub03', '4 서브 아이디 칸 ' + JSON.stringify(r.cells));
 // 5) marks 없이 부르면 runCells 없음 (업로드 표 · Commit 계산은 그대로)
-const r5 = JSON.parse(ev(`(function () { var r = schBuildUpload_(${DATA(`{ D2: on('2026-12-16', '2026-12-22') }`)}, { bizNo: '1', wave: 'WAVE1', target: '2026-12-13', maxDays: 6, preCells: {} }); return JSON.stringify({ c: r.runCells || null, o: r.over7.length }); })()`));
+const r5 = JSON.parse(ev(`(function () { var r = schBuildUpload_(${DATA(`{ D2: on('2026-12-13', '2026-12-19') }`)}, { bizNo: '1', wave: 'WAVE1', target: '2026-12-13', maxDays: 6, preCells: {} }); return JSON.stringify({ c: r.runCells || null, o: r.over7.length }); })()`));
 t(r5.c === null && r5.o === 1, '5 표시 계산은 marks 때만 ' + JSON.stringify(r5));
 // 6) 화면 코드
 const A = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8'), C = fs.readFileSync(path.join(SRC, 'Code.gs'), 'utf8');
