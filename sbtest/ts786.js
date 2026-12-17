@@ -45,6 +45,14 @@ rep(c.ok, '1', '11/23 527AB P → A 바로 확정 ' + (c.msg || ''));
 const J1 = c.id;
 const c2 = mkJob(D3); const J2 = c2.id;
 rep(c2.ok, '1b', '11/24 527AB P → A 바로 확정 ' + (c2.msg || ''));
+// (S786-3) 11/25: J3 P → A 527AB · J4 B → C (노선을 527B 로 겹치게 바꿈) → C 가 J3 협업이어도 527B 는 J4 로만
+const D5 = '2026-11-25';
+call('adm_schSave', [tok, [D.P, D.A, D.B, D.C].map((id) => ({ row: id, date: D5, value: '휴무', old: '' }))]);
+const c3 = mkJob(D5), J3 = c3.id;
+const c4 = call('adm_pmCreate', [tok, { posterId: D.B, date: D5, kind: '야간', campId: C1, route: '528A', price: 1100, mode: 'confirm', toId: D.C, okLow: true }]), J4 = c4.id;
+ev("writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', '" + J4 + "'), { route: '527B' }); pmTouch_(); 1");
+const OA = 100 * 1100, OC = 30 * 850 + 80 * 1100; // 11/25 몫 (J3 협업 넣기 전): A 100 × 1,100 · C 527A 30 × 850 + J4 527B 80 × 1,100
+rep(c3.ok && c4.ok, '1c', '11/25 J3 P → A · J4 B → C ' + (c3.msg || '') + (c4.msg || ''));
 const colOf = (id) => J("readAll_(SH.PJOB).filter(function (j) { return j.id === '" + id + "'; })[0].collab");
 const view = (id) => call('adm_pmJob', [tok, id]).collab;
 
@@ -66,14 +74,18 @@ rep(r.ok !== true && !colOf(J1), '3d', '기사 토큰은 못 넣음 · ' + (r.ms
 const raw = [], row = (cid, route, d, qty, price) => ['배송', cid, route, d, '군포1캠프', '일반', '러너', qty, 0, price, 0, qty * price, 0, qty * price, 0];
 raw.push(row('adrv01', '527A', DT, 100, 1000), row('adrv01', '527B', DT, 200, 1000), row('bdrv01', '528A', DT, 150, 1000), row('bdrv01', '527B', DT, 50, 1000), row('cdrv01', '527A', DT, 30, 1000));
 raw.push(row('adrv01', '527A', D3, 100, 1000), row('adrv01', '527B', D3, 300, 1000));
+raw.push(row('adrv01', '527A', D5, 100, 1000), row('cdrv01', '527A', D5, 30, 1000), row('cdrv01', '527B', D5, 80, 1000));
 clock('2026-11-27T10:00:00');
 const im = call('adm_stlImport', [tok, { month: '2026-11', round: 1, file: 't.xlsx', raw, loss: [] }]);
 rep(im.ok, '4', '정산서 올림 ' + (im.msg || ''));
 let SM = call('adm_stlMonth', [tok, '2026-11', true]);
 const W = (k) => (SM.summary.warnings || []).find((w) => w.key === k);
-const dv = (nm) => (SM.summary.drivers || []).find((x) => x.name === nm) || {};
+const dv0 = (nm) => (SM.summary.drivers || []).find((x) => x.name === nm) || {};
+const dv = (nm) => { const o = Object.assign({}, dv0(nm)); if (o.pay != null) o.pay -= nm === '기사A' ? OA : nm === '기사C' ? OC : 0; return o; }; // 11/25 몫은 빼고 봄 (9 에서 따로)
+const W5 = () => { const w = W('pmCollab'); return w ? w.items.filter((t) => !/11\/25/.test(t)) : []; };
 const base = { A: dv('기사A').pay, B: dv('기사B').pay, C: dv('기사C').pay };
 let wc = W('pmCollab');
+wc = wc && { items: wc.items.filter((t) => /11\/23/.test(t)), acts: wc.acts.filter((a) => a.pmc.jobId === J1) };
 rep(wc && wc.items.length === 2 && wc.acts.every((a) => a.pmc && a.pmc.jobId === J1) && wc.items.some((t) => /기사B 50건/.test(t)) && wc.items.some((t) => /기사C 30건/.test(t)), '4b', '찾기 경고: 11/23 B 50건 · C 30건 (B 자기 노선 528A 는 안 셈) ' + JSON.stringify(wc && wc.items));
 rep(dv('기사A').pay === 700 * 1100 && dv('기사B').pay === 200 * 850 && dv('기사C').pay === 30 * 850, '4c', '협업 전: A 700건 × 1,100 · B 200 × 850 · C 30 × 850 → ' + [base.A, base.B, base.C].join('/'));
 
@@ -86,7 +98,7 @@ v = view(J1);
 r = call('adm_pmCollab', [tok, J1, [{ id: D.B, sh: 0 }, { id: D.C, sh: 0 }], v.ver]);
 rep(r.ok && r.n === 2, '5c', '일감 창에서 C 더함 ' + JSON.stringify(r));
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
-rep(!W('pmCollab'), '5d', '넣은 뒤 찾기 경고 없음');
+rep(!W5().length, '5d', '넣은 뒤 찾기 경고 없음');
 rep(dv('기사B').pay === 150 * 850 + 50 * 1100 && dv('기사C').pay === 30 * 1100 && dv('기사A').pay === base.A, '5e', '지급: B 자기 노선 150 × 850 + 협업 50 × 1,100 = ' + dv('기사B').pay + ' · C 30 × 1,100 = ' + dv('기사C').pay + ' · A 그대로 ' + dv('기사A').pay);
 const pa = (W('pmAuto') || {}).items || [];
 rep(pa.some((t) => /11\/23/.test(t) && /기사B/.test(t) && /50건/.test(t)) && pa.some((t) => /기사C/.test(t) && /30건/.test(t)), '5f', '품앗이 줄: B 50건 · C 30건 ' + JSON.stringify(pa));
@@ -118,7 +130,7 @@ rep(dv('기사A').pay + dv('기사B').pay + dv('기사C').pay === (700 + 50 + 30
 v = view(J1);
 r = call('adm_pmCollab', [tok, J1, [{ id: D.C, sh: 0 }], v.ver]);
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
-wc = W('pmCollab');
+wc = { items: W5() };
 rep(r.ok && dv('기사B').pay === 200 * 850 && wc && wc.items.length === 1 && /기사B/.test(wc.items[0]), '7', 'B 를 빼면 평소 단가로 돌아가고 찾기 경고에 다시 나옴 ' + dv('기사B').pay);
 // 8 (S786-2) 맡긴 기사 아이디 일감 · 다른 기사로 다시 확정 · 직접 적은 줄
 const setJ = (id, f) => ev("writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', '" + id + "'), " + JSON.stringify(f) + "); pmTouch_(); stlBump_(); 1");
@@ -141,9 +153,19 @@ rep(dv('기사C').pay === 30 * 1100 + 120 * 1100, '8f', '되돌리면 다시 나
 ev("stlAppend_('stl_yongcha', [{ date: '" + D3 + "', who: '기사C', whoId: 'cdrv01', route: '527B', price: '1500', payer: '', payerId: '' }]); stlBump_(); 1");
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(!W('pmSplit') && !W('pmSplitDone') && !W('pmSplitWait'), '8g', '그 날 · 노선에 직접 적은 품앗이 줄이 있으면 같은 아이디 협업은 안 씀 (직접 적은 줄이 이김) (' + (SM.summary.warnings || []).map((w) => w.key).join(',') + ')');
+rep(!!W('pmCollabMan') && !((W('pmAuto') || {}).items || []).some((t) => /11\/24/.test(t)), '8g2', '직접 적은 줄 때문에 못 나눈 일감은 빨간 경고 + 받은 기사 자동 줄 보류 (한쪽만 지급 안 함) ' + JSON.stringify((W('pmCollabMan') || {}).items));
 ev("stlWriteAll_('stl_yongcha', []); stlBump_(); 1");
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(dv('기사C').pay === 30 * 1100 + 120 * 1100, '8h', '직접 적은 줄을 지우면 다시 나눔 ' + dv('기사C').pay);
+// 9 (S786-3) 여러 노선 일감 협업 기사가 그 중 한 노선을 다른 확정 일감으로 받음 → 그 노선은 한 번만
+wc = W('pmCollab');
+rep(wc && wc.items.some((t) => /11\/25/.test(t) && /기사C 30건/.test(t)), '9', '찾기: 11/25 J3 · C 30건 (527B 80건은 J4 로 받은 것이라 안 셈) ' + JSON.stringify(wc && wc.items));
+r = call('adm_pmCollabAdd', [tok, J3, D.C]);
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
+rep(r.ok && dv0('기사C').pay - dv('기사C').pay === OC && dv('기사C').pay === 30 * 1100 + 120 * 1100 + 30 * 250, '9b', 'C 11/25: 527A 30 × 1,100 (협업) + 527B 80 × 1,100 (J4 한 번만) = ' + (dv0('기사C').pay - (30 * 1100 + 120 * 1100)));
+r = call('adm_pmAction', [tok, J3, 'cancel', '']);
+rep(r.ok && !colOf(J3), '9c', '확정이 풀리면(취소) 협업 기록도 지워짐 → 같은 기사로 다시 확정해도 안 살아남 ' + JSON.stringify(colOf(J3)));
+SM = call('adm_stlMonth', [tok, '2026-11', true]);
 r = call('adm_pmAction', [tok, J2, 'cancel', '']);
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 rep(r.ok && !W('pmSplit') && !W('pmSplitDone') && !W('pmSplitWait'), '7b', '일감 취소 → 같은 아이디 협업도 정산에서 빠짐 (' + (SM.summary.warnings || []).map((w) => w.key).join(',') + ')');
