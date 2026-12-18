@@ -1,0 +1,26 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2e2f2f0..89efd3f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8472,7 +8472,7 @@
+       '<div class="sub pa-np-n">원래 ' + unitTxt + ' · 평소 단가보다 낮게 넣어도 평소 단가는 그대로 줘요</div>' +
+       (o.runner ? '<div class="sub pa-np-n" style="margin-top:6px">맡긴 쪽이 러너라 공제할 기사가 없어요.</div><input type="hidden" id="paNpP" value="0">'
+         : '<div class="pa-np-row"><label for="paNpP">맡긴 기사 ' + esc(j.poster || '') + ' — 공제 건당</label>' + inp('paNpP', set ? np.p : '', '예: 500') + '원 <button type="button" class="btn sm ghost" data-panpq="p-0">0</button></div>' +
+-          '<div class="sub pa-np-n">원래 공제 = 받은 기사가 더 받는 만큼 (' + (o.urgR && o.urg ? (o.price ? wn(o.price) + '원' : '노선관리 품앗이단가') + ' − 받은 기사 평소 단가 · ' + esc(o.st || '당일') + ' 할증 ' + wn(o.urg) + '원은 러너 부담' : unitTxt + ' − 받은 기사 평소 단가') /* (S792-5) 러너 부담 할증은 맡긴 기사 공제에 안 넣음 */ + ') · 추가 휴무를 썼으니 일부 남길 수 있어요</div>') +
++          '<div class="sub pa-np-n">원래 공제 = 받은 기사가 더 받는 만큼 (' + (o.urgR && o.urg ? (o.price ? wn(o.price) + '원' : '노선관리 품앗이단가') + ' − 받은 기사 평소 단가 · ' + esc(o.st && o.st !== '할증' ? o.st + ' 할증' : '할증') /* (S792-6) 할증 할증 겹침 */ + ' ' + wn(o.urg) + '원은 러너 부담' : unitTxt + ' − 받은 기사 평소 단가') /* (S792-5) 러너 부담 할증은 맡긴 기사 공제에 안 넣음 */ + ') · 추가 휴무를 썼으니 일부 남길 수 있어요</div>') +
+       '<div class="pa-np-row"><input class="inp" id="paNpM" maxlength="200" placeholder="메모 (예: D2 반납 · 프레시백 회수율 낮음 · 절충)" value="' + esc(np ? np.m || '' : '') + '" style="flex:1"></div>' +
+       '<div class="pa-np-row"><span class="sub">사유</span>' + ['물량조율', '프레시백 회수율', '미입차', '노쇼'].map((w) => '<button type="button" class="btn sm ghost" data-panpr="' + w + '">' + w + '</button>').join('') + '</div>' +
+       (coN.length ? '<div class="sub pa-np-n">🤝 협업 기사 ' + esc(coN.join(', ')) + '도 받은 기사와 같은 건당으로 정산돼요.</div>' : '') +
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index ed41c66..22dfa90 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -790,7 +790,7 @@ function api_pmSave(token, job) {
+           const ug2 = pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id);
+           if ((ug2 ? Number(ug2.add) || 0 : 0) !== (Number(normMoney_(o.urg)) || 0)) fail_('배차일자 · 노선을 바꾸면 시점별 단가가 달라져 고칠 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
+           const ugO = pmUrgOf_(o.date, now), oAdd = Number(normMoney_(o.urg)) || 0; /* (S792-5 · Gemini 3차) 원래 날짜 · 노선이 지금 더 높은 단계면 옮기지 못하게 (옮기면 낮은 단계 이력이 사라져 다시 올릴 때 비싸짐) · 금액이 같아도 부담 쪽이 바뀌면 막음 */
+-          if ((ugO ? Number(ugO.add) || 0 : 0) > oAdd || (ug2 && Number(ug2.add) > 0 && str_(ug2.by) !== str_(o.urgBy))) fail_('단가 단계가 정해진 일감이라 배차일자 · 노선을 바꿀 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
++          if ((ugO ? Number(ugO.add) || 0 : 0) > oAdd || (ug2 && Number(ug2.add) > 0 && (str_(ug2.by) === '러너') !== (str_(o.urgBy) === '러너')) /* (S792-6) 비어 있는 옛 일감은 맡긴 쪽으로 봄 */) fail_('단가 단계가 정해진 일감이라 배차일자 · 노선을 바꿀 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
+         }
+         if (attachUrl) f.attach = attachUrl; else if (job.removeAttach) f.attach = '';
+         if (f.pick !== undefined && (o.byOffice || o.posterId === PM_RUNNER_ID || str_(o.parentId) || str_(o.split))) delete f.pick; // (S777) 사무실 일감은 늘 선착순 (사무실 규칙) · (S777-2) 나누기 조각 · 나눈 일감도 해당 없음

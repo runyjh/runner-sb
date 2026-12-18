@@ -14,6 +14,7 @@ const ev = (src) => fresh().__sbEval(src);
 const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
 const at = (t) => KDate.__setClock(() => Date.parse('2026-12-14T' + t + ':00+09:00'));
 at('10:00'); fresh().ensureColumns_();
+fresh().__sbEval("appSetPut_('pmTierWk', '0', ''); appSetPut_('pmTier2', '0', ''); 1"); // (S792) 시점별 단가는 ts792 에서 · 여기는 예전 당일 할증만
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
 ev("appendObj_(SH.DRIVERS, { id: 'D1', name: '기사1', status: ST.ACTIVE }); appendObj_(SH.DRIVERS, { id: 'D2', name: '기사2', status: ST.ACTIVE }); 1");
 const put = (o) => ev("(function(){" + Object.keys(o).map((k) => "appSetPut_('" + k + "', '" + o[k] + "', '');").join('') + "_props = null; return 1; })()");

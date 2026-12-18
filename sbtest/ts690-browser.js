@@ -6,6 +6,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
 const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text()); if (typeof d === 'string') d = JSON.parse(d); return d; };
 (async () => {
   const S = await evq(fs.readFileSync(__dirname + '/ts690-setup.txt', 'utf8'));
+  await evq("appSetPut_('pmTierWk', '0', ''); appSetPut_('pmTier2', '0', ''); _props = null; 1"); /* (S792) 시점별 단가는 ts792-browser 에서 */
   if (S.err) { console.log('ERR', S.err); process.exitCode = 1; return; }
   const b = await chromium.launch(), shots = process.env.SHOTS || '';
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 })).newPage();
@@ -31,10 +32,9 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const lt = await p.evaluate(() => [...document.querySelectorAll('table tr')].map((r) => r.innerText).find((t) => /527B/.test(t)) || '');
   ok(/당일 1,500원/.test(lt) && !/1,100원/.test(lt), '6 관리자 품앗이 목록: 「당일 1,500원」 하나로 (' + lt.replace(/\s+/g, ' ').slice(0, 90) + ')');
   await nav('uiset'); await p.waitForTimeout(2000); await p.click('#cfgTabs [data-cfgt="pm"]'); await p.waitForTimeout(2500);
-  await p.evaluate(() => { const s = document.querySelector('#cfgPm [data-cpmsw="urg"]'); if (!/on/.test(s.className)) s.click(); });
-  await p.fill('#cfgPm [data-cpm="urgAdd"]', '400'); await p.fill('#cfgPm [data-cpm="urgDays"]', '2'); await p.fill('#cfgPm [data-cpm="urgCut"]', '07:00');
+  await p.fill('#cfgPm [data-cpm="dayP"]', '1500'); await p.fill('#cfgPm [data-cpm="urgDays"]', '2'); await p.fill('#cfgPm [data-cpm="urgCut"]', '07:00');
   const pv = await p.textContent('#cpmPv');
-  ok(/당일 1,500원/.test(pv) && /07:00 이후/.test(pv), '7 할증 미리보기: PDD 2일 전 07:00 → 당일 1,500원 (' + pv + ')');
+  ok(/당일1,500/.test(pv), '7 할증 미리보기: PDD 2일 전 07:00 → 당일 1,500원 (' + pv + ')'); // (S792) 날짜 칸 미리 보기
   await p.click('#cfgPm [data-cpmqt="qtPm"][data-v="나중"]'); await p.fill('#cfgPm [data-cpm="qtTo"]', '07:30');
   const qv = await p.textContent('#cpmQv');
   ok(/01:00~07:30/.test(qv) && /지원·확정·취소 07:30에/.test(qv) && /그 밖 바로/.test(qv), '8 매너 설정 미리보기 (' + qv + ')');

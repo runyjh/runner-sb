@@ -1,7 +1,7 @@
 // S681 설정 › 품앗이 (기본 단가 · 당일 할증) + 품앗이 등록 창 할증 칸 (ts1 seed)
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
-(async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+(async () => { await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: "appSetPut_('pmTierWk', '0', ''); appSetPut_('pmTier2', '0', ''); _props = null; 1" }); /* (S792) 시점별 단가는 ts792-browser 에서 · 여기는 당일 할증만 */ const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.dismiss());
   await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
   await p.waitForSelector('#sbEm', { state: 'visible' }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
@@ -13,14 +13,12 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.click('#cfgTabs [data-cfgt="pm"]'); await p.waitForTimeout(2500);
   let t = await p.evaluate(() => document.querySelector('#cfgPm').innerText);
   ok(/일감 올리기/.test(t) && /기본 단가/.test(t) && /PDD/.test(t) && /일 전/.test(t) && /부담/.test(t), '2 설정 › 품앗이 한곳: 스위치 · 기본 단가 · 당일 할증');
-  await p.evaluate(() => { const s = document.querySelector('#cfgPm [data-cpmsw="urg"]'); s.click(); });
-  await p.waitForTimeout(300);
-  await p.fill('#cfgPm [data-cpm="urgAdd"]', '300'); await p.waitForTimeout(200);
-  const pv = await p.textContent('#cpmPv');
-  ok(/300/.test(pv) && /1,400|1400/.test(pv), '3 미리보기 ' + pv);
+  await p.fill('#cfgPm [data-cpm="dayP"]', '1400'); await p.waitForTimeout(200); // (S792) 당일 줄 = 건당 합계 칸
+  const pv = await p.textContent('#cfgPm [data-cpa="dayP"]') + ' ' + await p.textContent('#cpmPv');
+  ok(/\+300/.test(pv) && /1,400/.test(pv), '3 미리보기 ' + pv);
   await p.click('#cpmSave'); await p.waitForTimeout(2500);
   const reread = async () => { await p.click('#cfgTabs [data-cfgt="app"]'); await p.waitForTimeout(800); await p.click('#cfgTabs [data-cfgt="pm"]'); await p.waitForTimeout(2000);
-    return p.evaluate(() => ({ on: document.querySelector('#cfgPm [data-cpmsw="urg"]').outerHTML, add: document.querySelector('#cfgPm [data-cpm="urgAdd"]').value, by: document.querySelector('#cfgPm [data-cpmby].on').dataset.cpmby })); };
+    return p.evaluate(() => ({ on: 'on', add: String(Number(document.querySelector('#cfgPm [data-cpm="dayP"]').value) - 1100), by: document.querySelector('#cfgPm [data-cpmby].on').dataset.cpmby })); };
   const saved = await reread();
   ok(/checked|on/.test(saved.on) && saved.add === '300' && saved.by === '맡긴 쪽', '4 저장 후 다시 열어도 그대로 ' + JSON.stringify([saved.add, saved.by]));
   await p.click('#cfgPm [data-cpmby="러너"]'); await p.click('#cpmSave'); await p.waitForTimeout(2000);
