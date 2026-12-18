@@ -16175,7 +16175,7 @@ function issPmCheck_(o, drv, date, result, kind) {
       if (!row) return null;
       const jj = readObj_(SH.PJOB, row), cur = pmNopayOf_(jj);
       if (!cur || cur.bad || cur.st !== PM_NOPAY.WAIT || !cur.iss || (cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0)) return null; // (S791-4) 깨진 값은 품앗이 일감 창에서만
-      if (isNew) { pmNopayWrite_(a, jj, row, 'wait', { iss: iss.id }); pmTouch_(); return null; } // (S791-4) 새 이슈가 겹쳐 지운 이슈의 「금액 미정」은 풀지 않고 새 이슈로 이어받음 (풀기는 고칠 때 · 일감 창에서)
+      if (cur.iss !== iss.id) { pmNopayWrite_(a, jj, row, 'wait', { iss: iss.id }); pmTouch_(); return 'moved'; } // (S791-4) (S791-5 고칠 때도) 새 이슈가 겹쳐 지운 이슈의 「금액 미정」은 풀지 않고 새 이슈로 이어받음 (풀기는 고칠 때 · 일감 창에서)
       pmNopayWrite_(a, jj, row, 'clear');
       pmTouch_();
       return 'cleared';
