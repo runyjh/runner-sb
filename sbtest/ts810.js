@@ -63,6 +63,9 @@ rep(m.B === 0 && m.C === 0 && m.w('pmNopayWait'), '5', 'a 빠진 미정 → 보�
 ev("writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', '" + JID + "'), { nopay: JSON.stringify({ a: 'OTHER', st: '정함', d: 0, p: 0 }) }); pmTouch_(); 1");
 m = month();
 rep(m.B > 0 && !m.w('pmNopayWait'), '6', '다른 확정 기사 값은 그대로 무시 ' + m.B);
+ev("writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', '" + JID + "'), { nopay: '5' }); pmTouch_(); 1");
+m = month();
+rep(m.B === 0 && m.C === 0 && m.w('pmNopayWait'), '7', '객체 아닌 값 → 보류 ' + JSON.stringify({ B: m.B, C: m.C }));
 const bad2 = R.filter((x) => !x).length;
 console.log(bad2 ? '실패 ' + bad2 : '모두 정상 ' + R.length);
 process.exit(bad2 ? 1 : 0);
