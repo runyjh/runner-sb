@@ -70,7 +70,7 @@ try {
   // 파일 지우기 → 기사에게 안 보임 · 소명 걸린 사진은 남음
   var del = adm_fbpDel('x', 'up0001'); out.del = [del.ok, del.n, api_fbpRoutes('x').routes.length, adm_fbpList('x').rows.length];
   var o801 = fbpAll_().filter(function (o) { return o.code === '801B'; })[0]; out.notYet = [DriveApp.getFileById(o801.m).isTrashed()];
-  fbpAll_().forEach(function (o) { if (o.hide === 'Y') writeFields_(SH.RFBP, o._row, { hidAt: '2020-01-01 00:00:00' }); }); try { cache_().remove('fbpSweep'); } catch (e) {} fbpSweep_();
+  fbpAll_().forEach(function (o) { if (o.hide === 'Y') writeFields_(SH.RFBP, o._row, { hidAt: '2020-01-01 00:00:00' }); }); try { cache_().remove('fbpSweep'); } catch (e) {} fbpSweep_(); try { cache_().remove('fbpSweep'); } catch (e) {} fbpSweep_(); /* (S812-5) 떼고 → 다음 정리에 지움 */
   var cr = fbpAll_().filter(function (o) { return o.key === key; })[0];
   out.keepClaimed = [DriveApp.getFileById(cr.m).isTrashed(), adm_docFile('x', it.id, 0).ok];
   out.trashed = [DriveApp.getFileById(o801.m).isTrashed(), fbpAll_().filter(function (o) { return o.code === '801B'; })[0].m];
