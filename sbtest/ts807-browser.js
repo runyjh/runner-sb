@@ -68,6 +68,18 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   ok(/^전체/.test(pa4), '9b 기억한 탭이 없어졌으면 기본 「전체」 (' + pa4 + ')');
   await go(p, 'notice'); await go(p, 'issue'); const iq3 = await onOf(p, 'isQuick');
   ok(iq3 === '지난달', '9c 망가진 기억이 섞여 있어도 나머지 탭은 되살림 (' + iq3 + ')');
+  // 두 축 탭 줄(자료 제출 상태 · 종류)과 위 → 아래 탭(배번호 종류 → 단계): 되풀이 누르기 없음
+  await go(p, 'docs'); const dq = await p.evaluate(() => [...document.querySelectorAll('#dqTabs [data-dqty]')].map((x) => x.dataset.dqty));
+  await go(p, 'bib'); await p.click('#bKind [data-kind="재허가"]'); await p.waitForTimeout(400);
+  const bt = await p.evaluate(() => [...document.querySelectorAll('#btabs [data-f]')].map((x) => x.dataset.f)); const btPick = bt.find((k) => k !== '전체') || '';
+  if (btPick) { await p.click('#btabs [data-f="' + btPick + '"]'); await p.waitForTimeout(300); }
+  await p.evaluate((t) => { const o = JSON.parse(localStorage.getItem('runner.tabKeep') || '{}'); o['dqTabs:dqst'] = ['dqst', 'all']; if (t) o['dqTabs:dqty'] = ['dqty', t]; localStorage.setItem('runner.tabKeep', JSON.stringify(o)); localStorage.setItem('runner.admViewPc', 'dash'); }, dq[0] || '');
+  await p.close(); p = await open();
+  await p.evaluate(() => { window.__tkClicks = 0; document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dqTabs,#btabs,#bKind')) window.__tkClicks++; }, true); });
+  await go(p, 'docs'); await p.waitForTimeout(3000); await go(p, 'bib'); await p.waitForTimeout(1500);
+  const cl = await p.evaluate(() => window.__tkClicks), bk = await onOf(p, 'bKind'), bt2 = await onOf(p, 'btabs'), dq2 = await p.evaluate(() => [...document.querySelectorAll('#dqTabs .on')].map((x) => x.textContent.trim()).join('|'));
+  ok(cl >= 1 && cl <= 4, '9d 두 축 · 위아래 탭 되살리기는 몇 번만 누름 (' + cl + '번 · 자료 제출 ' + dq2 + ')');
+  ok(/재허가/.test(bk) && (!btPick || bt2.indexOf(btPick) === 0), '9e 배번호 「재허가」 + 그 아래 단계 탭도 (' + bk + ' · ' + btPick + ' → ' + bt2 + ')');
   await p.evaluate(() => localStorage.setItem('runner.tabKeep', '{깨짐')); await go(p, 'board'); await go(p, 'pumasi');
   ok(errs.length === 0, '10 화면 오류 없음 ' + errs.slice(0, 3).join(' / '));
   await b.close();
