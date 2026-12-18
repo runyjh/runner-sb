@@ -45,17 +45,23 @@ am.icons = am.icons.map((i) => Object.assign({}, i, { src: '../' + i.src.replace
 fs.writeFileSync(path.join(OUT, 'admin', 'manifest.webmanifest'), JSON.stringify(am, null, 2));
 // (S547) img-src · media-src 에 파일 저장소의 서명된 보기 주소(/storage/v1/object/sign/…)만 더 엶 — 업무스케줄 첨부 사진 · 동영상이 이 제한에 막혀 안 보였음 (올리기는 connect-src 라 됐음)
 // extra = { script, connect }: 기사앱은 휴대폰 알림 등록(파이어베이스 메시징)만 더 연다 (읽기 사본 Firestore 는 막아 둠)
-const csp = (extra) => { extra = extra || {}; return '<meta http-equiv="Content-Security-Policy" content="' + ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/" + (extra.script ? ' ' + extra.script : ''), "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net", "font-src 'self' https://cdn.jsdelivr.net data:", "img-src 'self' data: blob: " + CFG.url + "/storage/v1/object/sign/ " + CFG.url + "/storage/v1/object/public/cafeimg/", "media-src 'self' blob: " + CFG.url + "/storage/v1/object/sign/", "manifest-src 'self'",
+const csp = (extra) => { extra = extra || {}; return '<meta http-equiv="Content-Security-Policy" content="' + ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/" + (extra.script ? ' ' + extra.script : ''), "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net", "font-src 'self' https://cdn.jsdelivr.net data:", "img-src 'self' data: blob: " + CFG.url + "/storage/v1/object/sign/ " + CFG.url + "/storage/v1/object/public/cafeimg/" + (extra.img ? ' ' + extra.img : ''), "media-src 'self' blob: " + CFG.url + "/storage/v1/object/sign/", "manifest-src 'self'",
   "connect-src 'self' " + CFG.url + (extra.connect ? ' ' + extra.connect : ''), "frame-src 'self' blob: data:" + (extra.frame ? ' ' + extra.frame : ''), "worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/", "object-src 'none'", "base-uri 'self'", "form-action 'self'"].join('; ') + '">'; };
 // (S106) 버전 번호에 기사앱 · 관리자 화면(Index.html · Admin.html)도 넣음 — 예전에는 서버 코드만 봐서 화면만 고친 업데이트(S102 등)는 「새 버전」 안내가 안 떴음 → 폰마다 예전 화면이 남음
 const pagesSrc = ['Index.html', 'Admin.html'].map((f) => fs.readFileSync(path.join(REPO, 'src', f), 'utf8')).join('\n');
 const cfg = Object.assign({}, CFG, { xv: h(xlsx), ver: 'sb-' + h(engine + boot + app + pagesSrc), vat: Date.now(), upd: supd + ' 수파베이스' }); // (S108) vat = 만든 시각
 const page = (src, head) => { let x = fs.readFileSync(path.join(REPO, 'src', src), 'utf8'); if (!/<meta charset="utf-8">/.test(x)) throw new Error(src + ': <meta charset="utf-8"> 를 찾지 못했습니다.'); return x.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + head.join('\n')); };
 const common0 = ['<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#1b64da">', '<meta name="robots" content="noindex">'];
-const common = common0.concat([csp(), '<link rel="preconnect" href="' + CFG.url + '">', '<script>window.SB_CFG = ' + JSON.stringify(cfg) + ';</script>']);
+// (S824) 관리자 화면 배송순서: 네이버 지도(Dynamic Map) 스크립트 oapi.map.naver.com · 지도 조각 그림 *.pstatic.net · 지도 정보 *.map.naver.net
+const NMAP_CSP = { script: 'https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net', // (S826) 지도 그리는 프로그램 조각이 nrbe.pstatic.net 에서 옴 — 막혀서 지도 그림이 안 나왔음
+  img: 'https://*.pstatic.net https://*.map.naver.net https://*.naver.net', connect: 'https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com' };
+// (S825) 관리자 화면만 referrer 를 origin 으로 — 네이버 지도는 요청에 실린 사이트 주소(Referer)로 등록한 「Web 서비스 URL」인지 확인함 · no-referrer 면 인증 실패로 지도 그림이 안 나옴 (주소 뒤 경로 · 토큰은 안 나감 · 기사앱은 그대로 no-referrer)
+const common = common0.map((x) => x.replace('name="referrer" content="no-referrer"', 'name="referrer" content="origin"')).concat([csp(NMAP_CSP), '<link rel="preconnect" href="' + CFG.url + '">', '<script>window.SB_CFG = ' + JSON.stringify(cfg) + ';</script>']);
 // (S43) 가입 화면 주소 검색(다음 우편번호): 스크립트 t1.daumcdn.net · 검색 창(iframe) postcode.map.daum.net / kakao.com — 원래 기사앱에는 이 제한(CSP)이 없어서 됐음
 const PUSH_CSP = { script: 'https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net', connect: 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com', frame: 'https://postcode.map.daum.net https://postcode.map.kakao.com' };
-const commonApp = common0.concat([csp(PUSH_CSP)], common.slice(common0.length + 1));
+// (S830) 기사앱 「배송 가이드」도 네이버 지도를 씀 → 기사앱에도 네이버 지도 주소 허용 · referrer origin (관리자 화면과 같은 까닭 — S825 · S826)
+const APP_CSP = { script: PUSH_CSP.script + ' ' + NMAP_CSP.script, img: NMAP_CSP.img, connect: PUSH_CSP.connect + ' ' + NMAP_CSP.connect, frame: PUSH_CSP.frame };
+const commonApp = common.slice(0, common0.length).concat([csp(APP_CSP)], common.slice(common0.length + 1));
 // 관리자 화면의 '메일 수집기 코드' 에 들어가는 서버 주소 → 수파베이스 서버 함수 (원래 서버로 보내지 않게)
 const MAIL_URL_OLD = "(RUNNER_API || '여기에_올인원_웹앱_주소(…/exec)')";
 const html0 = page('Admin.html', ['<title>러너 올인원 관리자 (수파베이스)</title>', '<meta name="viewport" content="width=device-width, initial-scale=1">', '<link rel="icon" type="image/png" href="../icons/favicon-48.png">', '<link rel="manifest" href="manifest.webmanifest">', '<link rel="apple-touch-icon" href="../icons/admin-apple-touch-icon.png">'].concat(common, ['<script src="boot.js?v=' + h(boot) + '"></script>']));

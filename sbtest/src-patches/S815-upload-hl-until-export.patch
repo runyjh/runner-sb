@@ -1,0 +1,81 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2bd1cb7..3a70b5c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -19045,9 +19045,12 @@
+   }
+   /** (S806) 이 주(일요일 wk0)에서 올린 뒤 바뀌어 쿠팡 어드민을 고쳐야 하는 줄: n = 마감 전 줄 · late = 마감 지난 줄 · k = 줄 열쇠(날짜|캠프|아이디) */
+   function upNeedWk(wk0) {
+-    const L = ((UPSD.r || {}).diffs || []).filter((x) => x.week === wk0), k = {};
++    // (S815) 강조 = 마지막으로 표 복사 · 엑셀로 내보낸 뒤 바뀐 줄(hl) — 「반영했어요」를 눌러도 남고 다시 내보내면 없어짐 · 서버가 못 셌으면 예전처럼 바뀐 줄(diffs)
++    const r = UPSD.r || {}, L0 = Array.isArray(r.hl) ? r.hl : (r.diffs || []), L = L0.filter((x) => x.week === wk0), k = {}, dk = {};
++    (r.diffs || []).forEach((x) => { if (x.week === wk0 && !x.late) dk[x.k] = 1; });
+     L.forEach((x) => { if (!x.late) k[x.k] = x; });
+-    return { n: Object.keys(k).length, late: L.filter((x) => x.late).length, k: k, off: L.filter((x) => !x.late && !x.work) };
++    const off = {}; L.forEach((x) => { if (!x.late && !x.work) off[x.k] = x; });
++    return { n: Object.keys(k).length, late: L.filter((x) => x.late).length, k: k, off: Object.keys(off).map((kk) => off[kk]), todo: Object.keys(k).filter((kk) => dk[kk]).length };
+   }
+   const upRowK = (r) => String(r[0]).slice(0, 10) + '|' + String(r[2] || '').replace(/\s*캠프\s*$/, '').trim() + '|' + String(r[4] || '').toLowerCase(); // 서버 upsMap_ 열쇠와 같은 모양
+   function upTabsRender() {
+@@ -19061,8 +19064,8 @@
+     // (S421) 주차 탭에 올린 기록이 있는지 표시 (기록이 있는 주차만 바뀐 칸을 알려 주므로)
+     $$('#upTabs button[data-up^="w"]').forEach((b) => { const wk0 = upRes.dates[(+String(b.dataset.up).slice(1) - 1) * 7], wi = (((UPSD.r || {}).weeks) || []).find((x) => x.week === wk0), nd = upNeedWk(wk0);
+       // (S806) 올린 뒤 바뀌어 쿠팡 어드민을 고쳐야 하는 주 = 주황 반짝이 + 「✨ 고칠 것 N」 (마감 지난 줄만 있으면 반짝이 없이 글자만)
+-      if (nd.n) { b.classList.add('up-need'); b.title += '\n✨ 올린 뒤 바뀐 줄 ' + nd.n + '개 — 쿠팡 어드민에서 고쳐야 합니다' + (nd.late ? ' (마감 지난 줄 ' + nd.late + '개 따로)' : ''); }
+-      b.insertAdjacentHTML('beforeend', nd.n ? ' <small class="need">✨ 고칠 것 ' + nd.n + '</small>' : wi ? (' <small style="color:#0b7285;font-weight:700">✓올림' + (wi.changed ? ' · 바뀜 ' + wi.changed : '') + '</small>') : ' <small style="color:var(--faint)">기록 없음</small>'); });
++      if (nd.n) { b.classList.add('up-need'); b.title += '\n✨ 마지막으로 내보낸 뒤 바뀐 줄 ' + nd.n + '개' + (nd.todo ? ' (그중 ' + nd.todo + '개는 아직 쿠팡 어드민 반영 전)' : ' (어드민 반영함)') + ' — 이 주 표를 다시 복사하거나 엑셀로 받으면 강조가 없어집니다' + (nd.late ? ' · 마감 지난 줄 ' + nd.late + '개 따로' : ''); }
++      b.insertAdjacentHTML('beforeend', nd.n ? ' <small class="need">✨ 바뀜 ' + nd.n + '</small>' : wi ? (' <small style="color:#0b7285;font-weight:700">✓올림' + (wi.changed ? ' · 바뀜 ' + wi.changed : '') + '</small>') : ' <small style="color:var(--faint)">기록 없음</small>'); });
+     // (S420) 올린 뒤 바뀜 · 올린 기록
+     { const u = UPSD.r || {}, nc = (u.diffs || []).length;
+       $('#upTabs').insertAdjacentHTML('beforeend', '<button type="button" data-up="chg" class="' + (upTab === 'chg' ? 'on' : '') + ((u.diffs || []).some((x) => !x.late) ? ' up-need' : '') + '"' + (nc ? ' style="color:#b45309"' : '') + ' title="표를 복사하거나 엑셀을 받은 뒤 스케줄이 바뀌어 달라진 줄">올린 뒤 바뀜 ' + nc + '건</button><button type="button" data-up="log" class="' + (upTab === 'log' ? 'on' : '') + '">올린 기록</button>'); }
+@@ -19108,7 +19111,7 @@
+       $('#upInfo').textContent += wi ? ' · 이 주차: ' + String(wi.at).slice(5, 16).replace('-', '/') + ' ' + (wi.by || '') + ' (' + wi.how + ')' + (wi.changed ? ' · 그 뒤 ' + wi.changed + '줄 바뀜' : ' · 그 뒤 바뀐 줄 없음') : ' · 이 주차는 아직 올린 기록 없음';
+     }
+     // (S806) 고칠 것이 있는 주 = 표 위 주황 띠 (휴무로 바뀐 줄은 표에 없으니 이름을 띠에)
+-    const band = nd && nd.n ? '<div class="up-need-band">✨ 이 주는 올린 뒤 <b>' + nd.n + '줄</b>이 바뀌었어요 — 쿠팡 어드민에서 고쳐 주세요. ' + (rows.some((r) => nd.k[upRowK(r)]) ? '표에서 <b>주황으로 반짝이는 줄</b>' : '') + (nd.off.length ? (rows.some((r) => nd.k[upRowK(r)]) ? ' · ' : '') + '휴무로 바뀐 줄 ' + nd.off.length + '개 (' + esc(nd.off.slice(0, 3).map((x) => cpMd(x.date).replace(/ \(.\)$/, '') + ' ' + (x.name || x.id)).join(', ')) + (nd.off.length > 3 ? ' …' : '') + ')' : '') + '<button type="button" class="btn sm" data-up="chg">바뀐 줄만 보기</button></div>' : '';
++    const band = nd && nd.n ? '<div class="up-need-band">✨ 이 주는 마지막으로 내보낸 뒤 <b>' + nd.n + '줄</b>이 바뀌었어요' + (nd.todo ? ' (그중 <b>' + nd.todo + '줄</b>은 아직 쿠팡 어드민 반영 전)' : ' (쿠팡 어드민 반영함)') + ' — 이 주 표를 다시 [복사]하거나 [엑셀]로 받으면 강조가 없어져요. ' + (rows.some((r) => nd.k[upRowK(r)]) ? '표에서 <b>주황으로 반짝이는 줄</b>' : '') + (nd.off.length ? (rows.some((r) => nd.k[upRowK(r)]) ? ' · ' : '') + '휴무로 바뀐 줄 ' + nd.off.length + '개 (' + esc(nd.off.slice(0, 3).map((x) => cpMd(x.date).replace(/ \(.\)$/, '') + ' ' + (x.name || x.id)).join(', ')) + (nd.off.length > 3 ? ' …' : '') + ')' : '') + (nd.todo ? '<button type="button" class="btn sm" data-up="chg">반영할 줄 보기</button>' : '') + '</div>' : '';
+     if (!rows.length) { $('#upWrap').innerHTML = band + '<div class="empty">' + (upTab === 'dup' ? '중복이 없습니다.' : upTab === 'mi' ? '미입차가 없습니다.' : '해당하는 줄이 없습니다.') + '</div>'; return; }
+     $('#upWrap').innerHTML = band + '<table class="up"><thead><tr><th></th>' + UP_HEAD.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+       rows.map((r, i) => (i === sepAt ? '<tr class="sep"><td colspan="12"></td></tr>' : '') +
+diff --git a/src/Code.gs b/src/Code.gs
+index 6813a75..546e433 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7113,6 +7113,16 @@ function upsDiff_() {
+   out.cpVendor = str_(co.branchVendor) || str_(aps.cpVendor);
+   out.cpBizNo = (str_(co.branchBizNo) || str_(aps.cpBizNo)).replace(/\D/g, '');
+   const cur = upsCur_(base, co);
++  // (S815) 업로드 표 강조 = 그 주를 마지막으로 「표 복사 · 엑셀」로 내보낸 뒤 바뀐 줄 (「반영했어요」로 기준표가 바뀌어도 강조는 남고 · 다시 내보내면 없어짐)
++  out.hl = [];
++  try {
++    const expBy = {};
++    upsBase_(snaps.filter(upsIsExp_), tmr).forEach(function (o) { expBy[stlYmdSafe_(o.week)] = o; });
++    base.forEach(function (snap) {
++      const wk = stlYmdSafe_(snap.week), e = expBy[wk]; if (!e || !cur.rows[wk]) return;
++      upsWeek_(e, cur, tmr, pdd).diffs.forEach(function (x) { out.hl.push({ k: x.k, week: x.week, date: x.date, id: x.id, name: x.name, work: x.work, late: x.late }); });
++    });
++  } catch (e) { out.hl = null; out.hlErr = true; } // 못 셈 → 화면은 예전처럼 바뀐 줄로
+   base.forEach(function (snap) {
+     const w = upsWeek_(snap, cur, tmr, pdd);
+     w.diffs.forEach(function (x) { out.diffs.push(x); }); // (S782) k(날짜|캠프|아이디)는 줄마다 [반영했어요]에 씀
+@@ -7416,15 +7426,17 @@ function upsAck_(who, how, pick) {
+   if (adds.length) upsSave_(adds);
+   return n;
+ }
+-/** 기록을 더하고 오래된 것은 지운다 (주마다 최근 4개 · 2주 지난 주는 모두) */
++/** (S815) 실제로 내보낸 기록(표 복사 · 엑셀)인지 — 반영 확인 · 줄 반영 · 품앗이 반영은 아님 */
++function upsIsExp_(o) { const h = str_(o && o.how); return h === '표 복사' || h === '엑셀'; }
++/** 기록을 더하고 오래된 것은 지운다 (주마다 최근 4개 + 마지막으로 내보낸 기록 하나 · 2주 지난 주는 모두) */
+ function upsSave_(adds) {
+   const lock = scriptLock_();
+   lock.waitLock(20000);
+   try {
+-    const old = upsRead_(), lim = ymd_(addDays_(parseYmd_(todayText_()), -14)), cnt = {};
++    const old = upsRead_(), lim = ymd_(addDays_(parseYmd_(todayText_()), -14)), cnt = {}, expK = {};
+     const all = old.map(function (o) { return { id: str_(o.id), week: stlYmdSafe_(o.week), target: stlYmdSafe_(o.target), to: stlYmdSafe_(o.to), at: str_(o.at), by: str_(o.by), how: str_(o.how), n: Number(o.n) || 0, rows: str_(o.rows) }; }).concat(adds)
+       .map(function (o, i) { o._i = i; return o; }).sort(function (a, b) { return String(a.at) < String(b.at) ? 1 : String(a.at) > String(b.at) ? -1 : b._i - a._i; })
+-      .filter(function (o) { if (o.to < lim) return false; cnt[o.week] = (cnt[o.week] || 0) + 1; return cnt[o.week] <= 4; }).reverse().map(function (o) { delete o._i; return o; });
++      .filter(function (o) { if (o.to < lim) return false; cnt[o.week] = (cnt[o.week] || 0) + 1; const ex = upsIsExp_(o) && !expK[o.week]; if (ex) expK[o.week] = 1; return cnt[o.week] <= 4 || ex; }).reverse().map(function (o) { delete o._i; return o; }); // (S815) 반영 기록이 쌓여도 마지막 내보낸 기록은 남김 (강조 기준)
+     const sh = sheet_(SH.UPSNAP), last = sh.getLastRow();
+     if (last >= 2) sh.getRange(2, 1, last - 1, sh.getLastColumn()).clearContent();
+     if (all.length) appendObjs_(SH.UPSNAP, all);

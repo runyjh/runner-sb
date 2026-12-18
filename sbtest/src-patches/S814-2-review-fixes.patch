@@ -1,0 +1,145 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 58310e2..6d782ed 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4093,7 +4093,7 @@
+   const STATUSES = ['승인대기', '승인', '반려', '정지'];
+   const DTYPES = ['고정', '백업', '품앗이', '외부용차']; // 단가코드 = 단가코드
+   /** (S814) 스케줄에서 빠지는 기사인가: 퇴사 · 또는 재직 + 퇴사예정일 (둘 다 leaveDate = 빠지는 첫날, 서버 schLeaveFrom_) */
+-  const wsLeft = (d) => !!d && (d.workStatus === '퇴사' || !!d.leavePlan);
++  const wsLeft = (d) => !!d && (d.workStatus === '퇴사' || (d.workStatus !== '휴직' && !!d.leavePlan)); // (S814-2) 휴직 + 예정일은 휴직으로 봄 (휴직 막기 · 퇴사 후 근무 판정 그대로)
+   const TITLES = ['관리자', '운영자', '대표'];          // 직함 = 러너 내부 직책 (단가와 무관 · 정산서 이름 숨김 · 앞으로 권한)
+   const DOCS = { qual: '화물운송 종사자격증', license: '운전면허증', biz: '사업자등록증', car: '자동차등록증', alien: '외국인등록증' };
+   // 외국인등록증은 외국인 기사(국적이 대한민국이 아니거나 체류자격이 있음 · 또는 이미 올림)만 보이고 셈
+@@ -5052,7 +5052,7 @@
+   const lvPlanBadge = (r) => {
+     if (!lvPlanOn(r)) return '';
+     const p = String(r.leavePlan), t = ymdLocal(new Date()), dd = Math.round((new Date(p + 'T00:00:00') - new Date(t + 'T00:00:00')) / 864e5);
+-    return '<span class="lv-plan" title="' + esc((r.leaveReq ? '퇴사 요청 ' + r.leaveReq + ' · ' : '') + '마지막 근무 예정일 ' + p + ' — 다음 날 새벽 자동으로 퇴사 처리') + '">퇴사예정 ' + +p.slice(5, 7) + '/' + +p.slice(8, 10) + (dd > 0 ? ' · D-' + dd : dd === 0 ? ' · 오늘' : '') + '</span>';
++    return '<span class="lv-plan" title="' + esc((r.leaveReq ? '퇴사 요청 ' + r.leaveReq + ' · ' : '') + '마지막 근무 예정일 ' + p + ' — 다음 날 새벽 자동으로 퇴사 처리') + '">퇴사예정 ' + +p.slice(5, 7) + '/' + +p.slice(8, 10) + (dd > 0 ? ' · D-' + dd : dd === 0 ? ' · 오늘' : ' · 퇴사 처리 대기') + '</span>';
+   };
+   const lvShown = (r) => (r && r.workStatus === '퇴사' ? String(r.leaveDate || '') : ''); /* (S477) 퇴사일은 근무상태가 퇴사일 때만 쓰는 값 — 퇴사를 번복해 재직 · 휴직이 된 기사의 옛 퇴사일을 목록 · 정산 아이디 표에 보여 주지 않음 */
+   const dsVal = (r, k) => k === 'leaveDate' ? lvShown(r) : k === 'workStatus' ? (r.workStatus || '재직') : k === 'camp' ? (String(r.schCamp || '') + ' ' + String(r.baseRoute || '')).trim() : k === 'docs' ? docKeys(r).filter((x) => r.docs && r.docs[x]).length : String(r[k] == null ? '' : r[k]);
+@@ -5741,13 +5741,13 @@
+     const pi = $('input[data-k="leavePlan"]', $('#dBody')); if (!pi) return;
+     const prevAuto = lvPlanOf(el.dataset.prev != null ? el.dataset.prev : (cur && cur.leaveReq) || ''), np = lvPlanOf(el.value);
+     el.dataset.prev = el.value;
+-    if (!pi.value || pi.value === prevAuto || !el.value) { pi.value = np; pi.dispatchEvent(new Event('input', { bubbles: true })); }
++    if (!pi.value || pi.value === prevAuto) { pi.value = np; pi.dispatchEvent(new Event('input', { bubbles: true })); } // (S814-2) 직접 고친 예정일은 요청일을 지우거나 고쳐도 그대로
+   }
+   $('#dBody').addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+   $('#dBody').addEventListener('click', (e) => {
+     const st = e.target.closest('[data-st]'), rv = e.target.closest('[data-reveal]'), ed = e.target.closest('[data-edit]'), dc = e.target.closest('[data-doc]');
+     const dt = e.target.closest('[data-dt]'), ttl = e.target.closest('[data-ttl]'), ws = e.target.closest('[data-ws]');
+-    if (e.target.closest('[data-leavenow]') && cur) { const b = $('[data-ws="퇴사"]', $('#dBody')); if (b) b.click(); return toast('근무상태를 퇴사로 바꿨어요. 퇴사일(마지막 근무일)을 확인하고 저장해 주세요.'); } // (S814) 즉시 퇴사
++    if (e.target.closest('[data-leavenow]') && cur) { const b = $('[data-ws="퇴사"]', $('#dBody')); if (b) b.click(); const li = $('[data-k="leaveDate"]', $('#dBody')); if (li && li.value !== ymdLocal(new Date())) { li.value = ymdLocal(new Date()); li.dispatchEvent(new Event('input', { bubbles: true })); } return toast('근무상태를 퇴사로 바꿨어요. 퇴사일(마지막 근무일)을 확인하고 저장해 주세요.'); } // (S814) 즉시 퇴사
+     if (ws && cur) {
+       $$('[data-ws]', $('#dBody')).forEach((b) => b.classList.toggle('on', b === ws));
+       const d = Object.assign({}, dirty), v = ws.dataset.ws === '재직' ? '' : ws.dataset.ws;
+diff --git a/src/Code.gs b/src/Code.gs
+index bedc8fc..9a48c2b 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -100,7 +100,7 @@ function normTitle_(v) {
+ const WSTAT = ['재직', '휴직', '퇴사'];
+ /** 스케줄·입차에서 빠지는 첫날: 퇴사면 퇴사일 다음 날 (퇴사일 = 마지막 근무일), 퇴사일이 없으면 처음부터 */
+ function schLeaveFrom_(o) {
+-  if (str_(o.workStatus) !== '퇴사') { const p = parseYmd_(o.leavePlan); return p ? ymd_(addDays_(p, 1)) : ''; } // (S814) 재직 + 퇴사예정일: 예정일 다음 날부터 미리 빠짐 (근무상태는 그날 새벽에 퇴사로 바뀜)
++  if (str_(o.workStatus) !== '퇴사') { const p = parseYmd_(normDate_(o.leavePlan)); return p ? ymd_(addDays_(p, 1)) : ''; } // (S814) 재직 + 퇴사예정일: 예정일 다음 날부터 미리 빠짐 (근무상태는 그날 새벽에 퇴사로 바뀜)
+   const d = parseYmd_(o.leaveDate);
+   return d ? ymd_(addDays_(d, 1)) : '0000-00-00';
+ }
+@@ -2087,13 +2087,17 @@ function leaveWorkLast_(o) {
+  */
+ function leavePlanFlip_() {
+   const today = todayText_();
+-  const due = readAll_(SH.DRIVERS).filter(function (o) { const p = parseYmd_(o.leavePlan); return o.id && str_(o.workStatus) !== '퇴사' && p && ymd_(p) < today; });
++  const due = readAll_(SH.DRIVERS).filter(function (o) { const p = normDate_(o.leavePlan); return o.id && str_(o.workStatus) !== '퇴사' && p && p < today; });
+   if (!due.length) return [];
+   const names = [], lock = scriptLock_();
+   lock.waitLock(30000);
+   try {
+     due.forEach(function (o) {
+-      try { updateDriverCore_({ name: '자동', loginId: '퇴사예정일 자동 퇴사' }, o.id, { workStatus: '퇴사', leaveDate: ymd_(parseYmd_(o.leavePlan)) }); names.push(o.name); }
++      try {
++        const x = driverById_(String(o.id)), p = x && normDate_(x.leavePlan); // (S814-2) 잠금 안에서 다시 읽어 확인 (그 사이 철회 · 연장했으면 건드리지 않음)
++        if (!x || str_(x.workStatus) === '퇴사' || !p || p >= today) return;
++        updateDriverCore_({ name: '자동', loginId: '퇴사예정일 자동 퇴사' }, x.id, { workStatus: '퇴사', leaveDate: p }); names.push(x.name);
++      }
+       catch (e) { softFail_('퇴사예정일 자동 퇴사 실패 (' + o.name + ')', e); }
+     });
+   } finally { lock.releaseLock(); }
+@@ -2132,7 +2136,7 @@ function leaveAutoStop_() {
+ function listRow_(o) {
+   return {
+     id: o.id, loginId: o.loginId, name: o.name, phone: o.phone, status: o.status,
+-    driverType: o.driverType, driverCode: o.driverCode, title: o.title || '', workStatus: o.workStatus || '', leaveDate: o.leaveDate || '', leaveReq: str_(o.leaveReq), leavePlan: str_(o.leavePlan), stopAt: o.status === ST.ACTIVE ? leaveStopAt_(o) : '', subId1: o.subId1 || '', subId2: o.subId2 || '', subType1: o.subType1 || '', subType2: o.subType2 || '', stlMode: o.stlMode || '', insEx: o.insEx || '', fbCut: o.fbCut === undefined ? '' : String(o.fbCut), schCampId: o.schCampId, schCamp: o.schCamp, baseRoute: o.baseRoute,
++    driverType: o.driverType, driverCode: o.driverCode, title: o.title || '', workStatus: o.workStatus || '', leaveDate: o.leaveDate || '', leaveReq: normDate_(o.leaveReq), leavePlan: normDate_(o.leavePlan), stopAt: o.status === ST.ACTIVE ? leaveStopAt_(o) : '', subId1: o.subId1 || '', subId2: o.subId2 || '', subType1: o.subType1 || '', subType2: o.subType2 || '', stlMode: o.stlMode || '', insEx: o.insEx || '', fbCut: o.fbCut === undefined ? '' : String(o.fbCut), schCampId: o.schCampId, schCamp: o.schCamp, baseRoute: o.baseRoute,
+     createdAt: o.createdAt, approvedAt: o.approvedAt, carNo: o.carNo, carName: o.carName, carYear: o.carYear,
+     docs: docsOf_(o), mustChange: mustChange_(o), hasPw: !!o.pwHash, memo: o.memo, nation: o.nation || '', visa: o.visa || ''
+   };
+@@ -2426,7 +2430,7 @@ function updateDriverCore_(a, id, changes, seenRev) {
+   let rejoin = null; // (S158) 퇴사 번복(퇴사 → 재직): 남아 있는 퇴사 보류금 등록 · 입직신고 상태를 화면에 알려 줌
+   if (str_(o.workStatus) === '퇴사' && f.workStatus !== undefined && str_(f.workStatus) !== '퇴사') { try { rejoin = rejoinInfo_(fresh); } catch (e) { softFail_('퇴사 번복 확인', e); } }
+   let planWarn = null; // (S814) 퇴사예정일을 새로 넣거나 앞당김 → 그 뒤에 이미 적힌 근무 칸 (빠지지 않고 「퇴사 후 근무」로 남음)
+-  if (f.leavePlan && (!str_(o.leavePlan) || f.leavePlan < str_(o.leavePlan)) && str_(fresh.workStatus) !== '퇴사') {
++  if (f.leavePlan && (!normDate_(o.leavePlan) || f.leavePlan < normDate_(o.leavePlan)) && str_(fresh.workStatus) !== '퇴사') {
+     try { const from = ymd_(addDays_(parseYmd_(f.leavePlan), 1)), ds = schWorkDates_(o.id, from, ymd_(addDays_(parseYmd_(f.leavePlan), 60))); if (ds.length) planWarn = { n: ds.length, first: ds[0] }; } catch (e) { softFail_('퇴사예정일 뒤 근무 확인', e); }
+   }
+   return { ok: true, driver: detailOf_(readObj_(SH.DRIVERS, o._row)), subMsg: subMsg, rejoin: rejoin, planWarn: planWarn };
+@@ -2720,18 +2724,24 @@ function leavePlanOf_(req) {
+  */
+ function leavePlanFields_(f, o, changed) {
+   o = o || {};
+-  if (f.leaveReq !== undefined && f.leavePlan === undefined) {
++  const mark = function (k) { if (changed.indexOf(D_EDIT_LABEL[k]) < 0) changed.push(D_EDIT_LABEL[k]); };
++  const oPlan = normDate_(o.leavePlan), oReq = normDate_(o.leaveReq), ows = str_(o.workStatus);
++  const ws = f.workStatus !== undefined ? f.workStatus : ows;
++  // (S814-2) 요청일만 바뀜: 예정일이 비었거나 옛 요청일의 자동값(+2달)일 때만 새 자동값으로 (직접 고친 예정일은 그대로)
++  if (f.leaveReq !== undefined && f.leavePlan === undefined && ws !== '퇴사' && (!oPlan || oPlan === leavePlanOf_(oReq))) {
+     const np = f.leaveReq ? leavePlanOf_(f.leaveReq) : '';
+-    if (np !== str_(o.leavePlan)) { f.leavePlan = np; if (changed.indexOf(D_EDIT_LABEL.leavePlan) < 0) changed.push(D_EDIT_LABEL.leavePlan); }
++    if (np !== oPlan) { f.leavePlan = np; mark('leavePlan'); }
+   }
+-  const ws = f.workStatus !== undefined ? f.workStatus : str_(o.workStatus);
+-  const plan = f.leavePlan !== undefined ? f.leavePlan : str_(o.leavePlan);
+-  if (ws === '퇴사' && plan) {
+-    const ld = f.leaveDate !== undefined ? f.leaveDate : str_(o.leaveDate);
+-    if (!ld) { f.leaveDate = plan; if (changed.indexOf(D_EDIT_LABEL.leaveDate) < 0) changed.push(D_EDIT_LABEL.leaveDate); }
+-    f.leavePlan = ''; if (changed.indexOf(D_EDIT_LABEL.leavePlan) < 0) changed.push(D_EDIT_LABEL.leavePlan);
++  // (S814-2) 퇴사 → 재직 · 휴직 (번복): 옛 요청일 · 예정일도 지움
++  if (ows === '퇴사' && ws !== '퇴사') { if (f.leaveReq === undefined && oReq) { f.leaveReq = ''; mark('leaveReq'); } if (f.leavePlan === undefined && oPlan) { f.leavePlan = ''; mark('leavePlan'); } }
++  const plan = f.leavePlan !== undefined ? f.leavePlan : oPlan;
++  if (ws === '퇴사') {
++    if (plan) { const ld = f.leaveDate !== undefined ? f.leaveDate : str_(o.leaveDate); if (!ld) { f.leaveDate = plan; mark('leaveDate'); } }
++    if (plan || f.leavePlan !== undefined) { if (oPlan || f.leavePlan) mark('leavePlan'); f.leavePlan = ''; }
++    return;
+   }
+-  if (f.leaveReq && f.leavePlan && f.leavePlan < f.leaveReq) fail_('퇴사예정일이 퇴사 요청일보다 앞입니다.');
++  const req = f.leaveReq !== undefined ? f.leaveReq : oReq;
++  if (req && plan && plan < req) fail_('퇴사예정일이 퇴사 요청일보다 앞입니다.');
+ }
+ /** 기사코드 정리: 공백 제거, 영문 대문자. 비었으면 '', 잘못되면 null */
+ function normDriverCode_(v) {
+@@ -5840,7 +5850,7 @@ function schDriver_(o) {
+     id: o.id, name: o.name, loginId: o.loginId, type: o.driverType, code: o.driverCode, status: o.status, title: titleOf_(o),
+     campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute, fixedOff: o.fixedOff, extraOff: o.extraOff,
+     workPattern: o.workPattern, planPat: str_(o.planPat) === 'Y' ? 'Y' : '', memo: o.schMemo, order: o.schOrder, carNo: o.carNo, backupArea: o.backupArea || '',
+-    workStatus: o.workStatus || '', leaveDate: schLeaveFrom_(o), leavePlan: str_(o.workStatus) !== '퇴사' ? str_(o.leavePlan) : '', // (S814) 재직 + 퇴사예정일 → leaveDate(예정일 다음 날)부터 빠짐
++    workStatus: o.workStatus || '', leaveDate: schLeaveFrom_(o), leavePlan: str_(o.workStatus) !== '퇴사' ? normDate_(o.leavePlan) : '', // (S814) 재직 + 퇴사예정일 → leaveDate(예정일 다음 날)부터 빠짐
+     subIds: [o.subId1, o.subId2].map(function (x) { return str_(x); }).filter(Boolean), // 칸 편집기 '서브아이디 업무등록' 추천용
+     workerId: str_(o.workerId), alias: [],
+     phone: str_(o.phone), carName: str_(o.carName), joinDate: str_(o.createdAt).slice(0, 10) // 기사스케줄 오른쪽 확인용 칸 (관리자 화면에만 내려감)
+diff --git a/src/Home.gs b/src/Home.gs
+index 3c79507..55a8cf2 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -115,7 +115,7 @@ function homeMain_() {
+       if (str_(o.workStatus) === '퇴사' && ld) soon(ld, '퇴사 예정 · ' + o.name, o.status === ST.ACTIVE && leaveStopAt_(o) ? '앱 자동 정지 ' + leaveStopAt_(o) : '', 'drivers');
+       else if (str_(o.workStatus) !== '퇴사' && normDate_(o.leavePlan)) soon(normDate_(o.leavePlan), '퇴사 예정 · ' + o.name, '마지막 근무일 · 다음 날 새벽 자동 퇴사 처리', 'drivers'); // (S814)
+     });
+-    out.tiles.leavePlan = work.filter(function (o) { return !!normDate_(o.leavePlan); }).length; // (S814) 재직 중 퇴사예정 기사 수 (홈 「오늘 근무」 칸 옆)
++    out.tiles.leavePlan = drv.filter(function (o) { return str_(o.workStatus) !== '퇴사' && !!normDate_(o.leavePlan); }).length; // (S814-2) 명단 「퇴사예정」 탭과 같은 기준 // (S814) 재직 중 퇴사예정 기사 수 (홈 「오늘 근무」 칸 옆)
+   });
+   // ── 접속 · 확인 기록 · 알림
+   part('접속', function () {

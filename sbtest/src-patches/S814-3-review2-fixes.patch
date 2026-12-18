@@ -1,0 +1,40 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 6d782ed..ec4fb2c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -5742,6 +5742,7 @@
+     const prevAuto = lvPlanOf(el.dataset.prev != null ? el.dataset.prev : (cur && cur.leaveReq) || ''), np = lvPlanOf(el.value);
+     el.dataset.prev = el.value;
+     if (!pi.value || pi.value === prevAuto) { pi.value = np; pi.dispatchEvent(new Event('input', { bubbles: true })); } // (S814-2) 직접 고친 예정일은 요청일을 지우거나 고쳐도 그대로
++    if ('leaveReq' in dirty && !('leavePlan' in dirty)) setDirty(Object.assign({}, dirty, { leavePlan: pi.value })); // (S814-3) 요청일을 보낼 때 화면의 예정일도 같이 (서버가 자동값으로 덮지 않게)
+   }
+   $('#dBody').addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+   $('#dBody').addEventListener('click', (e) => {
+diff --git a/src/Code.gs b/src/Code.gs
+index 9a48c2b..6813a75 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -2736,8 +2736,8 @@ function leavePlanFields_(f, o, changed) {
+   if (ows === '퇴사' && ws !== '퇴사') { if (f.leaveReq === undefined && oReq) { f.leaveReq = ''; mark('leaveReq'); } if (f.leavePlan === undefined && oPlan) { f.leavePlan = ''; mark('leavePlan'); } }
+   const plan = f.leavePlan !== undefined ? f.leavePlan : oPlan;
+   if (ws === '퇴사') {
+-    if (plan) { const ld = f.leaveDate !== undefined ? f.leaveDate : str_(o.leaveDate); if (!ld) { f.leaveDate = plan; mark('leaveDate'); } }
+-    if (plan || f.leavePlan !== undefined) { if (oPlan || f.leavePlan) mark('leavePlan'); f.leavePlan = ''; }
++    if (plan) { const ld = f.leaveDate !== undefined ? f.leaveDate : normDate_(o.leaveDate); if (!ld) { f.leaveDate = plan; mark('leaveDate'); } }
++    if (plan || f.leavePlan !== undefined) { if (oPlan) mark('leavePlan'); f.leavePlan = ''; }
+     return;
+   }
+   const req = f.leaveReq !== undefined ? f.leaveReq : oReq;
+diff --git a/src/Home.gs b/src/Home.gs
+index 55a8cf2..88cff1f 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -47,7 +47,7 @@ function homeMain_() {
+         if (dr.ex) { const k0 = homeKind_(v); if (k0) c[k0]++; return; }
+         if (isStaffCamp_(dr.camp) || (!dr.campId && staffNo[dr.id])) return; // (S152) 캠프 없는 직함자 = 예전 운영자 캠프
+         // (S156) 퇴사자: 퇴사일까지는 평소대로 · 퇴사일 이후는 칸이 적힌 날(퇴사 후 근무)만 셈 (예전: 퇴사로 바꾸면 퇴사일 전 날까지 통째로 빠졌음)
+-        const left = (dr.workStatus === '퇴사' || !!dr.leavePlan) && (!dr.leaveDate || d >= dr.leaveDate); // (S814) 재직 + 퇴사예정일도 예정일 다음 날부터 같게
++        const left = (dr.workStatus === '퇴사' || (dr.workStatus !== '휴직' && !!dr.leavePlan)) && (!dr.leaveDate || d >= dr.leaveDate); // (S814) 재직 + 퇴사예정일도 예정일 다음 날부터 같게
+         if (left) { if (!dr.leaveDate || dr.leaveDate === '0000-00-00' || homeKind_(v) !== 'work') return; } else if (dr.status !== ST.ACTIVE) return; // 퇴사 후에 남은 휴무 칸 등은 세지 않음
+         const k = homeKind_(v), cp = homeShort_(dr.camp);
+         if (!k) { if (dr.campId) { c.empty++; c.emptyBy[cp] = (c.emptyBy[cp] || 0) + 1; } return; } // 소속 캠프 없는 백업 기사의 빈 칸은 '쉬는 날'이라 세지 않음

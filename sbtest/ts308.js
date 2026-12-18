@@ -14,7 +14,7 @@ ok(/if \(initial != null && !goneOk\(r, dt\)\) return;/.test(oe) && /return ceOp
 ok(/!\(drvGone\(x\.d, SD\.dates\[b\]\) && !sget\(x\.row, SD\.dates\[b\]\)\)/.test(at), "4 여러 칸 창: 퇴사 후 · 휴직 빈칸은 빼고 적용");
 try {
 let asked = 0, msg = "";
-const fn = new Function("drvGone", "sget", "toast", "confirm", g + " return goneOk;")((d) => true, () => "", (m) => { msg = m; }, () => { asked++; return false; });
+const fn = new Function("drvGone", "sget", "toast", "confirm", "wsLeft", g + " return goneOk;")((d) => true, () => "", (m) => { msg = m; }, () => { asked++; return false; }, (x) => !!x && (x.workStatus === "퇴사" || !!x.leavePlan));
 ok(fn({ kind: "d", row: "D1", d: { name: "가", workStatus: "휴직" } }, "2026-12-01") === false && /휴직/.test(msg) && asked === 0, "5 휴직 → 막음");
 ok(fn({ kind: "d", row: "D1", d: { name: "가", workStatus: "퇴사" } }, "2026-12-01") === false && asked === 1, "6 퇴사 후 → 묻고, 아니오면 안 엶");
 ok(fn({ kind: "n", row: "NOTE1" }, "2026-12-01") === true, "7 기사 줄이 아니면 그대로");
