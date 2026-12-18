@@ -135,6 +135,11 @@ rep(r.ok && dv('기사B').pay === 200 * 850 && wc && wc.items.length === 1 && /�
 // 8 (S786-2) 맡긴 기사 아이디 일감 · 다른 기사로 다시 확정 · 직접 적은 줄
 const setJ = (id, f) => ev("writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', '" + id + "'), " + JSON.stringify(f) + "); pmTouch_(); stlBump_(); 1");
 rep(colOf(J2) && JSON.parse(colOf(J2)).a === D.A, '8', '협업 기록에 받은 기사가 같이 적힘 ' + colOf(J2));
+// (S786-7) 자기 아이디 협업 기사가 기사 정보에서 없어짐 → 말없이 빠지지 않고 알림
+{ const c0 = colOf(J1), o = JSON.parse(c0); o.l = o.l.concat([{ id: 'GHOST1', sh: 0 }]); setJ(J1, { collab: JSON.stringify(o) });
+  SM = call('adm_stlMonth', [tok, '2026-11', true]); const wd = W('pmCollabDrop');
+  rep(!!wd && wd.items.some((t) => /기사 정보에서 못 찾음/.test(t)), '7f', '없어진 자기 아이디 협업 기사는 경고로 알림 ' + JSON.stringify(wd && wd.items));
+  setJ(J1, { collab: c0 }); SM = call('adm_stlMonth', [tok, '2026-11', true]); rep(!W('pmCollabDrop'), '7g', '되돌리면 경고 없음'); }
 setJ(J2, { useId: '주는 기사 아이디' });
 v = view(J2);
 r = call('adm_pmCollab', [tok, J2, [{ id: D.C, sh: 1 }, { id: D.B, sh: 1 }], v.ver]);
