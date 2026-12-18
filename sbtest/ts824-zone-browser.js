@@ -18,10 +18,10 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
     const all = []; window.__nv = all;
     class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
     class Ov { constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
-    class Map2 { constructor(el, o) { this.o = o; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } fitBounds(bd) { this.fit = bd; } setCenter() {} autoResize() { this.rs = (this.rs || 0) + 1; } }
+    class Map2 { constructor(el, o) { this.o = o; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } fitBounds(bd) { this.fit = bd; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; } panTo() {} autoResize() { this.rs = (this.rs || 0) + 1; } }
     window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { constructor() { this.n = 0; } extend() { this.n++; } },
       Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Marker: class Marker extends Ov {},
-      Event: { addListener(obj, name, fn) { (obj.__l = obj.__l || {})[name] = fn; } } } };
+      Event: { addListener(obj, name, fn) { const L = (obj.__ls = obj.__ls || {}); (L[name] = L[name] || []).push(fn); (obj.__l = obj.__l || {})[name] = (e) => L[name].forEach((f) => f(e)); } } } }; // 진짜 지도처럼 같은 일에 여러 개를 걸 수 있음
     window.__click = (lat, lng) => window.__map.__l.click({ coord: new LL(lat, lng) });
   });
   const seen = { roads: 0, drive: [], save: null, geo: 0 }; let driveMode = 'ok', zones = [];
@@ -49,6 +49,7 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
   await p.waitForTimeout(4000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
   await p.evaluate(() => document.querySelector('.nav a[data-view="rtplan"]').click());
   await p.waitForSelector('#view-rtplan:not(.hidden)', { timeout: 10000 }); await p.waitForTimeout(800);
+  await p.click('#gdTabs [data-gt="auto"]'); await p.waitForTimeout(300); // (S830) 예전 기능은 「구역 노선 자동」 탭에
   ok(await p.$('#fakeMap') !== null && (await p.$$eval('#rzSel option', (o) => o.map((x) => x.textContent))).some((t) => /개포4동 519AB/.test(t)), '1 메뉴를 열면 네이버 지도 · 구역 고르기에 「(그림) 개포4동 519AB」');
   // (S827) 지도 크기: 창 아래 끝까지 · 창 크기가 바뀌면 따라감
   const box = async () => p.evaluate(() => { const r = document.querySelector('#rpMap').getBoundingClientRect(); return { h: Math.round(r.height), bottom: Math.round(r.bottom + window.scrollY), vh: window.innerHeight, rs: window.__map.rs || 0 }; });

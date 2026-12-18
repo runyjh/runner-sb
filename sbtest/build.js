@@ -59,7 +59,9 @@ const NMAP_CSP = { script: 'https://oapi.map.naver.com https://*.map.naver.net h
 const common = common0.map((x) => x.replace('name="referrer" content="no-referrer"', 'name="referrer" content="origin"')).concat([csp(NMAP_CSP), '<link rel="preconnect" href="' + CFG.url + '">', '<script>window.SB_CFG = ' + JSON.stringify(cfg) + ';</script>']);
 // (S43) 가입 화면 주소 검색(다음 우편번호): 스크립트 t1.daumcdn.net · 검색 창(iframe) postcode.map.daum.net / kakao.com — 원래 기사앱에는 이 제한(CSP)이 없어서 됐음
 const PUSH_CSP = { script: 'https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net', connect: 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com', frame: 'https://postcode.map.daum.net https://postcode.map.kakao.com' };
-const commonApp = common0.concat([csp(PUSH_CSP)], common.slice(common0.length + 1));
+// (S830) 기사앱 「배송 가이드」도 네이버 지도를 씀 → 기사앱에도 네이버 지도 주소 허용 · referrer origin (관리자 화면과 같은 까닭 — S825 · S826)
+const APP_CSP = { script: PUSH_CSP.script + ' ' + NMAP_CSP.script, img: NMAP_CSP.img, connect: PUSH_CSP.connect + ' ' + NMAP_CSP.connect, frame: PUSH_CSP.frame };
+const commonApp = common.slice(0, common0.length).concat([csp(APP_CSP)], common.slice(common0.length + 1));
 // 관리자 화면의 '메일 수집기 코드' 에 들어가는 서버 주소 → 수파베이스 서버 함수 (원래 서버로 보내지 않게)
 const MAIL_URL_OLD = "(RUNNER_API || '여기에_올인원_웹앱_주소(…/exec)')";
 const html0 = page('Admin.html', ['<title>러너 올인원 관리자 (수파베이스)</title>', '<meta name="viewport" content="width=device-width, initial-scale=1">', '<link rel="icon" type="image/png" href="../icons/favicon-48.png">', '<link rel="manifest" href="manifest.webmanifest">', '<link rel="apple-touch-icon" href="../icons/admin-apple-touch-icon.png">'].concat(common, ['<script src="boot.js?v=' + h(boot) + '"></script>']));

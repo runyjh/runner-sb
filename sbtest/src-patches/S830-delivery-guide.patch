@@ -1,0 +1,523 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index bf4f154..8d2ad9f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2654,7 +2654,7 @@
+       </div></div>
+       <div class="ng g-ops"><button type="button" class="ngh" aria-expanded="false"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="2.5" y="6" width="10" height="7.5" rx="1.2"/><path d="M12.5 8.5h3l2 2.5v2.5h-5"/><circle cx="6" cy="15" r="1.6"/><circle cx="14.5" cy="15" r="1.6"/></svg></i><span class="ngt">운영관리</span><i class="ngc" aria-hidden="true"></i></button><div class="ngb">
+         <a data-view="route">노선</a>
+-        <a data-view="rtplan">배송순서</a>
++        <a data-view="rtplan">배송가이드</a>
+         <a data-view="memo">업무달력</a>
+       </div></div>
+       <div class="ng g-fin"><button type="button" class="ngh" aria-expanded="false"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4" y="2.5" width="12" height="15" rx="1.5"/><path d="M7 7h6M7 10h6M7 13h4"/></svg></i><span class="ngt">정산관리</span><i class="ngc" aria-hidden="true"></i></button><div class="ngb">
+@@ -2851,27 +2851,62 @@
+    <!-- (S824) 배송 순서 짜기 — 네이버 지도 · 주소 → 좌표 → 가까운 순서 (참고용) -->
+    <section id="view-rtplan" class="hidden">
+     <div class="head">
+-      <h2>배송순서</h2>
++      <h2>배송가이드</h2>
+       <div class="tools"><span class="sub" id="rpKey"></span></div>
+     </div>
+     <style>
+-      .rp-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+-      @media(max-width:900px){.rp-grid{grid-template-columns:minmax(0,1fr)}}
++      #view-rtplan .rp-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
++      @media(max-width:900px){#view-rtplan .rp-grid{grid-template-columns:minmax(0,1fr)}}
+       #rpMap{height:68vh;min-height:320px;border-radius:12px;background:var(--bg2,#f3f5f8);position:relative;overflow:hidden}
+       #rpMap svg{width:100%;height:100%;display:block}
+-      .rp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+-      .rp-list ol{list-style:none;margin:0;padding:0}
+-      .rp-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#e5e8ec)}
+-      .rp-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px}
+-      .rp-hd{display:flex;justify-content:space-between;font-weight:800;padding:10px 0 4px;border-top:2px solid var(--text,#191f28)}
+-      .rp-dot{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #e5484d;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%);cursor:grab}
++      #view-rtplan .rp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
++      #view-rtplan .rp-list ol{list-style:none;margin:0;padding:0}
++      #view-rtplan .rp-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#e5e8ec)}
++      #view-rtplan .rp-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px}
++      #view-rtplan .rp-hd{display:flex;justify-content:space-between;font-weight:800;padding:10px 0 4px;border-top:2px solid var(--text,#191f28)}
++      #view-rtplan .rp-dot{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #e5484d;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%);cursor:grab}
+       #rzBar .btn[aria-pressed="true"]{background:var(--text,#191f28);color:#fff}
+-      .rp-pin.sm{min-width:20px;height:20px;padding:0 4px;font-size:10px;border-width:1.5px}
+-      .rp-pin{display:grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;color:#fff;font:800 12px/1 sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%)}
++      #view-rtplan .rp-pin.sm{min-width:20px;height:20px;padding:0 4px;font-size:10px;border-width:1.5px}
++      #view-rtplan .rp-pin{display:grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;color:#fff;font:800 12px/1 sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%)}
+       #rpIn{width:100%;min-height:170px;font-size:15px;line-height:1.5}
+-    </style>
++          /* (S830) 배송 가이드 편집 */
++      #view-rtplan .gd-tabs{display:flex;gap:6px;margin-bottom:12px}
++      #view-rtplan .gd-tabs .btn[aria-pressed="true"],#gdTools .btn[aria-pressed="true"]{background:var(--text,#191f28);color:#fff}
++      #view-rtplan .gd-f{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
++      #view-rtplan .gd-f>span{font-size:13px;font-weight:700;color:var(--sub,#4e5968)}
++      #view-rtplan .gd-f input,#view-rtplan .gd-f select,#view-rtplan .gd-f textarea{width:100%;font-size:15px}
++      #view-rtplan #gdTip{min-height:96px;line-height:1.5}
++      #view-rtplan #gdImgBox{aspect-ratio:16/9;border-radius:10px;background:var(--bg2,#f3f5f8);display:grid;place-items:center;overflow:hidden;color:var(--sub,#4e5968);font-size:14px}
++      #view-rtplan #gdImgBox img{width:100%;height:100%;object-fit:cover}
++      #view-rtplan .gd-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line,#e5e8ec);cursor:pointer;border-radius:8px}
++      #view-rtplan .gd-row.on{background:rgba(27,100,218,.08)}
++      #view-rtplan .gd-pin{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:14px;color:#fff;font:800 13px/1 sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);transform:translate(-50%,-50%);cursor:pointer}
++      #view-rtplan .gd-pin.on{outline:3px solid #191f28;outline-offset:2px}
++</style>
++    <div class="gd-tabs" id="gdTabs"><button class="btn ghost sm" data-gt="guide" aria-pressed="true">가이드 편집</button><button class="btn ghost sm" data-gt="auto" aria-pressed="false">구역 노선 자동</button></div>
+     <div class="rp-grid">
+       <div>
++        <div id="gdBars">
++          <div class="rp-bar">
++            <select id="gdSel" aria-label="가이드"><option value="">새 가이드</option></select>
++            <input id="gdName" maxlength="40" placeholder="이름 (예: 519AB 개포4동)" aria-label="가이드 이름" style="width:210px">
++            <label class="sub" style="display:inline-flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="gdPub"> 기사앱에 보이기</label>
++            <button class="btn" id="gdSave">저장</button>
++            <button class="btn ghost" id="gdNew">새 가이드</button>
++            <button class="btn ghost" id="gdDel">삭제</button>
++          </div>
++          <div class="rp-bar" id="gdTools">
++            <button class="btn ghost" data-tool="line" aria-pressed="false">선 그리기</button>
++            <button class="btn ghost" data-tool="num" aria-pressed="false">번호 핀</button>
++            <button class="btn ghost" data-tool="park" aria-pressed="false">주차 핀</button>
++            <button class="btn ghost" data-tool="warn" aria-pressed="false">주의 핀</button>
++            <button class="btn ghost" data-tool="memo" aria-pressed="false">메모 핀</button>
++            <button class="btn ghost" data-tool="erase" aria-pressed="false">지우기</button>
++            <button class="btn ghost" id="gdUndo">선 한 점 취소</button>
++            <input id="gdAddr" placeholder="주소로 지도 옮기기" aria-label="주소로 지도 옮기기" style="width:180px"><button class="btn ghost" id="gdGo">이동</button>
++          </div>
++        </div>
++        <div id="rpAutoBars" class="hidden">
+         <div class="rp-bar">
+           <select id="rpWho"><option value="1">1명이 다 돌기</option><option value="2">2명이 나눠 돌기</option></select>
+           <button class="btn" id="rpGo">주소 찾고 순서 짜기</button>
+@@ -2887,11 +2922,25 @@
+           <button class="btn ghost" id="rzClear">지우기</button>
+           <label class="sub" for="rzW" style="display:inline-flex;align-items:center;gap:6px">선 두께 <input type="range" id="rzW" min="2" max="14" step="1" value="5" style="width:110px"> <b id="rzWv">5</b></label>
+         </div>
++        </div>
+         <div class="sub" id="rzHint" aria-live="polite" style="min-height:1.4em;font-weight:700;color:var(--primary,#1b64da)"></div>
+         <div id="rpMap"></div>
+-        <p class="sub" style="margin:6px 0 0">구역 노선은 네이버 길찾기(자동차)로 그려요. 주소로 짠 순서는 직선거리 참고용이에요.</p>
++        <p class="sub" id="rpNote" style="margin:6px 0 0">지도에 선과 핀을 놓고 [저장]하세요. 「기사앱에 보이기」를 켠 가이드만 기사앱에 나와요.</p>
++      </div>
++      <div id="gdPanel">
++        <div id="gdEd" class="hidden">
++          <div class="rp-hd" style="border-top:0;padding-top:0"><span id="gdPT">핀</span><button class="btn ghost sm" id="gdPinDel">핀 지우기</button></div>
++          <label class="gd-f"><span>종류</span><select id="gdK"><option value="num">번호 (도는 순서)</option><option value="park">주차</option><option value="warn">주의</option><option value="memo">메모</option></select></label>
++          <label class="gd-f"><span>제목</span><input id="gdTitle" maxlength="40" placeholder="예: 영동빌라 앞 골목"></label>
++          <label class="gd-f"><span>기사에게 보일 팁</span><textarea id="gdTip" maxlength="400" placeholder="예: 공터에 세우고 3동까지 걸어서 배송"></textarea></label>
++          <div class="gd-f"><span>현장 사진</span><div id="gdImgBox">사진 없음</div>
++            <div style="display:flex;gap:8px"><button class="btn ghost sm" id="gdImgAdd">사진 넣기</button><button class="btn ghost sm" id="gdImgDel">사진 빼기</button><input type="file" id="gdFile" accept="image/jpeg,image/png,image/webp" class="hidden"></div></div>
++        </div>
++        <p class="sub" id="gdEmpty">도구를 고르고 지도를 누르면 핀이 놓여요. 핀을 누르면 여기서 고칠 수 있어요.</p>
++        <div class="rp-hd"><span>핀 목록</span><span class="sub" id="gdCnt" style="font-weight:500"></span></div>
++        <div id="gdPins"></div>
+       </div>
+-      <div class="rp-list">
++      <div class="rp-list hidden" id="rpAutoPanel">
+         <label class="sub" for="rpIn">한 줄에 하나씩: <b>첫 줄은 출발 주소</b>, 그다음은 배송지 「이름 | 주소」 또는 주소만 (최대 80곳)</label>
+         <textarea id="rpIn" spellcheck="false" placeholder="서울 양천구 목동동로 130 (출발)&#10;701동 | 서울 양천구 목동서로 280&#10;702동 | 서울 양천구 목동서로 280"></textarea>
+         <div id="rpErr" class="sub" style="color:var(--danger);min-height:1.4em"></div>
+@@ -11800,6 +11849,7 @@
+   function rpOpen() {
+     try { const t = localStorage.getItem('runner.rpIn'); if (t && !$('#rpIn').value) $('#rpIn').value = t; } catch (e) { /* 없어도 됨 */ }
+     if (!$('#rzSel').options || $('#rzSel').options.length < 2) rzSelFill('');
++    if (!RPL.tab) gdTab('guide');
+     requestAnimationFrame(rpFit);
+     if (RPL.cfg) return;
+     call('adm_rtConfig', store.get()).then((r) => {
+@@ -11807,7 +11857,7 @@
+       RPL.cfg = r;
+       $('#rpKey').textContent = r.geo ? '네이버 지도 연결됨' : '네이버 지도 열쇠 없음 (RUNNER_NMAP_ID · RUNNER_NMAP_SECRET)';
+       if (r.mapId) rpLoadMap(r.mapId);
+-      rzMap();
++      rzMap(); if (RPL.tab === 'guide') gdPaint();
+       call('adm_rtZones', store.get()).then((z) => { if (z && z.ok) { RPL.zones = z.zones; rzSelFill($('#rzSel').value); } }).catch(() => {});
+     }).catch(() => {});
+   }
+@@ -11819,7 +11869,7 @@
+     document.addEventListener('securitypolicyviolation', (e) => { const u = String(e.blockedURI || ''); if (!/naver|pstatic|ntruss/.test(u)) return; let h = u; try { h = new URL(u).host; } catch (er) { /* 그대로 */ } const one = h + ' (' + e.violatedDirective + ')'; RPL.cspSeen = RPL.cspSeen || []; if (RPL.cspSeen.indexOf(one) >= 0 || RPL.cspSeen.length >= 6) return; RPL.cspSeen.push(one); rzHint('지도 자료가 보안 설정에 막혔어요: ' + RPL.cspSeen.join(' · ') + ' — 이 글을 알려 주세요.'); }); // (S826) 막힌 주소를 모두 보여 줌
+     const sc = document.createElement('script');
+     sc.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' + encodeURIComponent(id);
+-    sc.onload = () => { rzMap(); if (RPL.z.poly.length) { rzOver(); rzFitView(); } if (RPL.groups.length) rpDraw(); };
++    sc.onload = () => { rzMap(); if (RPL.tab === 'guide') { gdPaint(); gdFitView(); return; } if (RPL.z.poly.length) { rzOver(); rzFitView(); } if (RPL.groups.length) rpDraw(); };
+     sc.onerror = () => { $('#rpKey').textContent = '네이버 지도를 불러오지 못해 간단한 그림으로 보여 줍니다'; };
+     document.head.appendChild(sc);
+   }
+@@ -11873,10 +11923,10 @@
+       const tot = RPL.groups.reduce((t, g) => t + rpLen(g), 0);
+       const base = rpSplit(start, stops, n).map((g) => [start].concat(g.slice().sort((p, q) => p.name.localeCompare(q.name, 'ko', { numeric: true })))).reduce((t, g) => t + rpLen(g), 0);
+       $('#rpSum').textContent = '이동 ' + rpKm(tot) + (base > tot ? ' · 이름 순서보다 ' + Math.round((1 - tot / base) * 100) + '% 짧음' : '');
+-      rpList(); rpDraw();
++      rpOutList(); rpDraw();
+     }).catch(() => { btn.disabled = false; $('#rpSum').textContent = ''; });
+   }
+-  function rpList() {
++  function rpOutList() { // (S830) 이름 바꿈: 같은 이름(rpList)이 수행률 리포트에 이미 있어 S824 부터 그쪽을 덮어썼음
+     $('#rpOut').innerHTML = RPL.groups.map((g, gi) => {
+       let acc = 0;
+       return '<div class="rp-hd">' + (RPL.groups.length > 1 ? '기사 ' + (gi + 1) : '순서') + '<span class="sub" style="font-weight:500">' + (g.length - 1) + '곳 · ' + rpKm(rpLen(g)) + '</span></div><ol>' +
+@@ -12178,6 +12228,145 @@
+     call('adm_rtZoneDel', store.get(), v.slice(2)).then((r) => { if (!r || !r.ok) return rzHint((r && r.msg) || '지우지 못했습니다.'); RPL.zones = r.zones; rzSelFill(''); toast('구역을 지웠어요.'); }).catch(() => {});
+   });
+   window.RZ = RZ; window.rzCol = rzCol; // 자동 시험용
++
++  // ───── (S830) 배송 가이드 편집: 지도에 선 · 번호 · 주차 · 주의 · 메모 핀 → 기사앱에서 그대로 봄 ─────
++  const GD = { list: null, cur: null, tool: null, sel: -1, objs: [], drawing: -1, dirty: false };
++  const GD_KIND = { num: ['번호', '#1b64da'], park: ['주차', '#0b7a45'], warn: ['주의', '#d93025'], memo: ['메모', '#b25400'] };
++  const gdBlank = () => ({ id: '', name: '', pub: false, lines: [], pins: [] });
++  const gdLabel = (pins, i) => { const p = pins[i]; return p.k === 'num' ? String(pins.slice(0, i + 1).filter((x) => x.k === 'num').length) : p.k === 'park' ? 'P' : p.k === 'warn' ? '!' : 'M'; };
++  const gdTouch = () => { GD.dirty = true; $('#gdSave').textContent = '저장 *'; };
++  function gdSelFill(keep) { $('#gdSel').innerHTML = '<option value="">새 가이드</option>' + (GD.list || []).map((g) => '<option value="' + esc(g.id) + '">' + esc(g.name) + (g.pub ? ' (기사앱에 보임)' : '') + '</option>').join(''); $('#gdSel').value = keep || ''; }
++  function gdLoad(g) {
++    GD.cur = g ? JSON.parse(JSON.stringify({ id: g.id, name: g.name, pub: !!g.pub, lines: g.lines.map((l) => l.map((q) => ({ lat: q[0], lng: q[1] }))), pins: g.pins })) : gdBlank();
++    GD.sel = -1; GD.drawing = -1; GD.dirty = false; $('#gdSave').textContent = '저장';
++    $('#gdName').value = GD.cur.name; $('#gdPub').checked = GD.cur.pub; if (GD.tool) gdTool(GD.tool);
++    gdPaint(); gdFitView();
++  }
++  function gdOpen() {
++    if (GD.list) return; GD.list = []; gdLoad(null);
++    call('adm_gdList', store.get()).then((r) => { if (r && r.ok) { GD.list = r.list; gdSelFill(GD.cur && GD.cur.id); } }).catch(() => {});
++  }
++  function gdEndLine() { const c = GD.cur; if (c && GD.drawing >= 0 && c.lines[GD.drawing] && c.lines[GD.drawing].length < 2) c.lines.splice(GD.drawing, 1); GD.drawing = -1; }
++  function gdTool(t) {
++    gdEndLine(); GD.tool = GD.tool === t ? null : t;
++    $$('#gdTools [data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === GD.tool));
++    rzHint(GD.tool === 'line' ? '지도를 차례로 눌러 선을 그리세요. 끝나면 [선 그리기]를 다시 누르세요.' : GD.tool === 'erase' ? '지울 핀이나 선을 누르세요.' : GD.tool ? '지도를 누르면 ' + GD_KIND[GD.tool][0] + ' 핀이 놓여요.' : '');
++    gdPaint();
++  }
++  function gdClick(p) {
++    const c = GD.cur; if (!c || !GD.tool || GD.tool === 'erase') return;
++    if (GD.tool === 'line') {
++      if (GD.drawing < 0) { if (c.lines.length >= 10) return rzHint('선은 10개까지 그릴 수 있어요.'); c.lines.push([]); GD.drawing = c.lines.length - 1; }
++      if (c.lines[GD.drawing].length >= 400) return rzHint('선 하나는 점 400개까지예요.');
++      c.lines[GD.drawing].push(p);
++    } else {
++      if (c.pins.length >= 80) return rzHint('핀은 80개까지 놓을 수 있어요.');
++      c.pins.push({ k: GD.tool, lat: p.lat, lng: p.lng, title: '', tip: '', img: '' }); GD.sel = c.pins.length - 1;
++    }
++    gdTouch(); gdPaint();
++  }
++  function gdClearMap() { GD.objs.forEach((o) => o.setMap(null)); GD.objs = []; }
++  function gdPaint() {
++    const c = GD.cur; if (!c) return;
++    // 오른쪽: 핀 고치기 · 핀 목록
++    const p = c.pins[GD.sel];
++    $('#gdEd').classList.toggle('hidden', !p); $('#gdEmpty').classList.toggle('hidden', !!p);
++    if (p) {
++      $('#gdPT').textContent = GD_KIND[p.k][0] + ' 핀 ' + (p.k === 'num' ? gdLabel(c.pins, GD.sel) + '번' : '');
++      if ($('#gdK').value !== p.k) $('#gdK').value = p.k;
++      if (document.activeElement !== $('#gdTitle')) $('#gdTitle').value = p.title;
++      if (document.activeElement !== $('#gdTip')) $('#gdTip').value = p.tip;
++      $('#gdImgBox').innerHTML = p.img ? '<img src="' + esc(p.img) + '" alt="현장 사진">' : '사진 없음';
++    }
++    $('#gdCnt').textContent = '핀 ' + c.pins.length + '개 · 선 ' + c.lines.length + '개';
++    $('#gdPins').innerHTML = c.pins.map((x, i) => '<div class="gd-row' + (i === GD.sel ? ' on' : '') + '" data-i="' + i + '"><span class="rp-n" style="background:' + GD_KIND[x.k][1] + '">' + gdLabel(c.pins, i) + '</span><span>' + (esc(x.title) || '<span class="sub">(제목 없음)</span>') + (x.tip ? '<br><small class="sub">' + esc(x.tip.slice(0, 40)) + (x.tip.length > 40 ? '…' : '') + '</small>' : '') + '</span><span><button class="btn ghost sm" data-up="' + i + '" aria-label="위로"' + (i ? '' : ' disabled') + '>▲</button> <button class="btn ghost sm" data-dn="' + i + '" aria-label="아래로"' + (i < c.pins.length - 1 ? '' : ' disabled') + '>▼</button></span></div>').join('');
++    // 지도
++    const nm = RPL.tab === 'guide' ? rzMap() : null; if (!nm) return;
++    if (!RPL.gdev) { RPL.gdev = true; nm.Event.addListener(RPL.map, 'click', (e) => { const q = e.coord || e.latlng; if (!q || RPL.tab !== 'guide') return; gdClick({ lat: typeof q.lat === 'function' ? q.lat() : q.y, lng: typeof q.lng === 'function' ? q.lng() : q.x }); }); }
++    gdClearMap();
++    c.lines.forEach((l, li) => {
++      if (l.length < 2) { if (l.length) GD.objs.push(new nm.Marker({ map: RPL.map, position: rzLL(l[0]), icon: { content: '<div class="rp-dot"></div>', anchor: new nm.Point(0, 0) } })); return; }
++      const pl = new nm.Polyline({ map: RPL.map, path: l.map(rzLL), strokeColor: '#1b64da', strokeWeight: 6, strokeOpacity: 0.85, strokeLineJoin: 'round', strokeLineCap: 'round', clickable: true });
++      nm.Event.addListener(pl, 'click', () => { if (GD.tool !== 'erase') return; gdEndLine(); c.lines.splice(li, 1); gdTouch(); gdPaint(); });
++      GD.objs.push(pl);
++    });
++    c.pins.forEach((x, i) => {
++      const mk = new nm.Marker({ map: RPL.map, position: rzLL(x), draggable: true, title: x.title || GD_KIND[x.k][0], zIndex: i === GD.sel ? 200 : 100, icon: { content: '<div class="gd-pin' + (i === GD.sel ? ' on' : '') + '" style="background:' + GD_KIND[x.k][1] + '">' + gdLabel(c.pins, i) + '</div>', anchor: new nm.Point(0, 0) } });
++      nm.Event.addListener(mk, 'click', () => { if (GD.tool === 'erase') { c.pins.splice(i, 1); GD.sel = -1; gdTouch(); } else GD.sel = i; gdPaint(); });
++      nm.Event.addListener(mk, 'dragend', () => { const q = mk.getPosition(); x.lat = q.lat(); x.lng = q.lng(); gdTouch(); });
++      GD.objs.push(mk);
++    });
++  }
++  function gdFitView() {
++    const c = GD.cur, nm = RPL.tab === 'guide' ? rzMap() : null; if (!nm || !c) return;
++    const all = c.pins.concat(c.lines.flat()); if (!all.length) return;
++    const b = new nm.LatLngBounds(rzLL(all[0]), rzLL(all[0])); all.forEach((q) => b.extend(rzLL(q))); RPL.map.fitBounds(b, { top: 40, right: 40, bottom: 40, left: 40 });
++  }
++  // 탭: 가이드 편집 ↔ 구역 노선 자동 (지도는 하나를 같이 씀 — 다른 쪽에서 그린 것은 치움)
++  function gdTab(t) {
++    RPL.tab = t; const g = t === 'guide';
++    $$('#gdTabs [data-gt]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.gt === t));
++    $('#gdBars').classList.toggle('hidden', !g); $('#gdPanel').classList.toggle('hidden', !g);
++    $('#rpAutoBars').classList.toggle('hidden', g); $('#rpAutoPanel').classList.toggle('hidden', g);
++    $('#rpNote').textContent = g ? '지도에 선과 핀을 놓고 [저장]하세요. 「기사앱에 보이기」를 켠 가이드만 기사앱에 나와요.' : '구역 노선은 네이버 길찾기(자동차)로 그려요. 주소로 짠 순서는 직선거리 참고용이에요.';
++    rzHint('');
++    if (g) { if (RPL.zmode) rzMode(RPL.zmode); rzClearRoute(); RPL.zobjs.forEach((o) => o.setMap(null)); RPL.zobjs = []; RPL.objs.forEach((o) => o.setMap(null)); RPL.objs = []; gdOpen(); gdPaint(); gdFitView(); }
++    else { if (GD.tool) gdTool(GD.tool); gdClearMap(); rzOver(); rzFitView(); }
++    requestAnimationFrame(rpFit);
++  }
++  $('#gdTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-gt]'); if (b) gdTab(b.dataset.gt); });
++  $('#gdTools').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (!b) return; if (!rzMap()) return rzHint('네이버 지도를 불러오지 못했어요.'); gdTool(b.dataset.tool); });
++  $('#gdUndo').addEventListener('click', () => { const c = GD.cur, li = GD.drawing >= 0 ? GD.drawing : c.lines.length - 1, l = c.lines[li]; if (!l) return; l.pop(); if (!l.length) { c.lines.splice(li, 1); GD.drawing = -1; } gdTouch(); gdPaint(); });
++  $('#gdName').addEventListener('input', () => { GD.cur.name = $('#gdName').value; gdTouch(); });
++  $('#gdPub').addEventListener('change', () => { GD.cur.pub = $('#gdPub').checked; gdTouch(); });
++  const gdLeaveOk = () => !GD.dirty || window.confirm('저장하지 않은 변경이 있어요. 버리고 넘어갈까요?');
++  $('#gdSel').addEventListener('change', () => { const v = $('#gdSel').value; if (!gdLeaveOk()) { $('#gdSel').value = GD.cur.id || ''; return; } gdLoad((GD.list || []).find((g) => g.id === v) || null); });
++  $('#gdNew').addEventListener('click', () => { if (!gdLeaveOk()) return; $('#gdSel').value = ''; gdLoad(null); });
++  $('#gdSave').addEventListener('click', () => {
++    const c = GD.cur; gdEndLine();
++    if (!c.name.trim()) { $('#gdName').focus(); return rzHint('가이드 이름을 넣어 주세요.'); }
++    $('#gdSave').disabled = true;
++    call('adm_gdSave', store.get(), { id: c.id, name: c.name, pub: c.pub, lines: c.lines.map((l) => l.map((q) => [q.lat, q.lng])), pins: c.pins }).then((r) => {
++      $('#gdSave').disabled = false;
++      if (!r || !r.ok) return rzHint((r && r.msg) || '저장하지 못했습니다.');
++      GD.list = r.list; c.id = r.id; GD.dirty = false; $('#gdSave').textContent = '저장'; gdSelFill(r.id); gdPaint(); rzHint('');
++      toast(c.pub ? '저장했어요. 기사앱에 보입니다.' : '저장했어요. (기사앱에는 아직 안 보임)');
++    }).catch(() => { $('#gdSave').disabled = false; rzHint('저장하지 못했습니다.'); });
++  });
++  $('#gdDel').addEventListener('click', () => {
++    const c = GD.cur; if (!c.id) return rzHint('저장된 가이드를 고른 뒤 눌러 주세요.');
++    if (!window.confirm('「' + c.name + '」 가이드를 지울까요? 기사앱에서도 없어집니다.')) return;
++    call('adm_gdDel', store.get(), c.id).then((r) => { if (!r || !r.ok) return rzHint((r && r.msg) || '지우지 못했습니다.'); GD.list = r.list; gdSelFill(''); gdLoad(null); toast('가이드를 지웠어요.'); }).catch(() => {});
++  });
++  $('#gdGo').addEventListener('click', () => {
++    const q = $('#gdAddr').value.trim(), nm = rzMap(); if (!q) return; if (!nm) return rzHint('네이버 지도를 불러오지 못했어요.');
++    call('adm_rtGeocode', store.get(), [q]).then((r) => { const h = r && r.rows && r.rows[0]; if (!h || !h.ok) return rzHint((h && h.err) || (r && r.msg) || '주소를 찾지 못했어요.'); RPL.map.setCenter(new nm.LatLng(h.lat, h.lng)); if (RPL.map.setZoom) RPL.map.setZoom(17); rzHint(''); }).catch(() => rzHint('주소를 찾지 못했어요.'));
++  });
++  $('#gdAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#gdGo').click(); });
++  const gdPin = () => GD.cur && GD.cur.pins[GD.sel];
++  $('#gdK').addEventListener('change', () => { const p = gdPin(); if (!p) return; p.k = $('#gdK').value; gdTouch(); gdPaint(); });
++  $('#gdTitle').addEventListener('input', () => { const p = gdPin(); if (!p) return; p.title = $('#gdTitle').value; gdTouch(); });
++  $('#gdTitle').addEventListener('change', gdPaint);
++  $('#gdTip').addEventListener('input', () => { const p = gdPin(); if (!p) return; p.tip = $('#gdTip').value; gdTouch(); });
++  $('#gdTip').addEventListener('change', gdPaint);
++  $('#gdPinDel').addEventListener('click', () => { if (!gdPin()) return; GD.cur.pins.splice(GD.sel, 1); GD.sel = -1; gdTouch(); gdPaint(); });
++  $('#gdPins').addEventListener('click', (e) => {
++    const c = GD.cur, up = e.target.closest('[data-up]'), dn = e.target.closest('[data-dn]'), row = e.target.closest('[data-i]');
++    if (up || dn) { const i = +(up || dn).dataset[up ? 'up' : 'dn'], j = up ? i - 1 : i + 1; if (j < 0 || j >= c.pins.length) return; const t = c.pins[i]; c.pins[i] = c.pins[j]; c.pins[j] = t; GD.sel = j; gdTouch(); gdPaint(); return; }
++    if (row) { GD.sel = +row.dataset.i; gdPaint(); const nm = rzMap(), p = gdPin(); if (nm && p && RPL.map.panTo) RPL.map.panTo(rzLL(p)); }
++  });
++  $('#gdImgAdd').addEventListener('click', () => $('#gdFile').click());
++  $('#gdImgDel').addEventListener('click', () => { const p = gdPin(); if (!p || !p.img) return; p.img = ''; gdTouch(); gdPaint(); });
++  $('#gdFile').addEventListener('change', async () => {
++    const f = $('#gdFile').files[0], p = gdPin(); $('#gdFile').value = ''; if (!f || !p) return;
++    rzHint('사진 올리는 중…');
++    try {
++      const sm = await mfShrink(f, 1600, 0.85), blob = sm || f, mime = sm ? 'image/jpeg' : f.type;
++      const r = await call('adm_gdImgStart', store.get(), { mime: mime, size: blob.size }); if (!r || !r.ok) throw new Error(r ? r.msg : '실패');
++      await mfPut(r.up, blob, mime); p.img = r.url; gdTouch(); gdPaint(); rzHint('사진을 넣었어요. [저장]을 눌러야 반영돼요.');
++    } catch (x) { rzHint('사진을 넣지 못했습니다: ' + (x.message || x)); }
++  });
++  window.GD = GD; // 자동 시험용
+   $('#rpGo').addEventListener('click', rpRun);
+   $('#rpWho').addEventListener('change', () => { if (RPL.groups.length) rpRun(); });
+   $('#rpCopy').addEventListener('click', () => {
+diff --git a/src/Guide.gs b/src/Guide.gs
+new file mode 100644
+index 0000000..7941818
+--- /dev/null
++++ b/src/Guide.gs
+@@ -0,0 +1,78 @@
++/**
++ * (S830) 배송 가이드 — 관리자가 네이버 지도 위에 노선 선 · 번호 핀 · 주차 · 주의 · 메모 핀을 놓고, 기사앱에서 그대로 봄
++ *  - 저장: 스크립트 속성 GD_LIST (JSON · 가이드 30개 · 가이드마다 선 10개 · 핀 80개까지)
++ *  - 핀 사진: 공개 저장소(cafeimg 버킷 · cafe/gd…) — 길 · 주차 자리 사진이라 주소를 아는 사람은 볼 수 있음
++ *  - 기사앱에는 「기사앱에 보이기」를 켠 가이드만 감
++ */
++const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_LINE_MAX = 10, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'];
++const GD_IMG = /^https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/public\/cafeimg\/cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/;
++function gdAll_() { try { const a = JSON.parse(props_()[GD_LIST] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
++function gdPut_(L) {
++  const t = JSON.stringify(L);
++  if (t.length > 400000) fail_('가이드 자료가 너무 큽니다. 안 쓰는 가이드를 지워 주세요.');
++  PropertiesService.getScriptProperties().setProperty(GD_LIST, t); _props = null;
++}
++function gdClean_(g) {
++  const name = str_(g && g.name).slice(0, 40);
++  if (!name) fail_('가이드 이름을 넣어 주세요.');
++  const lines = (Array.isArray(g.lines) ? g.lines : []).filter(function (l) { return Array.isArray(l) && l.length >= 2; });
++  if (lines.length > GD_LINE_MAX) fail_('선은 ' + GD_LINE_MAX + '개까지 그릴 수 있습니다.');
++  const pins = Array.isArray(g.pins) ? g.pins : [];
++  if (pins.length > GD_PIN_MAX) fail_('핀은 ' + GD_PIN_MAX + '개까지 놓을 수 있습니다.');
++  return {
++    name: name, pub: g.pub === true,
++    lines: lines.map(function (l) { if (l.length > GD_PT_MAX) fail_('선 하나는 점 ' + GD_PT_MAX + '개까지입니다.'); return l.map(rtLL_); }),
++    pins: pins.map(function (p) {
++      const k = str_(p && p.k), ll = rtLL_([p && p.lat, p && p.lng]), img = str_(p && p.img);
++      if (GD_KINDS.indexOf(k) < 0) fail_('핀 종류가 이상합니다.');
++      if (img && !GD_IMG.test(img)) fail_('핀 사진 주소가 이상합니다. 사진을 다시 올려 주세요.');
++      return { k: k, lat: ll[0], lng: ll[1], title: str_(p.title).slice(0, 40), tip: str_(p.tip).slice(0, 400), img: img };
++    })
++  };
++}
++
++/** 관리자: 가이드 모두 */
++function adm_gdList(token) { return run_(function () { requireAdmin_(token); return { ok: true, list: gdAll_() }; }); }
++/** 관리자: 가이드 저장 (id 가 없으면 새로) */
++function adm_gdSave(token, g) {
++  return run_(function () {
++    requireAdmin_(token);
++    const c = gdClean_(g || {}), L = gdAll_(), id = str_(g.id);
++    let i = id ? L.findIndex(function (x) { return x.id === id; }) : -1;
++    if (id && i < 0) fail_('그 가이드가 없습니다. 새로 고친 뒤 다시 해 주세요.');
++    if (i < 0) { if (L.length >= GD_MAX) fail_('가이드는 ' + GD_MAX + '개까지 만들 수 있습니다.'); c.id = 'G' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); L.push(c); i = L.length - 1; }
++    else { c.id = id; L[i] = c; }
++    c.at = Date.now();
++    gdPut_(L);
++    return { ok: true, id: c.id, list: L };
++  });
++}
++function adm_gdDel(token, id) {
++  return run_(function () {
++    requireAdmin_(token);
++    const L = gdAll_(), K = L.filter(function (x) { return x.id !== str_(id); });
++    if (K.length === L.length) fail_('그 가이드가 없습니다.');
++    gdPut_(K);
++    return { ok: true, list: K };
++  });
++}
++/** 관리자: 핀 사진 올릴 곳 받기 (공개 저장소 cafe/gd…) → { up, url } */
++function adm_gdImgStart(token, f) {
++  return run_(function () {
++    requireAdmin_(token);
++    const mime = str_(f && f.mime).toLowerCase(), size = Number(f && f.size) || 0, ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mime];
++    if (!ext) fail_('사진(jpg · png · webp)만 넣을 수 있습니다.');
++    if (size <= 0 || size > 10 * 1048576) fail_('사진은 10MB까지입니다.');
++    const path = 'cafe/gd' + Utilities.getUuid().replace(/-/g, '').slice(0, 18) + '.' + ext;
++    const r = UrlFetchApp.sbStore('signUpPub', { paths: [path] }) || {};
++    if (r.err || !r.urls || !r.urls[0] || !(r.pub || [])[0]) fail_('사진 올릴 곳을 받지 못했습니다. ' + str_(r.err).slice(0, 80));
++    return { ok: true, up: r.urls[0], url: r.pub[0] };
++  });
++}
++/** 기사앱: 보이게 해 둔 가이드 · 지도 띄울 Client ID */
++function api_gdList(token) {
++  return run_(function () {
++    pmUser_(token);
++    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, lines: g.lines, pins: g.pins }; }) };
++  });
++}
+diff --git a/src/Index.html b/src/Index.html
+index 313fa7a..def293a 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -910,6 +910,20 @@
+   .eo-it .eo-st { font-size: 12.5px; color: var(--sub); }
+   .eo-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .eo-add button { height: 56px; line-height: 1.35; font: inherit; font-size: 13.5px; font-weight: 700; border: 1.5px dashed #c9d2dc; background: #fafbfc; border-radius: 10px; color: #4e5968; cursor: pointer; }
+   .eo-hint { font-size: 12.5px; color: var(--sub); text-align: center; margin-top: 8px; }
++  /* (S830) 배송 가이드 */
++  #dgSel { width: 100%; min-height: 46px; font-size: 16px; border-radius: 10px; margin-bottom: 10px; }
++  #dgMap { height: 46vh; min-height: 260px; border-radius: 14px; overflow: hidden; background: #e3e8ee; margin-bottom: 10px; }
++  .dg-pin { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 15px; color: #fff; font: 800 14px/1 sans-serif; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); transform: translate(-50%,-50%); }
++  .dg-pin.on { outline: 3px solid #191f28; outline-offset: 2px; }
++  .dg-card { background: #fff; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
++  .dg-hd { display: flex; align-items: center; gap: 10px; } .dg-hd b { font-size: 18px; }
++  .dg-n { flex: none; display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 16px; color: #fff; font-weight: 800; }
++  .dg-chip { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; }
++  .dg-tip { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-line; }
++  .dg-card img { width: 100%; border-radius: 10px; display: block; }
++  .dg-nav { display: flex; gap: 8px; } .dg-nav .btn { flex: 1; }
++  .dg-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; text-align: left; background: #fff; border: 0; border-radius: 12px; padding: 12px; margin-bottom: 6px; font: inherit; color: var(--ink); cursor: pointer; }
++  .dg-row.on { box-shadow: inset 0 0 0 2px var(--brand); } .dg-row small { color: var(--sub); }
+   .eo-none { text-align: center; color: var(--sub); padding: 24px 8px; line-height: 1.6; }
+   /* (S666) 업무 마감 보고 눈에 띄게 */
+   .eodban { background: linear-gradient(135deg, #1b64da, #3b82f6); border: 0; box-shadow: 0 8px 22px rgba(27, 100, 218, .35); padding: 16px 16px; position: relative; overflow: hidden; }
+@@ -1209,6 +1223,7 @@
+       <button class="tile" id="mSettle" type="button"><i class="ti hc-o"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/></svg></i><b>정산서 보기</b><span>월별 정산서·계산서 →</span></button>
+       <button class="tile" id="mPm" type="button"><i class="ti hc-g"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/><path d="M12 6l-3.293 3.293a1 1 0 0 0 0 1.414l.543 .543c.69 .69 1.81 .69 2.5 0l1 -1a3.182 3.182 0 0 1 4.5 0l2.25 2.25"/><path d="M12.5 15.5l2 2"/><path d="M15 13l2 2"/></svg></i><b>품앗이</b><span>일감 주기·받기 →</span><em class="tbdg hidden" id="mPmBdg"></em></button>
+       <button class="tile" id="mMy" type="button"><i class="ti hc-p"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></i><b>마이페이지</b><span>내 품앗이·내 정보 →</span><em class="tbdg hidden" id="mMyBdg"></em></button>
++      <button class="tile wide hidden" id="mGuide" type="button"><i class="ti hc-b"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></i><b>배송 가이드</b><span>노선별 순서 · 주차 · 주의할 곳 →</span></button><!-- (S830) 보이게 해 둔 가이드가 있을 때만 -->
+       <button class="tile wide hidden" id="mMemo" type="button"><i class="ti hc-s"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></i><b>러너 업무스케줄</b><span>관리자·운영자·대표 전용 · 날짜별 업무 메모 →</span></button>
+       <div class="tile wide bdtile hidden" id="mBoard" role="button" tabindex="0"><b><i class="ti hc-s"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></i>자유게시판</b><span class="sub2">기사님끼리 정보·질문·나눔 →</span><div id="bdCard" class="bdrecent hidden"></div></div>
+     </div>
+@@ -1231,6 +1246,14 @@
+     <div class="topbar"><button class="back" id="eoBack" aria-label="뒤로">←</button><h2 id="eoTitle">업무 마감 보고</h2></div>
+     <div id="eoBody"><div class="eo-none">불러오는 중…</div></div>
+   </section>
++  <!-- ───────────── (S830) 배송 가이드 ───────────── -->
++  <section id="v-guide" class="view">
++    <div class="topbar"><button class="back" id="dgBack" aria-label="뒤로">←</button><h2>배송 가이드</h2></div>
++    <select id="dgSel" class="hidden" aria-label="가이드 고르기"></select>
++    <div id="dgMap" class="hidden"></div>
++    <div id="dgCard"></div>
++    <div id="dgList"></div>
++  </section>
+   <!-- ───────────── 공지사항 ───────────── -->
+   <section id="v-notice" class="view">
+     <div class="topbar"><button class="back" id="ntBack" aria-label="뒤로">←</button><h2>공지사항</h2>
+@@ -1991,7 +2014,7 @@
+     curView = name;
+     syncBack();
+     if (!BASE_VIEWS.includes(name) || name === 'home') ssSet('runner.view', name);
+-    try { htSync(); if (name === 'home') setTimeout(() => { try { hmLoad(); } catch (e) { /* 무시 */ } try { hmAble(); } catch (e) { /* (S691) */ } }, 0); } catch (e) { /* (S634) 첫 화면 꾸밈은 없어도 됨 */ } // (S636) 새로고침 때는 첫 화면이 이 코드가 준비되기 전에 그려짐 → 한 박자 뒤에 불러옴
++    try { htSync(); if (name === 'home') setTimeout(() => { try { hmLoad(); } catch (e) { /* 무시 */ } try { gdvPeek(); } catch (e) { /* (S830) */ } try { hmAble(); } catch (e) { /* (S691) */ } }, 0); } catch (e) { /* (S634) 첫 화면 꾸밈은 없어도 됨 */ } // (S636) 새로고침 때는 첫 화면이 이 코드가 준비되기 전에 그려짐 → 한 박자 뒤에 불러옴
+   }
+   // 새로고침해도 보던 화면 그대로 (이 창·앱을 닫으면 잊음)
+   function ssSet(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
+@@ -2007,6 +2030,7 @@
+       mypage: () => openMyPage(), myinfo: () => { openMyPage(); show('myinfo'); }, docs: () => openDocs(), docup: () => openDocs(), myedit: () => { openMyPage(); openMyEdit(); }, pmalerts: () => openPmAlerts(), settle: () => openSettle(), eod: () => openEod(), memo: () => openMemo(), ntadm: () => openNtAdm(), ntedit: () => openNtAdm(),
+       pmmine: () => { if (ssGet('runner.pmCk') === '1') return openPmCheck(ssGet('runner.pmKind') || 'posted'); pmMineKind = ssGet('runner.pmKind') || 'posted'; show('pmmine'); loadPmMine(); } // (S233) 품앗이 확인으로 보던 화면은 다시 열려도 그 모양으로
+     }[v];
++    if (v === 'guide') { try { openGuide(); return true; } catch (e) { return false; } } // (S830)
+     if (!open) return false;
+     try { open(); return true; } catch (e) { return false; }
+   }
+@@ -3607,6 +3631,72 @@
+     }).catch(() => { EO.busy = false; btn.disabled = false; btn.textContent = t0; toast('인터넷 연결을 확인해 주세요. 입력한 내용은 그대로 있어요.'); });
+   }
+   $('#eodBan').addEventListener('click', () => openEod());
++
++  // ───── (S830) 배송 가이드: 관리자가 보이게 해 둔 가이드를 지도(네이버) + 핀 카드로 ─────
++  const GDV = { list: null, busy: false, gi: 0, pi: 0, map: null, objs: [], mapId: '', mapTry: false };
++  const GDV_KIND = { num: ['번호', '#1b64da'], park: ['주차', '#0b7a45'], warn: ['주의', '#d93025'], memo: ['메모', '#b25400'] };
++  const gdvLabel = (pins, i) => { const p = pins[i]; return p.k === 'num' ? String(pins.slice(0, i + 1).filter((x) => x.k === 'num').length) : p.k === 'park' ? 'P' : p.k === 'warn' ? '!' : 'M'; };
++  function gdvPeek(force) {
++    const token = store.get(TOKEN); if (!token || GDV.busy || (GDV.list && !force)) return Promise.resolve();
++    GDV.busy = true;
++    return api('api_gdList', token).then((r) => {
++      GDV.busy = false; if (store.get(TOKEN) !== token || !r || !r.ok) return;
++      GDV.list = r.list || []; GDV.mapId = r.mapId || '';
++      const t = document.getElementById('mGuide'); if (t) t.classList.toggle('hidden', !GDV.list.length);
++    }).catch(() => { GDV.busy = false; });
++  }
++  function gdvLoadMap() {
++    if (GDV.mapTry || !GDV.mapId) return; GDV.mapTry = true;
++    if (window.naver && window.naver.maps) return gdvDraw(true);
++    const sc = document.createElement('script');
++    sc.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' + encodeURIComponent(GDV.mapId);
++    sc.onload = () => gdvDraw(true);
++    document.head.appendChild(sc);
++  }
++  function gdvDraw(fit) {
++    const g = (GDV.list || [])[GDV.gi], nm = window.naver && window.naver.maps, box = document.getElementById('dgMap');
++    if (!g || !nm || !box) return;
++    box.classList.remove('hidden');
++    const LL = (q) => new nm.LatLng(q.lat !== undefined ? q.lat : q[0], q.lng !== undefined ? q.lng : q[1]);
++    const all = g.pins.concat(g.lines.reduce((a, l) => a.concat(l), []));
++    if (!GDV.map) GDV.map = new nm.Map(box, { zoom: 16, center: all.length ? LL(all[0]) : new nm.LatLng(37.5665, 126.978), zoomControl: false });
++    GDV.objs.forEach((o) => o.setMap(null)); GDV.objs = [];
++    g.lines.forEach((l) => GDV.objs.push(new nm.Polyline({ map: GDV.map, path: l.map(LL), strokeColor: '#1b64da', strokeWeight: 6, strokeOpacity: 0.85, strokeLineJoin: 'round', strokeLineCap: 'round' })));
++    g.pins.forEach((x, i) => {
++      const mk = new nm.Marker({ map: GDV.map, position: LL(x), zIndex: i === GDV.pi ? 200 : 100, icon: { content: '<div class="dg-pin' + (i === GDV.pi ? ' on' : '') + '" style="background:' + GDV_KIND[x.k][1] + '">' + gdvLabel(g.pins, i) + '</div>', anchor: new nm.Point(0, 0) } });
++      nm.Event.addListener(mk, 'click', () => gdvPick(i, false));
++      GDV.objs.push(mk);
++    });
++    if (fit && all.length) { const b = new nm.LatLngBounds(LL(all[0]), LL(all[0])); all.forEach((q) => b.extend(LL(q))); GDV.map.fitBounds(b, { top: 30, right: 30, bottom: 30, left: 30 }); }
++  }
++  function gdvPick(i, pan) {
++    GDV.pi = i; gdvPaint(); gdvDraw(false);
++    const g = GDV.list[GDV.gi], p = g && g.pins[i], nm = window.naver && window.naver.maps;
++    if (pan && p && nm && GDV.map && GDV.map.panTo) GDV.map.panTo(new nm.LatLng(p.lat, p.lng));
++  }
++  function gdvPaint() {
++    const g = (GDV.list || [])[GDV.gi], card = document.getElementById('dgCard'), list = document.getElementById('dgList'), sel = document.getElementById('dgSel');
++    if (!g) { card.innerHTML = '<div class="eo-none">' + (GDV.list ? '아직 올라온 배송 가이드가 없습니다.' : '불러오는 중…') + '</div>'; list.innerHTML = ''; sel.classList.add('hidden'); document.getElementById('dgMap').classList.add('hidden'); return; }
++    sel.classList.toggle('hidden', GDV.list.length < 2);
++    sel.innerHTML = GDV.list.map((x, i) => '<option value="' + i + '"' + (i === GDV.gi ? ' selected' : '') + '>' + escH(x.name) + '</option>').join('');
++    const p = g.pins[GDV.pi], n = g.pins.length;
++    card.innerHTML = !p ? '<div class="dg-card"><div class="dg-hd"><b>' + escH(g.name) + '</b></div><p class="dg-tip">지도의 파란 선이 도는 길이에요.</p></div>' :
++      '<div class="dg-card"><div class="dg-hd"><span class="dg-n" style="background:' + GDV_KIND[p.k][1] + '">' + gdvLabel(g.pins, GDV.pi) + '</span><b>' + (escH(p.title) || GDV_KIND[p.k][0]) + '</b></div>' +
++      '<div><span class="dg-chip" style="background:' + GDV_KIND[p.k][1] + '1a;color:' + GDV_KIND[p.k][1] + '">' + GDV_KIND[p.k][0] + '</span></div>' +
++      (p.tip ? '<p class="dg-tip">' + escH(p.tip) + '</p>' : '') + (p.img ? '<img src="' + escH(p.img) + '" alt="현장 사진" loading="lazy">' : '') +
++      (n > 1 ? '<div class="dg-nav"><button type="button" class="btn ghost" id="dgPrev"' + (GDV.pi ? '' : ' disabled') + '>◀ 이전</button><button type="button" class="btn" id="dgNext"' + (GDV.pi < n - 1 ? '' : ' disabled') + '>다음 ▶</button></div>' : '') + '</div>';
++    list.innerHTML = g.pins.map((x, i) => '<button type="button" class="dg-row' + (i === GDV.pi ? ' on' : '') + '" data-dgi="' + i + '"><span class="dg-n" style="background:' + GDV_KIND[x.k][1] + '">' + gdvLabel(g.pins, i) + '</span><span><b>' + (escH(x.title) || GDV_KIND[x.k][0]) + '</b>' + (x.tip ? '<br><small>' + escH(x.tip.slice(0, 44)) + (x.tip.length > 44 ? '…' : '') + '</small>' : '') + '</span></button>').join('');
++  }
++  function openGuide() {
++    show('guide'); gdvPaint();
++    gdvPeek(true).then(() => { if (GDV.gi >= (GDV.list || []).length) GDV.gi = 0; const g = (GDV.list || [])[GDV.gi]; if (g && GDV.pi >= g.pins.length) GDV.pi = 0; gdvPaint(); if (window.naver && window.naver.maps) gdvDraw(true); else gdvLoadMap(); });
++  }
++  document.getElementById('mGuide').addEventListener('click', openGuide);
++  document.getElementById('dgBack').addEventListener('click', () => show('home'));
++  document.getElementById('dgSel').addEventListener('change', (e) => { GDV.gi = +e.target.value || 0; GDV.pi = 0; gdvPaint(); gdvDraw(true); });
++  document.getElementById('dgCard').addEventListener('click', (e) => { if (e.target.closest('#dgPrev')) gdvPick(GDV.pi - 1, true); else if (e.target.closest('#dgNext')) gdvPick(GDV.pi + 1, true); });
++  document.getElementById('dgList').addEventListener('click', (e) => { const b = e.target.closest('[data-dgi]'); if (!b) return; gdvPick(+b.dataset.dgi, true); window.scrollTo(0, 0); });
++  window.GDV = GDV; // 자동 시험용
+   $('#eoBack').addEventListener('click', () => { let u = null; try { u = JSON.parse(store.get(USER) || 'null'); } catch (e) { /* 없음 */ } goHome(u); });
+   window.eodReset = () => { EO.r = null; EO.items = []; EO.seq++; const b = document.getElementById('eodBan'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } };
+   function loadPeakHome() {

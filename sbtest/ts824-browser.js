@@ -29,6 +29,7 @@ const PT = { 출발: [37.5265, 126.8650], 701: [37.5305, 126.8745], 702: [37.529
   ok(await p.$('.nav a[data-view="rtplan"]') !== null, '1 운영 메뉴에 「배송순서」');
   await p.evaluate(() => document.querySelector('.nav a[data-view="rtplan"]').click());
   await p.waitForSelector('#view-rtplan:not(.hidden)', { timeout: 10000 }); await p.waitForTimeout(800);
+  await p.click('#gdTabs [data-gt="auto"]'); await p.waitForTimeout(300); // (S830) 예전 기능은 「구역 노선 자동」 탭에
   ok(/연결됨/.test(await p.textContent('#rpKey')), '2 「네이버 지도 연결됨」 표시');
   const lines = ['서울 양천구 목동동로 출발 주차장'].concat(['701', '702', '703', '712', '713', '715', '721', '723', '730'].map((n) => n + '동 | 서울 양천구 목동서로 ' + n)).concat(['999동 | 없는 주소']);
   await p.fill('#rpIn', lines.join('\n'));

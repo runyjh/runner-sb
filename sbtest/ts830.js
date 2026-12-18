@@ -1,0 +1,54 @@
+// S830 배송 가이드 — 서버: 저장 · 고치기 · 지우기 · 기사앱에는 보이게 한 것만 · 사진 주소 · 한도 / 기사앱 보안 설정(네이버 지도)
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const W = process.argv[2] || '/home/claude/w51';
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const P = { NMAP_ID: 'cid', NMAP_SECRET: 'sec' }; let drv = true, store = { urls: ['https://x.supabase.co/up?t=1'], pub: ['https://x.supabase.co/storage/v1/object/public/cafeimg/cafe/gdabc123def456.jpg'] }, asked = null;
+const ctx = { JSON, Math, String, Number, Object, Array, Date, isFinite, RegExp,
+  run_: (f) => { try { return f(); } catch (e) { return { ok: false, msg: e.userMsg || e.message }; } },
+  requireAdmin_: (t) => { if (t !== 'adm') throw new Error('로그인이 필요합니다'); return {}; }, fail_: (m) => { throw new Error(m); },
+  pmUser_: (t) => { if (t !== 'drv' || !drv) { const e = new Error('x'); e.userMsg = '로그인이 만료되었습니다.'; throw e; } return { id: 'D1' }; },
+  str_: (v) => String(v == null ? '' : v).trim(), ncRe_: () => {},
+  Utilities: { getUuid: () => '12345678-9abc-def0-1234-56789abcdef0' },
+  PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { P[k] = String(v); } }) },
+  UrlFetchApp: { sbStore: (op, q) => { asked = { op, q }; return store; } } };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(W, 'src/RoutePlan.gs'), 'utf8') + '\n' + fs.readFileSync(path.join(W, 'src/Guide.gs'), 'utf8') + '\n;var _props = null; function props_() { return __P; }', Object.assign(ctx, { __P: P }));
+const call = (fn, ...a) => vm.runInContext(fn + '(' + a.map((x) => JSON.stringify(x)).join(',') + ')', ctx);
+const G = { name: ' 519AB 개포4동 ', pub: false, lines: [[[37.48, 127.045], [37.481, 127.05], [37.476, 127.052]], [[37.48, 127.045]]], pins: [{ k: 'num', lat: 37.48, lng: 127.045, title: '영동빌라 앞', tip: '공터에 세우고 걸어서', img: store.pub[0] }, { k: 'park', lat: 37.479, lng: 127.046, title: '', tip: '', img: '' }] };
+let r = call('adm_gdSave', 'adm', G);
+ok(r.ok && /^G/.test(r.id) && r.list.length === 1 && r.list[0].name === '519AB 개포4동' && r.list[0].lines.length === 1 && r.list[0].pins.length === 2 && r.list[0].pins[0].img === store.pub[0], '1 새 가이드 저장 (이름 다듬기 · 점 하나짜리 선은 버림 · 핀 2개 · 사진 주소)');
+const id = r.id;
+ok(call('api_gdList', 'drv').list.length === 0 && call('api_gdList', 'drv').mapId === 'cid' && !JSON.stringify(call('api_gdList', 'drv')).includes('sec'), '2 「기사앱에 보이기」를 안 켠 가이드는 기사앱에 안 감 · 지도는 Client ID 만');
+r = call('adm_gdSave', 'adm', Object.assign({}, G, { id, pub: true, name: '519AB' }));
+ok(r.ok && r.id === id && r.list.length === 1 && r.list[0].pub === true && r.list[0].name === '519AB', '3 같은 id 로 저장하면 고쳐짐 (새로 안 생김)');
+r = call('api_gdList', 'drv');
+ok(r.ok && r.list.length === 1 && r.list[0].pins[0].tip === '공터에 세우고 걸어서' && r.list[0].pub === undefined, '4 켜면 기사앱에 보임 (이름 · 선 · 핀)');
+ok(call('api_gdList', 'x').ok === false && call('adm_gdList', 'drv').ok === false && call('adm_gdSave', 'drv', G).ok === false && call('adm_gdDel', 'drv', id).ok === false, '5 로그인 안 한 사람 · 기사는 고치기 · 관리자 목록 못 씀');
+const bad = (g, re) => { const x = call('adm_gdSave', 'adm', Object.assign({}, G, g)); return x.ok === false && re.test(x.msg); };
+ok(bad({ name: '' }, /이름/) && bad({ pins: [{ k: 'zzz', lat: 37.48, lng: 127.04 }] }, /종류/) && bad({ pins: [{ k: 'num', lat: 1, lng: 2 }] }, /좌표/) && bad({ pins: [{ k: 'num', lat: 37.48, lng: 127.04, img: 'https://evil.example/a.jpg' }] }, /사진 주소/) && bad({ pins: Array.from({ length: 81 }, () => ({ k: 'num', lat: 37.48, lng: 127.04 })) }, /80개/) && bad({ lines: Array.from({ length: 11 }, () => [[37.48, 127.04], [37.481, 127.04]]) }, /10개/) && bad({ id: 'G없음' }, /없습니다/), '6 이름 없음 · 이상한 종류 · 좌표 · 남의 사진 주소 · 핀 81개 · 선 11개 · 없는 id 는 저장 안 함');
+r = call('adm_gdSave', 'adm', Object.assign({}, G, { pins: [{ k: 'memo', lat: 37.48, lng: 127.04, title: 'ㄱ'.repeat(90), tip: 'ㄴ'.repeat(900) }] }));
+ok(r.ok && r.list.length === 2 && r.list[1].pins[0].title.length === 40 && r.list[1].pins[0].tip.length === 400, '7 제목 40자 · 팁 400자까지');
+r = call('adm_gdImgStart', 'adm', { mime: 'image/jpeg', size: 300000 });
+ok(r.ok && r.up === store.urls[0] && r.url === store.pub[0] && asked.op === 'signUpPub' && /^cafe\/gd[0-9a-f]{18}\.jpg$/.test(asked.q.paths[0]), '8 핀 사진: 공개 저장소 cafe/gd… 에 올릴 주소');
+ok(call('adm_gdImgStart', 'adm', { mime: 'application/pdf', size: 10 }).ok === false && call('adm_gdImgStart', 'adm', { mime: 'image/png', size: 11 * 1048576 }).ok === false && call('adm_gdImgStart', 'drv', { mime: 'image/png', size: 10 }).ok === false, '9 사진 아님 · 10MB 넘음 · 기사는 못 올림');
+r = call('adm_gdDel', 'adm', id);
+ok(r.ok && r.list.length === 1 && call('api_gdList', 'drv').list.length === 0 && call('adm_gdDel', 'adm', id).ok === false, '10 지우면 기사앱에서도 없어짐');
+const S = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+ok(/const PUB_PATH = \/\^cafe\\\//.test(S('index.ts')), '11 서버 공개 저장소 규칙(cafe/…)과 맞음');
+const out = process.env.SB_OUT;
+if (out) {
+  const adm = fs.readFileSync(path.join(out, 'admin/index.html'), 'utf8'), app = fs.readFileSync(path.join(out, 'index.html'), 'utf8'), head = (x) => x.split('</head>')[0], sc = (x) => (head(x).match(/script-src[^;]*/) || [''])[0];
+  ok(/oapi\.map\.naver\.com/.test(sc(app)) && /\*\.pstatic\.net/.test(sc(app)) && /www\.gstatic\.com\/firebasejs/.test(sc(app)) && /t1\.daumcdn\.net/.test(sc(app)), '12 기사앱: 네이버 지도 허용 · 예전 허용(알림 · 주소 검색)은 그대로');
+  ok(/<meta name="referrer" content="origin">/.test(head(app)) && /<meta name="referrer" content="origin">/.test(head(adm)), '13 기사앱도 사이트 주소(origin)만 실어 보냄 → 네이버 지도 인증');
+  ok(/id="v-guide"/.test(app) && /id="mGuide"/.test(app) && /api_gdList/.test(app) && /id="gdTools"/.test(adm), '14 기사앱 「배송 가이드」 화면 · 관리자 편집 도구가 들어감');
+}
+// 이름 겹침: 같은 화면 파일 안에서 같은 이름의 함수 · 값을 두 번 만들면 뒤의 것이 앞의 것을 덮어씀 (S824 의 rpList 가 수행률 리포트의 rpList 를 덮어썼던 일) · 같은 id 두 번도 마찬가지
+['Admin.html', 'Index.html'].forEach((f) => {
+  const t = fs.readFileSync(path.join(W, 'src', f), 'utf8'), cnt = {};
+  (t.match(/^  (?:async )?function \w+\s*\(/gm) || []).concat(t.match(/^  (?:const|let) \w+ = /gm) || []).forEach((x) => { const n = x.replace(/^  (?:async )?(?:function|const|let) /, '').replace(/[\s(=].*$/, ''); cnt[n] = (cnt[n] || 0) + 1; });
+  const dup = Object.keys(cnt).filter((k) => cnt[k] > 1 && /^(rp|rz|gd|dg|GD|RZ|RPL)/.test(k));
+  const ids = {}; (t.match(/\bid="[A-Za-z][\w-]*"/g) || []).forEach((x) => { ids[x] = (ids[x] || 0) + 1; });
+  const dupId = Object.keys(ids).filter((k) => ids[k] > 1 && /id="(gd|dg|rz|mGuide|v-guide)/.test(k));
+  ok(!dup.length && !dupId.length, '15 ' + f + ': 배송 가이드 쪽 이름 · id 가 다른 기능과 겹치지 않음 ' + dup.concat(dupId).join(' '));
+});
+ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpList\b/g) || []).length === 1, '16 수행률 리포트의 rpList 는 하나뿐 (배송순서 쪽은 rpOutList)');
