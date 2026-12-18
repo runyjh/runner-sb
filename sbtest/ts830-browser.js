@@ -29,7 +29,7 @@ const STUB = () => {
   ok(await p.textContent('.nav a[data-view="rtplan"]') === '배송가이드', '1 메뉴 이름 「배송가이드」');
   await p.evaluate(() => document.querySelector('.nav a[data-view="rtplan"]').click());
   await p.waitForSelector('#view-rtplan:not(.hidden)', { timeout: 10000 }); await p.waitForTimeout(900);
-  ok(await p.isVisible('#gdTools') && await p.isHidden('#rzGo') && await p.isHidden('#rpIn') && await p.getAttribute('#gdTabs [data-gt="guide"]', 'aria-pressed') === 'true' && await p.$('#fakeMap') !== null, '2 처음엔 「가이드 편집」 탭 · 지도 · 편집 도구 (예전 자동 노선은 다른 탭)');
+  ok(await p.isVisible('#gdTools') && await p.$('#fakeMap') !== null && await p.$('#gdTabs') === null && await p.$('#rzGo') === null && await p.$('#rpIn') === null && !/구역 노선|주소 찾고 순서/.test(await p.textContent('#view-rtplan')), '2 지도 · 편집 도구만 (S831: 「구역 노선 자동」 · 주소 순서는 없앰)');
   const css = await p.evaluate(() => { const d = document.createElement('div'); d.className = 'rp-grid'; document.body.appendChild(d); const g = getComputedStyle(d).gridTemplateColumns; d.remove(); const st = document.querySelector('#view-rtplan style').textContent; return { loose: /(^|[\s}])\.rp-(grid|bar|n|hd|list)\b[^{]*\{/.test(st.replace(/#view-rtplan [^{]*\{[^}]*\}/g, '')), g }; });
   ok(!css.loose, '3 이 화면의 꾸밈이 다른 화면(정산 리포트의 .rp-grid · .rp-bar)에 새지 않음');
   const A = [37.4790, 127.0500];
@@ -60,10 +60,6 @@ const STUB = () => {
   ok(await p.evaluate(() => window.__on('Marker').length === 2) && /저장 \*/.test(await p.textContent('#gdSave')), '13 지우기 도구: 핀을 누르면 지워짐 (저장 전)');
   await p.evaluate(() => window.__on('Polyline')[0].__l.click());
   ok(await p.evaluate(() => window.__on('Polyline').length === 0), '14 지우기 도구: 선을 누르면 지워짐');
-  await p.click('#gdTabs [data-gt="auto"]'); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => window.__on('Marker').length === 0) && await p.isVisible('#rzGo') && await p.isHidden('#gdTools'), '15 「구역 노선 자동」 탭으로 가면 가이드 핀은 지도에서 치움 · 예전 도구가 나옴');
-  await p.click('#gdTabs [data-gt="guide"]'); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => window.__on('Marker').length === 2), '16 돌아오면 편집하던 그대로');
   await p.selectOption('#gdSel', sv[0].id); await p.waitForTimeout(300);
   ok(await p.evaluate(() => window.__on('Marker').length === 3 && window.__on('Polyline').length === 1 && document.querySelector('#gdName').value === '519AB 개포4동' && document.querySelector('#gdPub').checked), '17 저장된 가이드를 다시 고르면 저장된 내용으로 (안 저장한 변경은 버림)');
   if (process.env.SHOT) await (await p.$('#view-rtplan')).screenshot({ path: process.env.SHOT + '-admin.png' });

@@ -47,30 +47,11 @@ mode = '401'; r = call('adm_rtGeocode', 't', ['새주소 9']);
 ok(r.ok && !r.rows[0].ok && /열쇠가 맞지 않거나/.test(r.rows[0].err), '8 열쇠가 틀리면 알아볼 수 있게');
 r = call('adm_rtGeocode', 't', Array.from({ length: 81 }, (_, i) => '주소 ' + i));
 ok(r.ok === false && /80개/.test(r.msg), '9 한 번에 80개까지');
-// 구역 · 골목 목록 · 네이버 길찾기
-mode = 'ok';
-r = call('adm_rtZoneSave', 't', ' 개포4동 519AB ', [[37.48, 127.045], [37.481, 127.05], [37.476, 127.052]], [37.4801, 127.0451]);
-ok(r.ok && r.zones.length === 1 && r.zones[0].name === '개포4동 519AB' && r.zones[0].poly.length === 3 && r.zones[0].start[0] === 37.4801, '14 구역 저장 (이름 · 모서리 · 출발지)');
-ok(call('adm_rtZoneSave', 't', '', [[37.48, 127.045], [37.481, 127.05], [37.476, 127.052]]).ok === false && call('adm_rtZoneSave', 't', 'x', [[37.48, 127.045], [37.481, 127.05]]).ok === false && call('adm_rtZoneSave', 't', 'x', [[1, 2], [3, 4], [5, 6]]).ok === false, '15 이름 없음 · 모서리 2개 · 이상한 좌표는 저장 안 함');
-ok(call('adm_rtZones', 't').zones.length === 1 && call('adm_rtZoneDel', 't', '개포4동 519AB').zones.length === 0 && call('adm_rtZoneDel', 't', '없음').ok === false, '16 구역 목록 · 지우기');
-let c0 = calls.length; r = call('adm_rtRoads', 't', [37.47, 127.04, 37.485, 127.06]);
-ok(r.ok && r.ways.length === 3 && r.ways[0].o === 0 && r.ways[1].o === 1 && r.ways[2].o === -1 && r.ways[0].g[0][0] === 37.477123, '17 골목 목록: 찻길만 (주차장 통로 · 차량 금지 빼고) · 일방통행 표시 · 좌표 6자리');
-ok(/overpass\.openstreetmap\.fr\/api\/interpreter\?data=/.test(calls[c0].u) && /37\.47,127\.04,37\.485,127\.06/.test(decodeURIComponent(calls[c0].u)) && !calls[c0].h['x-ncp-apigw-api-key'], '18 골목 목록 요청에는 네이버 열쇠를 보내지 않음');
-mode = 'osm1'; c0 = calls.length; r = call('adm_rtRoads', 't', [37.47, 127.04, 37.485, 127.06]);
-ok(r.ok && calls.length === c0 + 3 && /kumi/.test(calls[c0 + 2].u), '19 첫 서버가 고장(200 인데 오류 글) · 둘째가 504 면 셋째 서버로');
-mode = 'osmall'; r = call('adm_rtRoads', 't', [37.47, 127.04, 37.485, 127.06]); ok(r.ok === false && /4곳이 모두/.test(r.msg), '19-2 네 곳 모두 안 되면 알아볼 수 있게');
-ok(call('adm_rtRoads', 't', [37.4, 127.0, 37.5, 127.1]).ok === false, '20 너무 넓은 구역은 거절');
-mode = 'ok'; c0 = calls.length; r = call('adm_rtDrive', 't', [[37.477, 127.05], [37.4775, 127.0505], [37.478, 127.051]]);
-ok(r.ok && r.dist === 1234 && r.dur === 321 && r.path[0][0] === 37.477 && r.path[0][1] === 127.05, '21 네이버 길찾기: 길 위 선(위도, 경도) · 거리 · 시간(초)');
-ok(/map-direction-15\/v1\/driving\?start=127\.05,37\.477&goal=127\.051,37\.478&option=traoptimal&waypoints=127\.0505%2C37\.4775$/.test(calls[c0].u) && calls[c0].h['x-ncp-apigw-api-key'] === 'sec', '22 Directions 15 주소 (경도,위도 순서 · 경유지) · 열쇠 머리글');
-ok(call('adm_rtDrive', 't', [[37.477, 127.05]]).ok === false && call('adm_rtDrive', 't', Array.from({ length: 18 }, () => [37.477, 127.05])).ok === false, '23 한 번에 2~17곳만');
-mode = 'd403'; r = call('adm_rtDrive', 't', [[37.477, 127.05], [37.478, 127.051]]); ok(r.ok === false && /Directions 15/.test(r.msg), '24 Directions 15 를 안 켰으면 알아볼 수 있게');
-mode = 'dnone'; r = call('adm_rtDrive', 't', [[37.477, 127.05], [37.478, 127.051]]); ok(r.ok && r.none && /찾지 못/.test(r.why), '25 길이 없으면 「없음」으로 답함 (화면이 직선으로 이음)');
 // 정적: 서버 열쇠 이름 · 외부 주소 허용 · 관리자 화면 CSP · 기사앱 CSP 그대로
 const S = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
 ok(/'NMAP_ID', 'NMAP_SECRET'/.test(S('index.ts')) && /'NMAP_ID', 'NMAP_SECRET'/.test(S('index.template.ts')), '10 서버 함수가 RUNNER_NMAP_ID · RUNNER_NMAP_SECRET 을 읽음');
 ok(/'maps\.apigw\.ntruss\.com'/.test(S('ext.js')), '11 바깥 연결 허용 목록에 maps.apigw.ntruss.com');
-ok(/'overpass-api\.de', 'overpass\.kumi\.systems', 'overpass\.openstreetmap\.fr', 'overpass\.private\.coffee'/.test(S('ext.js')) && /AbortSignal\.timeout\(12000\)/.test(S('ext.js')), '11-2 골목 목록 서버 4곳 허용 · 12초만 기다림');
+ok(!/overpass/.test(S('ext.js')) && !/adm_rtRoads|adm_rtDrive|adm_rtZone/.test(src), '11-2 (S831) 구역 노선 자동은 없앰: 골목 목록 서버 허용 · 서버 기능 지움');
 const out = process.env.SB_OUT;
 if (out) {
   const adm = fs.readFileSync(path.join(out, 'admin/index.html'), 'utf8'), drv = fs.readFileSync(path.join(out, 'index.html'), 'utf8');

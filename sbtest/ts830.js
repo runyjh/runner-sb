@@ -52,3 +52,5 @@ if (out) {
   ok(!dup.length && !dupId.length, '15 ' + f + ': 배송 가이드 쪽 이름 · id 가 다른 기능과 겹치지 않음 ' + dup.concat(dupId).join(' '));
 });
 ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpList\b/g) || []).length === 1, '16 수행률 리포트의 rpList 는 하나뿐 (배송순서 쪽은 rpOutList)');
+{ const adm = fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8'), gs = fs.readFileSync(path.join(W, 'src/RoutePlan.gs'), 'utf8');
+  ok(!/구역 노선|rzRun|rpRun|adm_rtRoads|adm_rtDrive|adm_rtZone|id="gdTabs"|id="rpIn"/.test(adm) && !/function adm_rt(Roads|Drive|Zone)/.test(gs) && /function adm_rtGeocode/.test(gs) && /function rtLL_/.test(gs), '17 (S831) 「구역 노선 자동」 · 주소 순서 기능은 화면 · 서버에서 모두 없앰 (지도 열쇠 · 주소 찾기 · 좌표 확인은 남김)'); }
