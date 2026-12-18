@@ -22,10 +22,19 @@ try {
   var r1 = mine(); out.after1 = [r1.filter(function (o) { return o.hide !== 'Y'; }).length, r1.filter(function (o) { return !o.m; }).length, fbpWipeQ_().length];
   sw();
   var r2 = mine(); out.after2 = [r2.filter(function (o) { return o.hide !== 'Y'; }).length, r2.filter(function (o) { return !o.m; }).length];
+  // (S812-10) 번호 없는 예전 줄도 나이로 숨긴 뒤 보관을 늘리면 되살아남
+  appSetPut_('stFbpKeep', '3');
+  adm_fbpSave('x', { up: 'upLEG0001', file: 'leg.pdf', rows: [{ date: '2025-01-03', shift: '야간', camp: '시험캠프1', route: 'L9001', n: 1, mh: '', dh: '', m: { data: J[2] }, d: { data: J[3] } }] });
+  var lg = function () { return fbpAll_().filter(function (o) { return o.route === 'L9001'; })[0]; };
+  writeFields_(SH.RFBP, lg()._row, { ups: '' });
+  sw(); sw(); sw(); var l1 = lg(); out.leg1 = [l1.hide, /^legacy/.test(l1.ups)];
+  writeFields_(SH.RFBP, l1._row, { hidAt: '2020-01-01 00:00:00' }); appSetPut_('stFbpKeep', '0'); sw(); sw();
+  var l2 = lg(); out.leg2 = [l2.hide, !!l2.m];
 } catch (e) { out.err = String(e && e.stack || e); }
 JSON.stringify(out);`);
   if (a.err) { ok(false, a.err); return; }
   ok(a.hid === 101, '1 3개월 지난 101줄 숨김 ' + a.hid);
   ok(a.after1[0] === 100 && a.after1[1] === 0 && a.after1[2] === 0, '2 계속 보관으로 바꾸면 100줄 되살리고 101번째 줄 사진은 떼지 않음 ' + JSON.stringify(a.after1));
+  ok(a.leg1[0] === 'Y' && a.leg1[1] && a.leg2[0] === '' && a.leg2[1], '4 번호 없는 예전 줄: 나이로 숨길 때 예전 번호를 붙이고, 보관을 늘리면 사진째 되살림 ' + JSON.stringify([a.leg1, a.leg2]));
   ok(a.after2[0] === 101 && a.after2[1] === 0, '3 다음 정리에서 101번째 줄도 되살림 ' + JSON.stringify(a.after2));
 })();

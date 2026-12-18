@@ -11,7 +11,7 @@ function world(threads, server) {
   const props = {}, sent = [];
   const P = { getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { if (String(v).length > 9000) throw new Error('9KB'); props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } };
   const byId = {}; threads.forEach((t) => t.forEach((m) => { byId[m.id] = m; }));
-  const mk = (m) => ({ getId: () => m.id, getFrom: () => { if (m.fromBoom) throw new Error('from'); return m.from; }, getSubject: () => m.subject, getDate: () => new Date('2026-12-17T09:00:00Z'),
+  const mk = (m) => ({ getId: () => m.id, getFrom: () => { if (m.fromBoom) throw new Error('from'); return m.from; }, getSubject: () => m.subject, getDate: () => new Date(m.at || '2026-12-17T09:00:00Z'),
     getAttachments: () => { if (m.listBoom) throw new Error('list'); return m.atts.map((a) => ({ getName: () => a.name, getSize: () => a.size || 100, getBytes: () => { if (a.boom) throw new Error('boom'); return [1, 2, 3]; } })); } });
   const env = {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
@@ -81,4 +81,13 @@ w10.run(); ok((w10.props.p4q || '').length < 200 && JSON.parse(w10.props['p4m:p:
 const T11 = [[{ id: 'g1', from: FROM, subject: SUBJ, atts: [{ name: 'a.pdf' }] }], [{ id: 'g2', fromBoom: 1, from: FROM, subject: SUBJ, atts: [] }], [{ id: 'g3', from: FROM, subject: SUBJ, atts: [{ name: 'c.pdf' }] }]];
 const w11 = world(T11, () => ({ ok: true })); w11.run();
 ok(w11.sent.map((x) => x.msgId).join() === 'g1,g3' && !w11.props.p4full && w11.props.p4s === '0', '16 대화 하나 오류에도 뒤 메일은 보내고, 날짜 표시 없이 그 페이지부터 다시');
+// 12) (S812-10) 한글 주소여도 목록은 9KB 안 (바이트로 셈) · 대화 안 60일 지난 메일 제외 · 예전 모양 진행 상태 이어받기
+const T12 = []; for (let i = 0; i < 80; i++) T12.push([{ id: '1234567890abcd' + String(i).padStart(2, '0'), from: '가'.repeat(20) + ' <' + '가'.repeat(20) + '@' + 'a'.repeat(22) + '.coupangls.com>', subject: SUBJ, atts: [{ name: 'a.pdf' }] }]);
+const w12 = world(T12, () => ({ ok: false, code: 'FULL', msg: 'f' })); w12.run();
+ok(Buffer.byteLength(w12.props.p4q, 'utf8') <= 7100, '17 한글 보낸 곳이어도 목록은 바이트로 7KB 안 ' + Buffer.byteLength(w12.props.p4q, 'utf8') + 'B · ' + q(w12).length + '통');
+const w13 = world([[{ id: 'old1', at: '2026-09-01T00:00:00Z', from: FROM, subject: SUBJ, atts: [{ name: 'o.pdf' }] }, { id: 'new1', from: FROM, subject: SUBJ, atts: [{ name: 'n.pdf' }] }]], () => ({ ok: true }));
+w13.run(); ok(w13.sent.map((x) => x.msgId).join() === 'new1', '18 같은 대화의 60일 지난 메일은 넣지 않음');
+const w14 = world([[{ id: 'v1', from: FROM, subject: SUBJ, atts: [{ name: 'a.pdf' }, { name: 'b.pdf' }] }]], () => ({ ok: true }));
+w14.props.p4q = JSON.stringify([{ id: 'p:v1', fr: 'a@coupangls.com', d: 'x', g: 0, ok: [0], f: {} }]); w14.props.p4full = '2026-12-18'; w14.run();
+ok(w14.sent.map((x) => x.name).join() === 'b.pdf' && q(w14).length === 0, '19 예전 모양(목록 안 ok)이면 보낸 첨부는 다시 안 보냄');
 

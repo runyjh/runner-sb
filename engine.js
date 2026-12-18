@@ -14931,7 +14931,7 @@ function fbpSweep_() {
   const keep = function (o) { return isOld(o) ? !!open[o.key] : !!claimed[o.key]; };
   // (S812-3) 1단계: 3개월 지난 줄은 먼저 숨기기만 (DB 만 · 파일은 그대로) → 30분 뒤 아래 2단계에서 지움 (그 사이 다시 쓰는 저장과 겹치지 않게 · 숨긴 줄 사진은 20분 안에만 다시 씀)
   const now = nowText_();
-  all.filter(function (o) { return o.hide !== 'Y' && isOld(o) && has(o) && !keep(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: 'Y', hidAt: now }); o.hide = 'Y'; o.hidAt = now; });
+  all.filter(function (o) { return o.hide !== 'Y' && isOld(o) && has(o) && !keep(o); }).slice(0, 100).forEach(function (o) { const w = { hide: 'Y', hidAt: now }; if (!str_(o.ups)) w.ups = fbpLegId_(o.file, o.uploadedAt); writeFields_(SH.RFBP, o._row, w); Object.assign(o, w); }); // (S812-10 · Codex) 번호 없는 예전 줄도 나이로 숨길 때 「예전 업로드」 번호를 붙임 → 관리자가 지운 줄(번호 없음)과 구별돼 보관 기간을 늘리면 되살아남
   // (S813-3 · Codex) 나이로 숨긴 줄(업로드 번호 ups 가 남아 있음 · 관리자가 지운 줄은 ups 가 빔)이 보관 기간을 늘려 이제 오래되지 않았으면 지우지 않고 되살림
   const revive = function (o) { return o.hide === 'Y' && str_(o.ups) && has(o) && !isOld(o); }; // (S812-9 · Codex) 되살릴 줄은 100개 넘어도 아래 2단계에서 빼서 사진을 떼지 않음 (다음 정리에서 되살림)
   all.filter(revive).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: '', hidAt: '' }); o.hide = ''; o.hidAt = ''; });
