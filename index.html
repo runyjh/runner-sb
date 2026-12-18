@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-769d91d1","vat":1797563561380,"upd":"S809 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a5d9256d","vat":1797564485502,"upd":"S809 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5282,7 +5282,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   const FBP = { tok: '', r: null, tab: 'mine', camp: '', q: '', cur: null, list: null, img: {}, busy: 0, files: [], fbusy: 0 };
   const fbpMd = (d) => d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : '';
   function fbpLoad(token) {
-    if (FBP.tok !== token) { FBP.r = null; FBP.img = {}; FBP.tab = 'mine'; FBP._t = 0; FBP.q = ''; } // 다른 기사로 바뀌면 앞 기사 자료를 버림
+    if (FBP.tok !== token) { FBP.r = null; FBP.img = {}; FBP.tab = 'mine'; FBP._t = 0; FBP.q = ''; FBP.files = []; FBP.fseq = (FBP.fseq || 0) + 1; FBP.fbusy = 0; FBP.list = null; FBP.cur = null; if ($('#fbpSheet') && !$('#fbpSheet').classList.contains('hidden')) fbpSheetClose(); if ($('#fbpView')) $('#fbpView').classList.add('hidden'); } // 다른 기사로 바뀌면 앞 기사 자료 · 열린 창 · 고른 사진을 버림 (S809-3)
     FBP.tok = token; fbpPaint();
     api('api_fbpRoutes', token).then((r) => { if (store.get(TOKEN) !== token) return; FBP.r = r && r.ok && r.on ? r : null; fbpPaint(); }).catch(() => { FBP.r = null; fbpPaint(); });
   }
@@ -5325,8 +5325,9 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   function fbpOpenRoute(camp, code) {
     FBP.cur = { camp, code }; FBP.list = null;
     fbpSheetShow('<h3>' + escH(camp + ' ' + code) + ' 미회수 사진</h3><div class="sub" style="padding:12px 2px">불러오는 중…</div>');
-    api('api_fbpList', FBP.tok, camp, code).then((r) => {
-      if (!FBP.cur || FBP.cur.camp !== camp || FBP.cur.code !== code) return;
+    const tok = FBP.tok;
+    api('api_fbpList', tok, camp, code).then((r) => {
+      if (FBP.tok !== tok || !FBP.cur || FBP.cur.camp !== camp || FBP.cur.code !== code) return;
       if (!r || !r.ok || !r.on) { fbpSheetShow('<h3>' + escH(camp + ' ' + code) + '</h3><div class="sub">지금은 볼 수 없어요.</div>'); return; }
       FBP.list = r; fbpRoutePaint();
     }).catch((e) => fbpSheetShow('<h3>' + escH(camp + ' ' + code) + '</h3><div class="sub">' + escH((e && e.message) || '불러오지 못했어요. 잠시 후 다시 열어 주세요.') + '</div>'));
@@ -5352,7 +5353,8 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   function fbpImg(key, which, small) { // 받은 사진은 기억 (data URL)
     const k = key + '|' + which + (small ? 's' : '');
     if (FBP.img[k]) return Promise.resolve(FBP.img[k]);
-    return api('api_fbpPhoto', FBP.tok, key, which, !!small).then((r) => { if (!r || !r.ok || !r.data) throw new Error('사진을 불러오지 못했어요.'); return (FBP.img[k] = 'data:' + (r.mime || 'image/jpeg') + ';base64,' + r.data); });
+    const tok = FBP.tok;
+    return api('api_fbpPhoto', tok, key, which, !!small).then((r) => { if (!r || !r.ok || !r.data || !/^image\/(jpeg|png)$/.test(r.mime || '') || !/^[A-Za-z0-9+/=]+$/.test(r.data)) throw new Error('사진을 불러오지 못했어요.'); const u = 'data:' + r.mime + ';base64,' + r.data; if (FBP.tok === tok) FBP.img[k] = u; else throw new Error('다른 기사'); return u; }); // (S809-3) 기사가 바뀐 뒤 늦게 온 사진은 버림
   }
   function fbpThumbs() { // 작은 사진을 3장씩 차례로
     const q = $$('#fbpSheetB img[data-fbpi]').filter((im) => !im.src);
@@ -5371,7 +5373,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   }
   function fbpClaimForm(key) {
     const x = ((FBP.list && FBP.list.rows) || []).filter((y) => y.key === key)[0]; if (!x) return;
-    FBP.files = []; FBP.fbusy = 0; FBP.ck = key;
+    FBP.files = []; FBP.fbusy = 0; FBP.ck = key; FBP.fseq = (FBP.fseq || 0) + 1; // (S809-3) 앞 폼에서 줄이던 사진이 이 폼에 들어오지 않게
     fbpSheetShow('<h3>사무실에 소명</h3><div class="sub" style="margin-bottom:8px">' + escH(fbpMd(x.date) + ' ' + (x.shift || '') + ' ' + FBP.list.camp + ' ' + x.route) + ' 미회수</div>' +
       '<div class="fbp-2"><figure><img src="' + escH(FBP.img[key + '|ms'] || '') + '" alt="미회수 사진"><figcaption>미회수 사진</figcaption></figure><figure><img src="' + escH(FBP.img[key + '|ds'] || '') + '" alt="배송완료 사진"><figcaption>배송완료 사진</figcaption></figure></div>' +
       '<div class="fbp-g" style="margin:10px 0">📌 ' + escH(FBP.list.guide || '') + '</div>' +
@@ -5380,7 +5382,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
       '<label class="fbp-lb">내 사진 <small class="sub">(없어도 돼요 · 3장까지)</small></label><div class="fbp-fs" id="fbpFs"></div><input type="file" id="fbpFile" accept="image/*" multiple class="hidden"><button type="button" class="btn ghost" id="fbpAdd">📎 사진 고르기</button>' +
       '<div class="fbp-act"><button type="button" class="btn ghost" data-fbpback>돌아가기</button><button type="button" class="btn" id="fbpSend">소명 보내기</button></div>');
   }
-  function fbpFilesPaint() { const el = $('#fbpFs'); if (!el) return; el.innerHTML = FBP.files.map((f, i) => '<span><img src="' + f.preview + '" alt=""><button type="button" data-fbpfx="' + i + '" aria-label="빼기">✕</button></span>').join(''); const a = $('#fbpAdd'); if (a) a.classList.toggle('hidden', FBP.files.length >= 3); }
+  function fbpFilesPaint() { const el = $('#fbpFs'); if (!el) return; el.innerHTML = FBP.files.map((f, i) => '<span><img src="' + escH(f.preview) + '" alt=""><button type="button" data-fbpfx="' + i + '" aria-label="빼기">✕</button></span>').join(''); const a = $('#fbpAdd'); if (a) a.classList.toggle('hidden', FBP.files.length >= 3); }
   $('#fbpSheet') && $('#fbpSheet').addEventListener('click', (e) => {
     if (e.target.id === 'fbpSheet' || e.target.closest('[data-shx]')) return fbpSheetClose();
     const v = e.target.closest('[data-fbpv]'); if (v) return fbpViewOpen(v.dataset.fbpv);
@@ -5392,17 +5394,20 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   });
   $('#fbpSheet') && $('#fbpSheet').addEventListener('change', (e) => {
     if (e.target.id !== 'fbpFile') return;
-    const fs = [...(e.target.files || [])].filter((f) => /^image\//.test(f.type)).slice(0, 3 - FBP.files.length); e.target.value = '';
-    fs.forEach((f) => { FBP.fbusy++; compressImage(f).then((r) => { if (FBP.files.length < 3) FBP.files.push(r); }).catch(() => toast('사진을 읽을 수 없어요.')).then(() => { FBP.fbusy--; fbpFilesPaint(); }); });
+    const fs = [...(e.target.files || [])].filter((f) => !f.type || /^image\//.test(f.type)).slice(0, 3 - FBP.files.length - FBP.fbusy); e.target.value = ''; // (S809-3) 형식이 비어 오는 폰 사진도 (못 읽으면 알림)
+    const sq = FBP.fseq;
+    fs.forEach((f) => { FBP.fbusy++; compressImage(f).then((r) => { if (FBP.fseq === sq && FBP.files.length < 3) FBP.files.push(r); }).catch(() => { if (FBP.fseq === sq) toast('사진을 읽을 수 없어요. JPG · PNG 사진으로 골라 주세요.'); }).then(() => { if (FBP.fseq !== sq) return; FBP.fbusy--; fbpFilesPaint(); }); });
   });
   function fbpSend() {
     const key = FBP.ck, note = (($('#fbpNote') || {}).value || '').trim(), b = $('#fbpSend');
     if (note.length < 5) { toast('무엇이 잘못됐는지 5글자 이상 적어 주세요.'); return; }
     if (FBP.fbusy) { toast('사진을 줄이는 중이에요. 잠시 후 다시 눌러 주세요.'); return; }
     if (FBP.busy) return; FBP.busy = 1; b.disabled = true; b.textContent = '보내는 중…';
-    api('api_fbpClaim', FBP.tok, key, note, FBP.files.map((f) => ({ data: f.data, mime: f.mime }))).then((r) => {
+    const tok = FBP.tok, sq = FBP.fseq;
+    api('api_fbpClaim', tok, key, note, FBP.files.map((f) => ({ data: f.data, mime: f.mime }))).then((r) => {
+      if (FBP.tok !== tok) return;
       const x = ((FBP.list && FBP.list.rows) || []).filter((y) => y.key === key)[0]; if (x && r && r.claim) x.claim = r.claim;
-      toast('사무실에 소명을 보냈어요. 확인되면 알림으로 알려 드려요.'); FBP.files = []; fbpRoutePaint();
+      toast('사무실에 소명을 보냈어요. 확인되면 알림으로 알려 드려요.'); if (FBP.fseq === sq) { FBP.files = []; fbpRoutePaint(); }
     }).catch((e) => { toast((e && e.message) || '보내지 못했어요. 잠시 후 다시 해 주세요.'); if (b.isConnected) { b.disabled = false; b.textContent = '소명 보내기'; } }).then(() => { FBP.busy = 0; });
   }
   $('#fbpView') && $('#fbpView').addEventListener('click', (e) => { if (e.target.id === 'fbpView' || e.target.closest('[data-fbpvx]')) { $('#fbpView').classList.add('hidden'); try { syncBack(); } catch (er) { /* 무시 */ } } });

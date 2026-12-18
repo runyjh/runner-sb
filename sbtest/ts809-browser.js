@@ -1,5 +1,5 @@
 // (S809) 프레시백 미회수 사진: 관리자 PDF 올리기(브라우저가 사진을 잘라 보냄) → 기사앱 🧺 「내 노선 / 캠프 노선 찾기」 · 사진 보기 · 사무실에 소명 → 관리자 자료 제출
-//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본(+ lib/pdf.min.js · pdf.worker.min.js)을 _uisrv.js 로 띄운 뒤 실행
+//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본(+ runner-sb lib/ 폴더를 그대로 복사)을 _uisrv.js 로 띄운 뒤 실행
 //  PDF=쿠팡 「프레시백 비정상 사진」 PDF 경로 (기본: 인천7 703A 9건 · 919C 6건이 든 12/17 파일) · SHOTS=폴더 면 화면 저장
 const fs = require('fs');
 const { chromium } = require('playwright');
