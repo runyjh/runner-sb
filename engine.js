@@ -22326,6 +22326,7 @@ function api_pmPushLog(token, info) {
 // ───────────────────────── (S791) 품앗이 미수행 처리 · 러너가 정한 건당 금액 ─────────────────────────
 const PM_NOPAY = { WAIT: '미정', SET: '정함' };
 const PM_NOPAY_NOTE = ' 미수행(물량조율, 프레시백 회수율) 완벽히 수행하지 못할 시 품앗이 단가 변경됩니다.'; // (S791) 확정 알림 끝 한 줄 (사용자: 문구는 핵심만)
+const PM_NOPAY_ORIG = 'o'; // (S804-2) 맡긴 기사 공제 「원래대로」 (비워 두면) — 정산에서 원래 계산 그대로 공제
 const PM_NOPAY_MAX = 20000; // 건당 금액 한도 (잘못 넣은 큰 수 막기)
 /** 일감의 미수행 처리 (지금 확정 기사 · 배차 확정일 때만 유효) → null | { st, d, p, m, iss, by, at } */
 function pmNopayOf_(j) {
@@ -22335,9 +22336,10 @@ function pmNopayOf_(j) {
   if (!o || typeof o !== 'object' || str_(o.a) !== str_(j.acceptedId)) return null; // 확정을 풀었다 다시 확정하면 예전 처리는 무시
   if (o.st === PM_NOPAY.SET) {
     const isN = function (v) { return (typeof v === 'number' || typeof v === 'string') && /^\d+$/.test(String(v)); }; // (S791-2) 빈 값('' · null)은 0원이 아니라 깨진 값
-    const d = Number(o.d), p = Number(o.p);
-    if (!isN(o.d) || !isN(o.p) || !(d >= 0 && d <= PM_NOPAY_MAX && Math.floor(d) === d && p >= 0 && p <= PM_NOPAY_MAX && Math.floor(p) === p)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // 깨진 값 → 보류 (지급 · 공제를 멋대로 하지 않음)
-    return { st: PM_NOPAY.SET, d: d, p: p, m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
+    const pO = o.p === PM_NOPAY_ORIG; // (S804-2) 공제 원래대로
+    const d = Number(o.d), p = pO ? 0 : Number(o.p);
+    if (!isN(o.d) || !(pO || isN(o.p)) || !(d >= 0 && d <= PM_NOPAY_MAX && Math.floor(d) === d && p >= 0 && p <= PM_NOPAY_MAX && Math.floor(p) === p)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // 깨진 값 → 보류 (지급 · 공제를 멋대로 하지 않음)
+    return { st: PM_NOPAY.SET, d: d, p: pO ? PM_NOPAY_ORIG : p, m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
   }
   if (o.st === PM_NOPAY.WAIT) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
   return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // (S791-3) 모르는 상태 → 보류
@@ -22364,14 +22366,14 @@ function pmNopayWrite_(a, j, row, act, o) {
       if (n > PM_NOPAY_MAX) fail_(label + ' 건당 금액은 ' + won_(PM_NOPAY_MAX) + '원까지 넣을 수 있습니다.');
       return n;
     };
-    next = { a: j.acceptedId, st: PM_NOPAY.SET, d: num(o.d, '받은 기사'), p: num(o.p, '맡긴 기사'), m: str_(o.m).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
+    next = { a: j.acceptedId, st: PM_NOPAY.SET, d: num(o.d, '받은 기사'), p: (function () { if (o.p === undefined || o.p === null) fail_('맡긴 기사 공제를 넣어 주세요.'); const t = String(o.p).replace(/[,\s원]/g, ''); return t === '' || t === PM_NOPAY_ORIG ? PM_NOPAY_ORIG : num(o.p, '맡긴 기사'); })() /* (S804-2) 비우면 원래대로 */, m: str_(o.m).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
   } else if (act === 'wait') {
     if (cur && cur.st === PM_NOPAY.SET) { if (o.fromAdmin) fail_('이미 금액을 정했습니다. 새로고침해 주세요.'); return null; } // 이미 금액을 정한 일감은 이슈가 또 걸려도 그대로
     next = { a: j.acceptedId, st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m || (cur && cur.m)).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
   } else if (act !== 'clear') fail_('알 수 없는 처리입니다.');
   writeFields_(SH.PJOB, row, { nopay: next ? JSON.stringify(next) : '', updatedAt: nowText_() });
   logAdmin_(a, act === 'clear' ? '품앗이 미수행 처리 풀기' : act === 'wait' ? '품앗이 미수행 (금액 미정)' : '품앗이 미수행 금액', j.id + ' ' + j.date + ' ' + (j.accepted || '') + ' ← ' + (j.poster || '러너'),
-    next && next.st === PM_NOPAY.SET ? '받은 기사 건당 ' + won_(next.d) + ' · 맡긴 기사 건당 ' + won_(next.p) + (next.m ? ' · ' + next.m : '') : (next && next.m) || '');
+    next && next.st === PM_NOPAY.SET ? '받은 기사 건당 ' + won_(next.d) + ' · 맡긴 기사 ' + (next.p === PM_NOPAY_ORIG ? '공제 원래대로' : '건당 ' + won_(next.p)) + (next.m ? ' · ' + next.m : '') : (next && next.m) || '');
   return next;
 }
 /** (S791) 관리자: 품앗이 미수행 처리 — o = { act: 'set' | 'wait' | 'clear', d, p, m, notify } */
@@ -22391,7 +22393,7 @@ function adm_pmNopaySet(token, jobId, o) {
         const lab = pmDate_(j.date).slice(5).replace('-', '/') + ' ' + String(j.camp || '').replace(/\s*캠프$/, '') + ' ' + (str_(j.rot) || j.route || '');
         const out = [{ driverId: j.acceptedId, name: j.accepted, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 품앗이 미수행 · ' + (next.d > 0 ? '품앗이 단가가 건당 ' + won_(next.d) + '원으로 변경됩니다. (평소 단가보다 낮으면 평소 단가)' : '품앗이 추가 단가 없이 평소 단가로 정산됩니다.') }];
         pmCollabOf_(j).forEach(function (h) { const w = driverById_(h.id); if (w) out.push({ driverId: h.id, name: w.name, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: out[0].text.replace('품앗이 미수행', '협업한 품앗이 미수행') }); }); // (S791-2) 협업 기사도 같은 건당
-        if (j.posterId && j.posterId !== j.acceptedId) { const po = driverById_(j.posterId); if (po && !isStaff_(po)) out.push({ driverId: j.posterId, name: j.poster, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 맡긴 품앗이 미수행 · ' + (next.p > 0 ? '공제 단가가 건당 ' + won_(next.p) + '원으로 변경됩니다.' : '이 품앗이 공제는 없습니다.') }); } // 각자 자기 금액만
+        if (j.posterId && j.posterId !== j.acceptedId) { const po = driverById_(j.posterId); if (po && !isStaff_(po)) out.push({ driverId: j.posterId, name: j.poster, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 맡긴 품앗이 미수행 · ' + (next.p === PM_NOPAY_ORIG ? '공제는 원래대로입니다.' : next.p > 0 ? '공제 단가가 건당 ' + won_(next.p) + '원으로 변경됩니다.' : '이 품앗이 공제는 없습니다.') }); } // 각자 자기 금액만
         try { pmAlertAdd_(out); } catch (e) { softFail_('품앗이 미수행 알림', e); }
       }
       pmTouch_();
@@ -27239,7 +27241,9 @@ function stlCompute_(month, opts) {
     // 업체 실지급액: 용차업체가 일당 등으로 청구할 때 그 줄에 실제로 주는 총액 (예: 264,000 × 2명 = 528,000)
     //  → 업체 정산서에 (실지급액 − 지급 단가 × 건수) 자동 반영 · 단가 칸을 비우면 그 금액 그대로 차액부담 기사에게 청구
     const vPay = isVendor ? stlR0_(stlNum_(y.vendorPay)) : 0;
-    if (NP) { // (S791) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
+    const npO = NP && NP.p === PM_NOPAY_ORIG ? NP : null; // (S804-2) 맡긴 기사 공제 원래대로 → 아래 원래 계산에서 공제 · 받은 기사만 정한 건당
+    if (npO && (str_(y.payer) || str_(y.payerId)) && !stlAcct_(X, D, y.payer, y.payerId)) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; }
+    if (NP && !npO) { // (S791) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
       const pO = stlAcct_(X, D, y.payer, y.payerId);
       if (str_(y.payer) && !pO) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; } // (S791-2) 공제를 말없이 빼먹지 않게 보류
       const want = stlR0_(NP.d * qty), paidN = Math.max(existing, want), extraN = paidN - existing, cutN = pO && qty ? stlR0_(NP.p * qty) : 0;
@@ -27295,8 +27299,8 @@ function stlCompute_(month, opts) {
     const toRunner = isVendor ? gainMode !== '수행자 지급' : gainMode === '러너 몫';
     const charge = payAmt;                                    // 차액부담 계산에 쓰는 금액 (단가 칸 / 기본값)
     const cb = charge - urgAmt;                               // (S681) 부담 계산은 할증 빼고 (할증은 아래에서 따로)
-    const paid = vPay ? vPay : toRunner ? existing : payAmt;  // 수행자에게 실제로 주는 금액 (업체 실지급액이 있으면 그 금액)
-    const extra = paid - existing;
+    let paid = vPay ? vPay : toRunner ? existing : payAmt;  // 수행자에게 실제로 주는 금액 (업체 실지급액이 있으면 그 금액)
+    let extra = paid - existing;
     const payerOwner = stlAcct_(X, D, y.payer, y.payerId);
     let payerPrice = stlNum_(y.payerPrice), cut = 0;
     if (payerOwner && qty && charge > 0) { // 청구할 금액이 0 이면(단가·기본값 모두 없음) 차감하지 않음
@@ -27320,12 +27324,22 @@ function stlCompute_(month, opts) {
       if (!cutDone) cut = stlR0_(cb / qty - payerPrice) * qty;
       if (urgAmt && !y._urgRunner) cut += urgAmt; // (S681) 할증: 맡긴 쪽 부담이면 공제에 그대로 더함 · 러너 부담이면 안 더함
     }
+    if (npO) { paid = Math.max(existing, stlR0_(npO.d * qty)); extra = paid - existing; } // (S804-2) 받은 기사 = 러너가 정한 건당 (평소 단가보다 낮으면 평소 단가) · 맡긴 기사 공제는 위 원래 계산 그대로
     const line = {
       date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: isAmt ? '금액' : '건당', price: y.price, vendorPay: vPay, qty: qty, autoQty: found ? autoQty : '',
-      payAmt: paid, charge: charge, defUnit: defUnit, vendor: isVendor, whoStaff: !!(wg && !isVendor && isStaff_(D.byId[wg.ownerId])), toRunner: toRunner, gain: toRunner ? '러너 몫' : '수행자 지급', runnerGain: (toRunner || vPay) && payerOwner ? charge - paid : 0, sales: sales, profit: sales - paid, camp: camp, existing: existing, extra: extra,
+      payAmt: paid, charge: charge, defUnit: defUnit, vendor: isVendor, whoStaff: !!(wg && !isVendor && isStaff_(D.byId[wg.ownerId])), toRunner: toRunner, gain: toRunner ? '러너 몫' : '수행자 지급', runnerGain: npO ? (payerOwner ? cut - extra : 0) : (toRunner || vPay) && payerOwner ? charge - paid : 0, sales: sales, profit: sales - paid, camp: camp, existing: existing, extra: extra,
       payer: payerOwner ? stlAcctLabel_(X, D, payerOwner) : y.payer, payerId: payerOwner, payerPrice: payerPrice, cut: cut, memo: y.memo, _row: y._row,
       auto: !!y._auto, jobId: y._job || '', from: y._from || '', bear: y._auto ? (payerOwner ? stlAcctLabel_(X, D, payerOwner) : '러너') : ''
     };
+    if (npO) { // (S804-2)
+      Object.assign(line, { toRunner: false, gain: '수행자 지급', mode: '건당', price: npO.d, defUnit: npO.d, memo: y.memo + ' · 미수행: 러너가 정한 건당 (받은 기사 ' + won_(npO.d) + ' · 맡긴 기사 공제 원래대로)' + (npO.m ? ' · ' + npO.m : ''), nopay: { d: npO.d, p: '원래대로' } });
+      pmNopayDone.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' · ' + won_(qty) + '건 · 받은 기사 건당 ' + won_(npO.d) + ' (추가 ' + won_(extra) + '원' + (stlR0_(npO.d * qty) < existing ? ' · 평소 단가보다 낮아 평소 단가만' : '') + ') · 맡긴 기사 ' + (payerOwner ? '공제 원래대로 ' + won_(cut) + '원' : '러너 부담'));
+      yongOut.push(line);
+      if (wg && extra) { const s = sum(whoKey); s.yongPay += extra; s.yongLines.push(line); }
+      if (payerOwner && cut) { const s = sum(payerOwner); s.yongCut += cut; s.yongLines.push(line); }
+      company.yongGain += line.runnerGain;
+      return;
+    }
     if (y._auto) pmApplied.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' · ' + won_(qty) + '건 × ' + won_(qty ? Math.round((charge - urgAmt) / qty) : 0) + (urgAmt ? ' + 당일 ' + won_(stlNum_(y._urg)) : '') + ' · 추가지급 ' + won_(extra) + '원 · 부담 ' + (payerOwner ? stlAcctLabel_(X, D, payerOwner) + ' ' + won_(cut) + '원' : '러너'));
     yongOut.push(line);
     if (wg && !(toRunner && !extra)) { const s = sum(whoKey); s.yongPay += extra; s.yongLines.push(line); }

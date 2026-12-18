@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0efa708e","vat":1797556022102,"upd":"S792 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-01020082","vat":1797556197407,"upd":"S804 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7959,7 +7959,8 @@
       $('#isMTitle').textContent = x ? (isUnsetOf(x) ? '사유 입력' : '이슈 수정') : IS.eod ? '마감보고 물량조율 → 이슈 등록 (승인)' : '이슈 등록';
       $('#isMDrv').innerHTML = '<option value="">기사 선택</option>' + IS.drivers.map((d) => '<option value="' + esc(d.id) + '">' + esc(d.name) + (d.camp ? ' · ' + esc(shortCampSafe(d.camp)) : '') + '</option>').join('') +
         (x && !IS.drivers.some((d) => d.id === x.driverId) ? '<option value="' + esc(x.driverId) + '">' + esc(x.name) + '</option>' : '') +
-        (IS.eod && !IS.drivers.some((d) => d.id === IS.eod.driverId) ? '<option value="' + esc(IS.eod.driverId) + '">' + esc(IS.eod.name) + '</option>' : ''); // (S714 검토) 목록에 없는 기사(퇴사 등)도
+        (IS.eod && !IS.drivers.some((d) => d.id === IS.eod.driverId) ? '<option value="' + esc(IS.eod.driverId) + '">' + esc(IS.eod.name) + '</option>' : '') +
+        (!x && !IS.eod && preset && preset.pmJob && preset.driverId && !IS.drivers.some((d) => d.id === preset.driverId) ? '<option value="' + esc(preset.driverId) + '">' + esc(preset.name || preset.driverId) + '</option>' : ''); // (S804) 품앗이 일감 창에서 연 기사 // (S714 검토) 목록에 없는 기사(퇴사 등)도
       $('#isMDrv').value = x ? x.driverId : (preset && preset.driverId) || IS.drv || '';
       // (S328) 고칠 때는 기사를 못 바꿈 — 바꿔 저장하면 새 기사 칸만 바뀌고 예전 기사 칸은 이슈 값(미입차 등)으로 남아 되돌릴 길이 없었음 (지우고 새로 등록)
       $('#isMDrv').disabled = !!x; $('#isMDrv').title = x ? '기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요' : '';
@@ -7967,6 +7968,7 @@
       $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value;
       ISM.res = x ? (x.result || (x.kind === '노쇼' ? '노쇼' : x.mi ? '미입차' : x.kind === '물량조율' ? '물량조율' : '')) : '';
       ISM.cut = []; ISM.cutU = []; ISM.cutRaw = '';
+      ISM.pmWant = (!x && preset && preset.pmJob) || ''; // (S804) 품앗이 일감 창에서 연 이슈 등록 → 그 품앗이 노선을 미리 고름
       ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = x ? '' : 'mark'; ISM.pmPayTouched = false; /* (S791-4) 고칠 때는 일감 상태를 받기 전까지 '' = 안 바꿈 */ /* (S791-2) 고칠 때는 이 이슈로 건 「금액 미정」일 때만 미수행 쪽 */ // (S791) 고칠 때는 노선을 못 바꿈
       if (x && x.cut) {
         if (/\d{3}/.test(x.cut)) {
@@ -8035,6 +8037,7 @@
       if (!r || !r.ok) { isPaintModal(); return; } // (S791-5)
       ISM.pmList = r.list || [];
       if (ISM.pm && ISM.pm.fixed) { const f = ISM.pmList.find((j) => j.id === ISM.pm.id); if (f) { ISM.pm = Object.assign({}, f, { fixed: true }); if (IS.cur && !ISM.pmPayTouched) ISM.pmPay = f.nopay && f.nopay.bad ? '' : f.nopay && f.nopay.iss === IS.cur.id ? 'mark' : 'keep'; } }
+      else if (ISM.pmWant && !IS.cur) { const f = ISM.pmList.find((j) => j.id === ISM.pmWant); if (f) ISM.pm = f; ISM.pmWant = ''; } // (S804)
       else if (IS.eod && !IS.cur) { const rt = String(IS.eod.route || '').toUpperCase(); const f = ISM.pmList.find((j) => Object.keys(isUnits((j.rot || '').replace(/\([^)]*\)/g, '') || j.route, isCampRots(j.campId)) || {}).includes(rt)); if (f) ISM.pm = f; } // 마감보고 물량조율 줄이 품앗이 노선이면 바로 고름
       isPaintModal();
     }).catch(() => { if (seq === ISM.pmSeq) { ISM.pmBusy = false; isPaintModal(); } });
@@ -8053,7 +8056,7 @@
     if (!show) return;
     const np = ISM.pm.nopay;
     pay.innerHTML = '<div class="t">⚠ 품앗이 ' + esc(isSrcRoute(d || {})) + ' — 이 품앗이 지급은?</div>' +
-      (np && np.bad ? '<div class="sub">미수행 상태 값이 깨져 있어요. 품앗이 일감 창에서 확인해 주세요. (여기서는 지급 방식을 바꾸지 않아요)</div>' /* (S791-5) */ : np && np.st === '정함' ? '<div class="sub">이미 미수행 처리됨 · 받은 기사 건당 ' + wn(np.d) + '원 · 맡긴 기사 건당 ' + wn(np.p) + '원 (품앗이 일감 창에서 바꿀 수 있어요)</div>'
+      (np && np.bad ? '<div class="sub">미수행 상태 값이 깨져 있어요. 품앗이 일감 창에서 확인해 주세요. (여기서는 지급 방식을 바꾸지 않아요)</div>' /* (S791-5) */ : np && np.st === '정함' ? '<div class="sub">이미 미수행 처리됨 · 받은 기사 건당 ' + wn(np.d) + '원 · 맡긴 기사 ' + (np.p === 'o' ? '공제 원래대로' : '건당 ' + wn(np.p) + '원') + ' (품앗이 일감 창에서 바꿀 수 있어요)</div>'
         : '<label><input type="radio" name="isPmPay" value="mark"' + (ISM.pmPay === 'mark' ? ' checked' : '') + '> <b>미수행으로 표시하고 금액은 러너가 정하기</b></label>' +
           '<label><input type="radio" name="isPmPay" value="keep"' + (ISM.pmPay === 'keep' ? ' checked' : '') + '> 그대로 지급 <small>(사정이 있어 인정)</small></label>' +
           (IS.cur && !ISM.pmPay ? '<small>' + (ISM.pmBusy ? '품앗이 상태를 확인하는 중…' : '품앗이 상태를 못 받아 지급 방식은 그대로 둬요 (바꾸려면 하나를 고르세요)') + '</small>' : '') + '<small>미수행으로 표시하면 금액(건당)을 정하기 전까지 이 품앗이의 추가지급 · 맡긴 기사 공제가 정산에서 보류돼요.' + (np && np.st === '미정' ? (!IS.cur || np.iss !== IS.cur.id ? ' (다른 곳에서 이미 「금액 미정」 · 풀려면 품앗이 일감 창에서)' : ' (이미 「금액 미정」 · 「그대로 지급」을 고르면 풀려요)') : '') + '</small>');
@@ -8386,7 +8389,7 @@
     return '<div class="pmrs"><table>' + head + body + '</table><div class="hint2">' + note + '</div></div>';
   }
   function openPumasi(id) {
-    PA.cur = id;
+    PA.cur = id; PA.job = null; // (S804-2)
     $('#paTitle').textContent = '불러오는 중…'; $('#paBody').dataset.jid = '';
     $('#paBody').innerHTML = '<div class="sub">불러오는 중…</div>'; $('#paModal').classList.remove('hidden');
     api('adm_pmJob', id).then((r) => {
@@ -8394,6 +8397,7 @@
       if (!r.ok) { $('#paModal').classList.add('hidden'); return toast(r.msg); }
       if (r.extOn !== undefined) PA.ext = !!r.extOn;
       const j = r.job, raw = j.status, live = raw === '모집 중' || raw === '배차 협의중', ext = PA.ext;
+      PA.job = j; // (S804)
       $('#paTitle').innerHTML = paBadge(j.view) + ' ' + paDay(j.date) + ' ' + esc(String(j.camp || '').replace(/\s*캠프$/, '')) + ' ' + esc(j.route || j.area);
       const cell = (k, v) => '<div>' + k + '</div><div>' + v + '</div>';
       const tel = (p) => p ? '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + esc(p) + '</a>' : '-';
@@ -8483,9 +8487,10 @@
       '<div class="pa-np-row"><label for="paNpD">받은 기사 ' + esc(j.accepted || '') + ' — 건당</label>' + inp('paNpD', set ? np.d : '', '예: 1200') + '원 <button type="button" class="btn sm ghost" data-panpq="d-usual" title="평소 단가만 (추가 0)">평소 단가만</button>' + (o.unit ? '<button type="button" class="btn sm ghost" data-panpq="d-orig">원래대로 ' + wn(o.unit) + '</button>' : '') + '</div>' +
       '<div class="sub pa-np-n">원래 ' + unitTxt + ' · 평소 단가보다 낮게 넣어도 평소 단가는 그대로 줘요</div>' +
       (o.runner ? '<div class="sub pa-np-n" style="margin-top:6px">맡긴 쪽이 러너라 공제할 기사가 없어요.</div><input type="hidden" id="paNpP" value="0">'
-        : '<div class="pa-np-row"><label for="paNpP">맡긴 기사 ' + esc(j.poster || '') + ' — 공제 건당</label>' + inp('paNpP', set ? np.p : '', '예: 500') + '원 <button type="button" class="btn sm ghost" data-panpq="p-0">0</button></div>' +
+        : '<div class="pa-np-row"><label for="paNpP">맡긴 기사 ' + esc(j.poster || '') + ' — 공제 건당</label>' + inp('paNpP', set && np.p !== 'o' ? np.p : '', '비우면 원래대로') + '원 <button type="button" class="btn sm ghost" data-panpq="p-orig" title="원래 계산대로 공제 (칸 비우기)">원래대로</button><button type="button" class="btn sm ghost" data-panpq="p-0">0</button></div>' + // (S804-2)
           '<div class="sub pa-np-n">원래 공제 = 받은 기사가 더 받는 만큼 (' + (o.urgR && o.urg ? (o.price ? wn(o.price) + '원' : '노선관리 품앗이단가') + ' − 받은 기사 평소 단가 · ' + esc(o.st && o.st !== '할증' ? o.st + ' 할증' : '할증') /* (S792-6) 할증 할증 겹침 */ + ' ' + wn(o.urg) + '원은 러너 부담' : unitTxt + ' − 받은 기사 평소 단가') /* (S792-5) 러너 부담 할증은 맡긴 기사 공제에 안 넣음 */ + ') · 추가 휴무를 썼으니 일부 남길 수 있어요</div>') +
       '<div class="pa-np-row"><input class="inp" id="paNpM" maxlength="200" placeholder="메모 (예: D2 반납 · 프레시백 회수율 낮음 · 절충)" value="' + esc(np ? np.m || '' : '') + '" style="flex:1"></div>' +
+      '<div class="pa-np-row"><button type="button" class="btn sm" data-paiss="1" title="이슈 관리에 이 품앗이 노선의 물량조율 · 미입차 · 노쇼를 기록 (수행률은 맡긴 기사 쪽)">📝 이 품앗이로 이슈 등록</button></div>' + // (S804)
       '<div class="pa-np-row"><span class="sub">사유</span>' + ['물량조율', '프레시백 회수율', '미입차', '노쇼'].map((w) => '<button type="button" class="btn sm ghost" data-panpr="' + w + '">' + w + '</button>').join('') + '</div>' +
       (coN.length ? '<div class="sub pa-np-n">🤝 협업 기사 ' + esc(coN.join(', ')) + '도 받은 기사와 같은 건당으로 정산돼요.</div>' : '') +
       '<label class="sub" style="display:block;margin:4px 0"><input type="checkbox" id="paNpN" checked> 금액을 저장할 때 기사에게 알림 (각자 자기 금액만' + (coN.length ? ' · 협업 기사 포함' : '') + ')</label>' +
@@ -8494,7 +8499,13 @@
   }
   $('#paBody').addEventListener('click', (e) => {
     const nq = e.target.closest('[data-panpq]'); // (S791)
-    if (nq) { const k = nq.dataset.panpq; if (k === 'd-usual') $('#paNpD').value = '0'; else if (k === 'p-0') $('#paNpP').value = '0'; else if (k === 'd-orig') { const t = nq.textContent.replace(/[^\d]/g, ''); $('#paNpD').value = t; } return; }
+    if (nq) { const k = nq.dataset.panpq; if (k === 'd-usual') $('#paNpD').value = '0'; else if (k === 'p-0') $('#paNpP').value = '0'; else if (k === 'p-orig') $('#paNpP').value = ''; /* (S804-2) */ else if (k === 'd-orig') { const t = nq.textContent.replace(/[^\d]/g, ''); $('#paNpD').value = t; } return; }
+    if (e.target.closest('[data-paiss]')) { // (S804) 품앗이 일감 창 → 이슈 등록 창 (받은 기사 · 그 날짜 · 이 품앗이 노선)
+      const j = PA.job; if (!j || j.id !== PA.cur || !j.acceptedId) return;
+      const dt = (String(j.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]; if (!dt) return toast('일감 날짜를 확인해 주세요.'); // (S804-2) 기사 · 날짜가 비면 다른 기사 · 오늘로 열리지 않게
+      PA.cur = ''; PA.job = null; $('#paModal').classList.add('hidden');
+      return isOpen(null, { driverId: j.acceptedId, name: j.accepted || '', date: dt, pmJob: j.id });
+    }
     const nr = e.target.closest('[data-panpr]'); // (S791) 사유 빠른 넣기
     if (nr) { const m = $('#paNpM'), w = nr.dataset.panpr; if (m && m.value.indexOf(w) < 0) m.value = (w + (m.value ? ' · ' + m.value : '')).slice(0, 200); return; }
     const np = e.target.closest('[data-panp]');
@@ -8503,8 +8514,9 @@
       const act = np.dataset.panp, o = { act: act, m: ($('#paNpM') || {}).value || '', notify: !!($('#paNpN') && $('#paNpN').checked) };
       if (act === 'set') {
         o.d = String($('#paNpD').value || '').replace(/[,\s원]/g, ''); o.p = String(($('#paNpP') || {}).value || '').replace(/[,\s원]/g, ''); // (S791-2) 빈칸은 0으로 넘기지 않음
-        if (!/^\d+$/.test(o.d) || !/^\d+$/.test(o.p)) return toast('건당 금액을 숫자로 넣어 주세요.');
-        if (!confirm('미수행 건당 금액을 저장할까요?\n받은 기사 건당 ' + wn(+o.d) + '원 · 맡긴 기사 공제 건당 ' + wn(+o.p) + '원' + (o.notify ? '\n기사에게 각자 금액을 알립니다.' : ''))) return;
+        if (o.p === '') o.p = 'o'; // (S804-2) 맡긴 기사 칸을 비우면 공제 원래대로
+        if (!/^\d+$/.test(o.d) || !(o.p === 'o' || /^\d+$/.test(o.p))) return toast('건당 금액을 숫자로 넣어 주세요.');
+        if (!confirm('미수행 건당 금액을 저장할까요?\n받은 기사 건당 ' + wn(+o.d) + '원 · 맡긴 기사 ' + (o.p === 'o' ? '공제 원래대로' : '공제 건당 ' + wn(+o.p) + '원') + (o.notify ? '\n기사에게 각자 금액을 알립니다.' : ''))) return;
       } else if (act === 'clear' && !confirm('미수행 처리를 풀까요? 이 품앗이는 원래 단가로 정산됩니다.')) return;
       np.disabled = true;
       api('adm_pmNopaySet', jid, o).then((r) => {
