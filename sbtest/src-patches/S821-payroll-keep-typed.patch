@@ -1,0 +1,56 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 069b6e5..3704224 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -23184,11 +23184,22 @@
+   const prNum = (v) => { const t = String(v == null ? '' : v).replace(/[\s,원]/g, '').replace(/−/g, '-'), m = t.match(/^0*(-?)(\d*)$/); if (!m) return NaN; return (m[1] ? -1 : 1) * (Number(m[2]) || 0); }; /* (S644~S646) 앞의 「-」만 마이너스 (0 뒤 -50000 OK) · 숫자 사이 「-」(50000-1000)는 잘못 친 것 → NaN */
+   function prDefMonth() { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() - 1, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } /* 기본 = 지난달분 급여 */
+   function prCalc(x) { const ded = PR_DED.reduce((s, k) => s + (Number(x[k]) || 0), 0); x.ded = ded; x.gross = (Number(x.base) || 0) + (Number(x.free) || 0); x.net = x.gross - ded; return x; }
+-  function prLoad() {
++  /* (S821) 쳐 두고 아직 저장하지 않은 금액 칸 { 이름: { 칸: 친 글자 } } · 없으면 null — 예전: 달 바꾸기 · 새로고침 · 급여대장 보관/지움 · 직원 설정 저장 때 묻지 않고 지워짐 */
++  function prTyped() {
++    if (!PR.d || !PR.d.rows) return null; const m = {}; let n = 0;
++    PR.d.rows.forEach((x, i) => { const tr = $('#prTbl [data-pri="' + i + '"]'); if (!tr) return; PR_COLS.forEach((c) => { const el = tr.querySelector('[data-prk="' + c[0] + '"]'); if (el && prNum(el.value) !== Math.round(Number(x[c[0]]) || 0)) { (m[x.name] = m[x.name] || {})[c[0]] = el.value; n++; } }); });
++    return n ? m : null;
++  }
++  function prTypedPut(m) {
++    PR.d.rows.forEach((x, i) => { const tr = $('#prTbl [data-pri="' + i + '"]'), o = m[x.name]; if (!tr || !o) return; let last = null; Object.keys(o).forEach((k) => { const el = tr.querySelector('[data-prk="' + k + '"]'); if (el) { el.value = o[k]; el.style.borderColor = isNaN(prNum(o[k])) ? '#c0392b' : ''; last = el; } }); if (last) last.dispatchEvent(new Event('input', { bubbles: true })); });
++  }
++  function prLoad(ev) {
+     const el = $('#prMonth'); if (!el.value) el.value = PR.month || prDefMonth();
++    const typed = prTyped(), byUser = !!(ev && ev.type), keep = ev === 'keep' && el.value === PR.month ? typed : null;
++    if (byUser && typed && !confirm('저장하지 않은 금액이 있습니다.\n새로 불러오면 고친 금액이 지워집니다. 계속할까요?')) { el.value = PR.month; return; }
+     PR.month = el.value; const q = ++PR.seq;
+     $('#prTbl').innerHTML = '<tr><td><div class="spin"></div></td></tr>'; $('#prActs').innerHTML = ''; $('#prFiles').innerHTML = ''; $('#prInfo').innerHTML = '';
+-    api('adm_payList', PR.month).then((r) => { if (q !== PR.seq) return; if (!r.ok) { $('#prTbl').innerHTML = '<tr><td>' + esc(r.msg) + '</td></tr>'; return; } PR.d = r; prPaint(); }).catch(() => {});
++    api('adm_payList', PR.month).then((r) => { if (q !== PR.seq) return; if (!r.ok) { $('#prTbl').innerHTML = '<tr><td>' + esc(r.msg) + '</td></tr>'; return; } PR.d = r; prPaint(); if (keep) prTypedPut(keep); }).catch(() => {});
+   }
+   function prPaint() {
+     const r = PR.d; if (!r) return;
+@@ -23268,7 +23279,7 @@
+         api('adm_stlTableSave', 'staff', q, keep, T.seen).then((r) => {
+           lockAll(false);
+           if (!r.ok) return alert(r.msg);
+-          toast('직원 설정을 저장했습니다.'); ov.remove(); prLoad();
++          toast('직원 설정을 저장했습니다.'); ov.remove(); prLoad('keep');
+         }).catch(() => { lockAll(false); });
+       });
+     }).catch(() => {});
+@@ -23281,7 +23292,7 @@
+     const data = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => ok(''); fr.readAsDataURL(f); });
+     if (!data) return toast('파일을 읽지 못했습니다.');
+     toast('올리는 중…');
+-    api('adm_payFileUp', PR.month, { name: f.name, mime: mime, data: data }).then((r) => { if (!r.ok) return toast(r.msg); toast('급여대장을 보관했습니다.'); prLoad(); }).catch(() => {});
++    api('adm_payFileUp', PR.month, { name: f.name, mime: mime, data: data }).then((r) => { if (!r.ok) return toast(r.msg); toast('급여대장을 보관했습니다.'); prLoad('keep'); }).catch(() => {});
+   });
+   $('#prTbl').addEventListener('input', (e) => {
+     const el = e.target.closest('[data-prk]'); if (!el) return;
+@@ -23300,7 +23311,7 @@
+     if (t.closest('#prPaid')) { prPick('paid'); return; }
+     if (t.closest('#prBulk')) { prPick('bulk'); return; }
+     const fv = t.closest('[data-prf]'); if (fv) { e.preventDefault(); const f = PR.d.files.find((x) => x.id === fv.dataset.prf); if (f) prFileView(f); return; }
+-    const fd = t.closest('[data-prfdel]'); if (fd) { if (!confirm('이 급여대장 파일을 지울까요?')) return; api('adm_payFileDel', PR.month, fd.dataset.prfdel).then((r) => { if (!r.ok) return toast(r.msg); toast('지웠습니다.'); prLoad(); }).catch(() => {}); }
++    const fd = t.closest('[data-prfdel]'); if (fd) { if (!confirm('이 급여대장 파일을 지울까요?')) return; api('adm_payFileDel', PR.month, fd.dataset.prfdel).then((r) => { if (!r.ok) return toast(r.msg); toast('지웠습니다.'); prLoad('keep'); }).catch(() => {}); }
+   });
+   /* (S651) 대량이체 파일 · 지급 완료는 직원마다 체크 상자로 고름 — 예전: 확인/취소 한 번으로 전부 넣거나 빼서 중복 이체 · 누락 위험
+    *  · 이체 파일: 이미 파일에 넣은 직원은 기본으로 꺼 둠 (다시 넣으면 한 번 더 물음) · 파일을 먼저 만든 뒤 서버에 명단을 적고 내려받음
