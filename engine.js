@@ -14844,6 +14844,8 @@ function fbpSweep_() {
   // (S812-3) 1단계: 3개월 지난 줄은 먼저 숨기기만 (DB 만 · 파일은 그대로) → 30분 뒤 아래 2단계에서 지움 (그 사이 다시 쓰는 저장과 겹치지 않게 · 숨긴 줄 사진은 20분 안에만 다시 씀)
   const now = nowText_();
   all.filter(function (o) { return o.hide !== 'Y' && isOld(o) && has(o) && !keep(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: 'Y', hidAt: now }); o.hide = 'Y'; o.hidAt = now; });
+  // (S813-3 · Codex) 나이로 숨긴 줄(업로드 번호 ups 가 남아 있음 · 관리자가 지운 줄은 ups 가 빔)이 보관 기간을 늘려 이제 오래되지 않았으면 지우지 않고 되살림
+  all.filter(function (o) { return o.hide === 'Y' && str_(o.ups) && has(o) && !isOld(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: '', hidAt: '' }); o.hide = ''; o.hidAt = ''; });
   // 2단계: 숨긴 지 30분 지난 줄의 사진 지우기 (hidAt 이 없는 예전 숨김도)
   const todo = all.filter(function (o) { return o.hide === 'Y' && (!o.hidAt || str_(o.hidAt) <= cut) && has(o); });
   if (!todo.length) return;
@@ -24719,8 +24721,8 @@ function sbuKeepMonths_() {
 function sbuKeepDays_() { const m = sbuKeepMonths_(); return m ? SBU_KEEP_DAYS[m] : 0; }
 /** 프레시백 사진 몇 장 · 가장 오래된 PDD (보관 중인 것만) */
 function sbuFbpStat_() {
-  const out = { rows: 0, files: 0, oldest: '', cut: {} }; const seen = {};
-  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; }); } catch (e) { /* 없음 */ } // (S813-2) 미리보기도 fbpSweep_ 와 같게: 끝나지 않은 소명 줄은 안 지움 (S812-4 기준)
+  const out = { rows: 0, files: 0, oldest: '', cut: {}, fail: false }; const seen = {};
+  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; }); } catch (e) { out.fail = true; } // (S813-3 · Codex) 못 셌으면 화면이 「확인 못 함」 // (S813-2) 미리보기도 fbpSweep_ 와 같게: 끝나지 않은 소명 줄은 안 지움 (S812-4 기준)
   const cuts = {}; Object.keys(SBU_KEEP_DAYS).forEach(function (m) { cuts[m] = ymd_(new Date(Date.now() - SBU_KEEP_DAYS[m] * 864e5)); out.cut[m] = 0; }); // 그 기간으로 바꾸면 지워질 줄 수 (미리보기)
   try {
     fbpAll_().forEach(function (o) {
@@ -24731,7 +24733,7 @@ function sbuFbpStat_() {
       if (!out.oldest || dt < out.oldest) out.oldest = dt;
       if (!open[o.key]) Object.keys(cuts).forEach(function (m) { if (dt < cuts[m]) out.cut[m]++; });
     });
-  } catch (e) { /* 표 없음 */ }
+  } catch (e) { out.fail = true; }
   return out;
 }
 /** 서버 함수에서 용량 읽기 (30분 기억 · force = 새로) */
@@ -24767,13 +24769,14 @@ function adm_sbUsage(token, opt) {
   });
 }
 /** 미회수 사진 보관 기간 저장 (0 · 3 · 6 · 12 개월) */
-function adm_sbKeepSave(token, months) {
+function adm_sbKeepSave(token, months, prev) {
   return run_(function () {
     const a = requireAdmin_(token);
     const raw = months == null ? '' : String(months).trim();
     if (!/^(0|3|6|12)$/.test(raw)) fail_('보관 기간을 다시 골라 주세요.'); // (S813-2 · Gemini) 빈 값 · 소수가 0 으로 통과하지 않게
     const m = Number(raw);
     const before = sbuKeepMonths_();
+    if (prev != null && String(prev) !== String(before)) return { ok: false, changed: true, keep: before, msg: '그사이 보관 기간이 ' + (before ? before + '개월' : '계속 보관') + '(으)로 바뀌었습니다. 다시 확인하고 골라 주세요.' }; // (S813-3 · Codex) 다른 관리자가 먼저 바꿨으면 거절
     appSetPut_('stFbpKeep', String(m), '(S813) 프레시백 미회수 사진 보관 개월 (0 = 계속 보관)');
     logAdmin_(a, '저장 공간 설정', '미회수 사진 보관 기간', (before ? before + '개월' : '계속 보관') + ' → ' + (m ? m + '개월' : '계속 보관'));
     return { ok: true, keep: m };
@@ -24783,7 +24786,7 @@ function adm_sbKeepSave(token, months) {
 function adm_sbWarn(token) {
   return run_(function () {
     requireAdmin_(token);
-    let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null }; }
+    let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null, fail: true }; } // (S813-3) 못 읽음 ≠ 여유
     const p = sbuPct_(u), hi = Math.max(p.db, p.file);
     return { ok: true, warn: hi >= SBU_WARN ? { db: Math.floor(p.db), file: Math.floor(p.file) } : null };
   });

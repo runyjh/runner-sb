@@ -1,0 +1,138 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 5850c84..b4293dd 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -6636,7 +6636,7 @@
+   let dsSbAsked = false; // (S813) 저장 공간 경고는 접속마다 한 번만 물음 (서버는 30분 기억)
+   function loadDash(fresh) {
+     dhLoad(fresh);
+-    if (!dsSbAsked || fresh) { dsSbAsked = true; api('adm_sbWarn').then((r) => { if (!r || !r.ok) dsSbAsked = false; const w = r && r.ok && r.warn, el = $('#dsSbWarn'); if (!el) return; el.classList.toggle('hidden', !w); if (w) el.innerHTML = '⚠️ <b>수파베이스 용량이 많이 찼습니다</b> — 데이터베이스 ' + w.db + '% · 파일 저장소 ' + w.file + '%. <u>설정 › 저장 공간</u>에서 확인해 주세요.'; }).catch(() => { dsSbAsked = false; }); } // (S813-2) 못 물었으면 다음에 다시 · [새로고침]은 늘 다시
++    if (!dsSbAsked || fresh) { dsSbAsked = true; api('adm_sbWarn').then((r) => { if (!r || !r.ok || r.fail) { dsSbAsked = false; return; } /* (S813-3) 못 읽었으면 띠는 그대로 · 다음에 다시 */ const w = r.warn, el = $('#dsSbWarn'); if (!el) return; el.classList.toggle('hidden', !w); if (w) el.innerHTML = '⚠️ <b>수파베이스 용량이 많이 찼습니다</b> — 데이터베이스 ' + w.db + '% · 파일 저장소 ' + w.file + '%. <u>설정 › 저장 공간</u>에서 확인해 주세요.'; }).catch(() => { dsSbAsked = false; }); } // (S813-2) 못 물었으면 다음에 다시 · [새로고침]은 늘 다시
+     if (fresh) { DSB.fresh = true; DSB.freshRt = true; /* (S277) [새로고침]은 기사 · 노선도 다시 받음 */ DSB.drv = null; DSB.sched = null; DSB.stl = null; DSB.pmQ = null; DSB.memos = null; RP.loaded = false; SL.loaded = false; }
+     dsNeed('drv'); dsNeed('route');
+     dsMemo(DSB.memoDay || ymdLocal(new Date()));
+@@ -23161,7 +23161,7 @@
+     if (CSB.busy) return; CSB.busy = true;
+     if (!CSB.r) $('#cfgSb').innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>'; else cfgSbPaint();
+     const bad = (m) => { if (!CSB.r) CSB.r = { err: m }; else toast(m); }; // (S813-2) 이미 그린 뒤 실패하면 알림
+-    api('adm_sbUsage', { force: !!force }).then((r) => { if (r && r.ok) { CSB.r = r; if (r.err && force) toast(r.err); } else bad((r && r.msg) || '불러오지 못했습니다.'); })
++    api('adm_sbUsage', { force: !!force }).then((r) => { if (r && r.ok) { if (!r.u && CSB.r && CSB.r.u) { r.u = CSB.r.u; r.pct = CSB.r.pct; r.limit = CSB.r.limit; } CSB.r = r; if (r.err) toast(r.err); } else bad((r && r.msg) || '불러오지 못했습니다.'); }) // (S813-3) 새로 읽기 실패 → 마지막 수치 그대로
+       .catch(() => bad('불러오지 못했습니다.')).finally(() => { CSB.busy = false; cfgSbPaint(); });
+   }
+   function cfgSbPaint() {
+@@ -23170,7 +23170,7 @@
+     const bar = (title, used, lim, p, lines) => {
+       const c = p >= 85 ? 'var(--danger)' : p >= W ? '#d97706' : '#2563eb';
+       return '<div class="cfg-box"><h4>' + title + ' <span style="float:right;font-weight:600;color:' + c + '">' + sbPct(p) + '</span></h4>' +
+-        '<div class="sub" style="margin:2px 0 8px">' + sbSize(used) + ' 사용 / ' + sbSize(lim) + ' 포함 (수파베이스 Pro)</div>' +
++        '<div class="sub" style="margin:2px 0 8px">' + sbSize(used) + ' 사용 / ' + sbSize(lim) + ' 포함 (수파베이스 Pro · 이 프로젝트 지금 용량 기준 참고)</div>' +
+         '<div style="height:12px;border-radius:6px;background:#eef1f5;overflow:hidden"><div style="height:100%;width:' + Math.min(100, Math.max(p, 0.6)) + '%;background:' + c + '"></div></div>' +
+         (lines.length ? '<div style="margin-top:10px;font-size:13px;line-height:1.75">' + lines.join('<br>') + '</div>' : '') + '</div>';
+     };
+@@ -23178,18 +23178,18 @@
+     if (R.err && !u) h += '<div class="cfg-box"><div class="sub">' + esc(R.err) + '</div></div>';
+     if (u) {
+       const hi = Math.max(P.db || 0, P.file || 0);
+-      if (hi >= W) h += '<div class="cfg-box" style="border-color:#f59e0b;background:#fffbeb"><b>⚠️ 용량이 ' + sbPct(hi) + ' 찼습니다.</b> <span class="sub">한도를 넘어도 멈추지는 않지만 넘은 만큼 추가 요금이 붙습니다. 아래 보관 기간을 줄이거나 큰 파일을 정리해 주세요.</span></div>';
++      if (hi >= W) h += '<div class="cfg-box" style="border-color:#f59e0b;background:#fffbeb"><b>⚠️ 용량이 ' + sbPct(hi) + ' 찼습니다.</b> <span class="sub">이 프로젝트의 지금 용량 기준 참고 경고입니다. 요금제 포함량을 넘으면 추가 요금이 붙거나(사용량 한도가 켜져 있으면) 막힐 수 있으니 보관 기간을 줄이거나 큰 파일을 정리해 주세요.</span></div>';
+       const dbL = (u.tabs || []).filter((x) => x.b >= 1048576).map((x) => '· ' + esc(SB_TAB[x.n] || x.n) + ' <b>' + sbSize(x.b) + '</b>');
+       if (u.bak) dbL.unshift('· 자동 백업 (매일 새벽 · 35일치만 보관, 지난 것은 자동으로 지움) <b>' + sbSize(u.bak) + '</b>');
+       h += bar('🗄 데이터베이스', u.db, L.db, P.db || 0, dbL);
+       const fl = (u.bk || []).map((x) => '· ' + esc(SB_BK[x.k] || x.k) + ' <b>' + sbSize(x.b) + '</b> <span class="sub">(' + (+x.n || 0).toLocaleString() + '개)</span>');
+-      fl.push('· 최근 30일 새로 올라온 파일 <b>' + sbSize(u.new30) + '</b>');
++      fl.push('· 지금 있는 파일 중 최근 30일에 올라온 것 <b>' + sbSize(u.new30) + '</b>');
+       if (u.trash) fl.push('· 휴지통 표시만 된 파일 <b>' + sbSize(u.trash) + '</b>' + (u.trash < 1e8 ? ' <span class="sub">(작아서 그대로 둠)</span>' : ''));
+       h += bar('📁 파일 저장소', u.file, L.file, P.file || 0, fl);
+     }
+     const F = R.fbp || {}, k = R.keep, dis = CSB.busy ? ' disabled' : '';
+     const opt = (v, t) => '<option value="' + v + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + t + '</option>';
+-    if (k != null) h += '<div class="cfg-box"><h4>🧺 프레시백 미회수 사진 보관 기간</h4><div class="sub">배송일(PDD)부터 이 기간이 지나면 사진 파일만 지웁니다 (10분마다 조금씩). 줄 기록은 남고, 끝나지 않은 소명(요청 · 제출 · 쿠팡 서베이 전)이 걸린 사진은 지우지 않습니다.</div>' +
++    if (k != null) h += '<div class="cfg-box"><h4>🧺 프레시백 미회수 사진 보관 기간</h4><div class="sub">배송일(PDD)부터 이 기간이 지나면 먼저 숨기고, 30분 넘게 지난 뒤 정리 때 사진 파일만 지웁니다. 그 사이 기간을 늘리면 되살아납니다. 줄 기록은 남고, 끝나지 않은 소명(요청 · 제출 · 쿠팡 서베이 전)이 걸린 사진은 지우지 않습니다.</div>' +
+       '<label class="cfg-it"><b>보관 기간</b><select class="inp" id="csbKeep"' + dis + '>' + opt(3, '3개월 (기본)') + opt(6, '6개월') + opt(12, '1년') + opt(0, '계속 보관 (지우지 않음)') + '</select></label>' +
+       '<div class="sub" id="csbKeepNote" style="margin:6px 0 0;font-size:12.5px"></div>' +
+       '<div class="sub" style="margin:6px 0 0;font-size:12.5px">지금 보관 중: 사진 ' + (F.files || 0).toLocaleString() + '장 (' + (F.rows || 0).toLocaleString() + '줄)' + (F.oldest ? ' · 가장 오래된 배송일 ' + esc(F.oldest) : '') + '</div>' +
+@@ -23200,8 +23200,8 @@
+   }
+   function csbNote() {
+     const sel = $('#csbKeep'), n = $('#csbKeepNote'), R = CSB.r; if (!sel || !n || !R) return;
+-    const v = +sel.value, cur = R.keep, cnt = v ? ((R.fbp || {}).cut || {})[v] || 0 : 0;
+-    n.innerHTML = v !== cur && v && (!cur || v < cur) && cnt ? '<span style="color:var(--danger)">이 기간으로 바꾸면 사진 ' + cnt + '줄이 곧 지워집니다 (되살릴 수 없음).</span>' : '';
++    const v = +sel.value, cur = R.keep, F = R.fbp || {}, cnt = v ? (F.cut || {})[v] || 0 : 0;
++    n.innerHTML = v !== cur && v && (!cur || v < cur) ? '<span style="color:var(--danger)">' + (F.fail ? '지워질 사진 수를 확인하지 못했습니다. 줄이면 오래된 사진이 지워질 수 있습니다.' : cnt ? '이 기간으로 바꾸면 사진 ' + cnt + '줄이 지워집니다 (숨긴 뒤 30분 지나면 되살릴 수 없음).' : '지금은 지워질 사진이 없습니다.') + '</span>' : '';
+   }
+   $('#cfgSb').addEventListener('change', (e) => { if (e.target.id === 'csbKeep') csbNote(); });
+   $('#cfgSb').addEventListener('click', (e) => {
+@@ -23209,9 +23209,9 @@
+     const b = e.target.closest('#csbSave'); if (!b || CSB.busy || !CSB.r || CSB.r.keep == null) return;
+     const v = +$('#csbKeep').value, cur = CSB.r.keep, cnt = v ? ((CSB.r.fbp || {}).cut || {})[v] || 0 : 0;
+     if (v === cur) return toast('이미 그 기간입니다.');
+-    if (v && (!cur || v < cur) && cnt && !confirm('보관 기간을 ' + v + '개월로 줄이면 사진 ' + cnt + '줄이 10분 안에 지워지고 되살릴 수 없습니다. 바꿀까요?')) return; // (S813-2 · Gemini) 줄일 때 한 번 더
++    if (v && (!cur || v < cur) && !confirm('보관 기간을 ' + v + '개월로 줄입니다. ' + ((CSB.r.fbp || {}).fail ? '지워질 사진 수는 확인하지 못했습니다. ' : '사진 ' + cnt + '줄이 다음 정리부터 숨겨지고, 30분이 지나면 지워져 되살릴 수 없습니다. ') + '바꿀까요?')) return; // (S813-2 · Gemini · S813-3 · Codex) 줄이면 늘 한 번 더 (수를 못 셌어도)
+     CSB.busy = true; b.disabled = true; b.textContent = '저장 중…';
+-    api('adm_sbKeepSave', v).then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.'); if (CSB.r) CSB.r.keep = r.keep; toast('보관 기간을 ' + (r.keep ? r.keep + '개월로' : '계속 보관으로') + ' 저장했습니다.'); })
++    api('adm_sbKeepSave', v, cur).then((r) => { if (r && r.changed && CSB.r) CSB.r.keep = r.keep; if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.'); /* (S813-3) 화면에서 본 값과 같을 때만 저장 */ if (CSB.r) CSB.r.keep = r.keep; toast('보관 기간을 ' + (r.keep ? r.keep + '개월로' : '계속 보관으로') + ' 저장했습니다.'); })
+       .catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => { CSB.busy = false; cfgSbPaint(); });
+   });
+   // ── (S722) 설정 › 산재·고용 신고: 산재·고용 화면에 있던 ⚙ 신고 설정 상자를 그대로 옮겨 옴 (저장 함수 같음)
+diff --git a/src/FbPhoto.gs b/src/FbPhoto.gs
+index 684cd61..7839ac1 100644
+--- a/src/FbPhoto.gs
++++ b/src/FbPhoto.gs
+@@ -206,6 +206,8 @@ function fbpSweep_() {
+   // (S812-3) 1단계: 3개월 지난 줄은 먼저 숨기기만 (DB 만 · 파일은 그대로) → 30분 뒤 아래 2단계에서 지움 (그 사이 다시 쓰는 저장과 겹치지 않게 · 숨긴 줄 사진은 20분 안에만 다시 씀)
+   const now = nowText_();
+   all.filter(function (o) { return o.hide !== 'Y' && isOld(o) && has(o) && !keep(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: 'Y', hidAt: now }); o.hide = 'Y'; o.hidAt = now; });
++  // (S813-3 · Codex) 나이로 숨긴 줄(업로드 번호 ups 가 남아 있음 · 관리자가 지운 줄은 ups 가 빔)이 보관 기간을 늘려 이제 오래되지 않았으면 지우지 않고 되살림
++  all.filter(function (o) { return o.hide === 'Y' && str_(o.ups) && has(o) && !isOld(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: '', hidAt: '' }); o.hide = ''; o.hidAt = ''; });
+   // 2단계: 숨긴 지 30분 지난 줄의 사진 지우기 (hidAt 이 없는 예전 숨김도)
+   const todo = all.filter(function (o) { return o.hide === 'Y' && (!o.hidAt || str_(o.hidAt) <= cut) && has(o); });
+   if (!todo.length) return;
+diff --git a/src/SbUsage.gs b/src/SbUsage.gs
+index 784385e..34504d9 100644
+--- a/src/SbUsage.gs
++++ b/src/SbUsage.gs
+@@ -16,8 +16,8 @@ function sbuKeepMonths_() {
+ function sbuKeepDays_() { const m = sbuKeepMonths_(); return m ? SBU_KEEP_DAYS[m] : 0; }
+ /** 프레시백 사진 몇 장 · 가장 오래된 PDD (보관 중인 것만) */
+ function sbuFbpStat_() {
+-  const out = { rows: 0, files: 0, oldest: '', cut: {} }; const seen = {};
+-  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; }); } catch (e) { /* 없음 */ } // (S813-2) 미리보기도 fbpSweep_ 와 같게: 끝나지 않은 소명 줄은 안 지움 (S812-4 기준)
++  const out = { rows: 0, files: 0, oldest: '', cut: {}, fail: false }; const seen = {};
++  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; }); } catch (e) { out.fail = true; } // (S813-3 · Codex) 못 셌으면 화면이 「확인 못 함」 // (S813-2) 미리보기도 fbpSweep_ 와 같게: 끝나지 않은 소명 줄은 안 지움 (S812-4 기준)
+   const cuts = {}; Object.keys(SBU_KEEP_DAYS).forEach(function (m) { cuts[m] = ymd_(new Date(Date.now() - SBU_KEEP_DAYS[m] * 864e5)); out.cut[m] = 0; }); // 그 기간으로 바꾸면 지워질 줄 수 (미리보기)
+   try {
+     fbpAll_().forEach(function (o) {
+@@ -28,7 +28,7 @@ function sbuFbpStat_() {
+       if (!out.oldest || dt < out.oldest) out.oldest = dt;
+       if (!open[o.key]) Object.keys(cuts).forEach(function (m) { if (dt < cuts[m]) out.cut[m]++; });
+     });
+-  } catch (e) { /* 표 없음 */ }
++  } catch (e) { out.fail = true; }
+   return out;
+ }
+ /** 서버 함수에서 용량 읽기 (30분 기억 · force = 새로) */
+@@ -64,13 +64,14 @@ function adm_sbUsage(token, opt) {
+   });
+ }
+ /** 미회수 사진 보관 기간 저장 (0 · 3 · 6 · 12 개월) */
+-function adm_sbKeepSave(token, months) {
++function adm_sbKeepSave(token, months, prev) {
+   return run_(function () {
+     const a = requireAdmin_(token);
+     const raw = months == null ? '' : String(months).trim();
+     if (!/^(0|3|6|12)$/.test(raw)) fail_('보관 기간을 다시 골라 주세요.'); // (S813-2 · Gemini) 빈 값 · 소수가 0 으로 통과하지 않게
+     const m = Number(raw);
+     const before = sbuKeepMonths_();
++    if (prev != null && String(prev) !== String(before)) return { ok: false, changed: true, keep: before, msg: '그사이 보관 기간이 ' + (before ? before + '개월' : '계속 보관') + '(으)로 바뀌었습니다. 다시 확인하고 골라 주세요.' }; // (S813-3 · Codex) 다른 관리자가 먼저 바꿨으면 거절
+     appSetPut_('stFbpKeep', String(m), '(S813) 프레시백 미회수 사진 보관 개월 (0 = 계속 보관)');
+     logAdmin_(a, '저장 공간 설정', '미회수 사진 보관 기간', (before ? before + '개월' : '계속 보관') + ' → ' + (m ? m + '개월' : '계속 보관'));
+     return { ok: true, keep: m };
+@@ -80,7 +81,7 @@ function adm_sbKeepSave(token, months) {
+ function adm_sbWarn(token) {
+   return run_(function () {
+     requireAdmin_(token);
+-    let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null }; }
++    let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null, fail: true }; } // (S813-3) 못 읽음 ≠ 여유
+     const p = sbuPct_(u), hi = Math.max(p.db, p.file);
+     return { ok: true, warn: hi >= SBU_WARN ? { db: Math.floor(p.db), file: Math.floor(p.file) } : null };
+   });

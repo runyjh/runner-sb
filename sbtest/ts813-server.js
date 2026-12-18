@@ -41,6 +41,14 @@ try {
   out.keep6 = [!!row('K813a').m, !!row('K813b').m, row('K813b').hide];
   adm_sbKeepSave('x', 3); sweep2();
   out.keep3 = [!!row('K813a').m, row('K813a').hide];
+  // (S813-3) 나이로 숨긴 뒤 30분 안에 기간을 늘리면 되살림 (ups 가 있는 줄)
+  appendObj_(SH.RFBP, { key: 'K813c', date: d100, code: 'T813', route: 'T813C', camp: '시험', ups: 'U1', m: mk('c1'), mt: mk('c2'), d: mk('c3'), dt: mk('c4') });
+  cache_().remove('fbpSweep'); fbpSweep_(); out.cHid = [row('K813c').hide, !!row('K813c').m];
+  adm_sbKeepSave('x', 0); sweep2(); out.cBack = [row('K813c').hide, !!row('K813c').m];
+  // (S813-3) 다른 관리자가 먼저 바꿨으면 거절
+  var rj = adm_sbKeepSave('x', 6, 3); out.race = [rj.ok, rj.changed, rj.keep, sbuKeepMonths_()];
+  var ra = adm_sbKeepSave('x', 6, 0); out.raceOk = [ra.ok, sbuKeepMonths_()]; adm_sbKeepSave('x', 3);
+  UrlFetchApp.sbStore = function () { throw new Error('x'); }; cache_().remove('sbUsage'); out.warnFail = [adm_sbWarn('x').fail];
   out.log = readAll_(SH.ALOG).filter(function (o) { return /저장 공간 설정/.test(JSON.stringify(o)); }).length;
 } catch (e) { out.err = String(e && e.stack || e); }
 JSON.stringify(out);`);
@@ -64,5 +72,10 @@ JSON.stringify(out);`);
   ok(a.keep0[0] && a.keep0[1], '계속 보관이면 200일 지난 사진도 그대로');
   ok(a.keep6[0] && !a.keep6[1] && a.keep6[2] === 'Y', '6개월이면 200일 줄만 지우고 숨김 · 100일 줄은 남김');
   ok(!a.keep3[0] && a.keep3[1] === 'Y', '3개월이면 100일 줄도 지움');
+  ok(a.cHid[0] === 'Y' && a.cHid[1], '3개월: 100일 줄은 먼저 숨기기만 (사진 남음)');
+  ok(a.cBack[0] === '' && a.cBack[1], '그 사이 계속 보관으로 바꾸면 숨김 풀리고 사진 그대로 ' + JSON.stringify(a.cBack));
+  ok(a.race[0] === false && a.race[1] && a.race[2] === 0 && a.race[3] === 0, '화면 값(3)과 지금 값(계속 보관)이 다르면 저장 거절 ' + JSON.stringify(a.race));
+  ok(a.raceOk[0] && a.raceOk[1] === 6, '같으면 저장');
+  ok(a.warnFail[0] === true, '홈 경고: 못 읽음은 fail 로 따로');
   ok(a.log >= 5, '관리자 기록 남음 ' + a.log);
 })();
