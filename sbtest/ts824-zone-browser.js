@@ -17,7 +17,7 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
     // 가짜 네이버 지도: 만든 것들을 window.__nv 에 모아 둠
     const all = []; window.__nv = all;
     class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
-    class Ov { constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
+    class Ov { constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
     class Map2 { constructor(el, o) { this.o = o; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } fitBounds(bd) { this.fit = bd; } setCenter() {} }
     window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { constructor() { this.n = 0; } extend() { this.n++; } },
       Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Marker: class Marker extends Ov {},
@@ -55,14 +55,19 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
     const m = (i, j) => ({ lat: ways[i].g[0][0] + 0, lng: ways[5 + j].g[0][1] });
     const poly = [{ lat: ways[1].g[0][0] - 0.0002, lng: ways[6].g[0][1] - 0.0002 }, { lat: ways[3].g[0][0] + 0.0002, lng: ways[6].g[0][1] - 0.0002 }, { lat: ways[3].g[0][0] + 0.0002, lng: ways[8].g[0][1] + 0.0002 }, { lat: ways[1].g[0][0] - 0.0002, lng: ways[8].g[0][1] + 0.0002 }];
     const G = RZ.graph(ways, poly, 10, 12), st = RZ.stops(G, 30), s = RZ.nearest(G, m(0, 0)), od = RZ.order(G, s, st);
-    const outside = st.filter((i) => !RZ.inPoly(G.N[i], poly) && RZ.edgeDist(G.N[i], poly) > 18).length;
+    const outside = st.filter((i) => !RZ.inPoly(G.N[i], poly) && RZ.edgeDist(G.N[i], poly) > 6).length;
+    // 구역 선을 따라 난 길(선에서 8m 밖 · 나란함)은 넣고 · 그 선을 가로질러 나가는 길목은 넣지 않음
+    const x1 = ways[6].g[0][1] + 8 / 88300, polyB = [{ lat: poly[0].lat, lng: x1 }, { lat: poly[1].lat, lng: x1 }, poly[2], poly[3]], GB = RZ.graph(ways, polyB, 10, 12), stB = RZ.stops(GB, 30);
+    const onCol = stB.filter((i) => Math.abs(GB.N[i].lng - ways[6].g[0][1]) < 1e-6).length, west = stB.filter((i) => GB.N[i].lng < ways[6].g[0][1] - 1e-6).length;
     // 일방통행 줄(세로 3번째): 남 → 북 은 가깝고 북 → 남 은 돌아가야 함
     const a = RZ.nearest(G, m(1, 2)), bN = RZ.nearest(G, m(2, 2));
-    return { n: st.length, ord: od.order.length, drop: od.drop, outside, up: RZ.dij(G, a)[bN], down: RZ.dij(G, bN)[a], m: od.m, uniq: new Set(od.order).size };
+    return { n: st.length, ord: od.order.length, drop: od.drop, outside, up: RZ.dij(G, a)[bN], down: RZ.dij(G, bN)[a], m: od.m, uniq: new Set(od.order).size, onCol, west, dup: RZ.overlap([{ lat: 1, lng: 1 }, { lat: 1.001, lng: 1 }, { lat: 1, lng: 1 }, { lat: 1, lng: 1.001 }]) };
   }, ways);
   ok(calc.n > 15 && calc.ord === calc.n && calc.uniq === calc.n && calc.drop === 0 && calc.outside === 0, '2 구역 안 길에만 정차 자리 · 모두 한 번씩 (' + calc.n + '곳 · 길 따라 ' + Math.round(calc.m) + 'm)');
   ok(Math.abs(calc.up - 60) < 2 && calc.down > 170, '3 일방통행은 한쪽으로만 (정방향 ' + Math.round(calc.up) + 'm · 반대는 돌아서 ' + Math.round(calc.down) + 'm)');
-  ok(calc.m < 1400, '4 순서가 꼬이지 않음 (골목 720m + 구역 선 밖으로 나가는 길목 12곳 + 출발지에서 오는 길 → ' + Math.round(calc.m) + 'm)');
+  ok(calc.m < 1000, '4 같은 길을 되도록 다시 지나지 않음 (구역 안 골목 720m · 격자라 240m 는 어쩔 수 없이 겹침 → 길 따라 ' + Math.round(calc.m) + 'm · 고치기 전 1283m)');
+  ok(calc.onCol >= 3 && calc.west === 0, '4-1 구역 선을 따라 난 길은 넣고(' + calc.onCol + '곳) · 선을 가로질러 나가는 길목은 안 넣음');
+  ok(Math.abs(calc.dup - 110.54) < 1, '4-3 겹치는 거리 계산: 갔다가 되돌아온 길만 셈 (' + Math.round(calc.dup) + 'm)');
   // 큰 구역 (가로세로 1km · 골목 21 × 21줄): 정차 자리는 240곳 안으로 줄이고 · 계산이 오래 걸리지 않음
   const big = await p.evaluate(() => {
     const L0 = 37.47, G0 = 127.04, dy = 50 / 110540, dx = 50 / 88300, W = [];
@@ -89,6 +94,9 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
   const exp = Math.ceil(calc.n / 16);
   ok(seen.roads === 1 && seen.drive.length === exp && seen.drive.every((n) => n >= 2 && n <= 17) && seen.drive.reduce((t, n) => t + n - 1, 0) === calc.n, '10 네이버 길찾기는 17곳씩 끊어 ' + exp + '번 (' + seen.drive.join(', ') + ')');
   ok(await p.evaluate(() => { const pl = window.__nv.filter((o) => o.on && o.kind === 'Polyline'); return pl.length === 1 && pl[0].o.path.length > 10; }), '11 노선 선은 네이버가 준 길 그대로 하나');
+  ok(/같은 길을 다시 지나는 거리 약/.test(await p.textContent('#rpOut')), '11-1 겹치는 거리를 알려 줌');
+  await p.evaluate(() => { const el = document.querySelector('#rzW'); el.value = 9; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  ok(await p.evaluate(() => window.__nv.filter((o) => o.on && o.kind === 'Polyline')[0].o.strokeWeight === 9 && document.querySelector('#rzWv').textContent === '9' && localStorage.getItem('runner.rzW') === '9'), '11-2 선 두께를 바꾸면 그려진 노선에 바로 적용 · 기억');
   if (process.env.SHOT) await (await p.$('#view-rtplan')).screenshot({ path: process.env.SHOT });
   // 저장 · 다시 고르기 · 지우기
   await p.click('#rzSave'); await p.waitForTimeout(600);

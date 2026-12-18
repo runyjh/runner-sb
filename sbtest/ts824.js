@@ -76,3 +76,10 @@ if (out) {
   ok(/script-src[^;]*https:\/\/oapi\.map\.naver\.com/.test(adm) && /img-src[^;]*\*\.pstatic\.net/.test(adm), '12 관리자 화면만 네이버 지도 스크립트 · 지도 그림 허용');
   ok(!/oapi\.map\.naver\.com/.test(drv.split('</head>')[0].match(/Content-Security-Policy[^>]*/)[0]), '13 기사앱 보안 설정은 그대로');
 }
+// (S825) 관리자 화면만 referrer origin (네이버 지도 인증) · 기사앱은 no-referrer 그대로 · 지도 안 나올 때 안내
+if (out) {
+  const adm = fs.readFileSync(path.join(out, 'admin/index.html'), 'utf8'), drv = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  ok(/<meta name="referrer" content="origin">/.test(adm) && !/content="no-referrer"/.test(adm.split('</head>')[0]), '26 관리자 화면은 사이트 주소(origin)만 실어 보냄 → 네이버 지도 인증');
+  ok(/<meta name="referrer" content="no-referrer">/.test(drv), '27 기사앱은 no-referrer 그대로');
+  ok(/navermap_authFailure/.test(adm) && /securitypolicyviolation/.test(adm), '28 지도가 안 나오면 까닭(인증 실패 · 막힌 주소)을 화면에 알려 줌');
+}
