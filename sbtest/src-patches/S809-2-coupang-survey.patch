@@ -1,0 +1,246 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c5e648b..128891e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13391,7 +13391,7 @@
+     if (FBP.loaded && !force) return Promise.resolve(FBP);
+     FBP.loading = api('adm_fbpList').then((r) => {
+       if (!r || !r.ok) return FBP;
+-      Object.assign(FBP, { loaded: true, set: r.set || FBP.set, files: r.files || [], routes: r.routes || [], rows: r.rows || [], from: r.from || '' });
++      Object.assign(FBP, { loaded: true, set: r.set || FBP.set, files: r.files || [], routes: r.routes || [], rows: r.rows || [], from: r.from || '', form: r.form || null, mailLink: r.mailLink || null });
+       if ($('#fbpSec')) fbpPaint();
+       if (typeof cfgFbpPaint === 'function') cfgFbpPaint();
+       return FBP;
+@@ -23026,12 +23026,31 @@
+     cfgFbpPaint(); loadFbp();
+   }
+   /** (S809) 설정 › 프레시백 › 미회수 사진: 기사앱 표시 · 볼 수 있는 범위 (누르면 바로 저장) */
++  function cfgFbpSvHtml(dis) { // (S809-2) 쿠팡 소명 서베이 (구글 폼) — 링크 읽기 · 업체명 · 대표 연락처
++    const f = FBP.form || {}, ml = FBP.mailLink, nm = { co: '업체명', tel: '연락처', wave: '주야', date: '소명일자', camp: '캠프', route: '서브라우트', note: '소명 내용', ok: '확인' };
++    return '<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><b>🧾 쿠팡 소명 서베이</b> <span class="sub" style="font-size:12px">인정한 소명을 칸이 채워진 서베이로 엽니다 (제출은 직접)</span>' +
++      (f.title ? '<div class="sub" style="margin:6px 0;font-size:12.5px">읽음: <b>' + esc(f.title) + '</b>' + (f.due ? ' · 접수 기한 ' + esc(f.due) : '') + ' · 칸 ' + (8 - (f.miss || []).length) + '/8 연결' + ((f.miss || []).length ? ' <span style="color:var(--danger)">(못 찾은 칸: ' + esc(f.miss.map((k) => nm[k] || k).join(', ')) + ')</span>' : '') + '</div>' : '<div class="sub" style="margin:6px 0;font-size:12.5px">아직 서베이를 읽지 않았습니다.</div>') +
++      (ml && ml.link !== f.link ? '<div class="sub" style="margin:4px 0;font-size:12.5px;color:#1d4ed8">본사 메일에서 ' + (f.link ? '새 ' : '') + '서베이 링크를 찾았습니다: ' + esc(String(ml.subject || '').slice(0, 40)) + ' <button type="button" class="btn sm" data-cfbpsv="mail"' + dis + '>이 링크 읽기</button></div>' : '') +
++      '<label class="cfg-it"><b>서베이 링크</b><input class="inp" id="cfbpLink" placeholder="forms.gle/… 붙여 넣기" value="' + esc(f.link || '') + '"' + dis + '></label>' +
++      '<label class="cfg-it"><b>업체명</b><input class="inp" id="cfbpCo" maxlength="40" value="' + esc(f.co || '러너') + '"' + dis + '></label>' +
++      '<label class="cfg-it"><b>대표 연락처</b><input class="inp" id="cfbpTel" maxlength="20" inputmode="tel" placeholder="010-0000-0000" value="' + esc(f.tel || '') + '"' + dis + '></label>' +
++      '<button type="button" class="btn sm" data-cfbpsv="save"' + dis + '>저장 · 서베이 읽기</button> <button type="button" class="btn sm ghost" data-cfbpsv="find"' + dis + '>본사 메일에서 찾기</button></div>';
++  }
++  $('#cfgFb').addEventListener('click', (e) => {
++    const b = e.target.closest('[data-cfbpsv]'); if (!b) return;
++    const k = b.dataset.cfbpsv, lk = ($('#cfbpLink') || {}).value || '';
++    const f = { co: ($('#cfbpCo') || {}).value || '', tel: ($('#cfbpTel') || {}).value || '' };
++    if (k === 'mail') f.link = FBP.mailLink ? FBP.mailLink.link : ''; else if (k === 'find') f.mail = true; else if (lk.trim() !== String((FBP.form || {}).link || '')) f.link = lk;
++    b.disabled = true; b.textContent = '읽는 중…';
++    api('adm_fbpForm', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.form = r.form; toast((r.msg || '') + (r.form.title ? '서베이를 읽었습니다: ' + r.form.title : '저장했습니다.')); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => cfgFbpPaint());
++  });
+   function cfgFbpPaint() {
+     const b = $('#cfgFbp'); if (!b) return;
+     const S = FBP.set || { on: true, scope: 'camp' }, dis = FBP.loaded ? '' : ' disabled';
+     b.innerHTML = '<h4>📷 프레시백 미회수 사진 (기사앱)</h4>' +
+       '<label class="check" style="margin:4px 0 8px"><input type="checkbox" data-cfbp="on"' + (S.on ? ' checked' : '') + dis + '> 기사앱 🧺 프레시백 가중요인에 미회수 사진 보이기 <span class="sub">(가중요인 카드가 켜져 있을 때만)</span></label>' +
+       '<label class="cfg-it"><b>볼 수 있는 범위</b><select class="inp" data-cfbp="scope"' + dis + '><option value="camp"' + (S.scope !== 'mine' ? ' selected' : '') + '>소속 캠프 모든 노선 (기본)</option><option value="mine"' + (S.scope === 'mine' ? ' selected' : '') + '>내 노선만 (그날 탄 노선 · 기본노선)</option></select></label>' +
++      cfgFbpSvHtml(dis) +
+       '<p class="sub" style="margin:6px 0 0;font-size:12px">직함자는 늘 모든 캠프를 봅니다. 사진은 노선관리 › 수행률 「⬆ 쿠팡 파일 올리기」에 쿠팡 「프레시백 비정상 사진」 PDF 를 올리면 쌓입니다. 소명은 자료 제출로 들어옵니다.</p>';
+   }
+   $('#cfgFb').addEventListener('change', (e) => {
+@@ -23705,7 +23724,7 @@
+     const L = DQ.items.filter((x) => (DQ.st === 'all' || dqStKey(x) === DQ.st) && (!DQ.type || x.typeId === DQ.type) && (!q || nfc(x.name + ' ' + x.type + ' ' + (x.reason || '')).indexOf(q) >= 0));
+     if (!L.length) { $('#dqBody').innerHTML = '<div class="empty">' + (DQ.items.length ? '이 조건의 자료가 없습니다.' : '아직 보낸 자료 요청이 없습니다. 오른쪽 위 「＋ 자료 요청 보내기」나 이슈 · 스케줄의 결근 칸에서 요청할 수 있습니다.') + '</div>'; return; }
+     $('#dqBody').innerHTML = '<table class="dq-t"><thead><tr><th>요청일</th><th>기사</th><th>서류</th><th>이유</th><th>기한</th><th>상태</th><th>제출 · 메모</th><th></th></tr></thead><tbody>' + L.map((x) => {
+-      const k = dqStKey(x), memo = x.status === '다시 요청' && x.reMsg ? x.reMsg + (k === 'late' ? ' · 기한 지남' : '') : k === 'chk' ? dqWd(x.subAt) + ' ' + String(x.subAt).slice(11, 16) + ' · ' + (x.fbp ? '소명' + (x.n > 2 ? ' · 사진 ' + (x.n - 2) + '장' : '') : x.n + '장') : k === 're' ? x.reMsg : k === 'ok' ? (x.purgedAt ? '파일 지움 ' + dqMd(x.purgedAt) : x.purgeAt ? '파일 지울 날 ' + dqMd(x.purgeAt) : '확인 ' + dqMd(x.chkAt)) : x.seenAt ? '기사 확인 ' + dqMd(x.seenAt) : '기사 아직 안 봄';
++      const k = dqStKey(x), memo = x.status === '다시 요청' && x.reMsg ? x.reMsg + (k === 'late' ? ' · 기한 지남' : '') : k === 'chk' ? dqWd(x.subAt) + ' ' + String(x.subAt).slice(11, 16) + ' · ' + (x.fbp ? '소명' + (x.n > 2 ? ' · 사진 ' + (x.n - 2) + '장' : '') : x.n + '장') : k === 're' ? x.reMsg : k === 'ok' && x.fbp ? (x.svAt ? '쿠팡 서베이 냄 ' + dqMd(x.svAt) : '쿠팡 서베이 아직 · 인정 ' + dqMd(x.chkAt)) : k === 'ok' ? (x.purgedAt ? '파일 지움 ' + dqMd(x.purgedAt) : x.purgeAt ? '파일 지울 날 ' + dqMd(x.purgeAt) : '확인 ' + dqMd(x.chkAt)) : x.seenAt ? '기사 확인 ' + dqMd(x.seenAt) : '기사 아직 안 봄';
+       const act = (x.n && !x.purgedAt && x.status !== '요청함' ? '<button type="button" class="btn sm' + (k === 'chk' ? '' : ' ghost') + '" data-dqv="' + esc(x.id) + '">보기</button>' : '') +
+         ((k === 'req' || k === 'late' || k === 're') && !x.fbp ? '<button type="button" class="btn sm ghost" data-dqrm="' + esc(x.id) + '">다시 알림</button>' : '') +
+         (k !== 'ok' && !x.bibId ? '<button type="button" class="btn sm ghost dq-x" data-dqcx="' + esc(x.id) + '" title="요청 취소 (잘못 보냈을 때)">✕</button>' : '');
+@@ -23849,6 +23868,7 @@
+       row('이유', esc([x.date ? dqWd(x.date) : '', x.reason].filter(Boolean).join(' · ') || '—')) + (x.status === '다시 요청' && x.reMsg ? row(F ? '불인정 이유' : '다시 요청 사유', esc(x.reMsg)) : '') + row('요청 / 기한', esc(dqMd(x.reqAt) + ' / ' + (x.due ? dqMd(x.due) : '—'))) +
+       row('제출', esc(x.subAt ? dqWd(x.subAt) + ' ' + String(x.subAt).slice(11, 16) : '—')) + (x.sens ? row('동의', x.consentAt ? '<span style="color:#17803d">✓ 동의함</span>' : '—') : '') +
+       (x.sens ? '<div class="dq-note">🔒 민감 서류 · 열 때마다 관리자 기록에 남습니다. 확인 완료 뒤 보관 기간이 지나면 파일이 지워집니다.</div>' : '') +
++      (F && k === 'ok' ? '<div class="dq-note" style="background:#eef6ff"><b>🧾 쿠팡 소명 서베이</b><br>' + (x.svAt ? '<span style="color:#17803d">✓ 냄 · ' + esc(dqWd(x.svAt) + ' ' + String(x.svAt).slice(11, 16) + String(x.svAt).slice(19)) + '</span>' : '아직 안 냄 · 업체명 · 주야 · 날짜 · 캠프 · 노선 · 소명 내용이 채워진 채 열립니다. 확인하고 [제출]만 누르세요.') + '</div><button type="button" class="btn" id="dqVSv">🧾 쿠팡 서베이 열기</button><button type="button" class="btn ghost" id="dqVSvM" style="margin-top:6px">' + (x.svAt ? '냄 표시 지우기' : '✓ 서베이 냈어요') + '</button>' : '') +
+       (k === 'ok' ? '<div class="dq-note">' + esc('확인 완료 ' + dqWd(x.chkAt) + (x.chkBy ? ' · ' + x.chkBy : '') + (x.purgeAt ? ' · 파일 지울 날 ' + dqMd(x.purgeAt) : '')) + '</div>' : '') +
+       (k === 'chk' || (k === 're' && !F) ? '<div style="margin-top:auto"></div><button type="button" class="btn dq-okb" id="dqVOk">' + (F ? '✓ 인정' : '✓ 확인 완료') + '</button>' +
+         (k === 'chk' ? '<textarea class="inp" id="dqVMsg" maxlength="200" placeholder="' + (F ? '불인정 이유 (기사에게 보임)' : '다시 요청할 때 사유 (기사에게 보임)') + '"></textarea><button type="button" class="btn ghost dq-reb" id="dqVRe">' + (F ? '↩ 불인정' : '↩ 다시 요청') + '</button>' : '') : '');
+@@ -23859,6 +23879,24 @@
+     if (e.target.closest('#dqVPrev')) { DQ.idx = (DQ.idx - 1 + (DQ.n || 1)) % (DQ.n || 1); return dqViewFile(); }
+     if (e.target.closest('#dqVNext')) { DQ.idx = (DQ.idx + 1) % (DQ.n || 1); return dqViewFile(); }
+     if (e.target.closest('#dqVDl') && DQ.url) { const l = document.createElement('a'); l.href = DQ.url; l.download = DQ.name || 'file'; document.body.appendChild(l); l.click(); l.remove(); return; }
++    if (e.target.closest('#dqVSv')) { // (S809-2) 인정한 소명 → 칸이 채워진 쿠팡 서베이 (새 창은 누른 즉시 열어 둠 · 팝업 막힘 방지)
++      let w = null; try { w = window.open('', '_blank'); if (w) w.document.write('<p style="font:15px sans-serif;padding:24px">쿠팡 서베이를 여는 중…</p>'); } catch (x2) { w = null; }
++      api('adm_fbpSurvey', x.id).then((r) => {
++        if (!r || !r.ok) { if (w) w.close(); return toast((r && r.msg) || '서베이를 열지 못했습니다.'); }
++        if (w) { try { w.opener = null; } catch (x3) { /* 무시 */ } w.location.href = r.url; } else window.open(r.url, '_blank', 'noopener');
++        toast(r.telMissing ? '대표 연락처가 비어 있습니다. 서베이에서 직접 적거나 설정 › 프레시백에 적어 두세요.' : '서베이를 열었습니다. 확인하고 [제출]을 누른 뒤 「서베이 냈어요」를 눌러 주세요.');
++      }).catch(() => { if (w) w.close(); toast('서베이를 열지 못했습니다.'); });
++      return;
++    }
++    if (e.target.closest('#dqVSvM')) {
++      if (DQ.busy) return; DQ.busy = true;
++      api('adm_fbpSurveyMark', x.id, !x.svAt).then((r) => {
++        if (!r || !r.ok) return toast((r && r.msg) || '저장하지 못했습니다.');
++        x.svAt = r.svAt; const i = DQ.items.findIndex((y) => y.id === x.id); if (i >= 0) DQ.items[i].svAt = r.svAt;
++        dqRender(); if (DQ.cur && DQ.cur.id === x.id) dqViewSide(); toast(r.svAt ? '서베이 낸 것으로 표시했습니다.' : '표시를 지웠습니다.');
++      }).catch(() => toast('저장하지 못했습니다.')).finally(() => { DQ.busy = false; });
++      return;
++    }
+     const ok = e.target.closest('#dqVOk'), re = e.target.closest('#dqVRe');
+     if (!ok && !re) return;
+     if (DQ.busy) return;
+diff --git a/src/Code.gs b/src/Code.gs
+index 9bdd490..b81a467 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -457,7 +457,7 @@ SCHEMA[SH.RPK] = RPK;
+ SCHEMA[SH.EOD] = { id: 'ID', date: '근무일', driverId: '기사ID', name: '이름', login: '아이디', campId: '캠프ID', camp: '캠프', routes: '스케줄 노선', qty: '마감 수량', memo: '한마디', routeDiff: '노선 다름', at: '제출시각', upAt: '수정시각', edits: '수정 횟수' };
+ SCHEMA[SH.EODI] = { id: 'ID', reportId: '보고ID', date: '근무일', kind: '종류', driverId: '입력 기사ID', name: '입력 기사', login: '아이디', ownerId: '아이디 주인 기사ID', owner: '아이디 주인', manual: '직접 입력', route: '노선 코드', qty: '수량', ack: '주인 확인', ackAt: '주인 확인시각', status: '상태', at: '입력시각', upAt: '수정시각', issueId: '이슈ID', doneBy: '처리한 사람', doneAt: '처리시각' };
+ // (S695) 러너 사무실 자료 제출 (DocReq.gs)
+-SCHEMA[SH.DREQ] = { id: 'ID', driverId: '기사ID', name: '이름', typeId: '서류ID', type: '서류', icon: '그림', sens: '민감', reason: '이유', date: '관련 날짜', issueId: '이슈ID', due: '기한', status: '상태', reqAt: '요청시각', reqBy: '요청한 사람', files: '파일', subAt: '제출시각', consentAt: '동의시각', chkAt: '확인시각', chkBy: '확인한 사람', reMsg: '다시 요청 사유', purgeAt: '파일 지울 날', purgedAt: '파일 지운 시각', remindAt: '다시 알림', seenAt: '기사 확인', upAt: '수정시각', keep: '보관일', ver: '제출번호', trash: '지울 파일', bibId: '배번호 신청ID', note: '기사 메모', fbpKey: '미회수 사진 키' }; // (S809) note · fbpKey = 프레시백 소명
++SCHEMA[SH.DREQ] = { id: 'ID', driverId: '기사ID', name: '이름', typeId: '서류ID', type: '서류', icon: '그림', sens: '민감', reason: '이유', date: '관련 날짜', issueId: '이슈ID', due: '기한', status: '상태', reqAt: '요청시각', reqBy: '요청한 사람', files: '파일', subAt: '제출시각', consentAt: '동의시각', chkAt: '확인시각', chkBy: '확인한 사람', reMsg: '다시 요청 사유', purgeAt: '파일 지울 날', purgedAt: '파일 지운 시각', remindAt: '다시 알림', seenAt: '기사 확인', upAt: '수정시각', keep: '보관일', ver: '제출번호', trash: '지울 파일', bibId: '배번호 신청ID', note: '기사 메모', fbpKey: '미회수 사진 키', svAt: '쿠팡 서베이 냄' }; // (S809) note · fbpKey = 프레시백 소명
+ // (S720) 본사 메일 (ClsMail.gs) — 쿠팡LS 메일 한 통 = 한 줄 (본문 글자 · 첨부는 이름만)
+ SCHEMA[SH.CLSM] = { id: '메일ID', at: '받은시각', mailAt: '메일시각', from: '보낸사람', subject: '제목', grp: '묶음', mine: '우리 전용', snip: '본문 앞부분', files: '첨부', link: '메일 주소', status: '상태', due: '회신 기한', dueAuto: '찾은 기한', memo: '메모', seenBy: '확인한 사람', seenAt: '확인시각', doneBy: '처리한 사람', doneAt: '처리시각', noticeId: '옮긴 공지ID' };
+ SCHEMA[SH.CLSB] = { id: '메일ID', body: '본문' }; // (S720-2) 본문은 따로 (목록 · 대시보드는 안 읽음)
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index c1a502b..54dc247 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -58,7 +58,7 @@ function docView_(o) {
+     due: o.due, status: o.status, late: docLate_(o), reqAt: o.reqAt, reqBy: o.reqBy, subAt: o.subAt, n: docFiles_(o).length + fbpN, consentAt: o.consentAt,
+     chkAt: o.chkAt, chkBy: o.chkBy, reMsg: o.reMsg, purgeAt: o.purgeAt, purgedAt: o.purgedAt, seenAt: o.seenAt, ver: Number(o.ver) || 0,
+     bibId: o.bibId || '', fix: docFixKey_(o), max: o.bibId || docFixKey_(o) ? 1 : DOC_MAX_FILES,
+-    note: o.note || '', fbp: o.typeId === FBP_TYPE.id && !!o.fbpKey ? 1 : 0 }; // (S809) 프레시백 소명: note = 기사 소명 내용 · 보기 창 1~2장 = 쿠팡 미회수 · 배송완료 사진 (n 에 2장 더함) // bibId (S698): 배번호 최종서류 칸 · fix (S706): 고정 서류 칸 (둘 다 한 장만)
++    note: o.note || '', fbp: o.typeId === FBP_TYPE.id && !!o.fbpKey ? 1 : 0, svAt: o.svAt || '' }; // (S809) 프레시백 소명: note = 기사 소명 내용 · 보기 창 1~2장 = 쿠팡 미회수 · 배송완료 사진 (n 에 2장 더함) // bibId (S698): 배번호 최종서류 칸 · fix (S706): 고정 서류 칸 (둘 다 한 장만)
+ }
+ function docRows_() { return readAll_(SH.DREQ).filter(function (o) { return o.id; }); }
+ function docKeepOf_(o, cfg) { // 요청 때 적어 둔 보관일 (0 = 계속) → 적힌 게 없는 예전 줄만 지금 설정 → 종류도 없으면 민감 90일
+diff --git a/src/FbPhoto.gs b/src/FbPhoto.gs
+index 114a994..b67cadd 100644
+--- a/src/FbPhoto.gs
++++ b/src/FbPhoto.gs
+@@ -128,7 +128,8 @@ function adm_fbpList(token) {
+       const k = o.camp + '|' + o.code, r = routes[k] = routes[k] || { camp: o.camp, code: o.code, n: 0, last: '' };
+       r.n++; if (o.date > r.last) r.last = o.date;
+     });
+-    return { ok: true, set: fbpSettings_(), from: from,
++    let ml = null; try { ml = fbpMailLink_(); } catch (e) { ml = null; }
++    return { ok: true, set: fbpSettings_(), from: from, form: fbpFormInfo_(), mailLink: ml,
+       files: Object.keys(files).map(function (k) { return files[k]; }).sort(function (x, y) { return String(y.uploadedAt).localeCompare(String(x.uploadedAt)); }).slice(0, 30),
+       routes: Object.keys(routes).map(function (k) { return routes[k]; }).sort(function (x, y) { return y.n - x.n || (x.camp + x.code < y.camp + y.code ? -1 : 1); }),
+       rows: all.filter(function (o) { return o.date >= from; }).map(fbpView_).sort(function (x, y) { return y.date.localeCompare(x.date) || (x.camp + x.code).localeCompare(y.camp + y.code); }) };
+@@ -310,3 +311,118 @@ function api_fbpClaim(token, key, note, files) {
+ }
+ /** 자료 제출 창에서 소명 건의 쿠팡 사진 2장 (미회수 · 배송완료) + 기사가 올린 사진 */
+ function fbpDocRow_(o) { if (!o || o.typeId !== FBP_TYPE.id || !o.fbpKey) return null; return fbpAll_().filter(function (x) { return x.key === o.fbpKey; })[0] || null; }
++/**
++ * (S809-2) 쿠팡 「프레시백 인센티브 소명 접수」 서베이(구글 폼) — 인정한 소명을 칸이 미리 채워진 서베이로 연다 (제출은 사무실이 직접)
++ *  · 링크는 본사 메일(cls_mail)에서 찾거나 붙여 넣음 → 서버가 폼을 읽어 질문 칸(entry 번호)을 이름으로 맞춤 (달마다 새 폼이어도 다시 읽으면 됨)
++ *  · 칸: 업체명 · 대표 연락처(설정) · 주야(WAVE 1 = 주간 · WAVE 2 = 야간) · 소명일자(PDD) · 캠프 · 서브라우트 · 소명 내용(기사 메모) · 확인
++ */
++const FBP_FORM_RE = /https?:\/\/(?:forms\.gle\/[A-Za-z0-9]+|docs\.google\.com\/forms\/d\/e\/[A-Za-z0-9_-]+\/(?:viewform|formResponse)[^\s"'<>)]*)/;
++const FBP_FORM_KEYS = [['co', /업체/], ['tel', /연락처|전화/], ['wave', /주\s*,?\s*야간|주간|야간|wave/i], ['date', /일자|날짜/], ['camp', /캠프/], ['route', /라우트|노선/], ['note', /소명\s*내용|내용/], ['ok', /완료|확인/]];
++function fbpFormGet_() { let o = null; try { o = JSON.parse(str_(PropertiesService.getScriptProperties().getProperty('FBP_FORM')) || 'null'); } catch (e) { o = null; } return o && o.url ? o : null; }
++function fbpFormInfo_() {
++  const f = fbpFormGet_(), P = PropertiesService.getScriptProperties();
++  return { link: f ? f.link : '', title: f ? f.title : '', due: f ? f.due : '', readAt: f ? f.readAt : '', got: f ? Object.keys(f.map || {}).filter(function (k) { return k !== 'okv'; }).length : 0, miss: f ? FBP_FORM_KEYS.map(function (k) { return k[0]; }).filter(function (k) { return !(f.map || {})[k]; }) : [],
++    co: str_(P.getProperty('FBP_CO')) || '러너', tel: str_(P.getProperty('FBP_TEL')) };
++}
++/** 링크 정리: 지메일 google.com/url?q= 껍데기 벗기기 → forms.gle · docs.google.com/forms 만 */
++function fbpFormLink_(v) {
++  let s = str_(v).trim();
++  const q = s.match(/[?&]q=([^&]+)/); if (/google\.[a-z.]+\/url\?/.test(s) && q) { try { s = decodeURIComponent(q[1]); } catch (e) { /* 그대로 */ } }
++  if (!/^https?:\/\//.test(s) && /^(forms\.gle|docs\.google\.com)\//.test(s)) s = 'https://' + s;
++  const m = s.match(FBP_FORM_RE); return m ? m[0].replace(/^http:/, 'https:') : '';
++}
++/** 본사 메일에서 프레시백 소명 서베이 링크 찾기 (최근 60일 · 새 메일부터) */
++function fbpMailLink_() {
++  let L = []; try { L = readAll_(SH.CLSM).filter(function (o) { return o.id; }); } catch (e) { return null; }
++  const from = ymd_(addDays_(new Date(), -60));
++  L = L.filter(function (o) { return str_(o.mailAt).slice(0, 10) >= from; }).sort(function (a, b) { return str_(b.mailAt).localeCompare(str_(a.mailAt)); });
++  for (let i = 0; i < L.length && i < 80; i++) {
++    const o = L[i]; let body = '';
++    try { body = clsBody_(o.id); } catch (e) { body = str_(o.snip); }
++    const t = str_(o.subject) + '\n' + body;
++    if (!/프레시백|fresh\s*back/i.test(t) || !/소명|비정상|미회수/.test(t)) continue;
++    const m = t.match(/https?:\/\/[^\s<>"')]+/g) || [];
++    for (let j = 0; j < m.length; j++) { const lk = fbpFormLink_(m[j]); if (lk) return { link: lk, subject: str_(o.subject), mailAt: str_(o.mailAt) }; }
++  }
++  return null;
++}
++/** 폼 읽기: forms.gle 는 넘겨주는 주소를 따라감 (구글 폼 주소만) → FB_PUBLIC_LOAD_DATA_ 의 질문 · entry 번호 */
++function fbpFormRead_(link) {
++  let url = link, html = '';
++  for (let i = 0; i < 4; i++) {
++    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false }), code = res.getResponseCode();
++    if (code >= 300 && code < 400) {
++      const h = res.getHeaders() || {}, loc = str_(h.location || h.Location);
++      const nx = loc ? (loc.indexOf('http') === 0 ? loc : 'https://docs.google.com' + loc) : '';
++      if (!/^https:\/\/(forms\.gle|docs\.google\.com)\//.test(nx)) fail_('서베이 주소를 따라가지 못했습니다. 구글 폼 링크인지 확인해 주세요.');
++      url = nx; continue;
++    }
++    if (code !== 200) fail_('서베이를 열지 못했습니다 (응답 ' + code + '). 링크를 확인해 주세요.');
++    html = res.getContentText(); break;
++  }
++  const m = html.match(/FB_PUBLIC_LOAD_DATA_\s*=\s*([\s\S]*?);\s*<\/script>/);
++  if (!m) fail_('서베이 질문을 읽지 못했습니다. 로그인이 필요한 폼이거나 링크가 다릅니다.');
++  let d; try { d = JSON.parse(m[1]); } catch (e) { fail_('서베이 질문을 읽지 못했습니다.'); }
++  const items = (d && d[1] && d[1][1]) || [], map = {}, waves = [];
++  items.forEach(function (it) {
++    const title = str_(it && it[1]), e = it && it[4] && it[4][0]; if (!e || e[0] == null) return;
++    const hit = FBP_FORM_KEYS.filter(function (k) { return !map[k[0]] && k[1].test(title); })[0]; if (!hit) return;
++    map[hit[0]] = String(e[0]);
++    if (hit[0] === 'wave' || hit[0] === 'ok') { const ops = (e[1] || []).map(function (x) { return str_(x && x[0]); }).filter(Boolean); if (hit[0] === 'wave') ops.forEach(function (x) { waves.push(x); }); else map.okv = ops[0] || '확인'; }
++  });
++  const base = (url.match(/^https:\/\/docs\.google\.com\/forms\/d\/e\/[A-Za-z0-9_-]+\//) || [])[0];
++  if (!base) fail_('구글 폼 주소가 아닙니다.');
++  const desc = str_(d[1][0]), dm = desc.match(/기한[^\d]{0,12}(\d{4})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/);
++  return { link: link, url: base + 'viewform', title: str_(d[1][8] || d[3]), due: dm ? dm[1] + '-' + ('0' + dm[2]).slice(-2) + '-' + ('0' + dm[3]).slice(-2) : '', map: map, waves: waves, readAt: nowText_() };
++}
++/** 설정: 서베이 링크 읽기 · 업체명 · 대표 연락처 저장 (link 가 비면 본사 메일에서 찾음) */
++function adm_fbpForm(token, f) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    f = f || {};
++    const P = PropertiesService.getScriptProperties();
++    if (f.co !== undefined) P.setProperty('FBP_CO', str_(f.co).trim().slice(0, 40));
++    if (f.tel !== undefined) { const t = str_(f.tel).replace(/[^\d-]/g, '').slice(0, 20); P.setProperty('FBP_TEL', t); }
++    let msg = '';
++    if (f.link !== undefined || f.mail) {
++      let lk = f.mail ? '' : fbpFormLink_(f.link);
++      if (!f.mail && str_(f.link).trim() && !lk) fail_('구글 폼 링크(forms.gle · docs.google.com/forms)가 아닙니다. 본사 메일의 서베이 링크를 붙여 넣어 주세요.');
++      if (!lk) { const ml = fbpMailLink_(); if (!ml) fail_(f.mail ? '최근 60일 본사 메일에서 프레시백 소명 서베이 링크를 찾지 못했습니다. 링크를 붙여 넣어 주세요.' : '구글 폼 링크(forms.gle · docs.google.com/forms)를 붙여 넣어 주세요.'); lk = ml.link; msg = '본사 메일 「' + ml.subject.slice(0, 40) + '」에서 찾았습니다. '; }
++      const fo = fbpFormRead_(lk);
++      P.setProperty('FBP_FORM', JSON.stringify(fo));
++      logAdmin_(a, '미회수 사진 설정', '소명 서베이', fo.title + ' · 칸 ' + Object.keys(fo.map).filter(function (k) { return k !== 'okv'; }).length);
++    }
++    _props = null;
++    return { ok: true, msg: msg, form: fbpFormInfo_() };
++  });
++}
++/** 인정한 소명 → 칸이 채워진 서베이 주소 (제출은 사무실이 직접) */
++function adm_fbpSurvey(token, id) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    if (!docCanView_(a, docCfg_())) fail_('서류를 열어 볼 권한이 있는 관리자만 쓸 수 있습니다.');
++    const o = docRows_().filter(function (x) { return x.id === str_(id); })[0];
++    if (!o || o.typeId !== FBP_TYPE.id || !o.fbpKey) fail_('프레시백 소명을 찾을 수 없습니다.');
++    if (o.status !== DOC_ST.OK) fail_('인정한 소명만 쿠팡 서베이로 낼 수 있습니다.');
++    const fo = fbpFormGet_(); if (!fo) fail_('설정 › 프레시백에서 쿠팡 소명 서베이 링크를 먼저 읽어 주세요.');
++    const r = fbpDocRow_(o) || {}, k = str_(o.fbpKey).split('|'), info = fbpFormInfo_(), M = fo.map || {};
++    const date = str_(r.date || k[0]), camp = str_(r.camp || k[1]), route = str_(r.route || k[2]), shift = str_(r.shift);
++    const wave = fo.waves && fo.waves.length >= 2 ? (shift === '주간' ? fo.waves[0] : shift === '야간' ? fo.waves[1] : '') : '';
++    const q = [['co', info.co], ['tel', info.tel], ['wave', wave], ['date', date], ['camp', camp], ['route', route], ['note', str_(o.note)], ['ok', M.okv || '']]
++      .filter(function (x) { return M[x[0]] && x[1]; }).map(function (x) { return 'entry.' + M[x[0]] + '=' + encodeURIComponent(x[1]); });
++    return { ok: true, url: fo.url + '?usp=pp_url' + (q.length ? '&' + q.join('&') : ''), title: fo.title, due: fo.due, telMissing: !info.tel, svAt: str_(o.svAt) };
++  });
++}
++/** 서베이 냈음 표시 (on = false 면 지움) */
++function adm_fbpSurveyMark(token, id, on) {
++  return run_(function () {
++    const a = requireAdmin_(token);
++    if (!docCanView_(a, docCfg_())) fail_('서류를 열어 볼 권한이 있는 관리자만 쓸 수 있습니다.');
++    const o = docRows_().filter(function (x) { return x.id === str_(id); })[0];
++    if (!o || o.typeId !== FBP_TYPE.id) fail_('프레시백 소명을 찾을 수 없습니다.');
++    const v = on ? nowText_() + ' ' + str_(a.name) : '';
++    writeFields_(SH.DREQ, o._row, { svAt: v, upAt: nowText_() });
++    logAdmin_(a, '프레시백 소명', on ? '쿠팡 서베이 냄' : '쿠팡 서베이 냄 취소', o.name + ' · ' + o.reason);
++    return { ok: true, svAt: v };
++  });
++}

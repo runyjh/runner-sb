@@ -105,6 +105,22 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   const side = await p.evaluate(() => document.body.innerText);
   ok(/쿠팡 미회수 사진/.test(side) && /인정/.test(side) && /불인정/.test(side), '17 자료 제출 보기 창: 쿠팡 사진 · 인정/불인정');
   if (shots) await p.screenshot({ path: shots + '/S809_8_관리자_소명보기.png' });
+  // (S809-2) 인정 → 쿠팡 서베이 열기 (칸 미리 채움) · 서베이 냄 표시
+  await evq('var P = PropertiesService.getScriptProperties(); P.setProperty("FBP_FORM", JSON.stringify({ link: "https://forms.gle/rwur9XQ5ecep16Wt8", url: "https://docs.google.com/forms/d/e/1FAIpQLSdXIS84stD8yEKt9ZpklKZndaz0G-jAsDljFIaHzNSYtwUw6w/viewform", title: "[CLS] 프레시백 인센티브 소명 접수(12월)", due: "2026-12-31", map: { co: "160551998", tel: "623961048", wave: "1535116500", date: "78170444", camp: "1538485245", route: "1739537601", note: "782545880", ok: "1292713886", okv: "확인" }, waves: ["WAVE 1", "WAVE 2"], readAt: nowText_() })); P.setProperty("FBP_TEL", "010-0000-0000"); JSON.stringify(1);');
+  await p.waitForFunction(() => { const b = document.getElementById('dqVOk'); return b && !b.disabled; }, null, { timeout: 15000 }); await p.waitForTimeout(1500);
+  await p.click('#dqVOk');
+  await p.waitForSelector('#dqVSv', { timeout: 15000 });
+  if (shots) await p.screenshot({ path: shots + '/S809_9_관리자_인정_서베이.png' });
+  await p.context().route('https://docs.google.com/**', (rt) => rt.fulfill({ status: 200, contentType: 'text/html', body: '<p>form</p>' })); // 시험에서는 구글에 나가지 않음 (주소만 확인)
+  const [pop] = await Promise.all([p.waitForEvent('popup', { timeout: 15000 }), p.click('#dqVSv')]);
+  let pu = ''; for (let i = 0; i < 20 && !/entry\./.test(pu); i++) { await p.waitForTimeout(500); pu = pop.url(); }
+  const PU = decodeURIComponent(pu);
+  ok(/^https:\/\/docs\.google\.com\/forms\/d\/e\/1FAIp.*\/viewform\?usp=pp_url/.test(pu) && /entry\.1535116500=WAVE 2/.test(PU.replace(/\+/g, ' ')) && /entry\.1538485245=인천7/.test(PU) && /entry\.1739537601=703A/.test(PU) && /entry\.782545880=그날 문 앞에서/.test(PU), '19 인정 → 쿠팡 서베이가 칸이 채워진 채 열림: ' + PU.slice(0, 60) + '…');
+  await pop.close().catch(() => {});
+  await p.click('#dqVSvM'); await p.waitForFunction(() => /냄 ·/.test((document.getElementById('dqVSide') || {}).textContent || ''), null, { timeout: 10000 });
+  const sv = await asAdm('var it = adm_docList("x").items.filter(function (x) { return x.typeId === "fbp"; })[0]; return { sv: it.svAt };');
+  ok(!!sv.sv, '20 「서베이 냈어요」 → 냄 표시 저장');
+  if (shots) await p.screenshot({ path: shots + '/S809_10_관리자_서베이냄.png' });
   ok(!e1.length && !e2.length, '18 화면 오류 없음 ' + e1.concat(e2).join(' / '));
   await b.close();
 })().catch((e) => { console.log('FAIL 예외 ' + e.message); process.exitCode = 1; process.exit(); });
