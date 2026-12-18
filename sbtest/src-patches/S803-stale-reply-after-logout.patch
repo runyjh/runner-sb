@@ -1,0 +1,48 @@
+diff --git a/src/Index.html b/src/Index.html
+index 8c8d003..bd6d3fd 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5138,7 +5138,7 @@
+     // (S630) 배번호 진행현황: 마이페이지를 열 때마다 새로 받아 그림 (예전: 홈을 연 뒤 한 번만 받아 — 그 전에 마이페이지로 오거나 받기 전이면 안 보였음)
+     bibProgPaint(); try { docBoot(); } catch (e) { /* (S695) */ }
+     api('api_bibMine', token).then((q) => { if (q && q.ok && store.get(TOKEN) === token) { BIBA.items = q.items || []; BIBA.labels = q.labels || BIBA.labels || []; BIBA.prog = q.prog || []; bibProgPaint(); } }).catch(() => {}); /* (S642) 「서류 올리기」가 찾는 items · labels 도 같이 (예전: prog 만 → 앱 켠 직후엔 눌러도 반응 없음) */
+-    api('api_myInfo', token).then((r) => {
++    api('api_myInfo', token).then((r) => { if (store.get(TOKEN) !== token) return; /* (S803) 로그아웃 · 다른 기사 로그인 뒤 늦게 온 앞 기사 답은 버림 */
+       if (!pmOk(r)) { myCardFail(); return; }
+       const i = r.info;
+       $('#myCard').innerHTML = '<div class="myhd"><div class="av">' + escH(String(i.name || '?').slice(0, 1)) + '</div><div><b>' + escH(honor(i)) + '</b><small>' +
+@@ -5177,7 +5177,7 @@
+   /** 프레시백 가중요인(추가 인센티브) — 사무실에서 켜 두었을 때만. 내 노선의 이달 누적 해당 여부 · 예상 단가·금액 · 최근 7일 · 전월 확정 */
+   function loadMyFb(token) {
+     const box = $('#myFb'); if (!box) return;
+-    api('api_myFb', token).then((r) => {
++    api('api_myFb', token).then((r) => { if (store.get(TOKEN) !== token) return; /* (S803) 로그아웃 · 다른 기사 로그인 뒤 늦게 온 앞 기사 답은 버림 */
+       const routes = (r && r.routes) || [];
+       const fca = (r && r.campAll) || [];
+       if (r && r.cumTo) CAD.fbCum = +String(r.cumTo).slice(5, 7) + '/' + +String(r.cumTo).slice(8, 10);
+@@ -5247,7 +5247,7 @@
+   $('#myCa') && $('#myCa').addEventListener('click', (e) => { const b = e.target.closest('[data-cac]'); if (!b) return; CAD.sel = b.dataset.cac; caPaint(); });
+   function loadMyFake(token) {
+     const box = $('#myFk'); if (!box) return;
+-    api('api_myFake', token).then((r) => {
++    api('api_myFake', token).then((r) => { if (store.get(TOKEN) !== token) return; /* (S803) 로그아웃 · 다른 기사 로그인 뒤 늦게 온 앞 기사 답은 버림 */
+       const routes = (r && r.routes) || [], W = (r && r.weeks) || [], cs = (r && r.cases) || [];
+       caSet('fk', r, (r && r.routes) || []);
+       const ca = (r && r.campAll) || [];
+@@ -5267,7 +5267,7 @@
+   }
+   function loadMyPerf(token) {
+     const box = $('#myPerf'); if (!box) return;
+-    api('api_myPerf', token).then((r) => {
++    api('api_myPerf', token).then((r) => { if (store.get(TOKEN) !== token) return; /* (S803) 로그아웃 · 다른 기사 로그인 뒤 늦게 온 앞 기사 답은 버림 */
+       const routes = (r && r.routes) || [], recent = (r && r.recent) || [], campAll = (r && r.campAll) || [];
+       caSet('perf', r && r.on ? r : null, routes.concat(recent).map((x) => ({ camp: x.camp || r.camp, code: x.code })));
+       if (!r || !r.ok || !r.on || (!routes.length && !recent.length && !(r.weeks || []).length)) { myStat('perf', false); box.innerHTML = ''; return; }
+@@ -6056,6 +6056,7 @@
+     if (!force && document.hidden) return;
+     paBusy = true;
+     api('api_pmAlerts', token, paVer, lsGet(PUSH_TOK) || '').then((r) => {
++      if (store.get(TOKEN) !== token) return; /* (S803) 앞 기사의 늦은 알림 답 */
+       if (!r || !r.ok) { if (r && r.code === 'EXPIRED') pmAlertStop(); return; }
+       // (S114) 「새로 보기」 띠: 수파베이스판은 실시간 사본이 꺼져 있어 알림 확인 응답의 변경 시각으로 (1~2분 안 · 내가 방금 바꾼 것은 빼고)
+       if (r.live) { if (Date.now() - (window.__ownW || 0) < 150000) { LV.first = false; LV.schAt = Math.max(LV.schAt, +r.live.schAt || 0); LV.pmAt = Math.max(LV.pmAt, +r.live.pmAt || 0); } else liveApply(r.live); }
