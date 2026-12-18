@@ -963,3 +963,4 @@ engine.js 를 바꾸면 서버 함수(index.ts)의 지문도 같이 바꿔 올�
 | `S826-nmap-csp-pstatic.patch` | (화면만 · engine 8c0c278a… 그대로) 배송순서: 관리자 화면 script-src 에 https://*.pstatic.net (네이버 지도 프로그램 조각 nrbe.pstatic.net 이 막혀 지도 그림이 안 나왔음 · build.js) · 막힌 주소 안내는 여러 개를 한꺼번에 · 시험 ts824(30) |
 | `S827-rtplan-map-fit.patch` | (화면만 · engine 8c0c278a… 그대로) 배송순서: 지도 크기를 창 크기에 맞춤 (지도 위쪽 ~ 창 아래 끝 · 최소 320 · 좁은 화면은 창 높이 62% · 창 · 해상도가 바뀌면 다시 맞추고 네이버 지도에 알림) · 시험 ts824-zone-browser(28) |
 | `S828-rtplan-roads-mirrors.patch` | (S827 위 · engine 7203dc48…, ENGINE_OLD 8c0c278a…) 배송순서: 골목 목록 서버 4곳을 차례로(openstreetmap.fr → overpass-api.de → kumi → private.coffee) · 서버마다 12초만 기다림(ext.js) · 200 인데 오류 글이면 다음 서버 · 한 번 받은 골목 목록은 브라우저에 기억(구역 3개) · 시험 ts824(31) |
+| `S829-rtplan-stop-colors.patch` | (화면만 · engine 7203dc48… 그대로) 배송순서: 정차 번호 · 노선 선 색을 10곳마다 다르게(8색 돌려 씀 · 묶음 가운데가 제 색 · 사이는 두 색을 섞어 부드럽게) · 선은 정차 자리마다 끊어 그 번호 색으로 · 색 안내 · 시험 ts824-zone-browser(30) |
