@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-68909f2f","vat":1797554270214,"upd":"S803 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1eca7ff8","vat":1797554640420,"upd":"S804 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7957,7 +7957,8 @@
       $('#isMTitle').textContent = x ? (isUnsetOf(x) ? '사유 입력' : '이슈 수정') : IS.eod ? '마감보고 물량조율 → 이슈 등록 (승인)' : '이슈 등록';
       $('#isMDrv').innerHTML = '<option value="">기사 선택</option>' + IS.drivers.map((d) => '<option value="' + esc(d.id) + '">' + esc(d.name) + (d.camp ? ' · ' + esc(shortCampSafe(d.camp)) : '') + '</option>').join('') +
         (x && !IS.drivers.some((d) => d.id === x.driverId) ? '<option value="' + esc(x.driverId) + '">' + esc(x.name) + '</option>' : '') +
-        (IS.eod && !IS.drivers.some((d) => d.id === IS.eod.driverId) ? '<option value="' + esc(IS.eod.driverId) + '">' + esc(IS.eod.name) + '</option>' : ''); // (S714 검토) 목록에 없는 기사(퇴사 등)도
+        (IS.eod && !IS.drivers.some((d) => d.id === IS.eod.driverId) ? '<option value="' + esc(IS.eod.driverId) + '">' + esc(IS.eod.name) + '</option>' : '') +
+        (!x && !IS.eod && preset && preset.pmJob && preset.driverId && !IS.drivers.some((d) => d.id === preset.driverId) ? '<option value="' + esc(preset.driverId) + '">' + esc(preset.name || preset.driverId) + '</option>' : ''); // (S804) 품앗이 일감 창에서 연 기사 // (S714 검토) 목록에 없는 기사(퇴사 등)도
       $('#isMDrv').value = x ? x.driverId : (preset && preset.driverId) || IS.drv || '';
       // (S328) 고칠 때는 기사를 못 바꿈 — 바꿔 저장하면 새 기사 칸만 바뀌고 예전 기사 칸은 이슈 값(미입차 등)으로 남아 되돌릴 길이 없었음 (지우고 새로 등록)
       $('#isMDrv').disabled = !!x; $('#isMDrv').title = x ? '기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요' : '';
@@ -7965,6 +7966,7 @@
       $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value;
       ISM.res = x ? (x.result || (x.kind === '노쇼' ? '노쇼' : x.mi ? '미입차' : x.kind === '물량조율' ? '물량조율' : '')) : '';
       ISM.cut = []; ISM.cutU = []; ISM.cutRaw = '';
+      ISM.pmWant = (!x && preset && preset.pmJob) || ''; // (S804) 품앗이 일감 창에서 연 이슈 등록 → 그 품앗이 노선을 미리 고름
       ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = x ? '' : 'mark'; ISM.pmPayTouched = false; /* (S791-4) 고칠 때는 일감 상태를 받기 전까지 '' = 안 바꿈 */ /* (S791-2) 고칠 때는 이 이슈로 건 「금액 미정」일 때만 미수행 쪽 */ // (S791) 고칠 때는 노선을 못 바꿈
       if (x && x.cut) {
         if (/\d{3}/.test(x.cut)) {
@@ -8033,6 +8035,7 @@
       if (!r || !r.ok) { isPaintModal(); return; } // (S791-5)
       ISM.pmList = r.list || [];
       if (ISM.pm && ISM.pm.fixed) { const f = ISM.pmList.find((j) => j.id === ISM.pm.id); if (f) { ISM.pm = Object.assign({}, f, { fixed: true }); if (IS.cur && !ISM.pmPayTouched) ISM.pmPay = f.nopay && f.nopay.bad ? '' : f.nopay && f.nopay.iss === IS.cur.id ? 'mark' : 'keep'; } }
+      else if (ISM.pmWant && !IS.cur) { const f = ISM.pmList.find((j) => j.id === ISM.pmWant); if (f) ISM.pm = f; ISM.pmWant = ''; } // (S804)
       else if (IS.eod && !IS.cur) { const rt = String(IS.eod.route || '').toUpperCase(); const f = ISM.pmList.find((j) => Object.keys(isUnits((j.rot || '').replace(/\([^)]*\)/g, '') || j.route, isCampRots(j.campId)) || {}).includes(rt)); if (f) ISM.pm = f; } // 마감보고 물량조율 줄이 품앗이 노선이면 바로 고름
       isPaintModal();
     }).catch(() => { if (seq === ISM.pmSeq) { ISM.pmBusy = false; isPaintModal(); } });
@@ -8392,6 +8395,7 @@
       if (!r.ok) { $('#paModal').classList.add('hidden'); return toast(r.msg); }
       if (r.extOn !== undefined) PA.ext = !!r.extOn;
       const j = r.job, raw = j.status, live = raw === '모집 중' || raw === '배차 협의중', ext = PA.ext;
+      PA.job = j; // (S804)
       $('#paTitle').innerHTML = paBadge(j.view) + ' ' + paDay(j.date) + ' ' + esc(String(j.camp || '').replace(/\s*캠프$/, '')) + ' ' + esc(j.route || j.area);
       const cell = (k, v) => '<div>' + k + '</div><div>' + v + '</div>';
       const tel = (p) => p ? '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + esc(p) + '</a>' : '-';
@@ -8484,6 +8488,7 @@
         : '<div class="pa-np-row"><label for="paNpP">맡긴 기사 ' + esc(j.poster || '') + ' — 공제 건당</label>' + inp('paNpP', set ? np.p : '', '예: 500') + '원 <button type="button" class="btn sm ghost" data-panpq="p-0">0</button></div>' +
           '<div class="sub pa-np-n">원래 공제 = 받은 기사가 더 받는 만큼 (' + unitTxt + ' − 받은 기사 평소 단가) · 추가 휴무를 썼으니 일부 남길 수 있어요</div>') +
       '<div class="pa-np-row"><input class="inp" id="paNpM" maxlength="200" placeholder="메모 (예: D2 반납 · 프레시백 회수율 낮음 · 절충)" value="' + esc(np ? np.m || '' : '') + '" style="flex:1"></div>' +
+      '<div class="pa-np-row"><button type="button" class="btn sm" data-paiss="1" title="이슈 관리에 이 품앗이 노선의 물량조율 · 미입차 · 노쇼를 기록 (수행률은 맡긴 기사 쪽)">📝 이 품앗이로 이슈 등록</button></div>' + // (S804)
       '<div class="pa-np-row"><span class="sub">사유</span>' + ['물량조율', '프레시백 회수율', '미입차', '노쇼'].map((w) => '<button type="button" class="btn sm ghost" data-panpr="' + w + '">' + w + '</button>').join('') + '</div>' +
       (coN.length ? '<div class="sub pa-np-n">🤝 협업 기사 ' + esc(coN.join(', ')) + '도 받은 기사와 같은 건당으로 정산돼요.</div>' : '') +
       '<label class="sub" style="display:block;margin:4px 0"><input type="checkbox" id="paNpN" checked> 금액을 저장할 때 기사에게 알림 (각자 자기 금액만' + (coN.length ? ' · 협업 기사 포함' : '') + ')</label>' +
@@ -8493,6 +8498,11 @@
   $('#paBody').addEventListener('click', (e) => {
     const nq = e.target.closest('[data-panpq]'); // (S791)
     if (nq) { const k = nq.dataset.panpq; if (k === 'd-usual') $('#paNpD').value = '0'; else if (k === 'p-0') $('#paNpP').value = '0'; else if (k === 'd-orig') { const t = nq.textContent.replace(/[^\d]/g, ''); $('#paNpD').value = t; } return; }
+    if (e.target.closest('[data-paiss]')) { // (S804) 품앗이 일감 창 → 이슈 등록 창 (받은 기사 · 그 날짜 · 이 품앗이 노선)
+      const j = PA.job; if (!j || j.id !== PA.cur) return;
+      PA.cur = ''; $('#paModal').classList.add('hidden');
+      return isOpen(null, { driverId: j.acceptedId, name: j.accepted || '', date: (String(j.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0], pmJob: j.id });
+    }
     const nr = e.target.closest('[data-panpr]'); // (S791) 사유 빠른 넣기
     if (nr) { const m = $('#paNpM'), w = nr.dataset.panpr; if (m && m.value.indexOf(w) < 0) m.value = (w + (m.value ? ' · ' + m.value : '')).slice(0, 200); return; }
     const np = e.target.closest('[data-panp]');
