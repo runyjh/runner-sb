@@ -57,7 +57,7 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   const g = await p.$$eval('#eoRows tr.eo-grp', (L) => L.map((x) => ({ t: x.innerText.replace(/\s+/g, ' '), miss: x.classList.contains('miss'), wait: x.classList.contains('wait') })));
   const gb = g.find((x) => x.t.includes(S.b)), ga = g.find((x) => x.t.includes(S.a));
   if (!S.closed && S.now === S.t) {
-    ok(gb && /2일 · 0 · 2/.test(gb.t) && /마감 전 1 포함/.test(gb.t) && gb.miss, '7 2주 B: 근무 2 · 제출 0 · 미제출 2 (마감 전 1 포함) ' + JSON.stringify(gb));
+    ok(gb && /2일 · 0 · 1 \+ 1 \(마감 전\)/.test(gb.t) && gb.miss, '7 2주 B: 근무 2 · 제출 0 · 미제출 1 + 1 (마감 전) ' + JSON.stringify(gb));
     s = await sum();
     ok(/미제출\s*1명\s*\(2건 · 마감 전 1\)/.test(s), '8 2주 칸: 미제출 1명 (2건 · 마감 전 1) (' + s + ')');
   }
