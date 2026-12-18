@@ -5579,8 +5579,8 @@ function leavePlanFields_(f, o, changed) {
   if (ows === '퇴사' && ws !== '퇴사') { if (f.leaveReq === undefined && oReq) { f.leaveReq = ''; mark('leaveReq'); } if (f.leavePlan === undefined && oPlan) { f.leavePlan = ''; mark('leavePlan'); } }
   const plan = f.leavePlan !== undefined ? f.leavePlan : oPlan;
   if (ws === '퇴사') {
-    if (plan) { const ld = f.leaveDate !== undefined ? f.leaveDate : str_(o.leaveDate); if (!ld) { f.leaveDate = plan; mark('leaveDate'); } }
-    if (plan || f.leavePlan !== undefined) { if (oPlan || f.leavePlan) mark('leavePlan'); f.leavePlan = ''; }
+    if (plan) { const ld = f.leaveDate !== undefined ? f.leaveDate : normDate_(o.leaveDate); if (!ld) { f.leaveDate = plan; mark('leaveDate'); } }
+    if (plan || f.leavePlan !== undefined) { if (oPlan) mark('leavePlan'); f.leavePlan = ''; }
     return;
   }
   const req = f.leaveReq !== undefined ? f.leaveReq : oReq;
@@ -15839,7 +15839,7 @@ function homeMain_() {
         if (dr.ex) { const k0 = homeKind_(v); if (k0) c[k0]++; return; }
         if (isStaffCamp_(dr.camp) || (!dr.campId && staffNo[dr.id])) return; // (S152) 캠프 없는 직함자 = 예전 운영자 캠프
         // (S156) 퇴사자: 퇴사일까지는 평소대로 · 퇴사일 이후는 칸이 적힌 날(퇴사 후 근무)만 셈 (예전: 퇴사로 바꾸면 퇴사일 전 날까지 통째로 빠졌음)
-        const left = (dr.workStatus === '퇴사' || !!dr.leavePlan) && (!dr.leaveDate || d >= dr.leaveDate); // (S814) 재직 + 퇴사예정일도 예정일 다음 날부터 같게
+        const left = (dr.workStatus === '퇴사' || (dr.workStatus !== '휴직' && !!dr.leavePlan)) && (!dr.leaveDate || d >= dr.leaveDate); // (S814) 재직 + 퇴사예정일도 예정일 다음 날부터 같게
         if (left) { if (!dr.leaveDate || dr.leaveDate === '0000-00-00' || homeKind_(v) !== 'work') return; } else if (dr.status !== ST.ACTIVE) return; // 퇴사 후에 남은 휴무 칸 등은 세지 않음
         const k = homeKind_(v), cp = homeShort_(dr.camp);
         if (!k) { if (dr.campId) { c.empty++; c.emptyBy[cp] = (c.emptyBy[cp] || 0) + 1; } return; } // 소속 캠프 없는 백업 기사의 빈 칸은 '쉬는 날'이라 세지 않음
