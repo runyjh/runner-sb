@@ -66,3 +66,15 @@ S.set = {};
 const M = {}; S.cache = {};
 const a1 = vm.runInContext('(function(){ var M = {}; var n = 0; var o = rpfAll_; rpfAll_ = function () { n++; return o(); }; pmRouteStat_({ campId: "c1", camp: "강서1캠프", route: "527B" }, true, M); pmRouteStat_({ campId: "c1", camp: "강서1캠프", route: "527C" }, true, M); pmRouteStat_({ campId: "c1", camp: "강서1캠프", route: "527B" }, true, M); rpfAll_ = o; return n; })()', ctx);
 ok(a1 === 1, '18 목록: 여러 일감이어도 수행률 자료는 한 번만 읽음 (' + a1 + ')');
+// (S790-4 · Codex) 상위 캠프 자료가 이 캠프 자료에 섞이지 않음 · 묶음의 다른 노선만 새 주차/기간이 있어도 이 노선 경고 · 값 유지
+S.perf.length = 0; S.fb.length = 0; S.set = {}; S.edges = [];
+S.perf.push(pr('2026-W47', 'F_삼성1', '205C', 99, 1), pr('2026-W48', '서초1', '205C', 60, 4));
+S.fb.push(fb('2026-11-25', '2026-11-20', 'F_삼성1', '205C', 99, '해당', 99, '해당'), fb('2026-12-25', '2026-12-15', '서초1', '205C', 50, '미해당', 50, '미해당'));
+r = run({ campId: 'c2', camp: 'F_삼성1', route: '205C' }, true);
+ok(r.wks.join(',') === 'WK47' && r.rows[0].perf[0].grade === 1 && r.rows[0].fb.f1 === '해당' && vm.runInContext('pmRiskText_(' + JSON.stringify(r) + ')', ctx) === '', '19 서브캠프 자료가 있으면 상위 캠프의 더 최근 값이 안 섞임');
+S.perf.push(pr('2026-W47', '강서1', '527A', 70, 4), pr('2026-W48', '강서1', '527B', 99, 1));
+S.fb.push(fb('2026-11-25', '2026-11-20', '강서1', '527A', 80, '미해당', 90, '해당'), fb('2026-12-25', '2026-12-15', '강서1', '527B', 99, '해당', 99, '해당'));
+r = run({ campId: 'c1', camp: '강서1캠프', route: '527AB' }, true);
+const rk = vm.runInContext('pmRiskText_(' + JSON.stringify(r) + ')', ctx);
+ok(rk === '527A 수행률 4등급 · 프백 연계 미해당', '20 527B 만 새 주차 · 새 기간이어도 527A 경고 (' + rk + ')');
+ok(r.rows[0].fb && r.rows[0].fb.f1pct === 80 && r.rows[1].fb.f1pct === 99, '21 노선마다 자기 최신 프백 기간');
