@@ -110,6 +110,23 @@ const w = J("eodWorkOf_(driverById_('" + D.B + "'), '2026-11-23')"), wc = J("eod
 rep(w && w.pmOnly && w.codes.join() === '213A', '23', '마감보고: 품앗이만 뛴 날도 근무 · 노선 213A ' + JSON.stringify(w));
 const days = J("eodDays_(['2026-11-23'])[0].rows.map(function (r) { return r.name + (r.pmOnly ? '(품앗이)' : ''); })");
 rep(days.indexOf('기사B(품앗이)') >= 0, '24', '관리자 마감보고 근무자에 품앗이만 뛴 기사 ' + JSON.stringify(days));
+// (S791-2) 검토 반영
+const kid = keep.issue.id;
+call('adm_pmNopaySet', [tok, JID, { act: 'wait', m: '직접' }]);
+const mk2 = call('adm_schIssueSave', [tok, { id: kid, driverId: D.B, date: '2026-11-23', result: '노쇼', kind: '개인사정', reason: 'z2', pmJob: JID, pmNopay: 'mark' }]);
+rep(mk2.ok && JSON.parse(jobSt().nopay).iss === '' && JSON.parse(jobSt().nopay).m === '직접', '30', '품앗이 창에서 직접 건 「금액 미정」은 이슈가 가져가지 않음 ' + jobSt().nopay);
+call('adm_pmNopaySet', [tok, JID, { act: 'clear' }]);
+const mk3 = call('adm_schIssueSave', [tok, { id: kid, driverId: D.B, date: '2026-11-23', result: '노쇼', kind: '개인사정', reason: 'z3', pmJob: JID, pmNopay: 'mark' }]);
+const kp3 = call('adm_schIssueSave', [tok, { id: kid, driverId: D.B, date: '2026-11-23', result: '노쇼', kind: '개인사정', reason: 'z4', pmJob: JID, pmNopay: 'keep' }]);
+rep(mk3.ok && kp3.ok && kp3.pmNopay === 'cleared' && !jobSt().nopay, '31', '고칠 때 「그대로 지급」 → 이 이슈가 건 「금액 미정」 풀림');
+const kp4 = call('adm_schIssueSave', [tok, { id: kid, driverId: D.B, date: '2026-11-23', result: '노쇼', kind: '개인사정', reason: 'z5', pmJob: JID, pmNopay: 'keep' }]);
+rep(kp4.ok && !jobSt().nopay, '32', '「그대로 지급」으로 고쳐 저장해도 미정으로 안 바뀜');
+const npOf = (v) => J("pmNopayOf_(Object.assign({}, pmData_().jobs.filter(function (x) { return x.id === '" + JID + "'; })[0], { nopay: " + JSON.stringify(v) + " }))");
+const b1 = npOf('{broken'), b2 = npOf(JSON.stringify({ a: D.B, st: '정함', d: '', p: 0 }));
+rep(b1 && b1.st === '미정' && b2 && b2.st === '미정', '33', '깨진 값 · 빈 금액 → 0원이 아니라 보류 ' + JSON.stringify([b1, b2]));
+const wsSet = call('adm_pmNopaySet', [tok, JID, { act: 'set', d: 0, p: 0 }]), ws2 = call('adm_pmNopaySet', [tok, JID, { act: 'wait' }]);
+rep(wsSet.ok && !ws2.ok, '34', '이미 금액을 정했으면 「금액 미정」 단추는 막힘 ' + (ws2.msg || ''));
+call('adm_pmNopaySet', [tok, JID, { act: 'clear' }]);
 // 마감한 달은 못 바꿈
 ev("stlWriteAll_('stl_close', [{ month: '2026-11', at: nowText_(), admin: '대표' }]); 1");
 const cl = call('adm_pmNopaySet', [tok, JID, { act: 'set', d: 1, p: 0 }]);

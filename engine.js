@@ -10400,7 +10400,7 @@ function adm_schIssueSave(token, o) {
       const fresh = schIssues_(), rowOfId = {}; fresh.forEach(function (x) { rowOfId[x.id] = x.row; });
       if (hit) { if (rowOfId[hit.id]) next.row = rowOfId[hit.id]; else { next.row = 0; } }
       if (kind !== '지시' && result) {
-        fresh.filter(function (x) { return x.id !== next.id && x.driverId === drv.id && x.kind !== '지시' && (x.result || x.mi) && x.date <= end && date <= (x.end || x.date) && !x.pm && !next.pm; }).forEach( /* (S791) 품앗이 노선 이슈와 내 노선 이슈는 서로 겹쳐도 그대로 (다른 노선) */function (x) {
+        fresh.filter(function (x) { return x.id !== next.id && x.driverId === drv.id && x.kind !== '지시' && (x.result || x.mi) && x.date <= end && date <= (x.end || x.date) && (x.pm || next.pm ? !!x.pm && !!next.pm && x.pm.j === next.pm.j : true); }).forEach( /* (S791) 품앗이 노선 이슈와 내 노선 이슈는 서로 겹쳐도 그대로 · (S791-2) 같은 품앗이 일감끼리는 겹침 정리 (다른 노선) */function (x) {
           const xe = x.end || x.date, o2 = x.orig || {};
           if (next.link === 'Y') issDates_(date > x.date ? date : x.date, end < xe ? end : xe).forEach(function (d) { if (o2[d] !== undefined) next.orig[d] = o2[d]; });
           const L = x.date < date ? [x.date, schAddDays_(date, -1)] : null, R = xe > end ? [schAddDays_(end, 1), xe] : null;
@@ -10412,7 +10412,7 @@ function adm_schIssueSave(token, o) {
       }
       issWriteRow_(sh, next);
       let pmNopay = null;
-      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next); // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
+      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep' && hit) pmNopay = pmIt.keep(a, next); // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
       delRows.sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
       // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
@@ -13824,7 +13824,7 @@ function eodWorkOf_(o, date) {
   if (!rt) rt = eodRouteText_(o.baseRoute); // 「출근」 = 기본노선
   const w = { cell: cell, campId: campId, camp: eodCampName_(campId) || str_(o.schCamp), routes: rt, codes: eodCodes_(rt) };
   pm.forEach(function (x) { eodCodes_(x.text).forEach(function (c) { if (w.codes.indexOf(c) < 0) w.codes.push(c); }); });
-  if (pm.length) w.routes = rt + ' · 품앗이 ' + eodRouteText_(pm.map(function (x) { return x.text; }).join(' '));
+  if (pm.length) w.routes = (rt ? rt + ' · ' : '') + '품앗이 ' + eodRouteText_(pm.map(function (x) { return x.text; }).join(' '));
   return w;
 }
 /** (S791) 그날 그 기사가 받은(배차 확정) 품앗이 → [{ campId, camp, text: 노선(나눈 조각이면 그 노선) }] */
@@ -13832,7 +13832,7 @@ function eodPmOf_(driverId, date) {
   let jobs = [];
   try { jobs = pmData_().jobs; } catch (e) { return []; }
   return jobs.filter(function (j) { return j.status === PST.DONE && str_(j.acceptedId) === driverId && pmDate_(j.date) === date && j.posterId !== j.acceptedId; })
-    .map(function (j) { return { campId: str_(j.campId), camp: str_(j.camp), text: (str_(j.rot).replace(/\(.*$/, '') || str_(j.route)).trim() }; })
+    .map(function (j) { return { campId: str_(j.campId), camp: str_(j.camp), text: (str_(j.rot).replace(/\([^)]*\)/g, '') || str_(j.route)).trim() }; })
     .filter(function (x) { return eodCodes_(x.text).length; });
 }
 /** 그날 그 캠프에서 근무하는 기사 (협업 아이디 고르기 목록) — [{ id, name, login }] · 아이디 없는 사람은 뺌 */
@@ -14088,8 +14088,18 @@ function eodDays_(dates) {
     }
     // (S791) 본인 칸은 근무가 아니고 품앗이만 받은 기사도 그날 근무자로 (보고 · 미제출 · 알림)
     try {
+      const pmAdd = {}; // (S791-2) 본인 칸 근무 + 품앗이도 받은 기사: 그 줄 노선 · 기준 물량에 품앗이 노선 더함
       pmData_().jobs.forEach(function (j) {
-        if (j.status !== PST.DONE || pmDate_(j.date) !== d || !j.acceptedId || j.posterId === j.acceptedId || seen[j.acceptedId]) return;
+        if (j.status !== PST.DONE || pmDate_(j.date) !== d || !j.acceptedId || j.posterId === j.acceptedId) return;
+        if (seen[j.acceptedId]) {
+          if (pmAdd[j.acceptedId]) return; pmAdd[j.acceptedId] = 1;
+          const row = rows.filter(function (x) { return x.driverId === String(j.acceptedId) && !x.pmOnly; })[0]; if (!row) return;
+          const w2 = eodPmOf_(String(j.acceptedId), d); if (!w2.length) return;
+          row.routes = (row.routes ? row.routes + ' · ' : '') + '품앗이 ' + eodRouteText_(w2.map(function (x) { return x.text; }).join(' '));
+          const cs = eodCodes_(row.routes);
+          Object.assign(row, eodBaseOf_(base, row.camp, cs));
+          return;
+        }
         const o = by ? by[j.acceptedId] : driverById_(j.acceptedId);
         if (!o || o.status !== ST.ACTIVE) return;
         const w = eodPmOf_(String(o.id), d); if (!w.length) return;
@@ -16135,25 +16145,39 @@ function issPmCheck_(o, drv, date, result, kind) {
   if (['미입차', '노쇼', '물량조율'].indexOf(result) < 0) fail_('품앗이 노선 이슈는 결과를 미입차 · 노쇼 · 물량조율 중에서 골라 주세요.');
   const j = pmData_().jobs.filter(function (x) { return x.id === str_(o.pmJob); })[0];
   if (!j) fail_('품앗이 일감을 찾을 수 없습니다. 새로고침해 주세요.');
-  if (j.status !== PST.DONE || str_(j.acceptedId) !== str_(drv.id)) fail_('이 기사가 받은 배차 확정 품앗이가 아닙니다. 새로고침해 주세요.');
+  const live = j.status === PST.DONE && str_(j.acceptedId) === str_(drv.id);
+  // (S791-2) 이미 등록한 이슈 고치기는 확정이 풀린 뒤에도 됨 (미수행 표시는 안 됨) · 새 등록은 지금 확정된 품앗이만
+  if (!live && (!str_(o.id) || o.pmNopay === 'mark')) fail_('이 기사가 받은 배차 확정 품앗이가 아닙니다. 새로고침해 주세요.');
   if (pmDate_(j.date) !== date) fail_('품앗이 일감 날짜(' + pmDate_(j.date) + ')와 이슈 날짜가 다릅니다.');
   if (result === '물량조율') {
-    const units = pmUnits_(str_(j.rot).replace(/\(.*$/, '') || j.route), cut = str_(o.cut).toUpperCase();
+    const units = pmUnits_(str_(j.rot).replace(/\([^)]*\)/g, '') || j.route), cut = str_(o.cut).toUpperCase();
     const cu = [];
     (cut.match(/\d{3}[A-Z]+/g) || []).forEach(function (t) { pmUnits_(t).forEach(function (u) { cu.push(u); }); });
     const bad = cu.filter(function (u) { return units.indexOf(u) < 0; });
     if (bad.length) fail_('뺀 노선 ' + bad.join(', ') + ' 은 이 품앗이 노선(' + units.join(', ') + ')이 아닙니다.');
   }
   if (o.pmNopay === 'mark') pmNopayOpen_(j); // 마감된 달이면 쓰기 전에 멈춤
-  const pm = { j: j.id, p: str_(j.posterId), r: str_(j.route), t: pmSchText_(j) };
+  const pm = { j: j.id, p: str_(j.posterId), r: str_(j.rot) || str_(j.route), t: pmSchText_(j) }; // (S791-2) 나눈 조각이면 그 노선 · 회전
   return {
     pm: pm,
-    mark: function (a, iss) {
+    mark: function (a, iss, gone) {
       const row = findRow_(SH.PJOB, 'id', j.id);
       if (!row) return null;
-      const r = pmNopayWrite_(a, readObj_(SH.PJOB, row), row, 'wait', { iss: iss.id, m: result + (iss.cut ? ' ' + iss.cut : '') + ' (이슈 관리)' });
+      const jj = readObj_(SH.PJOB, row), cur = pmNopayOf_(jj);
+      // (S791-2) 품앗이 창에서 직접 건 「금액 미정」 · 다른 이슈가 건 것은 그대로 (이 이슈를 지워도 안 풀리게) · 이 이슈 / 방금 겹쳐 지운 이슈가 건 것만 이어받음
+      if (cur && cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0) return cur.st === PM_NOPAY.WAIT ? cur : null;
+      const r = pmNopayWrite_(a, jj, row, 'wait', { iss: iss.id, m: result + (iss.cut ? ' ' + iss.cut : '') + ' (이슈 관리)' });
       pmTouch_();
       return r;
+    },
+    keep: function (a, iss) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
+      const row = findRow_(SH.PJOB, 'id', j.id);
+      if (!row) return null;
+      const jj = readObj_(SH.PJOB, row), cur = pmNopayOf_(jj);
+      if (!cur || cur.st !== PM_NOPAY.WAIT || cur.iss !== iss.id) return null;
+      pmNopayWrite_(a, jj, row, 'clear');
+      pmTouch_();
+      return 'cleared';
     }
   };
 }
@@ -19509,7 +19533,7 @@ function pmCancelOne_(u, id, out) {
       const offerJob = !!j.offerToId && j.offerToId === u.id; // (S137) 나에게 온 제안을 수락했다가 취소 → 제안 거절과 같이 '모집 마감' (예전: 제안 일감이 '모집 중'으로 남아 아무에게도 안 보이고 [다시 모집]도 안 됨)
       out.push(pmA_(j.posterId, j.poster, j, j.acceptedId === u.id ? (offerJob ? 'offerCancel' : 'cancelOk') : 'cancel', u.info.name));
       if (j.acceptedId === u.id && j.status === PST.DONE) pmSchOp_(out, 'clear', u.id, j);
-      if (j.acceptedId === u.id && j.parentId) { writeFields_(SH.PJOB, row, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', updatedAt: now }); return; } // (S703) 나눈 조각을 받은 기사가 취소 → 그 조각만 미배정 (다시 모집하지 않음 · 사무실이 나누기에서 다시 배정)
+      if (j.acceptedId === u.id && j.parentId) { writeFields_(SH.PJOB, row, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: now }); return; } // (S703) 나눈 조각을 받은 기사가 취소 → 그 조각만 미배정 (다시 모집하지 않음 · 사무실이 나누기에서 다시 배정)
       if (j.acceptedId === u.id && !offerJob) {
         // (S137) 확정 때 '미선정'이 된 지원자에게 다시 모집 알림 · 사무실 일감이 아니면 지원 상태로 되돌림 (확정 풀기와 같게)
         readAll_(SH.PAPP).forEach(function (x) {
@@ -19518,7 +19542,7 @@ function pmCancelOne_(u, id, out) {
           out.push(pmA_(x.driverId, x.name, j, 'reopen', j.byOffice ? '' : 'keep'));
         });
       }
-      if (j.acceptedId === u.id) writeFields_(SH.PJOB, row, { status: offerJob ? PST.CLOSED : PST.OPEN, acceptedId: '', accepted: '', collab: '', updatedAt: now });
+      if (j.acceptedId === u.id) writeFields_(SH.PJOB, row, { status: offerJob ? PST.CLOSED : PST.OPEN, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: now });
       else if (j.status === PST.TALK && a.status === PAST.TALK && !readAll_(SH.PAPP).some(function (x) { return x.jobId === id && x.id !== a.id && x.status === PAST.TALK; })) writeFields_(SH.PJOB, row, { status: PST.OPEN, updatedAt: now });
       pmOfferOrphan_(j.id, now);
     }
@@ -19585,7 +19609,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
         if (posterId && j.status === PST.DONE && j.acceptedId === a.driverId && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)
         writeFields_(SH.PAPP, a._row, { status: PAST.NO, updatedAt: now });
         out.push(pmA_(a.driverId, a.name, j, 'reject'));
-        if (j.acceptedId === a.driverId) { writeFields_(SH.PJOB, jr, { status: j.parentId ? PST.CANCEL : PST.OPEN, acceptedId: '', accepted: '', collab: '', updatedAt: now }); pmSchOp_(out, 'clear', a.driverId, j); } // (S703) 나눈 조각은 취소 → 원래 일감 나누기에서 미배정으로
+        if (j.acceptedId === a.driverId) { writeFields_(SH.PJOB, jr, { status: j.parentId ? PST.CANCEL : PST.OPEN, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: now }); pmSchOp_(out, 'clear', a.driverId, j); } // (S703) 나눈 조각은 취소 → 원래 일감 나누기에서 미배정으로
         else if (j.status === PST.TALK && !apps.some(function (x) { return x.id !== a.id && x.status === PAST.TALK; })) writeFields_(SH.PJOB, jr, { status: PST.OPEN, updatedAt: now });
       } else if (action === 'back') {
         // 확정 풀기 / 미선정 되돌리기 → 지원 상태
@@ -19593,7 +19617,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
         if (posterId && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118) 지난 확정을 기사가 풀면 품앗이 줄 · 근무일 · 정산 연동이 사라짐
         if (j.parentId && j.acceptedId === a.driverId) { // (S703) 나눈 조각의 확정 풀기 = 조각 취소 (다시 모집하지 않음 · 원래 일감 나누기에서 미배정으로 보임)
           writeFields_(SH.PAPP, a._row, { status: PAST.NO, updatedAt: now });
-          writeFields_(SH.PJOB, jr, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', updatedAt: now });
+          writeFields_(SH.PJOB, jr, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: now });
           out.push(pmA_(a.driverId, a.name, j, 'unaccept'));
           pmSchOp_(out, 'clear', a.driverId, j);
         } else writeFields_(SH.PAPP, a._row, { status: PAST.APPLY, updatedAt: now });
@@ -19601,7 +19625,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
           out.push(pmA_(a.driverId, a.name, j, 'unaccept'));
           pmSchOp_(out, 'clear', a.driverId, j);
           apps.forEach(function (x) { if (x.id !== a.id && x.status === PAST.NO) writeFields_(SH.PAPP, x._row, { status: PAST.APPLY, updatedAt: now }); });
-          writeFields_(SH.PJOB, jr, { status: PST.OPEN, acceptedId: '', accepted: '', collab: '', updatedAt: now });
+          writeFields_(SH.PJOB, jr, { status: PST.OPEN, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: now });
         }
       } else fail_('알 수 없는 작업입니다.');
       if (action === 'reject' || action === 'back') pmOfferOrphan_(j.id, now);
@@ -19712,7 +19736,7 @@ function pmClose_(posterId, id, action, sink, opt) {
         if (str_(j.split) && readAll_(SH.PJOB).some(function (x) { return str_(x.parentId) === j.id && x.status === PST.DONE; })) fail_('여러 기사에게 나눈 일감입니다. 확정된 조각을 먼저 취소하거나 품앗이 나누기에서 빼 주세요.'); // (S703 검토) 조각만 남지 않게
         if (j.parentId && j.status === PST.DONE && !(opt && opt.split) && pmSplitGiveSib_(j)) fail_('맡긴 기사 아이디로 뛰는 조각이 함께 있는 나눈 일감입니다. 조각 하나만 취소하면 그 아이디에 남는 칸 몫이 섞입니다. 품앗이 나누기 창 「나누기 고치기」에서 바꿔 주세요.'); // (S703-3 검토)
         if (posterId && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)
-        writeFields_(SH.PJOB, jr, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', updatedAt: now });
+        writeFields_(SH.PJOB, jr, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: now });
         if (j.status === PST.DONE && j.acceptedId) pmSchOp_(out, 'clear', j.acceptedId, j);
         readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id && pmActiveApp_(x)) { writeFields_(SH.PAPP, x._row, { status: PAST.NO, updatedAt: now }); out.push(pmA_(x.driverId, x.name, j, 'canceled')); } });
       } else fail_('알 수 없는 작업입니다.');
@@ -19735,7 +19759,7 @@ function pmSplitKill_(id, sink, errs) {
   catch (e) {
     softFail_('품앗이 나누기 조각 취소', e);
     const r = findRow_(SH.PJOB, 'id', id);
-    if (r) writeFields_(SH.PJOB, r, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', updatedAt: nowText_() });
+    if (r) writeFields_(SH.PJOB, r, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: nowText_() });
     if (k0 && k0.acceptedId) pmSchOp_(sink, 'clear', k0.acceptedId, k0);
     readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === id && pmActiveApp_(x)) writeFields_(SH.PAPP, x._row, { status: PAST.NO, updatedAt: nowText_() }); });
   }
@@ -21809,7 +21833,7 @@ function adm_pmSplitSave(token, id, plan, ver) {
       pmTouch_();
       fin = true;
       } catch (eW) {
-        made.forEach(function (m) { if (m.ok) return; try { const r = findRow_(SH.PJOB, 'id', m.id); if (r) writeFields_(SH.PJOB, r, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', updatedAt: nowText_() }); } catch (e5) { /* 무시 */ } });
+        made.forEach(function (m) { if (m.ok) return; try { const r = findRow_(SH.PJOB, 'id', m.id); if (r) writeFields_(SH.PJOB, r, { status: PST.CANCEL, acceptedId: '', accepted: '', collab: '', nopay: '', updatedAt: nowText_() }); } catch (e5) { /* 무시 */ } });
         try { pmTouch_(); } catch (e6) { /* 무시 */ }
         throw eW;
       } finally { sink._fin = fin; }
@@ -22239,11 +22263,12 @@ const PM_NOPAY_MAX = 20000; // 건당 금액 한도 (잘못 넣은 큰 수 막�
 function pmNopayOf_(j) {
   if (!j || j.status !== PST.DONE || !j.acceptedId) return null;
   let o = null;
-  try { o = JSON.parse(str_(j.nopay) || 'null'); } catch (e) { o = null; }
+  try { o = JSON.parse(str_(j.nopay) || 'null'); } catch (e) { return { st: PM_NOPAY.WAIT, d: '', p: '', m: '', iss: '', by: '', at: '', bad: true }; } // (S791-2) 깨진 값 → 지급하지 말고 보류
   if (!o || typeof o !== 'object' || str_(o.a) !== str_(j.acceptedId)) return null; // 확정을 풀었다 다시 확정하면 예전 처리는 무시
   if (o.st === PM_NOPAY.SET) {
+    const isN = function (v) { return (typeof v === 'number' || typeof v === 'string') && /^\d+$/.test(String(v)); }; // (S791-2) 빈 값('' · null)은 0원이 아니라 깨진 값
     const d = Number(o.d), p = Number(o.p);
-    if (!(d >= 0 && d <= PM_NOPAY_MAX && Math.floor(d) === d && p >= 0 && p <= PM_NOPAY_MAX && Math.floor(p) === p)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // 깨진 값 → 보류 (지급 · 공제를 멋대로 하지 않음)
+    if (!isN(o.d) || !isN(o.p) || !(d >= 0 && d <= PM_NOPAY_MAX && Math.floor(d) === d && p >= 0 && p <= PM_NOPAY_MAX && Math.floor(p) === p)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // 깨진 값 → 보류 (지급 · 공제를 멋대로 하지 않음)
     return { st: PM_NOPAY.SET, d: d, p: p, m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
   }
   if (o.st === PM_NOPAY.WAIT) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
@@ -22252,8 +22277,9 @@ function pmNopayOf_(j) {
 /** 정산월이 마감됐으면 멈춤 (마감된 달은 다시 계산하지 않아 바꿔도 반영 안 됨) */
 function pmNopayOpen_(j) {
   let m = '';
-  try { m = stlMonthOfDate_(j.date); } catch (e) { m = ''; }
-  if (m && stlClosedInfo_(m)) fail_(m + ' 정산이 이미 마감되어 바꿀 수 없습니다. 다음 달 공제 · 가감으로 처리해 주세요.');
+  try { m = stlMonthOfDate_(pmDate_(j.date)); } catch (e) { m = ''; }
+  if (!m) fail_('품앗이 날짜를 확인할 수 없어 바꿀 수 없습니다.'); // (S791-2) 마감 확인이 안 되면 막음
+  if (stlClosedInfo_(m)) fail_(m + ' 정산이 이미 마감되어 바꿀 수 없습니다. 다음 달 공제 · 가감으로 처리해 주세요.');
 }
 /** (S791) 잠금 안에서: 미수행 처리 쓰기 — act = 'set' { d, p, m } | 'wait' { m, iss } | 'clear' → 바뀐 값 (알림용) */
 function pmNopayWrite_(a, j, row, act, o) {
@@ -22272,7 +22298,7 @@ function pmNopayWrite_(a, j, row, act, o) {
     };
     next = { a: j.acceptedId, st: PM_NOPAY.SET, d: num(o.d, '받은 기사'), p: num(o.p, '맡긴 기사'), m: str_(o.m).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
   } else if (act === 'wait') {
-    if (cur && cur.st === PM_NOPAY.SET) return null; // 이미 금액을 정한 일감은 이슈가 또 걸려도 그대로
+    if (cur && cur.st === PM_NOPAY.SET) { if (o.fromAdmin) fail_('이미 금액을 정했습니다. 새로고침해 주세요.'); return null; } // 이미 금액을 정한 일감은 이슈가 또 걸려도 그대로
     next = { a: j.acceptedId, st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m || (cur && cur.m)).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
   } else if (act !== 'clear') fail_('알 수 없는 처리입니다.');
   writeFields_(SH.PJOB, row, { nopay: next ? JSON.stringify(next) : '', updatedAt: nowText_() });
@@ -22292,11 +22318,12 @@ function adm_pmNopaySet(token, jobId, o) {
       const row = findRow_(SH.PJOB, 'id', String(jobId || ''));
       if (!row) fail_('일감을 찾을 수 없습니다. 새로고침해 주세요.');
       j = readObj_(SH.PJOB, row);
-      next = pmNopayWrite_(a, j, row, str_(o.act), o);
+      next = pmNopayWrite_(a, j, row, str_(o.act), Object.assign({}, o, { fromAdmin: true }));
       if (o.notify && next && next.st === PM_NOPAY.SET) {
         const lab = pmDate_(j.date).slice(5).replace('-', '/') + ' ' + String(j.camp || '').replace(/\s*캠프$/, '') + ' ' + (str_(j.rot) || j.route || '');
-        const out = [{ driverId: j.acceptedId, name: j.accepted, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 품앗이 미수행 · 품앗이 단가가 건당 ' + won_(next.d) + '원으로 변경됩니다.' }];
-        if (j.posterId && j.posterId !== j.acceptedId) { const po = driverById_(j.posterId); if (po && !isStaff_(po)) out.push({ driverId: j.posterId, name: j.poster, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 맡긴 품앗이 미수행 · 공제 단가가 건당 ' + won_(next.p) + '원으로 변경됩니다.' }); } // 각자 자기 금액만
+        const out = [{ driverId: j.acceptedId, name: j.accepted, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 품앗이 미수행 · ' + (next.d > 0 ? '품앗이 단가가 건당 ' + won_(next.d) + '원으로 변경됩니다. (평소 단가보다 낮으면 평소 단가)' : '품앗이 추가 단가 없이 평소 단가로 정산됩니다.') }];
+        pmCollabOf_(j).forEach(function (h) { const w = driverById_(h.id); if (w) out.push({ driverId: h.id, name: w.name, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: out[0].text.replace('품앗이 미수행', '협업한 품앗이 미수행') }); }); // (S791-2) 협업 기사도 같은 건당
+        if (j.posterId && j.posterId !== j.acceptedId) { const po = driverById_(j.posterId); if (po && !isStaff_(po)) out.push({ driverId: j.posterId, name: j.poster, jobId: j.id, kind: 'nopay', title: '품앗이 정산 안내', text: lab + ' 맡긴 품앗이 미수행 · ' + (next.p > 0 ? '공제 단가가 건당 ' + won_(next.p) + '원으로 변경됩니다.' : '이 품앗이 공제는 없습니다.') }); } // 각자 자기 금액만
         try { pmAlertAdd_(out); } catch (e) { softFail_('품앗이 미수행 알림', e); }
       }
       pmTouch_();
@@ -26303,7 +26330,7 @@ function stlPmAuto_(month, D, X, manual) {
   let jobs;
   try { jobs = pmData_().jobs; } catch (e) { return []; }
   const out = [];
-  out.taken = {}; out.cjobs = []; out.cman = []; // (S786) 협업 찾기용: 이 달의 확정 일감 (나누지 않은 것) · cman = 직접 적은 줄 때문에 같은 아이디 협업을 못 나눈 일감
+  out.taken = {}; out.cjobs = []; out.cman = []; out.npMan = []; /* (S791-2) */ // (S786) 협업 찾기용: 이 달의 확정 일감 (나누지 않은 것) · cman = 직접 적은 줄 때문에 같은 아이디 협업을 못 나눈 일감
   const ak = function (id) { const w = D.byId[id]; return (w && stlAcct_(X, D, w.name, w.loginId)) || ('d:' + id); }; // (S786-4) 정산 묶음 키: 같은 묶음(명의자 · 서브) 기사끼리는 한 사람으로 봄 (자동 줄이 묶음 전체 아이디 건수를 세므로)
   out.ak = ak; out.cno = [];
   const cused = {}; // (S786-3) 협업 줄이 이미 가져간 날짜|노선|기사 (두 일감에 같은 기사 · 같은 노선 = 한 번만)
@@ -26332,6 +26359,8 @@ function stlPmAuto_(month, D, X, manual) {
     const scanLogin = doer.loginId || '';
     const sp = stlPmShared_(D, j, manual, X), shOn = !dup && sp.hs.length > 0; // (S786-2) 조각(stlPmPieces_)과 같은 판단
     const held = sp.held; // (S786-3) 같은 아이디 협업인데 직접 적은 줄이 있음 → 자동으로 못 나눔: 받은 기사 자동 줄도 보류 + 경고 (말없이 한쪽만 지급하지 않게)
+    const npDup = dup && helpers.length > 0 && typeof pmNopayOf_ === 'function' && !!pmNopayOf_(j); // (S791-2) 받은 기사 줄을 직접 적은 미수행 일감 → 협업 줄만 미수행 반영되지 않게 협업 자동 줄도 보류
+    if (npDup) out.npMan.push(lab);
     if (held && !sp.allMan) (sp.cant ? out.cno : out.cman).push(lab); // cno = 나눌 수 없게 된 일감 (S786-5: 이때도 받은 기사 자동 줄 보류)
     if (cOk) out.cjobs.push({ id: j.id, date: j.date, camp: stlShort_(j.camp), campId: str_(j.campId), campName: str_(j.camp), units: pmUnits_(j.route).map(normCode_), doerId: doer.id, posterId: str_(j.posterId), scan: stlLogin_(str_(j.useId) === '주는 기사 아이디' && poster && poster.loginId ? poster.loginId : scanLogin), has: helpers.map(function (h) { return h.id; }), lab: lab });
     const from = poster ? poster.name + (runner ? ' (러너)' : '') : '러너';
@@ -26347,6 +26376,7 @@ function stlPmAuto_(month, D, X, manual) {
     }; };
     if (!dup && !held) out.push(mk(doer, shOn, false));
     helpers.forEach(function (h) {
+      if (npDup) return;
       if (h.sh && !shOn) return; // 받은 기사 줄을 직접 적었으면(또는 아이디 없음) 같은 아이디 협업은 자동으로 못 나눔 → 직접 적은 줄로
       const w = D.byId[h.id], wk = stlAcct_(X, D, w.name, w.loginId);
       const hdup = manual.some(function (y) { if (stlYmd_(y.date) !== j.date) return false; if (stlPerson_(D, y.who, y.whoId) !== w.id && !(wk && stlAcct_(X, D, y.who, y.whoId) === wk)) return false; const r = stlYongRoutes_(y.route); return !r.length || r.some(function (x) { return routes.indexOf(x) >= 0; }); });
@@ -27142,6 +27172,7 @@ function stlCompute_(month, opts) {
     const vPay = isVendor ? stlR0_(stlNum_(y.vendorPay)) : 0;
     if (NP) { // (S791) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
       const pO = stlAcct_(X, D, y.payer, y.payerId);
+      if (str_(y.payer) && !pO) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; } // (S791-2) 공제를 말없이 빼먹지 않게 보류
       const want = stlR0_(NP.d * qty), paidN = Math.max(existing, want), extraN = paidN - existing, cutN = pO && qty ? stlR0_(NP.p * qty) : 0;
       const lineN = {
         date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: NP.d, vendorPay: 0, qty: qty, autoQty: found ? autoQty : '',
@@ -27523,6 +27554,7 @@ function stlCompute_(month, opts) {
   W('pmNoPrice', '품앗이 자동 반영 보류 — 수행자의 그 노선 단가가 비어 있음 (노선관리에 단가를 넣으면 반영 · 급하면 품앗이 · 용차에 직접 적어 주세요)', pmNoPrice, 'warn');
   W('yongSelf', '품앗이·용차 지정에 수행자와 차액부담이 같은 줄 — 반영하지 않음 (차액부담을 노선을 맡긴 기사로 고쳐 주세요)', yongSelf, 'warn');
   W('pmNopayWait', '품앗이 미수행 · 금액 미정 (러너가 건당 금액을 정하기 전이라 추가지급 · 맡긴 기사 공제 보류 · 품앗이 일감 창에서 정해 주세요)', pmNopayWait, 'warn'); // (S791)
+  W('pmNopayMan', '품앗이 미수행 · 받은 기사 줄을 직접 적어 협업 기사 자동 줄도 보류 (협업 기사 몫도 직접 적어 주세요)', pmAuto.npMan || [], 'bad'); // (S791-2)
   W('pmNopay', '품앗이 미수행 · 러너가 정한 건당 금액으로 반영', pmNopayDone, 'info');
   W('pmLow', '품앗이 일감 단가가 수행자 평소 단가보다 낮음 → 평소 단가로만 지급 (추가지급·공제 0)', pmLow, 'warn');
   W('pmAuto', '품앗이 자동 반영 (배차 확정 + 실제 수행 · 일감 단가 · 비우면 노선관리 품앗이단가 · 맡긴 쪽이 러너·직원이면 러너 부담)', pmApplied, 'info');
