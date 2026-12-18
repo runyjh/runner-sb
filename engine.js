@@ -14933,7 +14933,8 @@ function fbpSweep_() {
   const now = nowText_();
   all.filter(function (o) { return o.hide !== 'Y' && isOld(o) && has(o) && !keep(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: 'Y', hidAt: now }); o.hide = 'Y'; o.hidAt = now; });
   // (S813-3 · Codex) 나이로 숨긴 줄(업로드 번호 ups 가 남아 있음 · 관리자가 지운 줄은 ups 가 빔)이 보관 기간을 늘려 이제 오래되지 않았으면 지우지 않고 되살림
-  all.filter(function (o) { return o.hide === 'Y' && str_(o.ups) && has(o) && !isOld(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: '', hidAt: '' }); o.hide = ''; o.hidAt = ''; });
+  const revive = function (o) { return o.hide === 'Y' && str_(o.ups) && has(o) && !isOld(o); }; // (S812-9 · Codex) 되살릴 줄은 100개 넘어도 아래 2단계에서 빼서 사진을 떼지 않음 (다음 정리에서 되살림)
+  all.filter(revive).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: '', hidAt: '' }); o.hide = ''; o.hidAt = ''; });
   // 2단계: 숨긴 지 30분 지난 줄의 사진 지우기 (hidAt 이 없는 예전 숨김도)
   // (S812-5) 3단계: 지난번에 줄에서 뗀 사진(FBP_WIPEQ)을 이제 저장소에서 비움 — 아무 줄도 그 번호를 쓰지 않을 때만 (떼는 것과 지우는 것을 다른 호출로 → 지우기 전에 뗀 상태가 저장돼 있음)
   const WQ = fbpWipeQ_();
@@ -14946,7 +14947,7 @@ function fbpSweep_() {
   const todo = all.filter(function (o) { return o.hide === 'Y' && (!o.hidAt || str_(o.hidAt) <= cut) && has(o); });
   if (!todo.length) return;
   const q2 = fbpWipeQ_(); if (q2.length >= FBP_WIPEQ_MAX - 120) return; // (S812-6) 지울 목록이 꽉 차면 줄에서 떼지 않음 (목록에서 잘려 잃지 않게)
-  const batch = todo.filter(function (o) { return !keep(o); }).slice(0, 30); if (!batch.length) return; // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
+  const batch = todo.filter(function (o) { return !keep(o) && !revive(o); }).slice(0, 30); if (!batch.length) return; // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
   const used = {}; all.forEach(function (o) { if (batch.indexOf(o) < 0) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 이번에 비울 줄이 아닌 모든 줄이 쓰는 사진은 남김
   // (S812-5) 2단계는 줄에서 사진 번호만 떼고 지울 목록에 올림 (저장소는 건드리지 않음) → 실제로 비우는 것은 다음 정리(3단계)
   batch.forEach(function (o) { [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { used[id] = 1; if (q2.indexOf(id) < 0) q2.push(id); } }); });
