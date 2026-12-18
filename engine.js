@@ -27404,7 +27404,7 @@ function stlPmAuto_(month, D, X, manual) {
     // (S786) 협업 기사: 자기 아이디 = 그 아이디 건수 자동 · 같은 아이디(sh) = 받은 기사와 건수 나눔 (stlPmPieces_ · 「✂ 건수 넣기」)
     const cOk = typeof pmCollabOk_ === 'function' && pmCollabOk_(j);
     const helpers = cOk ? pmCollabOf_(j).filter(function (h) { return D.byId[h.id]; }) : [];
-    if (cOk) pmCollabOf_(j).forEach(function (h) { if (!h.sh && !D.byId[h.id]) out.cdrop.push(lab + ' · 협업 기사를 기사 정보에서 못 찾음'); }); // (S786-7) 자기 아이디 협업 기사가 기사 정보에서 없어져도 말없이 빠지지 않게
+    if (cOk) pmCollabOf_(j).forEach(function (h) { if (!h.sh && !D.byId[h.id]) out.cdrop.push(lab + ' · 협업 기사(' + str_(h.id) + ')를 기사 정보에서 못 찾음'); }); // (S786-7) 자기 아이디 협업 기사가 기사 정보에서 없어져도 말없이 빠지지 않게
     const scanLogin = doer.loginId || '';
     const sp = stlPmShared_(D, j, manual, X), shOn = !dup && sp.hs.length > 0; // (S786-2) 조각(stlPmPieces_)과 같은 판단
     const held = sp.held; // (S786-3) 같은 아이디 협업인데 직접 적은 줄이 있음 → 자동으로 못 나눔: 받은 기사 자동 줄도 보류 + 경고 (말없이 한쪽만 지급하지 않게)
@@ -27434,7 +27434,7 @@ function stlPmAuto_(month, D, X, manual) {
       if (h.sh) { out.push(mk(w, true, true)); return; }
       // (S786-3) 자기 아이디 협업: 그 기사가 그날 다른 확정 일감으로 받은 노선 · 다른 협업 줄이 이미 가져간 노선은 빼고 (같은 건수 두 번 지급 막음)
       const all = pmUnits_(j.route), mine = all.filter(function (u) { const k = j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + ak(w.id); return !out.taken[k] && !cused[k]; });
-      if (!mine.length) { if (!(str_(j.useId) !== '주는 기사 아이디' && ak(w.id) === ak(doer.id) && !dup && !held && !shOn)) out.cdrop.push(lab + ' · ' + w.name); return; } // (S786-7) 받은 기사 줄이 묶음 전체를 세는 보통 자동 줄일 때만 조용히 (직접 적음 · 보류 · 같은 아이디 나눔이면 그 기사 아이디 건수가 안 잡히므로 알림) // 받은 기사와 같은 정산 묶음 = 받은 기사 줄에 이미 포함 → 알리지 않음 // (S786-6) 말없이 빠지지 않게 알림
+      if (!mine.length) { if (!(str_(j.useId) !== '주는 기사 아이디' && ak(w.id) === ak(doer.id) && !dup && !held && !shOn)) out.cdrop.push(lab + ' · ' + w.name + (ak(w.id) === ak(doer.id) ? ' (받은 기사와 같은 정산 묶음 · 이 기사 아이디 건수는 자동으로 안 잡힘)' : '')); return; } // (S786-7) 받은 기사 줄이 묶음 전체를 세는 보통 자동 줄일 때만 조용히 (직접 적음 · 보류 · 같은 아이디 나눔이면 그 기사 아이디 건수가 안 잡히므로 알림) // 받은 기사와 같은 정산 묶음 = 받은 기사 줄에 이미 포함 → 알리지 않음 // (S786-6) 말없이 빠지지 않게 알림
       mine.forEach(function (u) { cused[j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + ak(w.id)] = 1; });
       out.push(mk(w, false, true, mine.length === all.length ? '' : mine.map(normCode_).join(',')));
     });
@@ -28591,7 +28591,7 @@ function stlCompute_(month, opts) {
   W('pmSplitBad', '품앗이 나누기 조각을 정산에서 못 알아봄 — 보류 (품앗이 일감 · 받은 기사 정보를 확인한 뒤 다시 계산)', pmSplitBad, 'bad');
   W('pmSplitWait', '품앗이 나누기 정산 보류 — 같은 노선을 두 기사가 한 아이디로 나눠 뛰어 건수 입력이 필요함 (위 「한 아이디 나눠 쓴 날」)', pmSplitWait, 'warn');
   W('pmCollabDrop', '🤝 협업 기사 줄을 못 만듦 — 그 기사가 그날 그 노선을 다른 확정 품앗이(또는 다른 협업)로 이미 받았거나 기사 정보에 없음 (먼저 반영된 일감이 그 아이디 건수를 모두 가져감 · 줄 몫이 있으면 품앗이 · 용차에 직접 적어 주세요)', pmAuto.cdrop || [], 'warn');
-  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 또는 협업 기사를 기사 정보에서 못 찾음 · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적어 주세요 · 일감 창에서 협업 기사를 빼면 받은 기사에게 전부 잡히니, 실제로 같이 했으면 빼지 말고 직접 적어 주세요)', pmAuto.cno || [], 'bad');
+  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 또는 협업 기사를 기사 정보에서 못 찾음 · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적어 주세요 · 기사 정보에 없는 협업 기사는 몫을 먼저 직접 적은 뒤 일감 창에서 빼야 풀림 — 적지 않고 빼기만 하면 그 몫이 받은 기사 쪽에 잡힘)', pmAuto.cno || [], 'bad');
   W('pmCollabMan', '🤝 같은 아이디 협업 일감에 직접 적은 품앗이 · 용차 줄이 있어 자동으로 못 나눔 — 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 직접 적거나 직접 적은 줄을 지워 주세요)', pmAuto.cman || [], 'bad');
   { // (S786) 확정 품앗이 노선이 받은 기사 말고 같은 캠프 다른 기사 아이디로도 배송됨 → 협업이면 한 번 눌러 품앗이로
     const ak = pmAuto.ak || function (id) { return 'd:' + id; };
