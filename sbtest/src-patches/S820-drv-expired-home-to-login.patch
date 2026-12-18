@@ -1,0 +1,22 @@
+diff --git a/src/Index.html b/src/Index.html
+index 5b737d1..45105c0 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2202,7 +2202,7 @@
+     if (menuBlocked('sched', true)) { box.classList.add('hidden'); return; }
+     box.classList.remove('hidden');
+     const t1 = new Date(), month = want || ymdOf(new Date(t1.getFullYear(), t1.getMonth(), t1.getDate() + 1)).slice(0, 7), seq = ++hmSeq;
+-    api('api_mySchedule', tok, month).then((r) => { if (seq !== hmSeq || !r || !r.ok) { if (r && !r.ok && seq === hmSeq) $('#hmDayR').innerHTML = '<span class="none">스케줄을 불러오지 못했습니다</span>'; return; } if (r.campRots) CAMP_ROTS = r.campRots; try { if (hmPaint(r) === false) { const m2 = pddOf(r.today).slice(0, 7); if (!want && m2 && m2 !== month) return hmLoad(m2); $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } } catch (e) { $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } })
++    api('api_mySchedule', tok, month).then((r) => { if (seq === hmSeq && r && !r.ok && r.code === 'EXPIRED' && !PVT && store.get(TOKEN) === tok) { clearSession(); goLogin(); toast('다시 로그인해 주세요.'); return; } /* (S820) */ if (seq !== hmSeq || !r || !r.ok) { if (r && !r.ok && seq === hmSeq) $('#hmDayR').innerHTML = '<span class="none">스케줄을 불러오지 못했습니다</span>'; return; } if (r.campRots) CAMP_ROTS = r.campRots; try { if (hmPaint(r) === false) { const m2 = pddOf(r.today).slice(0, 7); if (!want && m2 && m2 !== month) return hmLoad(m2); $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } } catch (e) { $('#hmDayR').innerHTML = '<span class="none">내 스케줄에서 확인해 주세요</span>'; } })
+       .catch(() => { if (seq === hmSeq) $('#hmDayR').innerHTML = '<span class="none">인터넷 연결을 확인해 주세요</span>'; });
+   }
+   function goLogin() {
+@@ -6090,7 +6090,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+     paBusy = true;
+     api('api_pmAlerts', token, paVer, lsGet(PUSH_TOK) || '').then((r) => {
+       if (store.get(TOKEN) !== token) return; /* (S803) 앞 기사의 늦은 알림 답 */
+-      if (!r || !r.ok) { if (r && r.code === 'EXPIRED') pmAlertStop(); return; }
++      if (!r || !r.ok) { if (r && r.code === 'EXPIRED') pmAlertStop(); if (r && r.code === 'EXPIRED' && !PVT) { clearSession(); goLogin(); toast('다시 로그인해 주세요.'); } /* (S820) 다른 기기에서 비밀번호를 바꾸는 등 로그인이 끊겼는데 홈에 멈춰 있던 것 → 다른 화면처럼 로그인 화면으로 */ return; }
+       // (S114) 「새로 보기」 띠: 수파베이스판은 실시간 사본이 꺼져 있어 알림 확인 응답의 변경 시각으로 (1~2분 안 · 내가 방금 바꾼 것은 빼고)
+       if (r.live) { if (Date.now() - (window.__ownW || 0) < 150000) { LV.first = false; LV.schAt = Math.max(LV.schAt, +r.live.schAt || 0); LV.pmAt = Math.max(LV.pmAt, +r.live.pmAt || 0); } else liveApply(r.live); }
+       // (S221) 알림 앱 번호가 바뀜(이 폰에 기억된 설정과 다름) → 기억을 지우고 새 번호로 바로 다시 등록 (예전: 설정 하루 · 등록 3일 기억이라 며칠 걸림)
