@@ -14832,7 +14832,7 @@ function fbpSweep_() {
   const c = cache_(); if (c.get('fbpSweep')) return; c.put('fbpSweep', '1', 600);
   try { fbpMailSweep_(); } catch (e) { softFail_('메일 PDF 정리', e); }
   const all = fbpAll_(), cut = Utilities.formatDate(new Date(Date.now() - 30 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'), keepD = sbuKeepDays_(), old = keepD ? ymd_(new Date(Date.now() - keepD * 864e5)) : '';
-  const has = function (o) { return o.m || o.mt || o.d || o.dt; }, aged = function (o) { return !!old && o.hide !== 'Y' && str_(o.date) < old && has(o); }; // (S813) 계속 보관이면 나이로 지우지 않음
+  const has = function (o) { return o.m || o.mt || o.d || o.dt; }, aged = function (o) { return !!old && o.hide !== 'Y' && /^\d{4}-\d{2}-\d{2}/.test(str_(o.date)) && str_(o.date) < old && has(o); }; // (S813) 계속 보관이면 나이로 지우지 않음
   const todo = all.filter(function (o) { return (o.hide === 'Y' && o.hidAt && str_(o.hidAt) <= cut && has(o)) || aged(o); });
   if (!todo.length) return;
   const claimed = {}, open = {}; docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL) { claimed[o.fbpKey] = 1; if (o.status === DOC_ST.REQ || o.status === DOC_ST.SUB) open[o.fbpKey] = 1; } });
@@ -24667,46 +24667,53 @@ function adm_peakMap(token) {
 //  - 용량은 서버 함수(api)가 DB 에서 직접 읽음 (UrlFetchApp.sbStore('usage')) · 30분 기억 (자주 눌러도 DB 를 계속 훑지 않게)
 //  - 한도는 수파베이스 Pro 요금제 기본 포함량 (DB 8GB · 파일 저장소 100GB) — 넘어도 멈추지 않고 추가 요금
 //  - 미회수 사진 보관 기간: app_settings stFbpKeep (개월 · 0 = 계속 보관) · 기본 3개월 = 92일 (S812 그대로)
-const SBU_LIMIT = { db: 8 * 1024 * 1024 * 1024, file: 100 * 1024 * 1024 * 1024 };
+const SBU_LIMIT = { db: 8e9, file: 100e9 }; // (S813-2 · Gemini) 10진 GB 로 잡음 (청구가 10진이어도 경고가 늦지 않게 · 보수적)
 const SBU_WARN = 70; // 이 % 를 넘으면 홈 · 설정에 경고
 const SBU_KEEP_DAYS = { 3: 92, 6: 184, 12: 366 }; // 3개월보다 짧게는 못 고름 (Gemini: 소명 · 정산 대조 기간 · 실수로 1 고르는 사고 막기)
 /** 미회수 사진 보관 개월 (0 = 계속 보관) */
 function sbuKeepMonths_() {
   const v = str_(appSet_().stFbpKeep);
   if (v === '') return 3;
-  const n = Math.round(Number(v));
-  return n === 0 || SBU_KEEP_DAYS[n] ? n : 3;
+  if (/^(0|3|6|12)$/.test(v)) return Number(v);
+  softFail_('(S813) 보관 기간 값이 이상함', new Error(v.slice(0, 20))); return 0; // (S813-2 · Gemini) 망가진 값이면 지우지 않는 쪽으로
 }
 /** 보관 일수 (0 = 지우지 않음) — FbPhoto.gs fbpSweep_ 가 씀 */
 function sbuKeepDays_() { const m = sbuKeepMonths_(); return m ? SBU_KEEP_DAYS[m] : 0; }
 /** 프레시백 사진 몇 장 · 가장 오래된 PDD (보관 중인 것만) */
 function sbuFbpStat_() {
   const out = { rows: 0, files: 0, oldest: '', cut: {} }; const seen = {};
+  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && (o.status === DOC_ST.REQ || o.status === DOC_ST.SUB)) open[o.fbpKey] = 1; }); } catch (e) { /* 없음 */ } // (S813-2) 미리보기도 fbpSweep_ 와 같게: 확인 안 한 소명 줄은 안 지움
   const cuts = {}; Object.keys(SBU_KEEP_DAYS).forEach(function (m) { cuts[m] = ymd_(new Date(Date.now() - SBU_KEEP_DAYS[m] * 864e5)); out.cut[m] = 0; }); // 그 기간으로 바꾸면 지워질 줄 수 (미리보기)
   try {
     fbpAll_().forEach(function (o) {
-      const ids = [o.m, o.mt, o.d, o.dt].filter(function (x) { return x; });
-      if (!ids.length) return;
+      if (o.hide === 'Y' || !(o.m || o.mt || o.d || o.dt)) return; // (S813-2) 숨긴 줄은 빼고
+      const ids = [o.m, o.d].filter(function (x) { return x; }); // 원본만 셈 (작은 사진은 같은 사진)
       out.rows++; ids.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.files++; } });
-      if (!out.oldest || str_(o.date) < out.oldest) out.oldest = str_(o.date);
-      if (o.hide !== 'Y') Object.keys(cuts).forEach(function (m) { if (str_(o.date) < cuts[m]) out.cut[m]++; });
+      const dt = str_(o.date); if (!/^\d{4}-\d{2}-\d{2}/.test(dt)) return; // 날짜 없는 줄은 나이로 안 셈
+      if (!out.oldest || dt < out.oldest) out.oldest = dt;
+      if (!open[o.key]) Object.keys(cuts).forEach(function (m) { if (dt < cuts[m]) out.cut[m]++; });
     });
   } catch (e) { /* 표 없음 */ }
   return out;
 }
 /** 서버 함수에서 용량 읽기 (30분 기억 · force = 새로) */
 function sbuRead_(force) {
-  const c = cache_(), hit = !force && c.get('sbUsage');
+  const c = cache_();
+  if (force && c.get('sbUsageF')) force = false; // (S813-2) [새로 읽기] 연타 막기: 1분에 한 번
+  if (force) c.put('sbUsageF', '1', 60);
+  const hit = !force && c.get('sbUsage');
   if (hit) { try { return JSON.parse(hit); } catch (e) { /* 다시 */ } }
   const r = UrlFetchApp.sbStore('usage', {});
+  if (!r || r.db == null || !Array.isArray(r.bk) || !(Number(r.db) > 0)) throw new Error('용량 응답이 비었습니다'); // (S813-2 · Gemini) 빈 응답을 0바이트로 기억하지 않게
   const n = function (v) { const x = Number(v); return isFinite(x) && x > 0 ? Math.round(x) : 0; };
   const u = {
     at: nowText_(),
     db: n(r.db), bak: n(r.bak), trash: n(r.trash), new30: n(r.new30),
     tabs: (Array.isArray(r.tabs) ? r.tabs : []).slice(0, 8).map(function (x) { return { n: str_(x.n).slice(0, 40), b: n(x.b) }; }),
-    bk: (Array.isArray(r.bk) ? r.bk : []).slice(0, 10).map(function (x) { return { k: str_(x.k).slice(0, 40), n: n(x.n), b: n(x.b) }; })
+    bk: r.bk.map(function (x) { return { k: str_(x.k).slice(0, 40), n: n(x.n), b: n(x.b) }; })
   };
-  u.file = u.bk.reduce(function (s, x) { return s + x.b; }, 0);
+  u.file = u.bk.reduce(function (s, x) { return s + x.b; }, 0); // 합계는 버킷 전부 (화면엔 앞 10개만)
+  u.bk = u.bk.slice(0, 10);
   c.put('sbUsage', JSON.stringify(u), 1800);
   return u;
 }
@@ -24725,8 +24732,9 @@ function adm_sbUsage(token, opt) {
 function adm_sbKeepSave(token, months) {
   return run_(function () {
     const a = requireAdmin_(token);
-    const m = Math.round(Number(months));
-    if (!(m === 0 || SBU_KEEP_DAYS[m])) fail_('보관 기간을 다시 골라 주세요.');
+    const raw = months == null ? '' : String(months).trim();
+    if (!/^(0|3|6|12)$/.test(raw)) fail_('보관 기간을 다시 골라 주세요.'); // (S813-2 · Gemini) 빈 값 · 소수가 0 으로 통과하지 않게
+    const m = Number(raw);
     const before = sbuKeepMonths_();
     appSetPut_('stFbpKeep', String(m), '(S813) 프레시백 미회수 사진 보관 개월 (0 = 계속 보관)');
     logAdmin_(a, '저장 공간 설정', '미회수 사진 보관 기간', (before ? before + '개월' : '계속 보관') + ' → ' + (m ? m + '개월' : '계속 보관'));
@@ -24739,7 +24747,7 @@ function adm_sbWarn(token) {
     requireAdmin_(token);
     let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null }; }
     const p = sbuPct_(u), hi = Math.max(p.db, p.file);
-    return { ok: true, warn: hi >= SBU_WARN ? { db: Math.round(p.db), file: Math.round(p.file) } : null };
+    return { ok: true, warn: hi >= SBU_WARN ? { db: Math.floor(p.db), file: Math.floor(p.file) } : null };
   });
 }
 

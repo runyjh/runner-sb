@@ -12,14 +12,16 @@ try {
   var r1 = adm_sbUsage('x', {});
   out.read = [r1.ok, r1.u.db === Math.round(0.25 * G), r1.u.file === Math.round(0.6 * G) + 3786362, Math.round(r1.pct.db * 10) / 10, Math.round(r1.pct.file * 100) / 100, r1.keep, n, r1.u.tabs.length];
   var r2 = adm_sbUsage('x', {}); out.cached = [n];
-  adm_sbUsage('x', { force: true }); out.force = [n];
+  adm_sbUsage('x', { force: true }); out.force = [n]; adm_sbUsage('x', { force: true }); out.force.push(n); cache_().remove('sbUsageF');
   out.warnLow = [adm_sbWarn('x').warn];
   U.db = String(6 * G); cache_().remove('sbUsage');
   var w = adm_sbWarn('x'); out.warnHi = [w.warn && w.warn.db, w.warn && w.warn.file];
   UrlFetchApp.sbStore = function () { throw new Error('파일 저장소: 없음'); }; cache_().remove('sbUsage');
   var r3 = adm_sbUsage('x', {}); out.fail = [r3.ok, !!r3.err, r3.u, adm_sbWarn('x').warn];
   // 보관 기간
-  out.bad = [adm_sbKeepSave('x', 1).ok, adm_sbKeepSave('x', 'abc').ok, adm_sbKeepSave('x', 24).ok];
+  out.bad = [adm_sbKeepSave('x', 1).ok, adm_sbKeepSave('x', 'abc').ok, adm_sbKeepSave('x', 24).ok, adm_sbKeepSave('x', '').ok, adm_sbKeepSave('x', null).ok, adm_sbKeepSave('x', 0.4).ok, adm_sbKeepSave('x', 2.6).ok];
+  UrlFetchApp.sbStore = function () { return { ok: false }; }; cache_().remove('sbUsage'); var r4 = adm_sbUsage('x', {}); out.empty = [r4.u, !!r4.err, cache_().get('sbUsage')];
+  appSetPut_('stFbpKeep', 'xx'); out.broken = [sbuKeepMonths_(), sbuKeepDays_()]; appSetPut_('stFbpKeep', '');
   out.def = [sbuKeepMonths_(), sbuKeepDays_()];
   out.s6 = [adm_sbKeepSave('x', 6).ok, sbuKeepMonths_(), sbuKeepDays_()];
   out.s0 = [adm_sbKeepSave('x', 0).ok, sbuKeepMonths_(), sbuKeepDays_()];
@@ -42,14 +44,16 @@ try {
 JSON.stringify(out);`);
   if (a.err) { console.log(a.err); process.exitCode = 1; return; }
   ok(a.read[0] && a.read[1] && a.read[2], '용량 읽기: DB · 파일 합계 (버킷 둘 더함) ' + JSON.stringify(a.read));
-  ok(a.read[3] === 3.1 && a.read[4] === 0.6, 'DB 3.1% · 파일 0.6% (8GB · 100GB 기준)');
+  ok(a.read[3] === 3.4 && a.read[4] === 0.65, 'DB 3.4% · 파일 0.65% (10진 8GB · 100GB 기준) ' + a.read[3] + ' ' + a.read[4]);
   ok(a.read[5] === 3, '보관 기간 기본 3개월');
   ok(a.read[6] === 1 && a.cached[0] === 1, '두 번째는 기억한 값 (서버 함수 다시 안 부름)');
-  ok(a.force[0] === 2, '[새로 읽기] = 다시 부름');
+  ok(a.force[0] === 2 && a.force[1] === 2, '[새로 읽기] = 다시 부름 · 1분 안에 또 누르면 기억한 값');
   ok(a.warnLow[0] === null, '70% 아래면 홈 경고 없음');
-  ok(a.warnHi[0] === 75 && a.warnHi[1] === 1, 'DB 6GB/8GB = 75% → 홈 경고 ' + JSON.stringify(a.warnHi));
+  ok(a.warnHi[0] === 80 && a.warnHi[1] === 0, 'DB 6GiB/8GB = 80% (내림) → 홈 경고 ' + JSON.stringify(a.warnHi));
   ok(a.fail[0] === true && a.fail[1] && a.fail[2] === null && a.fail[3] === null, '못 읽으면 화면은 안내 · 홈 경고는 조용히');
-  ok(a.bad.every((x) => x === false), '1개월 · 글자 · 24개월은 저장 안 됨 ' + JSON.stringify(a.bad));
+  ok(a.bad.every((x) => x === false), '1개월 · 글자 · 24개월 · 빈 값 · null · 소수는 저장 안 됨 ' + JSON.stringify(a.bad));
+  ok(a.empty[0] === null && a.empty[1] && !a.empty[2], '빈 응답은 0바이트로 기억하지 않음');
+  ok(a.broken[0] === 0 && a.broken[1] === 0, '망가진 설정 값이면 지우지 않음(계속 보관)');
   ok(a.def[0] === 3 && a.def[1] === 92, '기본 92일 (S812 그대로)');
   ok(a.s6[0] && a.s6[1] === 6 && a.s6[2] === 184, '6개월 = 184일');
   ok(a.s0[0] && a.s0[1] === 0 && a.s0[2] === 0, '계속 보관 = 0');
