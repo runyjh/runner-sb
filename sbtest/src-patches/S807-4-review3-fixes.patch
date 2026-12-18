@@ -1,0 +1,55 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e02e96f..60ef1ff 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4673,7 +4673,7 @@
+     try { const q = new URLSearchParams(location.search), st = q.get('state') || ''; if (/^nc[0-9a-f]{20}$/.test(st) && (q.get('code') || q.get('error'))) { sessionStorage.setItem('runner.ncCb', JSON.stringify({ code: q.get('code') || '', state: st, err: q.get('error_description') || q.get('error') || '' })); sessionStorage.setItem('runner.admView', 'cafead'); history.replaceState(null, '', location.pathname + location.hash); } } catch (e) { /* 무시 */ }
+     let sv0 = '';
+     try { const sv = sessionStorage.getItem('runner.admView'); if (sv && document.getElementById('view-' + sv)) currentView = sv0 = sv; } catch (e) {}
+-    try { if (!sv0 && !document.documentElement.classList.contains('m')) { const lv = localStorage.getItem('runner.admViewPc'); const na = lv && document.querySelector('.nav a[data-view="' + lv + '"]'); if (lv && document.getElementById('view-' + lv) && (!na || !na.closest('.hidden'))) currentView = sv0 = lv; } } catch (e) { /* (S807) PC는 창을 닫았다 열어도 마지막 메뉴 (휴대폰은 늘 오늘부터) */ }
++    try { if (!sv0 && !document.documentElement.classList.contains('m')) { const lv = localStorage.getItem('runner.admViewPc'); const nv = lv === 'einv' ? 'taxinv' : lv, na = [...document.querySelectorAll('.nav a[data-view]')].find((x) => x.getAttribute('data-view') === nv); if (lv && document.getElementById('view-' + lv) && (!na || !na.closest('.hidden'))) currentView = sv0 = lv; } } catch (e) { /* (S807) PC는 창을 닫았다 열어도 마지막 메뉴 (휴대폰은 늘 오늘부터) */ }
+     try { const ph = document.documentElement.classList.contains('m'), sm = sessionStorage.getItem('runner.admMy'); if (ph && (!sv0 || sv0 === 'dash')) { try { schMode(''); sMob = 'camp'; mMng = 'sched'; localStorage.setItem('runner.m.mng', 'sched'); } catch (x) { /* 기본 */ } schMode('today'); currentView = 'sched'; } /* (S772-2) 스케줄 탭은 늘 캠프 달력부터 (예전에 본 품앗이 · 이슈 · 표 모양이 남지 않게) · 같은 창에서 다시 로그인해도 오늘 모양 다시 잡음 */ /* (S772) 휴대폰 첫 화면 = 오늘 (아래 탭 순서도 오늘 · 스케줄 · 기사 · 더보기) — S676 의 캠프 달력은 둘째 탭 (스케줄 탭으로 가면 캠프 달력이 먼저) */ else if (ph && sv0 === 'sched' && (sm === '1' || sm === 't')) { try { schMode(''); sMob = 'camp'; } catch (x) { /* 기본 */ } schMode('today'); } /* (S772-2) 오늘에서 새로고침한 뒤에도 스케줄 탭 = 캠프 달력 */ } catch (e) { /* 기본 화면으로 */ }
+     switchView(currentView);
+   }
+@@ -4975,6 +4975,7 @@
+       try { if (typeof DSB !== 'undefined') DSB.drv = all; } catch (e) { /* 대시보드 검색용 목록도 같은 것으로 */ }
+       if (r.repaired && r.repaired.length) toast('겹친 기사ID를 고쳤습니다: ' + r.repaired.map((m) => m.name + '(' + m.keptName + '와 겹침)').join(', ') + ' · 새 ID를 받았습니다.');
+       if (!keepSel && filter === '전체' && counts['승인대기'] > 0) { filter = '승인대기'; try { tkStop('tabs', true); } catch (e) { /* (S807) 승인 기다리는 기사가 있으면 그 탭이 먼저 (아래 거르기도 기억으로 바꾸지 않음) */ } }
++      try { TK.drvReady = true; } catch (e) { /* (S807) 첫 명단을 받은 뒤에야 기사명단 탭 되살림 (승인대기 먼저) */ }
+       if (pw && PFL.want === pw) PFL.want = 0; // (S737-2) 대시보드에서 왔으면 새 명단을 받은 뒤에 0명인지 판단
+       renderTabs(); renderRows();
+     }).catch(() => { if (seq === PFL.seq) drvFail(); }).finally(() => { if (seq === PFL.seq && pw && PFL.want === pw) { PFL.want = 0; renderTabs(); if (all.length) renderRows(); } }); // (S737-3/4) 실패해도 탭 고착 X · 표도 같이
+@@ -6189,6 +6190,7 @@
+   const TK_ROWS = [['tabs', 'f'], ['ttabs', 't'], ['wtabs', 'w'], ['acTabs', 'ac'], ['uiTabs', 'uit'], ['evMode', 'evm'], ['eyTabs', 'eyt'], ['evTabs', 'evt'], ['alTabs', 'alt'], ['irMode', 'irm'], ['iyTabs', 'iyt'], ['irTabs', 'irt'], ['tiTabs', 'ti'], ['tiApp', 'tapp'], ['bmTabs', 'bms'], ['ntTabs', 'nf'], ['hqTabs', 'hqt'], ['paTabs', 'pst'], ['eoMode', 'm'], ['isQuick', 'q'], ['isCodes', 'ik'], ['bKind', 'kind'], ['btabs', 'f'], ['dqTabs', 'dqst', 'dqty'], ['rtvTabs', 'rtvk']];
+   const TK = { done: new Set(), first: {}, busy: false, n: TK_ROWS.reduce((n, r) => n + r.length - 1, 0) };
+   const TK_CHILD = { tabs: ['ttabs', 'wtabs'], bKind: ['btabs'], evMode: ['eyTabs', 'evTabs'], irMode: ['iyTabs', 'irTabs'] }; // 위 탭 → 그 아래 탭 줄
++  const TK_PAR = {}; Object.keys(TK_CHILD).forEach((p) => TK_CHILD[p].forEach((c) => { TK_PAR[c] = p; }));
+   const tkK = (id, a, attrs) => (attrs.length > 1 ? id + ':' + a : id); // 한 줄에 따로 거르는 축이 둘이면 따로 기억 (자료 제출: 상태 · 종류)
+   /** 이 탭 줄(축 모두)을 되살리지 않음 · 아래 탭 줄까지 */
+   const tkStop = (id, kids) => { const r = TK_ROWS.find((x) => x[0] === id); if (r) r.slice(1).forEach((a) => TK.done.add(tkK(id, a, r.slice(1)))); if (kids) (TK_CHILD[id] || []).forEach((c) => tkStop(c, true)); };
+@@ -6205,7 +6207,7 @@
+       let a = '', b = null; for (const x of attrs) { const c = t.closest('[data-' + x + ']'); if (c && c !== row && row.contains(c)) { a = x; b = c; break; } }
+       if (!b) continue;
+       if (tkOff(b)) return;
+-      tkStop(id, !e.isTrusted); // 이 탭 줄은 이제 사람이 고름 · 다른 화면이 골라 보냈으면 아래 탭 줄도 그대로 둠
++      if (e.isTrusted) TK.done.add(tkK(id, a, attrs)); else tkStop(id, true); // 사람이 고른 축은 되살리지 않음 · 다른 화면이 골라 보냈으면 이 줄과 아래 탭 줄 모두 그대로 둠
+       if (!e.isTrusted) return;
+       const v = b.getAttribute('data-' + a);
+       setTimeout(() => { // 탭 처리(확인 창 · 다시 그리기)가 끝난 뒤 실제로 그 탭이 켜졌을 때만 기억
+@@ -6225,10 +6227,14 @@
+       for (const a of attrs) {
+         const k = tkK(id, a, attrs); if (TK.done.has(k)) continue;
+         const sv = o[k]; if (!Array.isArray(sv) || sv.length !== 2 || sv[0] !== a || typeof sv[1] !== 'string') { TK.done.add(k); continue; }
+-        const row = document.getElementById(id); if (!tkVis(row) || !row.querySelector('[data-' + a + ']')) continue; // 안 보이거나 아직 안 그려짐
++        if (TK_PAR[id] && TK_ROWS.find((r) => r[0] === TK_PAR[id]).slice(1).some((pa) => !TK.done.has(tkK(TK_PAR[id], pa, [pa])))) continue; // 위 탭을 먼저 (위 탭이 아래 줄을 다시 그림)
++        if (/^(tabs|ttabs|wtabs)$/.test(id) && !TK.drvReady) continue; // 기사명단은 첫 명단을 받은 뒤 (승인대기 기사가 있으면 그 탭이 먼저)
++        const row = document.getElementById(id); if (!tkVis(row)) continue; // 안 보임
+         const now = Date.now(); if (!TK.first[k]) TK.first[k] = now;
++        if (!row.querySelector('[data-' + a + ']')) { if (now - TK.first[k] >= 15000) TK.done.add(k); else { clearTimeout(tkPollT); tkPollT = setTimeout(tkSoon, 1000); } continue; } // 아직 안 그려짐 → 15초까지 (조회가 느릴 수 있음)
+         const b = tkFind(row, a, sv[1]);
+-        if (!b || !tkVis(b) || tkOff(b)) { if (now - TK.first[k] >= 2500) TK.done.add(k); else { clearTimeout(tkPollT); tkPollT = setTimeout(tkSoon, 500); } continue; } // 늦게 그려질 수 있음 → 2.5초까지, 그 뒤엔 기본 탭 그대로
++        if (!TK.first[k + '#']) TK.first[k + '#'] = now; // 탭 버튼이 처음 그려진 때
++        if (!b || !tkVis(b) || tkOff(b)) { if (now - TK.first[k + '#'] >= 2500) TK.done.add(k); else { clearTimeout(tkPollT); tkPollT = setTimeout(tkSoon, 500); } continue; } // 늦게 그려질 수 있음 → 2.5초까지, 그 뒤엔 기본 탭 그대로
+         TK.done.add(k);
+         if (tkIsOn(b)) continue;
+         TK.busy = true; try { b.click(); } catch (x) { /* 무시 */ } finally { TK.busy = false; }

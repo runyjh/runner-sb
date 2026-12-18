@@ -1,0 +1,70 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 3aa168f..d96a794 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -906,17 +906,17 @@ function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러
+   const cs = M.camps, c = cs.filter(function (x) { return x.id === j.campId; })[0];
+   const camp = rpfCamp_(c ? c.name : j.camp); if (!camp) return null;
+   const pc = c && str_(c.parent) ? cs.filter(function (x) { return x.id === str_(c.parent); })[0] : null, pcamp = pc ? rpfCamp_(pc.name) : ''; // 서브캠프(F_삼성1)에 자료가 없으면 상위 캠프(서초1)
+-  const key = 'pmrs2:' + M.ver + ':' + (pOn ? 1 : 0) + (fOn ? 1 : 0) + ':' + set.th1 + '/' + set.th2 + ':' + camp + '>' + pcamp + ':' + units.join(','); // (S790-2) 기준 % 도 열쇠에 (가중요인 · 개명 저장은 rpfBump_ 로 버전이 바뀜)
++  const key = 'pmrs3:' + M.ver + ':' + (pOn ? 1 : 0) + (fOn ? 1 : 0) + ':' + set.th1 + '/' + set.th2 + ':' + camp + '>' + pcamp + ':' + units.join(','); // (S790-2) 기준 % 도 열쇠에 (가중요인 · 개명 저장은 rpfBump_ 로 버전이 바뀜)
+   if (M.res[key]) return M.res[key];
+   let hit = null; try { hit = M.ck.get(key); } catch (e) { hit = null; } if (hit) { try { return (M.res[key] = JSON.parse(hit)); } catch (e) { /* 다시 */ } }
+   let edges = M.edges; if (!edges) { try { edges = rlnEdges_(); } catch (e) { edges = []; } M.edges = edges; }
+   const idx = function (rows) { const m = {}; rows.forEach(function (r) { (m[r.camp + '|' + r.code] = m[r.camp + '|' + r.code] || []).push(r); }); return m; };
+-  const keysOf = function (code) { // 이 캠프 → 상위 캠프 순, 개명 · 이관 전 코드까지
+-    const out = [];
+-    [camp, pcamp].filter(Boolean).forEach(function (cp) { out.push(cp + '|' + code); rlnChain_(edges, cp, code).forEach(function (x) { out.push(x.camp + '|' + x.code); }); });
+-    return out;
++  const keysOf = function (code) { // [이 캠프 열쇠들, 상위 캠프 열쇠들] · 각각 지금 코드 → 개명 · 이관 전 코드
++    return [camp, pcamp].filter(Boolean).map(function (cp) { return [cp + '|' + code].concat(rlnChain_(edges, cp, code).map(function (x) { return x.camp + '|' + x.code; })); });
+   };
+   const kk = units.map(keysOf);
++  // (S790-4 · Codex 검토) 지표마다 이 캠프 자료가 하나라도 있으면 이 캠프 것만, 없을 때만 상위 캠프 (예전: 주차마다 섞여 상위 캠프의 더 최근 주가 끼어듦)
++  const pickG = function (m, groups) { for (let i = 0; i < groups.length; i++) { if (groups[i].some(function (k) { return (m[k] || []).length; })) return groups[i]; } return groups[0] || []; };
+   const out = { perf: pOn, fb: fOn, th1: fOn ? set.th1 : null, th2: fOn ? set.th2 : null, wks: [], cumFrom: '', cumTo: '', rows: [] };
+   const num = function (v) { return v === '' || v == null || isNaN(Number(v)) ? null : Number(v); };
+   const rowsOf = function (m, keys) { let o = []; keys.forEach(function (k) { o = o.concat(m[k] || []); }); return o; };
+@@ -925,24 +925,27 @@ function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러
+   if (pOn) {
+     pm = M.pIdx || (M.pIdx = idx((M.perf || (M.perf = rpfAll_())).filter(function (r) { return /^\d{4}-W\d{2}$/.test(str_(r.week)); })));
+     // (S790-2) 최근 4주 = 이 일감 노선들에 자료가 있는 주 (다른 캠프가 새 주차를 먼저 올려도 이 노선 최신 주가 빈칸이 되지 않게)
+-    const ws = {}; kk.forEach(function (keys) { rowsOf(pm, keys).forEach(function (r) { ws[str_(r.week)] = 1; }); });
++    const ws = {}; kk.forEach(function (g) { rowsOf(pm, pickG(pm, g)).forEach(function (r) { ws[str_(r.week)] = 1; }); });
+     weeks = Object.keys(ws).sort().slice(-4);
+     out.wks = weeks.map(function (w) { return 'WK' + Number(w.slice(6)); });
+   }
+   if (fOn) {
+     cum = M.fIdx || (M.fIdx = idx((M.fb || (M.fb = fbLive_())).filter(function (r) { return r.kind === FBK.CUM && /^\d{4}-\d{2}-\d{2}$/.test(str_(r.period)); })));
+   }
+-  // 프레시백 기간 = 이 일감 노선들의 가장 최근 정산기간 (노선마다 그 기간의 줄)
+-  let lp = '';
+-  if (fOn) kk.forEach(function (keys) { rowsOf(cum, keys).forEach(function (r) { if (str_(r.period) > lp) lp = str_(r.period); }); });
+   let cumTo = '';
+   out.rows = units.map(function (code, i) {
+-    const keys = kk[i], r = { code: code, perf: null, fb: null };
++    const r = { code: code, perf: null, fb: null };
+     if (pOn) {
++      const keys = pickG(pm, kk[i]);
++      // (S790-4) 이 노선 자신의 최신 주 (주의 경고용 · 묶음의 다른 노선만 새 주차가 있어도 빠지지 않게)
++      const lastR = rowsOf(pm, keys).reduce(function (b, o) { return !b || str_(o.week) > str_(b.week) ? o : b; }, null);
++      if (lastR) r.cur = { wk: lastR.wk, perf: num(lastR.perf), grade: lastR.grade ? Number(lastR.grade) : null };
+       const ps = weeks.map(function (w) { const x = first(pm, keys, function (o) { return str_(o.week) === w; }); return x ? { wk: x.wk, perf: num(x.perf), grade: x.grade ? Number(x.grade) : null, improve: x.improve === 'Y' } : null; });
+       if (ps.some(Boolean)) r.perf = ps;
+     }
+-    if (fOn && lp) { const x = first(cum, keys, function (o) { return str_(o.period) === lp; }); if (x) { r.fb = { f1pct: num(x.f1pct), f1: str_(x.f1), f2pct: num(x.f2pct), f2: str_(x.f2) }; if (str_(x.to) > cumTo) cumTo = str_(x.to); } }
++    // (S790-4) 프레시백 = 노선마다 자기 가장 최근 정산기간 (묶음 전체의 기간 하나로 보면 다른 노선만 새 기간이 있을 때 이 노선 값이 빠짐)
++    const fk = fOn ? pickG(cum, kk[i]) : [], lp = fOn ? rowsOf(cum, fk).reduce(function (m, o) { return str_(o.period) > m ? str_(o.period) : m; }, '') : '';
++    if (fOn && lp) { const x = first(cum, fk, function (o) { return str_(o.period) === lp; }); if (x) { r.fb = { f1pct: num(x.f1pct), f1: str_(x.f1), f2pct: num(x.f2pct), f2: str_(x.f2) }; if (str_(x.to) > cumTo) cumTo = str_(x.to); } }
+     return r;
+   });
+   out.cumTo = cumTo; out.cumFrom = cumTo ? fbCumFromMd_(cumTo) : '';
+@@ -955,7 +958,7 @@ function pmRouteStat_(j, forDrv, M) { // M = 한 번의 호출 안에서 여러
+ function pmRiskText_(rs) {
+   if (!rs || !(rs.rows || []).length) return '';
+   return rs.rows.map(function (r) {
+-    const last = r.perf ? r.perf[r.perf.length - 1] : null, b = [];
++    const last = r.cur || null, b = []; // (S790-4) 이 노선 자신의 최신 주
+     if (last && last.grade >= 3) b.push('수행률 ' + last.grade + '등급');
+     if (r.fb && (r.fb.f1 === '미해당' || r.fb.f2 === '미해당')) b.push('프백 ' + (r.fb.f1 === '미해당' && r.fb.f2 === '미해당' ? '연계·단독' : r.fb.f1 === '미해당' ? '연계' : '단독') + ' 미해당');
+     return b.length ? r.code + ' ' + b.join(' · ') : '';
