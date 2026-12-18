@@ -1,0 +1,35 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index ce1edf6..3aa168f 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -4003,7 +4003,7 @@ function pmNopayWrite_(a, j, row, act, o) {
+       if (n > PM_NOPAY_MAX) fail_(label + ' 건당 금액은 ' + won_(PM_NOPAY_MAX) + '원까지 넣을 수 있습니다.');
+       return n;
+     };
+-    next = { a: j.acceptedId, st: PM_NOPAY.SET, d: num(o.d, '받은 기사'), p: (function () { const t = String(o.p === undefined || o.p === null ? '' : o.p).replace(/[,\s원]/g, ''); return t === '' || t === PM_NOPAY_ORIG ? PM_NOPAY_ORIG : num(o.p, '맡긴 기사'); })() /* (S804-2) 비우면 원래대로 */, m: str_(o.m).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
++    next = { a: j.acceptedId, st: PM_NOPAY.SET, d: num(o.d, '받은 기사'), p: (function () { if (o.p === undefined || o.p === null) fail_('맡긴 기사 공제를 넣어 주세요.'); const t = String(o.p).replace(/[,\s원]/g, ''); return t === '' || t === PM_NOPAY_ORIG ? PM_NOPAY_ORIG : num(o.p, '맡긴 기사'); })() /* (S804-2) 비우면 원래대로 */, m: str_(o.m).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
+   } else if (act === 'wait') {
+     if (cur && cur.st === PM_NOPAY.SET) { if (o.fromAdmin) fail_('이미 금액을 정했습니다. 새로고침해 주세요.'); return null; } // 이미 금액을 정한 일감은 이슈가 또 걸려도 그대로
+     next = { a: j.acceptedId, st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m || (cur && cur.m)).slice(0, 200), iss: str_(o.iss || (cur && cur.iss)).slice(0, 40), by: a.name, at: nowText_() };
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 2e9e588..73ee02f 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -2068,7 +2068,7 @@ function stlCompute_(month, opts) {
+     //  → 업체 정산서에 (실지급액 − 지급 단가 × 건수) 자동 반영 · 단가 칸을 비우면 그 금액 그대로 차액부담 기사에게 청구
+     const vPay = isVendor ? stlR0_(stlNum_(y.vendorPay)) : 0;
+     const npO = NP && NP.p === PM_NOPAY_ORIG ? NP : null; // (S804-2) 맡긴 기사 공제 원래대로 → 아래 원래 계산에서 공제 · 받은 기사만 정한 건당
+-    if (npO && str_(y.payer) && !stlAcct_(X, D, y.payer, y.payerId)) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; }
++    if (npO && (str_(y.payer) || str_(y.payerId)) && !stlAcct_(X, D, y.payer, y.payerId)) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; }
+     if (NP && !npO) { // (S791) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
+       const pO = stlAcct_(X, D, y.payer, y.payerId);
+       if (str_(y.payer) && !pO) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; } // (S791-2) 공제를 말없이 빼먹지 않게 보류
+@@ -2158,7 +2158,7 @@ function stlCompute_(month, opts) {
+       auto: !!y._auto, jobId: y._job || '', from: y._from || '', bear: y._auto ? (payerOwner ? stlAcctLabel_(X, D, payerOwner) : '러너') : ''
+     };
+     if (npO) { // (S804-2)
+-      Object.assign(line, { mode: '건당', price: npO.d, defUnit: npO.d, memo: y.memo + ' · 미수행: 러너가 정한 건당 (받은 기사 ' + won_(npO.d) + ' · 맡긴 기사 공제 원래대로)' + (npO.m ? ' · ' + npO.m : ''), nopay: { d: npO.d, p: '원래대로' } });
++      Object.assign(line, { toRunner: false, gain: '수행자 지급', mode: '건당', price: npO.d, defUnit: npO.d, memo: y.memo + ' · 미수행: 러너가 정한 건당 (받은 기사 ' + won_(npO.d) + ' · 맡긴 기사 공제 원래대로)' + (npO.m ? ' · ' + npO.m : ''), nopay: { d: npO.d, p: '원래대로' } });
+       pmNopayDone.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' · ' + won_(qty) + '건 · 받은 기사 건당 ' + won_(npO.d) + ' (추가 ' + won_(extra) + '원' + (stlR0_(npO.d * qty) < existing ? ' · 평소 단가보다 낮아 평소 단가만' : '') + ') · 맡긴 기사 ' + (payerOwner ? '공제 원래대로 ' + won_(cut) + '원' : '러너 부담'));
+       yongOut.push(line);
+       if (wg && extra) { const s = sum(whoKey); s.yongPay += extra; s.yongLines.push(line); }
