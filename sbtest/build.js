@@ -53,7 +53,8 @@ const cfg = Object.assign({}, CFG, { xv: h(xlsx), ver: 'sb-' + h(engine + boot +
 const page = (src, head) => { let x = fs.readFileSync(path.join(REPO, 'src', src), 'utf8'); if (!/<meta charset="utf-8">/.test(x)) throw new Error(src + ': <meta charset="utf-8"> 를 찾지 못했습니다.'); return x.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + head.join('\n')); };
 const common0 = ['<meta name="referrer" content="no-referrer">', '<meta name="theme-color" content="#1b64da">', '<meta name="robots" content="noindex">'];
 // (S824) 관리자 화면 배송순서: 네이버 지도(Dynamic Map) 스크립트 oapi.map.naver.com · 지도 조각 그림 *.pstatic.net · 지도 정보 *.map.naver.net
-const NMAP_CSP = { script: 'https://oapi.map.naver.com https://*.map.naver.net', img: 'https://*.pstatic.net https://*.map.naver.net https://*.naver.net', connect: 'https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com' };
+const NMAP_CSP = { script: 'https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net', // (S826) 지도 그리는 프로그램 조각이 nrbe.pstatic.net 에서 옴 — 막혀서 지도 그림이 안 나왔음
+  img: 'https://*.pstatic.net https://*.map.naver.net https://*.naver.net', connect: 'https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com' };
 // (S825) 관리자 화면만 referrer 를 origin 으로 — 네이버 지도는 요청에 실린 사이트 주소(Referer)로 등록한 「Web 서비스 URL」인지 확인함 · no-referrer 면 인증 실패로 지도 그림이 안 나옴 (주소 뒤 경로 · 토큰은 안 나감 · 기사앱은 그대로 no-referrer)
 const common = common0.map((x) => x.replace('name="referrer" content="no-referrer"', 'name="referrer" content="origin"')).concat([csp(NMAP_CSP), '<link rel="preconnect" href="' + CFG.url + '">', '<script>window.SB_CFG = ' + JSON.stringify(cfg) + ';</script>']);
 // (S43) 가입 화면 주소 검색(다음 우편번호): 스크립트 t1.daumcdn.net · 검색 창(iframe) postcode.map.daum.net / kakao.com — 원래 기사앱에는 이 제한(CSP)이 없어서 됐음
