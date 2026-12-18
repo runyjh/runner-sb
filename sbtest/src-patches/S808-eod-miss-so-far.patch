@@ -1,0 +1,81 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2a17be2..f1b458f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7567,29 +7567,29 @@
+     }).catch((e) => fail({ msg: '불러오지 못했습니다. ' + ((e && e.message) || '') }));
+   }
+   const eoPct = (q, b) => { if (!b) return ''; const p = Math.round((q / b - 1) * 100); return '<span class="' + (p > 0 ? 'up' : p < 0 ? 'dn' : '') + '">' + (p > 0 ? '+' : '') + p + '%</span>'; };
+-  /** 기사별로 묶기 — 미제출 = 마감(20:00)이 지난 근무일에 보고가 없는 날 · 아직 안 온 날 · 마감 전은 세지 않음 */
++  /** 기사별로 묶기 — 미제출 = 마감(20:00)이 지난 근무일에 보고가 없는 날 · (S808) 마감 전인 날(오늘)도 지금까지 안 낸 기사는 미제출로 셈 (wait = 마감 전 미제출) */
+   function eoGroup() {
+     const g = {}, order = [];
+     (EOA.days || []).forEach((day) => {
+       const mine = {}, got = {};
+       day.items.forEach((x) => { (mine[x.driverId] = mine[x.driverId] || []).push(x); if (x.kind === '협업' && x.ownerId) (got[x.ownerId] = got[x.ownerId] || []).push(x); });
+       day.rows.forEach((w) => {
+-        const o = g[w.driverId] || (g[w.driverId] = { driverId: w.driverId, name: w.name, login: w.login, camp: w.camp, codes: [], days: [], work: 0, sub: 0, miss: 0, wait: 0, ex: 0, qty: 0, cq: 0, cb: 0, cn: 0, co: 0, adj: 0 });
++        const o = g[w.driverId] || (g[w.driverId] = { driverId: w.driverId, name: w.name, login: w.login, camp: w.camp, codes: [], days: [], work: 0, sub: 0, miss: 0, wait: 0, fut: 0, ex: 0, qty: 0, cq: 0, cb: 0, cn: 0, co: 0, adj: 0 });
+         if (!g[w.driverId].seen) { g[w.driverId].seen = 1; order.push(o); }
+         o.camp = w.camp || o.camp;
+         String(w.routes || '').split(' · ').filter(Boolean).forEach((c) => { if (o.codes.indexOf(c) < 0) o.codes.push(c); });
+         const p = w.report, its = mine[w.driverId] || [], ex = w.offSched || (w.noMenu && !p);
+-        const st = p ? 'done' : ex ? 'ex' : day.closed ? 'miss' : 'wait';
++        const st = p ? 'done' : ex ? 'ex' : day.closed ? 'miss' : EOA.now && day.date > EOA.now ? 'fut' : 'wait'; // (S808) 아직 보고 받는 날이 아닌 앞날 = 예정 (미제출로 세지 않음)
+         o.days.push({ date: day.date, w, p, its, got: got[w.driverId] || [], st });
+         if (ex) o.ex++; else o.work++; // (S711 검토) 스케줄에 근무가 없는 날의 보고 · 메뉴 꺼진 기사는 근무 · 제출로 세지 않음 (펼치면 보임)
+         if (p && !w.offSched) { o.sub++; if (p.qty !== '') { o.hasQ = 1; o.qty += Number(p.qty) || 0; if (w.of && w.n === w.of && w.base > 0) { o.cq += Number(p.qty) || 0; o.cb += w.base; o.cn++; } } }
+-        if (st === 'miss') o.miss++; if (st === 'wait') o.wait++;
++        if (st === 'miss') o.miss++; if (st === 'wait') o.wait++; if (st === 'fut') o.fut++;
+         its.forEach((x) => { if (x.kind === '협업') o.co++; else o.adj++; });
+       });
+     });
+     return order.sort((a, b) => (a.camp + a.name).localeCompare(b.camp + b.name, 'ko'));
+   }
+-  const EO_CHIP = { all: () => true, work: (o) => o.work > 0, done: (o) => o.sub > 0 && !o.miss, miss: (o) => o.miss > 0, co: (o) => o.co > 0, adj: (o) => o.adj > 0, ex: (o) => !o.work && o.ex > 0 };
++  const EO_CHIP = { all: () => true, work: (o) => o.work > 0, done: (o) => o.sub > 0 && !o.miss && !o.wait, miss: (o) => o.miss > 0 || o.wait > 0, co: (o) => o.co > 0, adj: (o) => o.adj > 0, ex: (o) => !o.work && o.ex > 0 };
+   function renderEodAdm() {
+     if (!EOA.days) return;
+     const q = ($('#eoQ').value || '').trim().toLowerCase(), many = EOA.days.length > 1, chip = EOA.chip || 'all';
+@@ -7612,7 +7612,7 @@
+       : '<div class="eo-it2"><span class="m">－ ' + esc(x.route) + ' 물량조율</span> <small>캠프에 요청</small>' + adjAct(x) + '</div>');
+     const gotL = (x) => '<div class="eo-it2"><span class="m">－ ' + esc(x.route) + ' ' + esc(x.qty) + '건</span> <small>' + esc(x.name) + '이(가) 내 아이디로</small>' + ack(x) + '</div>';
+     const tm = (t) => (t ? String(t).slice(5, 16).replace('-', '/') : '');
+-    const qtyCell = (d) => { const p = d.p, w = d.w; if (!p) return w.noMenu ? '<span class="sub" title="시범 운영 중: 이 기사는 앱에 메뉴가 꺼져 있음">메뉴 꺼짐</span>' : d.st === 'wait' ? '<span class="sub">마감 전</span>' : '<span class="miss-b">미제출</span>';
++    const qtyCell = (d) => { const p = d.p, w = d.w; if (!p) return w.noMenu ? '<span class="sub" title="시범 운영 중: 이 기사는 앱에 메뉴가 꺼져 있음">메뉴 꺼짐</span>' : d.st === 'fut' ? '<span class="sub">예정</span>' : d.st === 'wait' ? '<span class="miss-b">미제출</span><br><small class="sub" style="font-weight:400" title="20:00 마감 전이라 아직 낼 수 있음">마감 전</small>' : '<span class="miss-b">미제출</span>';
+       if (p.qty === '') return '-';
+       const cmp = w.of && w.n === w.of && w.base > 0 ? '<span class="eo-cmp">전월 ' + Number(w.base).toLocaleString('ko-KR') + ' · ' + eoPct(Number(p.qty), w.base) + '</span>' : w.of ? '<span class="eo-cmp" title="지난 정산서에 하루 평균이 없는 노선이 섞여 비교하지 않음">전월 기준 없음</span>' : '';
+       return Number(p.qty).toLocaleString('ko-KR') + '건' + cmp; };
+@@ -7621,7 +7621,7 @@
+     const head = many ? '<tr><th>캠프</th><th>기사 (아이디)</th><th>노선</th><th>근무 · 제출 · 미제출</th><th>마감 수량 합계</th><th>협업 ＋ · 물량조율 －</th><th></th></tr>'
+       : '<tr><th>캠프</th><th>기사 (아이디)</th><th>스케줄 노선</th><th>마감 수량 · 전월 대비</th><th>다른 아이디 협업 ＋ · 물량조율 －</th><th>내 아이디에 받은 협업</th><th>한마디 · 노선 다름</th><th>제출</th></tr>';
+     if (EOA.hd !== (many ? 'r' : 'd')) { EOA.hd = many ? 'r' : 'd'; $('#eoHead').innerHTML = head; } // 머리글은 보기가 바뀔 때만 (표 도구 · 엑셀이 같은 표를 계속 씀)
+-    const dayRow = (o, d, sub) => '<tr class="' + (sub ? 'eo-sub ' : '') + (d.st === 'miss' ? 'miss' : '') + '">' + (sub ? '<td class="sub">' + eoMd(d.date) + '</td><td></td>' : '<td>' + esc(o.camp) + '</td><td><b>' + esc(o.name) + '</b><br><small class="sub">' + esc(o.login) + '</small>' + (d.w.offSched ? '<br><span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td>')
++    const dayRow = (o, d, sub) => '<tr class="' + (sub ? 'eo-sub ' : '') + (d.st === 'miss' || d.st === 'wait' ? 'miss' : '') + '">' + (sub ? '<td class="sub">' + eoMd(d.date) + '</td><td></td>' : '<td>' + esc(o.camp) + '</td><td><b>' + esc(o.name) + '</b><br><small class="sub">' + esc(o.login) + '</small>' + (d.w.offSched ? '<br><span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td>')
+       + '<td>' + esc(d.w.routes) + (sub && d.w.offSched ? ' <span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td><td class="num">' + qtyCell(d) + '</td>'
+       + '<td>' + d.its.map(line).join('') + '</td><td>' + d.got.map(gotL).join('') + '</td>'
+       + '<td style="max-width:240px;white-space:normal">' + (d.p ? esc(d.p.memo || '') + (d.p.routeDiff ? '<div class="eo-it2"><span class="eo-bd man">노선 다름</span> ' + esc(d.p.routeDiff) + '</div>' : '') : '') + '</td>'
+@@ -7631,11 +7631,11 @@
+     else html = list.map((o) => {
+       const open = !!(EOA.open || {})[o.driverId];
+       const cmp = o.cb > 0 ? '<span class="eo-cmp">전월 ' + Math.round(o.cb).toLocaleString('ko-KR') + ' · ' + eoPct(o.cq, o.cb) + (o.cn < o.sub ? ' <small title="전월 기준이 있는 날만 비교">(' + o.sub + '일 중 ' + o.cn + '일 · ' + o.cq.toLocaleString('ko-KR') + '건 비교)</small>' : '') + '</span>' : o.sub ? '<span class="eo-cmp">전월 기준 없음</span>' : '';
+-      const g = '<tr class="eo-grp' + (o.miss ? ' miss' : '') + '" data-eog="' + esc(o.driverId) + '"><td>' + esc(o.camp) + '</td><td><span class="eo-tg">' + (open ? '▾' : '▸') + '</span><b>' + esc(o.name) + '</b><br><small class="sub">' + esc(o.login) + '</small></td><td>' + esc(o.codes.join(' · ')) + '</td>'
+-        + '<td style="white-space:nowrap">' + o.work + '일 · <b style="color:#0b8a43">' + o.sub + '</b> · ' + (o.miss ? '<b class="miss-b">' + o.miss + '</b>' : '0') + (o.wait ? ' <small class="sub">(마감 전 ' + o.wait + ')</small>' : '') + (o.ex ? ' <small class="sub" title="메뉴 꺼짐 · 스케줄에 근무 없음">(제외 ' + o.ex + ')</small>' : '') + '</td>'
++      const g = '<tr class="eo-grp' + (o.miss || o.wait ? ' miss' : '') + '" data-eog="' + esc(o.driverId) + '"><td>' + esc(o.camp) + '</td><td><span class="eo-tg">' + (open ? '▾' : '▸') + '</span><b>' + esc(o.name) + '</b><br><small class="sub">' + esc(o.login) + '</small></td><td>' + esc(o.codes.join(' · ')) + '</td>'
++        + '<td style="white-space:nowrap">' + o.work + '일 · <b style="color:#0b8a43">' + o.sub + '</b> · ' + (o.miss + o.wait ? '<b class="miss-b">' + (o.miss + o.wait) + '</b>' : '0') + (o.wait ? ' <small class="sub" title="20:00 마감 전이라 아직 낼 수 있음">(마감 전 ' + o.wait + ' 포함)</small>' : '') + (o.fut ? ' <small class="sub" title="아직 보고 받는 날이 아님">(예정 ' + o.fut + ')</small>' : '') + (o.ex ? ' <small class="sub" title="메뉴 꺼짐 · 스케줄에 근무 없음">(제외 ' + o.ex + ')</small>' : '') + '</td>'
+         + '<td class="num">' + (o.hasQ ? o.qty.toLocaleString('ko-KR') + '건' : '-') + cmp + '</td><td>' + (o.co ? '<span class="eo-it2"><span class="p">＋ ' + o.co + '건</span></span> ' : '') + (o.adj ? '<span class="eo-it2"><span class="m">－ ' + o.adj + '건</span></span>' : '') + '</td><td></td></tr>';
+       const subHead = open ? '<tr class="eo-sub"><td class="sub">날짜</td><td></td><td class="sub">노선</td><td class="sub">마감 수량 · 전월 대비</td><td class="sub">협업 ＋ · 물량조율 －</td><td class="sub">내 아이디에 받은 협업</td><td class="sub">한마디 · 노선 다름 / 제출</td></tr>' : '';
+-      const subs = open ? o.days.map((d) => '<tr class="eo-sub' + (d.st === 'miss' ? ' miss' : '') + '"><td class="sub">' + eoMd(d.date) + '</td><td>' + (d.w.offSched ? '<span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td><td>' + esc(d.w.routes) + '</td><td class="num">' + qtyCell(d) + '</td>'
++      const subs = open ? o.days.map((d) => '<tr class="eo-sub' + (d.st === 'miss' || d.st === 'wait' ? ' miss' : '') + '"><td class="sub">' + eoMd(d.date) + '</td><td>' + (d.w.offSched ? '<span class="eo-bd no">스케줄에 근무 없음</span>' : '') + '</td><td>' + esc(d.w.routes) + '</td><td class="num">' + qtyCell(d) + '</td>'
+         + '<td>' + d.its.map(line).join('') + '</td><td>' + d.got.map(gotL).join('') + '</td>'
+         + '<td style="max-width:260px;white-space:normal">' + (d.p ? esc(d.p.memo || '') + (d.p.routeDiff ? '<div class="eo-it2"><span class="eo-bd man">노선 다름</span> ' + esc(d.p.routeDiff) + '</div>' : '') + '<div class="sub" style="font-size:11.5px">' + tm(d.p.at) + (d.p.edits ? ' · 수정 ' + d.p.edits + '번' : '') + '</div>' : '') + '</td></tr>').join('') : '';
+       return g + subHead + subs;
+@@ -7650,7 +7650,7 @@
+     $('#eoSum').innerHTML = (X.length ? chipB('ex', '제외', '<b>' + X.length + '명</b>') : '')
+       + chipB('work', '근무', many ? '<b>' + L.length + '명</b><small>(' + sumDays(L, (o) => o.work) + '일)</small>' : '<b>' + L.length + '명</b>')
+       + chipB('done', many ? '전부 제출' : '제출', '<b>' + D.length + '명</b>' + (many ? '<small>(' + sumDays(D, (o) => o.sub) + '건)</small>' : ''))
+-      + chipB('miss', '미제출', '<b>' + M.length + '명</b>' + (many ? '<small>(' + sumDays(M, (o) => o.miss) + '건)</small>' : ''))
++      + chipB('miss', many ? '미제출' : (EOA.days[0] && !EOA.days[0].closed && !(EOA.now && EOA.days[0].date > EOA.now) ? '지금까지 미제출' : '미제출'), '<b>' + M.length + '명</b>' + (many ? '<small>(' + sumDays(M, (o) => o.miss + o.wait) + '건' + (sumDays(M, (o) => o.wait) ? ' · 마감 전 ' + sumDays(M, (o) => o.wait) : '') + ')</small>' : ''))
+       + chipB('co', '협업 ＋', many || C.length ? '<b>' + C.length + '명</b><small>(' + items.filter((x) => x.kind === '협업').length + '건)</small>' : '<b>0명</b>')
+       + chipB('adj', '물량조율 －', many || A.length ? '<b>' + A.length + '명</b><small>(' + items.filter((x) => x.kind === '물량조율').length + '건' + (adjW ? ' · <span style="color:#c25e00">처리 대기 ' + adjW + '</span>' : '') + ')</small>' : '<b>0명</b>');
+     const r = EOA.r || {}, sp = EOA.span || {};
