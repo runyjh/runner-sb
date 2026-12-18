@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6be4b1f8","vat":1797572629675,"upd":"S815-3 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-9ef4b835","vat":1797573908321,"upd":"S815-3 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -12090,10 +12090,10 @@
   }
   window.addEventListener('resize', () => { clearTimeout(RPL.fitT); RPL.fitT = setTimeout(rpFit, 120); });
   if (window.ResizeObserver) new ResizeObserver(() => { clearTimeout(RPL.fitT); RPL.fitT = setTimeout(rpFit, 120); }).observe($('#rpMap').parentNode);
-  function rzClearRoute() { RPL.zroute.forEach((o) => o.setMap(null)); RPL.zroute = []; RPL.zline = null; }
+  function rzClearRoute() { RPL.zroute.forEach((o) => o.setMap(null)); RPL.zroute = []; RPL.zlines = []; }
   // (S825) 노선 선 두께 (2~14 · 이 브라우저에 기억)
   const rzW = () => Math.max(2, Math.min(14, +$('#rzW').value || 5));
-  function rzWSet() { const w = rzW(); $('#rzWv').textContent = w; try { localStorage.setItem('runner.rzW', w); } catch (e) { /* 없어도 됨 */ } const nm = window.naver && window.naver.maps; if (!nm) return; [RPL.zline].concat(RPL.objs.filter((o) => o instanceof nm.Polyline)).forEach((o) => { if (o && o.setOptions) o.setOptions({ strokeWeight: w }); }); }
+  function rzWSet() { const w = rzW(); $('#rzWv').textContent = w; try { localStorage.setItem('runner.rzW', w); } catch (e) { /* 없어도 됨 */ } const nm = window.naver && window.naver.maps; if (!nm) return; (RPL.zlines || []).concat(RPL.objs.filter((o) => o instanceof nm.Polyline)).forEach((o) => { if (o && o.setOptions) o.setOptions({ strokeWeight: w }); }); }
   function rzSelFill(keep) {
     $('#rzSel').innerHTML = '<option value="">구역 선택</option>' + RPL.zones.map((z) => '<option value="z:' + esc(z.name) + '">' + esc(z.name) + '</option>').join('') + RZ_IMG.map((z, i) => '<option value="i:' + i + '">' + esc(z.name) + '</option>').join('');
     if (keep) $('#rzSel').value = keep;
@@ -12115,6 +12115,14 @@
       rzOver(); rzFitView(); rzHint('그림에서 읽은 구역이에요. 어긋난 모서리는 끌어서 맞추고 [저장]하세요.');
     }).catch(() => rzHint('주소를 찾지 못했어요.'));
   }
+  // (S829) 정차 번호 색: 10곳마다 다른 색 (1~10 · 11~20 …) · 색이 바뀌는 곳은 두 색을 섞어 부드럽게 넘어감 (각 묶음 가운데가 제 색)
+  const RZ_PAL = ['#1b64da', '#0f9d58', '#e37400', '#d93025', '#9334e6', '#00838f', '#c2185b', '#5d4037'];
+  function rzCol(n) {
+    const f = Math.max(0, (n - 5.5) / 10), i = Math.floor(f), t = f - i, h = (x) => [1, 3, 5].map((k) => parseInt(x.slice(k, k + 2), 16));
+    const a = h(RZ_PAL[i % RZ_PAL.length]), b = h(RZ_PAL[(i + 1) % RZ_PAL.length]);
+    return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('');
+  }
+  const rzLegend = (n) => { let h = ''; for (let a = 1; a <= n; a += 10) { const b = Math.min(n, a + 9); h += '<span style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0"><i style="display:inline-block;width:34px;height:12px;border-radius:6px;background:linear-gradient(90deg,' + rzCol(a) + ',' + rzCol((a + b) / 2) + ',' + rzCol(b) + ')"></i>' + a + '~' + b + '</span>'; } return '<div class="sub" id="rzLegend" style="margin-top:6px">' + h + '</div>'; };
   const rzMin = (s) => s >= 3600 ? Math.floor(s / 3600) + '시간 ' + Math.round((s % 3600) / 60) + '분' : Math.max(1, Math.round(s / 60)) + '분';
   async function rzRun() {
     const nm = rzMap(), Z = RPL.z;
@@ -12125,7 +12133,12 @@
     try {
       const lats = Z.poly.map((p) => p.lat), lngs = Z.poly.map((p) => p.lng), pad = 0.0015;
       const box = [Math.min(...lats) - pad, Math.min(...lngs) - pad, Math.max(...lats) + pad, Math.max(...lngs) + pad].map((x) => Math.round(x * 1e4) / 1e4), bk = box.join(',');
-      if (!RPL.roads[bk]) { rzHint('구역 안 골목을 찾는 중…'); const r = await call('adm_rtRoads', store.get(), box); if (!r || !r.ok) throw new Error((r && r.msg) || '골목 목록을 받지 못했습니다.'); RPL.roads[bk] = r.ways; }
+      // (S828) 한 번 받은 골목 목록은 이 브라우저에 기억 (구역 3개까지) — 골목 목록 서버가 바빠도 다시 짤 수 있게
+      if (!RPL.roads[bk]) { try { const c = JSON.parse(localStorage.getItem('runner.rzRoads') || '[]').find((x) => x.k === bk); if (c && Array.isArray(c.w)) RPL.roads[bk] = c.w; } catch (e) { /* 없어도 됨 */ } }
+      if (!RPL.roads[bk]) {
+        rzHint('구역 안 골목을 찾는 중… (서버가 바쁘면 1분쯤 걸려요)'); const r = await call('adm_rtRoads', store.get(), box); if (!r || !r.ok) throw new Error((r && r.msg) || '골목 목록을 받지 못했습니다.'); RPL.roads[bk] = r.ways;
+        try { const L = JSON.parse(localStorage.getItem('runner.rzRoads') || '[]').filter((x) => x.k !== bk).slice(0, 2); L.unshift({ k: bk, w: r.ways }); localStorage.setItem('runner.rzRoads', JSON.stringify(L)); } catch (e) { try { localStorage.setItem('runner.rzRoads', JSON.stringify([{ k: bk, w: r.ways }])); } catch (e2) { /* 자리가 없으면 기억 안 함 */ } }
+      }
       const G = RZ.graph(RPL.roads[bk], Z.poly, 10, 12);
       let gap = 30, st = RZ.stops(G, gap); while (st.length > 240) { gap = Math.round(gap * 1.25); st = RZ.stops(G, gap); }
       if (!st.length) throw new Error('구역 안에서 찻길을 찾지 못했어요. 구역을 다시 확인해 주세요.');
@@ -12139,12 +12152,19 @@
         if (r && r.ok && !r.none) { r.path.forEach((q) => path.push({ lat: q[0], lng: q[1] })); dist += r.dist; dur += r.dur; }
         else { miss++; ch.forEach((p) => path.push(p)); for (let t = 1; t < ch.length; t++) dist += RZ.d(ch[t - 1], ch[t]); }
       }
-      RPL.zroute.push(new nm.Polyline({ map: RPL.map, path: path.map(rzLL), strokeColor: RPL_COL[0], strokeWeight: rzW(), strokeOpacity: 0.8, strokeLineJoin: 'round' })); RPL.zline = RPL.zroute[RPL.zroute.length - 1];
+      // (S829) 선도 번호 색을 따라감: 노선을 정차 자리마다 끊어 그 번호 색으로 (n번으로 가는 길 = n번 색)
+      RPL.zlines = []; let cur = 0;
+      od.order.forEach((ni, n) => {
+        const q = G.N[ni]; let bj = cur, bd = Infinity;
+        for (let j = cur; j < path.length; j++) { const m = RZ.d(q, path[j]); if (m < bd) { bd = m; bj = j; } else if (bd < 15 && m > bd + 60) break; }
+        if (n === od.order.length - 1) bj = path.length - 1;
+        if (bj > cur) { const pl = new nm.Polyline({ map: RPL.map, path: path.slice(cur, bj + 1).map(rzLL), strokeColor: rzCol(n + 1), strokeWeight: rzW(), strokeOpacity: 0.85, strokeLineJoin: 'round', strokeLineCap: 'round' }); RPL.zroute.push(pl); RPL.zlines.push(pl); cur = bj; }
+      });
       const dup = RZ.overlap(path);
-      od.order.forEach((i, n) => RPL.zroute.push(new nm.Marker({ map: RPL.map, position: rzLL(G.N[i]), title: (n + 1) + '번', icon: { content: '<div class="rp-pin sm" style="background:' + RPL_COL[0] + '">' + (n + 1) + '</div>', anchor: new nm.Point(0, 0) } })));
+      od.order.forEach((i, n) => RPL.zroute.push(new nm.Marker({ map: RPL.map, position: rzLL(G.N[i]), title: (n + 1) + '번', icon: { content: '<div class="rp-pin sm" style="background:' + rzCol(n + 1) + '">' + (n + 1) + '</div>', anchor: new nm.Point(0, 0) } })));
       if (!Z.start) { Z.start = start; } rzOver();
       RPL.zres = { n: od.order.length, dist, dur, miss, drop: od.drop, gap, dup };
-      $('#rpOut').innerHTML = '<div class="rp-hd">구역 노선<span class="sub" style="font-weight:500">정차 ' + od.order.length + '곳 · ' + rpKm(dist) + (dur ? ' · 운전 약 ' + rzMin(dur) : '') + '</span></div><p class="sub">지도의 번호 순서대로 돌면 돼요. 번호는 구역 안 길을 약 ' + gap + 'm마다 끊은 정차 자리예요. 운전 시간에는 배송하는 시간이 들어 있지 않아요. 같은 길을 다시 지나는 거리 약 ' + rpKm(dup) + (dist ? ' (' + Math.round(dup / dist * 100) + '%)' : '') + ' — 막다른 골목 · 일방통행 때문에 남는 만큼이에요.' + (od.drop ? ' 차로 갈 수 없어 뺀 자리 ' + od.drop + '곳.' : '') + '</p>';
+      $('#rpOut').innerHTML = '<div class="rp-hd">구역 노선<span class="sub" style="font-weight:500">정차 ' + od.order.length + '곳 · ' + rpKm(dist) + (dur ? ' · 운전 약 ' + rzMin(dur) : '') + '</span></div><p class="sub">지도의 번호 순서대로 돌면 돼요. 번호는 구역 안 길을 약 ' + gap + 'm마다 끊은 정차 자리예요. 운전 시간에는 배송하는 시간이 들어 있지 않아요. 같은 길을 다시 지나는 거리 약 ' + rpKm(dup) + (dist ? ' (' + Math.round(dup / dist * 100) + '%)' : '') + ' — 막다른 골목 · 일방통행 때문에 남는 만큼이에요.' + (od.drop ? ' 차로 갈 수 없어 뺀 자리 ' + od.drop + '곳.' : '') + '</p>' + rzLegend(od.order.length);
       rzHint(err ? err + ' — 순서만 직선으로 이었어요.' : miss ? '길찾기가 안 된 구간 ' + miss + '곳은 직선으로 이었어요.' : '');
     } catch (e) { rzHint(e.message || '노선을 짜지 못했습니다.'); }
     RPL.busy = false; $('#rzGo').disabled = false;
@@ -12169,7 +12189,7 @@
     if (!window.confirm('「' + v.slice(2) + '」 구역을 지울까요?')) return;
     call('adm_rtZoneDel', store.get(), v.slice(2)).then((r) => { if (!r || !r.ok) return rzHint((r && r.msg) || '지우지 못했습니다.'); RPL.zones = r.zones; rzSelFill(''); toast('구역을 지웠어요.'); }).catch(() => {});
   });
-  window.RZ = RZ; // 자동 시험용
+  window.RZ = RZ; window.rzCol = rzCol; // 자동 시험용
   $('#rpGo').addEventListener('click', rpRun);
   $('#rpWho').addEventListener('change', () => { if (RPL.groups.length) rpRun(); });
   $('#rpCopy').addEventListener('click', () => {

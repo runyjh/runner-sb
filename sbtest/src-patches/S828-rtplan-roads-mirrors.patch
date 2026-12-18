@@ -1,0 +1,45 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 1dd02bb..7220ead 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -12113,7 +12113,12 @@
+     try {
+       const lats = Z.poly.map((p) => p.lat), lngs = Z.poly.map((p) => p.lng), pad = 0.0015;
+       const box = [Math.min(...lats) - pad, Math.min(...lngs) - pad, Math.max(...lats) + pad, Math.max(...lngs) + pad].map((x) => Math.round(x * 1e4) / 1e4), bk = box.join(',');
+-      if (!RPL.roads[bk]) { rzHint('구역 안 골목을 찾는 중…'); const r = await call('adm_rtRoads', store.get(), box); if (!r || !r.ok) throw new Error((r && r.msg) || '골목 목록을 받지 못했습니다.'); RPL.roads[bk] = r.ways; }
++      // (S828) 한 번 받은 골목 목록은 이 브라우저에 기억 (구역 3개까지) — 골목 목록 서버가 바빠도 다시 짤 수 있게
++      if (!RPL.roads[bk]) { try { const c = JSON.parse(localStorage.getItem('runner.rzRoads') || '[]').find((x) => x.k === bk); if (c && Array.isArray(c.w)) RPL.roads[bk] = c.w; } catch (e) { /* 없어도 됨 */ } }
++      if (!RPL.roads[bk]) {
++        rzHint('구역 안 골목을 찾는 중… (서버가 바쁘면 1분쯤 걸려요)'); const r = await call('adm_rtRoads', store.get(), box); if (!r || !r.ok) throw new Error((r && r.msg) || '골목 목록을 받지 못했습니다.'); RPL.roads[bk] = r.ways;
++        try { const L = JSON.parse(localStorage.getItem('runner.rzRoads') || '[]').filter((x) => x.k !== bk).slice(0, 2); L.unshift({ k: bk, w: r.ways }); localStorage.setItem('runner.rzRoads', JSON.stringify(L)); } catch (e) { try { localStorage.setItem('runner.rzRoads', JSON.stringify([{ k: bk, w: r.ways }])); } catch (e2) { /* 자리가 없으면 기억 안 함 */ } }
++      }
+       const G = RZ.graph(RPL.roads[bk], Z.poly, 10, 12);
+       let gap = 30, st = RZ.stops(G, gap); while (st.length > 240) { gap = Math.round(gap * 1.25); st = RZ.stops(G, gap); }
+       if (!st.length) throw new Error('구역 안에서 찻길을 찾지 못했어요. 구역을 다시 확인해 주세요.');
+diff --git a/src/RoutePlan.gs b/src/RoutePlan.gs
+index 97c80ee..f077771 100644
+--- a/src/RoutePlan.gs
++++ b/src/RoutePlan.gs
+@@ -63,7 +63,8 @@ function adm_rtGeocode(token, list) {
+ //  - 골목 목록(어디에 길이 있는지 · 일방통행)은 네이버가 주지 않아 오픈스트리트맵(Overpass)에서 받음 — 순서를 정하는 데만 씀
+ //  - 실제 노선(차가 갈 수 있는 길 · 진입 금지 · 일방통행)은 네이버 Directions 15 가 그려 줌 (대표 계정 월 3,000건 무료)
+ const RT_ZONES = 'RT_ZONES', RT_ZONE_MAX = 50, RT_BOX_MAX = 0.04;
+-const RT_OSM = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
++// (S828) 무료 서버라 자주 바쁘거나 고장 — 네 곳을 차례로 (12-18 낮: de 응답 없음 · kumi · private.coffee 고장 · openstreetmap.fr 정상)
++const RT_OSM = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+ function rtNum_(v, lo, hi) { const n = +v; if (!isFinite(n) || n < lo || n > hi) fail_('좌표가 이상합니다.'); return Math.round(n * 1e6) / 1e6; }
+ function rtLL_(p) { return [rtNum_(p && p[0], 32, 39.5), rtNum_(p && p[1], 124, 132)]; }
+ function rtZones_() { try { return JSON.parse(props_()[RT_ZONES] || '{}') || {}; } catch (e) { return {}; } }
+@@ -107,10 +108,10 @@ function adm_rtRoads(token, box) {
+     for (let i = 0; i < RT_OSM.length && !j; i++) {
+       try {
+         const r = UrlFetchApp.fetch(RT_OSM[i] + '?data=' + encodeURIComponent(q), { method: 'get', muteHttpExceptions: true, headers: { Accept: 'application/json', 'User-Agent': 'runner-allinone-admin' } });
+-        if (r.getResponseCode() === 200) { try { j = JSON.parse(r.getContentText()); } catch (e2) { j = null; last = '답을 읽지 못함'; } } else last = '오류 ' + r.getResponseCode();
++        if (r.getResponseCode() === 200) { try { j = JSON.parse(r.getContentText()); if (!j || !Array.isArray(j.elements)) { j = null; last = '답이 비었음'; } } catch (e2) { j = null; last = '서버 고장'; } } else last = '오류 ' + r.getResponseCode();
+       } catch (e1) { last = '연결 실패'; }
+     }
+-    if (!j || !Array.isArray(j.elements)) fail_('골목 목록을 받지 못했습니다 (' + last + '). 잠시 뒤 다시 해 주세요.');
++    if (!j || !Array.isArray(j.elements)) fail_('골목 목록 서버 ' + RT_OSM.length + '곳이 모두 답하지 않았습니다 (' + last + '). 잠시 뒤 다시 해 주세요.');
+     const ways = [];
+     j.elements.forEach(function (el) {
+       if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) return;

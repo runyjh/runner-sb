@@ -677,7 +677,7 @@ function sbMakeDrive(F, blob, nope) {
 function sbMakeExt(o) {
   o = o || {};
   var doFetch = o.fetch || fetch;
-  var HOSTS = o.hosts || ['oauth2.googleapis.com', 'fcm.googleapis.com', 'www.googleapis.com', 'nid.naver.com', 'openapi.naver.com', 'apis.naver.com', 'forms.gle', 'docs.google.com', 'maps.apigw.ntruss.com', 'overpass-api.de', 'overpass.kumi.systems']; // (S824) maps.apigw.ntruss.com = 네이버 지도 주소 → 좌표 (Geocoding) · (S623) apis.naver.com = 카페 원본 글 읽기 (전체 공개 글) · (S615) www.googleapis.com = 구글 드라이브 읽기 (팀즈 리포트 · 서비스 계정 drive.readonly) · (S621) nid · openapi.naver.com = 네이버 로그인 토큰 · 카페 글쓰기
+  var HOSTS = o.hosts || ['oauth2.googleapis.com', 'fcm.googleapis.com', 'www.googleapis.com', 'nid.naver.com', 'openapi.naver.com', 'apis.naver.com', 'forms.gle', 'docs.google.com', 'maps.apigw.ntruss.com', 'overpass-api.de', 'overpass.kumi.systems', 'overpass.openstreetmap.fr', 'overpass.private.coffee']; // (S824) maps.apigw.ntruss.com = 네이버 지도 주소 → 좌표 (Geocoding) · (S623) apis.naver.com = 카페 원본 글 읽기 (전체 공개 글) · (S615) www.googleapis.com = 구글 드라이브 읽기 (팀즈 리포트 · 서비스 계정 drive.readonly) · (S621) nid · openapi.naver.com = 네이버 로그인 토큰 · 카페 글쓰기
   var keys = new Map();
   var signedArr = function (u) { var a = new Array(u.length); for (var i = 0; i < u.length; i++) a[i] = u[i] > 127 ? u[i] - 256 : u[i]; return a; };
   async function one(r) {
@@ -687,7 +687,9 @@ function sbMakeExt(o) {
     var h = Object.assign({}, r.headers || {});
     if (r.contentType) h['Content-Type'] = r.contentType;
     try {
-      var res = await doFetch(u.href, { method: r.method || 'GET', headers: h, body: r.method === 'GET' || r.body == null ? undefined : r.body, redirect: 'manual' });
+      var fo = { method: r.method || 'GET', headers: h, body: r.method === 'GET' || r.body == null ? undefined : r.body, redirect: 'manual' };
+      if (/^overpass\./.test(u.hostname) || u.hostname === 'overpass-api.de') { fo.redirect = 'follow'; if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) fo.signal = AbortSignal.timeout(12000); } // (S828) 골목 목록 서버(무료 · 자주 바쁨)는 12초만 기다리고 다음 서버로
+      var res = await doFetch(u.href, fo);
       var text, hd = {};
       if (r.b64) { var ab = new Uint8Array(await res.arrayBuffer()); if (ab.length > 8000000) return { code: 0, err: '파일이 너무 큽니다 (8MB 넘음)', text: '', headers: {} }; var bs = ''; for (var j = 0; j < ab.length; j += 32768) bs += String.fromCharCode.apply(null, ab.subarray(j, j + 32768)); text = btoa(bs); } // (S615) 파일 받기 → base64 글자로
       else text = await res.text();
@@ -24852,7 +24854,8 @@ function adm_rtGeocode(token, list) {
 //  - 골목 목록(어디에 길이 있는지 · 일방통행)은 네이버가 주지 않아 오픈스트리트맵(Overpass)에서 받음 — 순서를 정하는 데만 씀
 //  - 실제 노선(차가 갈 수 있는 길 · 진입 금지 · 일방통행)은 네이버 Directions 15 가 그려 줌 (대표 계정 월 3,000건 무료)
 const RT_ZONES = 'RT_ZONES', RT_ZONE_MAX = 50, RT_BOX_MAX = 0.04;
-const RT_OSM = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// (S828) 무료 서버라 자주 바쁘거나 고장 — 네 곳을 차례로 (12-18 낮: de 응답 없음 · kumi · private.coffee 고장 · openstreetmap.fr 정상)
+const RT_OSM = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 function rtNum_(v, lo, hi) { const n = +v; if (!isFinite(n) || n < lo || n > hi) fail_('좌표가 이상합니다.'); return Math.round(n * 1e6) / 1e6; }
 function rtLL_(p) { return [rtNum_(p && p[0], 32, 39.5), rtNum_(p && p[1], 124, 132)]; }
 function rtZones_() { try { return JSON.parse(props_()[RT_ZONES] || '{}') || {}; } catch (e) { return {}; } }
@@ -24896,10 +24899,10 @@ function adm_rtRoads(token, box) {
     for (let i = 0; i < RT_OSM.length && !j; i++) {
       try {
         const r = UrlFetchApp.fetch(RT_OSM[i] + '?data=' + encodeURIComponent(q), { method: 'get', muteHttpExceptions: true, headers: { Accept: 'application/json', 'User-Agent': 'runner-allinone-admin' } });
-        if (r.getResponseCode() === 200) { try { j = JSON.parse(r.getContentText()); } catch (e2) { j = null; last = '답을 읽지 못함'; } } else last = '오류 ' + r.getResponseCode();
+        if (r.getResponseCode() === 200) { try { j = JSON.parse(r.getContentText()); if (!j || !Array.isArray(j.elements)) { j = null; last = '답이 비었음'; } } catch (e2) { j = null; last = '서버 고장'; } } else last = '오류 ' + r.getResponseCode();
       } catch (e1) { last = '연결 실패'; }
     }
-    if (!j || !Array.isArray(j.elements)) fail_('골목 목록을 받지 못했습니다 (' + last + '). 잠시 뒤 다시 해 주세요.');
+    if (!j || !Array.isArray(j.elements)) fail_('골목 목록 서버 ' + RT_OSM.length + '곳이 모두 답하지 않았습니다 (' + last + '). 잠시 뒤 다시 해 주세요.');
     const ways = [];
     j.elements.forEach(function (el) {
       if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) return;

@@ -104,10 +104,20 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
   ok(nMk === calc.n && new RegExp('정차 ' + calc.n + '곳').test(sum) && /운전 약 \d+분/.test(sum), '9 노선: 번호 ' + nMk + '개 · ' + sum.replace('구역 노선', ''));
   const exp = Math.ceil(calc.n / 16);
   ok(seen.roads === 1 && seen.drive.length === exp && seen.drive.every((n) => n >= 2 && n <= 17) && seen.drive.reduce((t, n) => t + n - 1, 0) === calc.n, '10 네이버 길찾기는 17곳씩 끊어 ' + exp + '번 (' + seen.drive.join(', ') + ')');
-  ok(await p.evaluate(() => { const pl = window.__nv.filter((o) => o.on && o.kind === 'Polyline'); return pl.length === 1 && pl[0].o.path.length > 10; }), '11 노선 선은 네이버가 준 길 그대로 하나');
+  const ln = await p.evaluate(() => { const pl = window.__nv.filter((o) => o.on && o.kind === 'Polyline'), mk = window.__nv.filter((o) => o.on && o.kind === 'Marker' && /번$/.test(o.o.title));
+    const end = (o) => { const q = o.o.path[o.o.path.length - 1]; return q.lat().toFixed(6) + ',' + q.lng().toFixed(6); }, pos = (o) => o.o.position.lat().toFixed(6) + ',' + o.o.position.lng().toFixed(6);
+    let joined = true; for (let i = 1; i < pl.length; i++) { const a = pl[i - 1].o.path, b = pl[i].o.path; if (a[a.length - 1].lat() !== b[0].lat() || a[a.length - 1].lng() !== b[0].lng()) joined = false; }
+    return { n: pl.length, mk: mk.length, joined, same: pl.every((o, i) => o.o.strokeColor === rzCol(i + 1) && end(o) === pos(mk[i])), c1: pl[0].o.strokeColor, c15: pl[14].o.strokeColor }; });
+  ok(ln.n === ln.mk && ln.joined && ln.same && ln.c1 !== ln.c15, '11 노선 선: 정차 자리마다 끊어 그 번호 색으로 (' + ln.n + '토막 · 끊긴 곳 없이 이어짐 · 1번 ' + ln.c1 + ' · 15번 ' + ln.c15 + ')');
+  const col = await p.evaluate(() => { const d = (a, b) => { const h = (x) => [1, 3, 5].map((k) => parseInt(x.slice(k, k + 2), 16)), A = h(a), B = h(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
+    const mk = window.__nv.filter((o) => o.on && o.kind === 'Marker' && /번$/.test(o.o.title)).map((o) => (o.o.icon.content.match(/background:(#[0-9a-f]{6})/) || [])[1]);
+    let maxStep = 0; for (let n = 1; n < 80; n++) maxStep = Math.max(maxStep, d(rzCol(n), rzCol(n + 1)));
+    return { c5: rzCol(5), c15: rzCol(15.5), c25: rzCol(25.5), c85: rzCol(85.5), far: d(rzCol(5), rzCol(15)), maxStep, mk5: mk[4], mk15: mk[14], lg: document.querySelectorAll('#rzLegend span').length, n: mk.length }; });
+  ok(col.c5 === '#1b64da' && col.c15 === '#0f9d58' && col.c25 === '#e37400' && col.c85 === '#1b64da' && col.far > 100, '11-0 번호 색: 10곳마다 다른 색 (5번 ' + col.c5 + ' · 15번쯤 ' + col.c15 + ' · 25번쯤 ' + col.c25 + ' · 8묶음 뒤 처음 색으로)');
+  ok(col.maxStep < 40 && col.mk5 === col.c5 && col.mk15 !== col.mk5 && col.lg === Math.ceil(col.n / 10), '11-00 옆 번호끼리는 색이 조금씩만 달라짐(부드럽게 · 가장 큰 차이 ' + Math.round(col.maxStep) + ' / 441) · 지도 번호에 적용 · 색 안내 ' + col.lg + '칸');
   ok(/같은 길을 다시 지나는 거리 약/.test(await p.textContent('#rpOut')), '11-1 겹치는 거리를 알려 줌');
   await p.evaluate(() => { const el = document.querySelector('#rzW'); el.value = 9; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  ok(await p.evaluate(() => window.__nv.filter((o) => o.on && o.kind === 'Polyline')[0].o.strokeWeight === 9 && document.querySelector('#rzWv').textContent === '9' && localStorage.getItem('runner.rzW') === '9'), '11-2 선 두께를 바꾸면 그려진 노선에 바로 적용 · 기억');
+  ok(await p.evaluate(() => window.__nv.filter((o) => o.on && o.kind === 'Polyline').every((o) => o.o.strokeWeight === 9) && document.querySelector('#rzWv').textContent === '9' && localStorage.getItem('runner.rzW') === '9'), '11-2 선 두께를 바꾸면 그려진 노선에 바로 적용 · 기억');
   if (process.env.SHOT) await (await p.$('#view-rtplan')).screenshot({ path: process.env.SHOT });
   // 저장 · 다시 고르기 · 지우기
   await p.click('#rzSave'); await p.waitForTimeout(600);
