@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-01020082","vat":1797556197407,"upd":"S804 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c200ac65","vat":1797559328961,"upd":"S807 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6181,13 +6181,50 @@
     if (c) { mMoreShow(false); const t = $(c.dataset.mmc); if (t) t.click(); }
   });
   new MutationObserver(navCur).observe($('.nav'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+  // ───── (S807) 메뉴마다 마지막에 고른 탭을 이 PC에 기억 → 창을 닫고 다시 들어와도 그 탭으로 (예: 품앗이 「모집 중」) ─────
+  // 사람이 누른 탭만 기억 · 그 탭 줄이 처음 보일 때 한 번만 되살림 (그 전에 다른 곳에서 탭을 골라 들어왔으면 그대로 둠) · 캠프 · 달 · 검색어는 기억 안 함
+  const TK_ROWS = [['tabs', 'f'], ['ttabs', 't'], ['wtabs', 'w'], ['acTabs', 'ac'], ['uiTabs', 'uit'], ['evMode', 'evm'], ['eyTabs', 'eyt'], ['evTabs', 'evt'], ['alTabs', 'alt'], ['irMode', 'irm'], ['iyTabs', 'iyt'], ['irTabs', 'irt'], ['tiTabs', 'ti'], ['tiApp', 'tapp'], ['bmTabs', 'bms'], ['ntTabs', 'nf'], ['hqTabs', 'hqt'], ['paTabs', 'pst'], ['eoMode', 'm'], ['isQuick', 'q'], ['isCodes', 'ik'], ['bKind', 'kind'], ['btabs', 'f'], ['dqTabs', 'dqst', 'dqty'], ['rtvTabs', 'rtvk']];
+  const TK = { done: new Set(), miss: {}, busy: false };
+  const tkAll = () => { try { const o = JSON.parse(localStorage.getItem('runner.tabKeep') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  const tkBtn = (row, attrs, t) => { for (const a of attrs) { const b = t && t.closest && t.closest('[data-' + a + ']'); if (b && row.contains(b)) return [a, b]; } return null; };
+  document.addEventListener('click', (e) => {
+    if (TK.busy) return;
+    for (const [id, ...attrs] of TK_ROWS) {
+      const row = document.getElementById(id); if (!row || !row.contains(e.target)) continue;
+      const hit = tkBtn(row, attrs, e.target); if (!hit) return;
+      TK.done.add(id); // 이 탭 줄은 이제 사람이(또는 다른 화면에서 넘어오며) 고름 → 되살리지 않음
+      if (!e.isTrusted || hit[1].disabled) return;
+      const o = tkAll(); o[id] = [hit[0], hit[1].getAttribute('data-' + hit[0])];
+      try { localStorage.setItem('runner.tabKeep', JSON.stringify(o)); } catch (x) { /* 저장 못 해도 화면은 그대로 */ }
+      return;
+    }
+  }, true);
+  /** 지금 보이는 탭 줄 가운데 아직 안 되살린 것을 기억한 탭으로 (그 탭이 없으면 몇 번 기다렸다가 그만) */
+  function tkRun() {
+    const o = tkAll();
+    for (const [id] of TK_ROWS) {
+      if (TK.done.has(id)) continue;
+      const sv = o[id]; if (!Array.isArray(sv) || sv.length !== 2) { TK.done.add(id); continue; }
+      const row = document.getElementById(id); if (!row || !row.getClientRects().length || row.closest('.hidden')) continue;
+      const bs = row.querySelectorAll('[data-' + sv[0] + ']'); if (!bs.length) continue; // 아직 안 그려짐
+      const b = [...bs].find((x) => x.getAttribute('data-' + sv[0]) === String(sv[1]));
+      if (!b) { TK.miss[id] = (TK.miss[id] || 0) + 1; if (TK.miss[id] >= 3) TK.done.add(id); continue; } // 그 탭이 없어짐 → 기본 탭 그대로
+      TK.done.add(id);
+      if (b.classList.contains('on') || b.getAttribute('aria-selected') === 'true' || b.disabled) continue;
+      TK.busy = true; try { b.click(); } catch (x) { /* 무시 */ } finally { TK.busy = false; }
+    }
+  }
+  let tkT = 0; const tkSoon = () => { clearTimeout(tkT); tkT = setTimeout(tkRun, 0); };
+  try { const mo = new MutationObserver(tkSoon); TK_ROWS.forEach(([id]) => { const r = document.getElementById(id); if (r) mo.observe(r, { childList: true }); }); } catch (e) { /* 무시 */ }
   function switchView(v) {
     // 수행률 · SLA 메뉴는 노선관리 안의 탭이 됐다 — 예전 이름('perf' · 'sla')으로 오면 노선관리의 알맞은 탭으로
     if (v === 'sla') { RP.tab = 'sla'; v = 'perf'; }
     if (v === 'perf') { RTV.want = RP.tab === 'fb' || RP.tab === 'pk' ? 'fb' : 'perf'; v = 'route'; }
+    try { if (v === 'route' && RTV.want) TK.done.add('rtvTabs'); } catch (e) { /* 아직 준비 전 */ } // (S807) 다른 화면에서 노선의 어느 탭으로 오라고 했으면 그 탭
     if (v !== currentView && !viewRestoring) { viewHist.push(lastScr && lastScr.split(':')[0] === currentView ? lastScr : currentView); if (viewHist.length > 30) viewHist.shift(); }
     currentView = v; lastScr = scrNow();
     try { sessionStorage.setItem('runner.admView', v); } catch (e) {}
+    try { tkSoon(); } catch (e) { /* (S807) 기억한 탭으로 · 아직 준비 전이면 건너뜀 */ }
     setTimeout(admSyncBack, 0);
     $$('.nav a[data-view]').forEach((a) => a.classList.toggle('on', a.dataset.view === (v === 'einv' ? 'taxinv' : v) && !a.dataset.stGo)); // (S152) 세금계산서 한 메뉴 (역발행 · 발행 체크 탭)
     if (v === 'settle') setTimeout(navMark, 0);

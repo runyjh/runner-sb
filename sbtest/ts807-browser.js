@@ -1,0 +1,68 @@
+// (S807) 메뉴마다 마지막에 고른 탭을 이 PC에 기억: 창을 닫고 다시 들어와도 그 탭 (품앗이 「모집 중」 · 공지 · 이슈 빠른 기간 · 노선 탭 · 계산서 연간)
+//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄운 뒤 실행
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const errs = [];
+  const open = async () => {
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.accept());
+    await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+    const need = await p.waitForSelector('#sbEm, #lgId', { state: 'visible', timeout: 30000 }).then(() => p.evaluate(() => !!document.querySelector('#sbEm') && !!document.querySelector('#sbEm').getClientRects().length));
+    if (need) { await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri'); }
+    await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+    await p.waitForTimeout(5000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
+    return p;
+  };
+  const go = async (p, v) => { await p.evaluate((v) => { if (v === 'einv') { document.querySelector('.nav a[data-view="taxinv"]').click(); document.querySelector('#view-taxinv [data-txv="einv"]').click(); } else document.querySelector('.nav a[data-view="' + v + '"]').click(); }, v); await p.waitForTimeout(2200); };
+  const onOf = (p, id) => p.evaluate((id) => { const r = document.getElementById(id); const o = r && r.querySelector('.on'); return o ? o.textContent.trim() : '(없음)'; }, id);
+  const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('runner.tabKeep') || '{}'));
+
+  // ── 첫 창: 사람이 탭을 고름
+  let p = await open();
+  await go(p, 'pumasi'); const pa0 = await onOf(p, 'paTabs');
+  await p.click('#paTabs [data-pst="모집 중"]'); await p.waitForTimeout(500);
+  const pa1 = await onOf(p, 'paTabs');
+  await go(p, 'notice'); const nt = await p.evaluate(() => [...document.querySelectorAll('#ntTabs [data-nf]')].map((x) => x.dataset.nf));
+  const ntPick = nt.find((k) => k !== '전체') || nt[0]; if (ntPick) await p.click('#ntTabs [data-nf="' + ntPick + '"]'); await p.waitForTimeout(400);
+  await go(p, 'issue'); await p.click('#isQuick [data-q="prev"]'); await p.waitForTimeout(1500);
+  await go(p, 'route'); await p.click('#rtvTabs [data-rtvk="perf"]'); await p.waitForTimeout(1500);
+  await go(p, 'einv'); await p.click('#evMode [data-evm="year"]'); await p.waitForTimeout(1500);
+  const sv = await saved(p);
+  ok(/^전체/.test(pa0) && /^모집 중/.test(pa1), '1 처음엔 품앗이 「전체」 → 「모집 중」 누름 (' + pa0 + ' → ' + pa1 + ')');
+  ok(sv.paTabs && sv.paTabs[1] === '모집 중' && sv.isQuick && sv.isQuick[1] === 'prev' && sv.rtvTabs && sv.rtvTabs[1] === 'perf' && sv.evMode && sv.evMode[1] === 'year' && (!ntPick || (sv.ntTabs && sv.ntTabs[1] === ntPick)), '2 누른 탭이 이 PC에 기억됨 ' + JSON.stringify(sv));
+  await p.close();
+
+  // ── 창을 닫고 새로 열기 (sessionStorage 새로) → 메뉴에 들어가면 기억한 탭
+  p = await open();
+  const view0 = await p.evaluate(() => sessionStorage.getItem('runner.admView'));
+  await go(p, 'pumasi'); const pa2 = await onOf(p, 'paTabs');
+  const paRows = await p.evaluate(() => [...document.querySelectorAll('#paRows tr, #paBody tr, #view-pumasi tbody tr')].filter((x) => x.getClientRects().length && x.querySelector('.badge')).map((x) => [...x.querySelectorAll('.badge')].map((y) => y.textContent.trim()).join(',')));
+  ok(/^모집 중/.test(pa2), '3 다시 들어온 품앗이 = 「모집 중」 (' + pa2 + ' · 첫 메뉴 ' + view0 + ')');
+  ok(paRows.every((t) => /모집 중/.test(t)), '4 「모집 중」 일감만 보임 (' + paRows.length + '줄)');
+  await go(p, 'notice'); const nt2 = await onOf(p, 'ntTabs');
+  ok(!ntPick || nt2.indexOf(ntPick === '게시' ? '게시 중' : ntPick) === 0, '5 공지 탭도 그대로 (' + ntPick + ' → ' + nt2 + ')');
+  await go(p, 'issue'); const iq = await onOf(p, 'isQuick'); const isFrom = await p.evaluate(() => document.getElementById('isFrom').value);
+  const t = new Date(), pm = new Date(t.getFullYear(), t.getMonth() - 1, 1); const want = pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0') + '-01';
+  ok(iq === '지난달' && isFrom === want, '6 이슈 = 「지난달」 (' + iq + ' · ' + isFrom + ')');
+  await go(p, 'route'); const rt = await onOf(p, 'rtvTabs'); const rtv = await p.evaluate(() => !document.getElementById('rtvPerf') || !!document.getElementById('rtvPerf').getClientRects().length);
+  ok(/수행률/.test(rt) && rtv, '7 노선 = 「수행률」 탭 (' + rt + ')');
+  await go(p, 'einv'); const ev = await onOf(p, 'evMode');
+  ok(ev === '연간', '8 계산서 = 「연간」 (' + ev + ')');
+  // 한 번 되살린 뒤에는 사람이 고르는 대로 (다시 강제로 바꾸지 않음)
+  await go(p, 'pumasi'); await p.click('#paTabs [data-pst="전체"]'); await p.waitForTimeout(400); await go(p, 'dash'); await go(p, 'pumasi');
+  const pa3 = await onOf(p, 'paTabs'); const sv2 = await saved(p);
+  ok(/^전체/.test(pa3) && sv2.paTabs[1] === '전체', '9 같은 창에서 「전체」로 바꾸면 그대로 · 기억도 「전체」 (' + pa3 + ')');
+  await p.close();
+
+  p = await open();
+  // 기억한 값이 이상해도 화면은 기본 탭
+  await p.evaluate(() => localStorage.setItem('runner.tabKeep', JSON.stringify({ paTabs: ['pst', '없는 탭'], bmTabs: 'x' })));
+  await p.close(); p = await open(); await go(p, 'pumasi'); await p.waitForTimeout(1500);
+  const pa4 = await onOf(p, 'paTabs');
+  ok(/^전체/.test(pa4), '9b 기억한 탭이 없어졌으면 기본 「전체」 (' + pa4 + ')');
+  await p.evaluate(() => localStorage.setItem('runner.tabKeep', '{깨짐')); await go(p, 'board'); await go(p, 'pumasi');
+  ok(errs.length === 0, '10 화면 오류 없음 ' + errs.slice(0, 3).join(' / '));
+  await b.close();
+})();
