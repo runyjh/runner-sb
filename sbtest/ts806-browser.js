@@ -69,6 +69,11 @@ let diff = { ok: true, has: true, pdd: '2026-12-20', today: '2026-12-18', cp: []
   await p.click('#upModal .m-box button:has-text("닫기")').catch(() => {}); await p.waitForTimeout(500);
   await p.$eval('#sUpload', (x) => x.click()); await p.waitForTimeout(2500);
   ok(!(await p.$('#upTabs [data-up="w1"].up-need')) && !(await p.$('#upWrap tr.upchg')), '13 다시 복사 · 엑셀로 내보내면(hl 빔) 강조 없어짐');
+  diff = Object.assign({}, diff, { hl: [], diffs: [dif('2026-12-20|인천7|joonkun31', W0, dates[0], false, true, '김준근')] });
+  await p.click('#upModal .m-box button:has-text("닫기")').catch(() => {}); await p.waitForTimeout(500);
+  await p.$eval('#sUpload', (x) => x.click()); await p.waitForTimeout(2500); await p.click('#upTabs [data-up="w1"]'); await p.waitForTimeout(300);
+  const bd4 = await p.$eval('#upWrap .up-need-band', (x) => x.textContent).catch(() => '');
+  ok(!!(await p.$('#upTabs [data-up="w1"].up-need')) && (await p.$$('#upWrap tr.upchg')).length === 1 && /아직 쿠팡 어드민 반영 전/.test(bd4), '14 내보낸 표로 되돌려 hl 이 비어도 반영할 줄(diffs)은 강조 · 「반영 전」 ' + bd4.slice(0, 60));
   ok(!errs.length, '10 화면 오류 없음 ' + errs.join(' / '));
   await b.close();
 })();

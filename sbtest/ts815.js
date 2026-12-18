@@ -55,4 +55,12 @@ t(!d.hl.length && !d.diffs.length, '5 다시 표 복사 → 강조 없어짐');
 call('adm_schSave', [tok, [{ row: D.B, date: '2026-12-18', value: '고정휴무', old: '213A' }]]);
 d = call('adm_schUpDiff', [tok]);
 t(d.hl.length === 1 && d.hl[0].work === false && d.hl[0].date === '2026-12-18', '6 휴무로 바뀐 줄도 강조 목록에 (work false)');
+// 7. 되돌림: 내보냄 → 바뀜 → 반영 → 처음 값으로 되돌림 → 어드민을 다시 고쳐야 함 (diffs 에 있음 · hl 에는 없음 → 화면이 둘을 합쳐 강조)
+mark('엑셀');
+call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-19', value: '213A', old: '212A' }]]);
+d = call('adm_schUpDiff', [tok]); const k19 = d.diffs[0].k;
+call('adm_schUpAck', [tok, { keys: [k19], cp: [], chk: { [k19]: d.diffs[0].now } }]);
+call('adm_schSave', [tok, [{ row: D.A, date: '2026-12-19', value: '212A', old: '213A' }]]);
+d = call('adm_schUpDiff', [tok]);
+t(d.diffs.some((x) => x.k === k19) && !d.hl.some((x) => x.k === k19), '7 되돌린 줄 = 반영할 줄(diffs)엔 있고 hl 엔 없음 → 화면이 합침 (ts806-browser 14)');
 console.log(bad ? '문제 ' + bad : '모두 통과'); process.exitCode = bad ? 1 : 0;

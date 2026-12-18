@@ -9962,7 +9962,7 @@ function upsDiff_() {
     const expBy = {};
     upsBase_(snaps.filter(upsIsExp_), tmr).forEach(function (o) { expBy[stlYmdSafe_(o.week)] = o; });
     base.forEach(function (snap) {
-      const wk = stlYmdSafe_(snap.week), e = expBy[wk]; if (!e || !cur.rows[wk]) return;
+      const wk = stlYmdSafe_(snap.week), e = expBy[wk] || snap; // (S815-2) 내보낸 기록이 없는 주(예전 기록이 지워졌거나 반영 기록만)는 지금 기준표로
       upsWeek_(e, cur, tmr, pdd).diffs.forEach(function (x) { out.hl.push({ k: x.k, week: x.week, date: x.date, id: x.id, name: x.name, work: x.work, late: x.late }); });
     });
   } catch (e) { out.hl = null; out.hlErr = true; } // 못 셈 → 화면은 예전처럼 바뀐 줄로
