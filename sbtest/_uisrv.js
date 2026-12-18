@@ -21,7 +21,7 @@ const core = () => coreP || (coreP = (async () => {
   return m.sbMakeServer({ engine: m.__ENGINE, gasNames: m.__GAS_NAMES, db, storage: fdb.storage, secrets: {}, Date: (globalThis.__KD = m.sbMakeKDate()) });
 })());
 const handler = sbMakeHandler({ core, db, who: async (t) => (/^at/.test(t) ? 'u1' : null), allowed: async () => true, origins: ['http://127.0.0.1:' + PORT] });
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8' };
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'); let body = '';
   req.on('data', (c) => { body += c; }); req.on('end', async () => {

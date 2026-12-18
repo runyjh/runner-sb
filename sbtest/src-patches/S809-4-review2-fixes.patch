@@ -1,0 +1,90 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4a07557..ba4124e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -23099,14 +23099,14 @@
+       '<label class="cfg-it"><b>서베이 링크</b><input class="inp" id="cfbpLink" placeholder="forms.gle/… 붙여 넣기" value="' + esc(f.link || '') + '"' + dis + '></label>' +
+       '<label class="cfg-it"><b>업체명</b><input class="inp" id="cfbpCo" maxlength="40" value="' + esc(f.co || '러너') + '"' + dis + '></label>' +
+       '<label class="cfg-it"><b>대표 연락처</b><input class="inp" id="cfbpTel" maxlength="20" inputmode="tel" placeholder="010-0000-0000" value="' + esc(f.tel || '') + '"' + dis + '></label>' +
+-      '<button type="button" class="btn sm" data-cfbpsv="save"' + dis + '>저장 · 서베이 읽기</button> <button type="button" class="btn sm ghost" data-cfbpsv="find"' + dis + '>본사 메일에서 찾기</button></div>';
++      '<button type="button" class="btn sm" data-cfbpsv="save"' + dis + '>저장</button> <button type="button" class="btn sm ghost" data-cfbpsv="read"' + dis + '>서베이 다시 읽기</button> <button type="button" class="btn sm ghost" data-cfbpsv="find"' + dis + '>본사 메일에서 찾기</button></div>';
+   }
+   $('#cfgFb').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-cfbpsv]'); if (!b) return;
+     const k = b.dataset.cfbpsv, lk = ($('#cfbpLink') || {}).value || '';
+     const f = { co: ($('#cfbpCo') || {}).value || '', tel: ($('#cfbpTel') || {}).value || '' };
+-    if (k === 'mail') f.link = FBP.mailLink ? FBP.mailLink.link : ''; else if (k === 'find') f.mail = true; else f.link = lk; // (S809-3) 같은 링크도 다시 읽음
+-    b.disabled = true; b.textContent = '읽는 중…';
++    if (k === 'mail') f.link = FBP.mailLink ? FBP.mailLink.link : ''; else if (k === 'find') f.mail = true; else if (k === 'read' || (lk.trim() && lk.trim() !== String((FBP.form || {}).link || ''))) f.link = lk; // (S809-4) [저장] = 업체명 · 연락처 (링크가 바뀌었을 때만 읽음) · [서베이 다시 읽기] = 늘 읽음
++    b.disabled = true; b.textContent = f.link !== undefined || f.mail ? '읽는 중…' : '저장 중…';
+     api('adm_fbpForm', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.form = r.form; toast((r.msg || '') + (r.form.title ? '서베이를 읽었습니다: ' + r.form.title : '저장했습니다.')); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => cfgFbpPaint());
+   });
+   function cfgFbpPaint() {
+diff --git a/src/FbPhoto.gs b/src/FbPhoto.gs
+index 64a2950..891f462 100644
+--- a/src/FbPhoto.gs
++++ b/src/FbPhoto.gs
+@@ -88,7 +88,8 @@ function adm_fbpSave(token, p) {
+     let added = 0, same = 0, made = 0;
+     try {
+       const cur = fbpAll_(), have = {}, fileOf = {};
+-      cur.forEach(function (o) { have[o.key] = o; if (o.mh && o.m) fileOf[o.mh] = { f: o.m, t: o.mt }; if (o.dh && o.d) fileOf[o.dh] = { f: o.d, t: o.dt }; }); // (S809-3) 숨긴 줄의 사진도 아직 남아 있으면 다시 씀 (정리는 fbpSweep_ 만)
++      const fresh = Utilities.formatDate(new Date(Date.now() - 20 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
++      cur.forEach(function (o) { have[o.key] = o; if (o.hide === 'Y' && !(str_(o.hidAt) > fresh)) return; if (o.mh && o.m) fileOf[o.mh] = { f: o.m, t: o.mt }; if (o.dh && o.d) fileOf[o.dh] = { f: o.d, t: o.dt }; }); // (S809-4) 숨긴 줄 사진은 숨긴 지 20분 안일 때만 다시 씀 (정리 fbpSweep_ 는 30분 뒤라 겹치지 않음)
+       const folder = fbpFolder_(), add = [], unhide = [];
+       const put = function (h) {
+         if (fileOf[h]) return fileOf[h];
+@@ -191,9 +192,9 @@ function fbpSweep_() {
+   const todo = all.filter(function (o) { return o.hide === 'Y' && o.hidAt && str_(o.hidAt) <= cut && (o.m || o.mt || o.d || o.dt); });
+   if (!todo.length) return;
+   const claimed = {}; docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL) claimed[o.fbpKey] = 1; });
+-  const used = {}; all.forEach(function (o) { if (todo.indexOf(o) < 0 || claimed[o.key]) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 정리할 줄이 아닌 줄 · 소명이 걸린 줄이 쓰는 사진은 남김
+-  todo.slice(0, 30).forEach(function (o) {
+-    if (claimed[o.key]) return; // 소명이 걸린 줄은 사진을 남김
++  const batch = todo.filter(function (o) { return !claimed[o.key]; }).slice(0, 30); // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
++  const used = {}; all.forEach(function (o) { if (batch.indexOf(o) < 0) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 이번에 비울 줄이 아닌 모든 줄이 쓰는 사진은 남김
++  batch.forEach(function (o) {
+     [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 이미 없음 */ } } });
+     writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' });
+   });
+@@ -326,7 +327,8 @@ function api_fbpClaim(token, key, note, files) {
+       const open = docRows_().filter(function (x) { return x.typeId === FBP_TYPE.id && x.fbpKey === r.key && String(x.driverId) === String(u.id) && x.status !== DOC_ST.CANCEL; });
+       if (open.some(function (x) { return x.status === DOC_ST.SUB; })) fail_('이미 소명을 보냈습니다. 사무실이 확인하고 있어요.');
+       if (open.some(function (x) { return x.status === DOC_ST.OK; })) fail_('이미 인정된 건입니다.');
+-      if (docRows_().some(function (x) { return x.typeId === FBP_TYPE.id && x.fbpKey === r.key && String(x.driverId) !== String(u.id) && (x.status === DOC_ST.SUB || x.status === DOC_ST.OK); })) fail_('이 건은 다른 기사가 이미 소명했습니다. 사무실 확인을 기다려 주세요.'); // (S809-3) 같은 건 두 번 접수 · 서베이 두 번 제출 막기
++      const other = docRows_().filter(function (x) { return x.typeId === FBP_TYPE.id && x.fbpKey === r.key && String(x.driverId) !== String(u.id) && (x.status === DOC_ST.SUB || x.status === DOC_ST.OK); })[0];
++      if (other) fail_(other.status === DOC_ST.OK ? '이 건은 다른 기사의 소명으로 이미 인정됐습니다.' : '이 건은 다른 기사가 이미 소명했습니다. 사무실 확인을 기다려 주세요.'); // (S809-3) 같은 건 두 번 접수 · 서베이 두 번 제출 막기
+       const folder = docReqFolder_(), stamp = Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd_HHmmss'), safe = function (x) { return str_(x).replace(/[\\/:*?"<>|.\s]+/g, '_').slice(0, 30); };
+       const urls = bins.map(function (f, i) { return folder.createFile(Utilities.newBlob(f.b, f.mime, safe(d.name || d.id) + '_' + safe(d.id) + '_프레시백소명_' + stamp + '_' + (i + 1) + (f.mime === 'image/png' ? '.png' : '.jpg'))).getUrl(); });
+       const now = nowText_(), reason = docMd_(r.date) + ' ' + (r.shift ? r.shift + ' ' : '') + r.camp + ' ' + r.route + ' 미회수';
+diff --git a/src/Index.html b/src/Index.html
+index 4fe9572..e54da67 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5266,7 +5266,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+   const FBP = { tok: '', r: null, tab: 'mine', camp: '', q: '', cur: null, list: null, img: {}, busy: 0, files: [], fbusy: 0 };
+   const fbpMd = (d) => d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : '';
+   function fbpLoad(token) {
+-    if (FBP.tok !== token) { FBP.r = null; FBP.img = {}; FBP.tab = 'mine'; FBP._t = 0; FBP.q = ''; FBP.files = []; FBP.fseq = (FBP.fseq || 0) + 1; FBP.fbusy = 0; FBP.list = null; FBP.cur = null; if ($('#fbpSheet') && !$('#fbpSheet').classList.contains('hidden')) fbpSheetClose(); if ($('#fbpView')) $('#fbpView').classList.add('hidden'); } // 다른 기사로 바뀌면 앞 기사 자료 · 열린 창 · 고른 사진을 버림 (S809-3)
++    if (FBP.tok !== token) { FBP.r = null; FBP.img = {}; FBP.tab = 'mine'; FBP._t = 0; FBP.q = ''; FBP.files = []; FBP.fseq = (FBP.fseq || 0) + 1; FBP.fbusy = 0; FBP.busy = 0; FBP.list = null; FBP.cur = null; if ($('#fbpSheet') && !$('#fbpSheet').classList.contains('hidden')) fbpSheetClose(); if ($('#fbpView')) $('#fbpView').classList.add('hidden'); } // 다른 기사로 바뀌면 앞 기사 자료 · 열린 창 · 고른 사진을 버림 (S809-3)
+     FBP.tok = token; fbpPaint();
+     api('api_fbpRoutes', token).then((r) => { if (store.get(TOKEN) !== token) return; FBP.r = r && r.ok && r.on ? r : null; fbpPaint(); }).catch(() => { FBP.r = null; fbpPaint(); });
+   }
+@@ -5314,7 +5314,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+       if (FBP.tok !== tok || !FBP.cur || FBP.cur.camp !== camp || FBP.cur.code !== code) return;
+       if (!r || !r.ok || !r.on) { fbpSheetShow('<h3>' + escH(camp + ' ' + code) + '</h3><div class="sub">지금은 볼 수 없어요.</div>'); return; }
+       FBP.list = r; fbpRoutePaint();
+-    }).catch((e) => fbpSheetShow('<h3>' + escH(camp + ' ' + code) + '</h3><div class="sub">' + escH((e && e.message) || '불러오지 못했어요. 잠시 후 다시 열어 주세요.') + '</div>'));
++    }).catch((e) => { if (FBP.tok !== tok || !FBP.cur || FBP.cur.camp !== camp || FBP.cur.code !== code) return; fbpSheetShow('<h3>' + escH(camp + ' ' + code) + '</h3><div class="sub">' + escH((e && e.message) || '불러오지 못했어요. 잠시 후 다시 열어 주세요.') + '</div>'); }); // (S809-4) 닫은 뒤 늦게 온 실패는 버림
+   }
+   function fbpClaimBadge(c) {
+     if (!c) return '';
+@@ -5391,7 +5391,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+     api('api_fbpClaim', tok, key, note, FBP.files.map((f) => ({ data: f.data, mime: f.mime }))).then((r) => {
+       if (FBP.tok !== tok) return;
+       const x = ((FBP.list && FBP.list.rows) || []).filter((y) => y.key === key)[0]; if (x && r && r.claim) x.claim = r.claim;
+-      toast('사무실에 소명을 보냈어요. 확인되면 알림으로 알려 드려요.'); if (FBP.fseq === sq) { FBP.files = []; fbpRoutePaint(); }
++      toast('사무실에 소명을 보냈어요. 확인되면 알림으로 알려 드려요.'); if (FBP.fseq === sq && FBP.ck === key && $('#fbpNote')) { FBP.files = []; fbpRoutePaint(); }
+     }).catch((e) => { toast((e && e.message) || '보내지 못했어요. 잠시 후 다시 해 주세요.'); if (b.isConnected) { b.disabled = false; b.textContent = '소명 보내기'; } }).then(() => { FBP.busy = 0; });
+   }
+   $('#fbpView') && $('#fbpView').addEventListener('click', (e) => { if (e.target.id === 'fbpView' || e.target.closest('[data-fbpvx]')) { $('#fbpView').classList.add('hidden'); try { syncBack(); } catch (er) { /* 무시 */ } } });
