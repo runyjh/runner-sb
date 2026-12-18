@@ -36,7 +36,7 @@ ok(mp[0]['2026-12-17'] === 100 && mp[1]['2026-12-17'] === '이번 주' && mp[1][
 ev("appendObj_(SH.PJOB, { id: 'J1', status: PST.CANCEL, posterId: 'D1', date: '2026-12-15', route: '527A', urg: 100, urgSt: '이번 주' }); appendObj_(SH.PJOB, { id: 'J2', status: PST.CANCEL, posterId: 'D1', date: '2026-12-16', route: '527B', urg: '' }); 1");
 at('2026-12-14', '20:00');
 const k1 = J("pmUrgKeep_(pmUrgOf_('2026-12-15'), 'D1', '2026-12-15', '527A')"); ok(k1 && k1.add === 100 && k1.st === '이번 주', '11 먼저 올린 일감(이번 주 +100)이 있으면 당일이 돼도 +100 (' + JSON.stringify(k1) + ')');
-ok(J("pmUrgKeep_(pmUrgOf_('2026-12-15'), 'D1', '2026-12-15', '527AB')").add === 400, '11b (검토) 처음 올리는 글자(527B)가 묶이면 그 글자 단계 그대로');
+{ let m = ''; try { J("pmUrgKeep_(pmUrgOf_('2026-12-15'), 'D1', '2026-12-15', '527AB')"); } catch (e) { m = String(e && e.message || e); } ok(/노선을 나눠서 따로 올려/.test(m), '11b (S792-8 · Codex) 단가가 다른 글자(527A 이번 주 · 527B 당일)를 묶으면 막음 (' + m.slice(0, 60) + ')'); }
 ok(J("pmUrgKeep_(pmUrgOf_('2026-12-16'), 'D1', '2026-12-16', '527B')") === null, '12 먼저 올린 일감이 기본 단가였으면 다시 올려도 기본');
 ok(J("pmUrgKeep_(pmUrgOf_('2026-12-16'), 'D1', '2026-12-16', '528A')").add === 200 && J("pmUrgKeep_(pmUrgOf_('2026-12-16'), 'D2', '2026-12-16', '527B')").add === 200, '13 다른 노선 · 다른 기사는 그대로');
 // 단가 직접 올리기 막기

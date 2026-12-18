@@ -18468,13 +18468,17 @@ function pmUrgKeep_(ug, posterId, date, route, jobs, skipId) {
   (jobs || readAll_(SH.PJOB)).forEach(function (j) {
     if (str_(j.posterId) !== String(posterId) || pmDate_(j.date) !== d || str_(j.parentId) || (skipId && j.id === skipId)) return; // 나눈 조각은 원래 일감으로 봄 · 고치는 일감 자신은 뺌
     const a = Number(normMoney_(j.urg)) || 0;
-    pmUnits_(j.route).forEach(function (x) { if (us.indexOf(x) >= 0 && (!lo[x] || a < lo[x].a)) lo[x] = { a: a, st: str_(j.urgSt) }; });
+    pmUnits_(j.route).forEach(function (x) { if (us.indexOf(x) >= 0 && (!lo[x] || a < lo[x].a)) lo[x] = { a: a, st: str_(j.urgSt), by: str_(j.urgBy) }; });
   });
-  // (S792 검토) 묶어 올리면 글자마다 따로: 처음 올리는 글자는 지금 단계 · 먼저 올린 글자는 그때 단계 → 그중 가장 높은 금액 하나로 (처음 글자 할증이 사라지지 않게)
-  let add = 0, st = '';
-  us.forEach(function (x) { const v = lo[x] ? Math.min(lo[x].a, Number(ug.add)) : Number(ug.add), t = lo[x] && lo[x].a < Number(ug.add) ? lo[x].st : ug.st; if (v > add || (v === add && !st)) { add = v; st = t; } });
-  if (add >= Number(ug.add)) return ug;
-  return add > 0 ? { add: add, by: ug.by, cut: ug.cut, st: st || ug.st, kept: 1 } : null;
+  // (S792-8 · Codex) 글자마다 따로 판정: 처음 올리는 글자는 지금 단계 · 먼저 올린 글자는 그때 단계(금액 · 단계 이름 · 부담 쪽 그대로) → 글자마다 금액이 다르면 한 일감으로 묶을 수 없음 (높은 쪽으로 저장되면 낮던 글자까지 비싸짐)
+  const cur = Number(ug.add) || 0; let src = null, add = null;
+  us.forEach(function (x) {
+    const h = lo[x] && lo[x].a <= cur ? lo[x] : null, v = h ? h.a : cur;
+    if (add !== null && v !== add) fail_(pmCodesJoin_(us) + ' 중 먼저 올렸던 노선은 그때 단가가 남아 있어 노선마다 단가가 다릅니다. 노선을 나눠서 따로 올려 주세요.');
+    add = v; if (h && !src) src = h;
+  });
+  if (!src) return ug;
+  return add > 0 ? { add: add, by: src.by || ug.by, cut: ug.cut, st: src.st || ug.st, kept: 1 } : null;
 }
 /** (S792) 기사 단가 직접 올리기를 막았을 때: 기본 단가보다 높으면 막음 (고칠 때는 예전 단가까지는 그대로 둠) */
 function pmPriceUpBlock_(price, old) {
@@ -21625,7 +21629,7 @@ function adm_pmCreate(token, job) {
     f.secret = t(job.secret, 1500, '비공개 정보');
     f.byOffice = a.name + ' · ' + nowText_().slice(0, 16);
     // (S681) 당일 요청 할증: 창에서 보낸 값(0 = 빼기)이 있으면 그 값, 없으면 설정대로 · 러너가 맡긴 일감은 할증도 러너 부담
-    { const ug = pmUrgOf_(f.date), has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
+    { const ug = byRunner ? pmUrgOf_(f.date) : pmUrgKeep_(pmUrgOf_(f.date), poster && poster.id, f.date, f.route) /* (S792-8 · Codex) 사무실이 기사 명의로 올려도 처음 단계 그대로 */, has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
       if (v === null || v < 0 || v > 100000) fail_('당일 할증은 0 ~ 100,000원 사이 숫자로 입력해 주세요.');
       f.urg = v > 0 ? v : ''; f.urgSt = v > 0 ? (ug && Number(ug.add) === v ? ug.st || '당일' : '할증') : ''; /* (S792 검토) 사무실이 금액을 직접 고치면 「할증」 */ f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
     if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (f.price && f.price < PM_MIN) low = '건당 단가 ' + pmWon_(f.price) + '원은 ' + pmWon_(PM_MIN) + '원보다 낮습니다 (기사앱에서는 올릴 수 없는 단가).'; if (low) return { ok: false, code: 'LOW', msg: low }; } // (S745-6) 사무실은 확인 후 그대로

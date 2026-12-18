@@ -45,8 +45,11 @@ const r4c = save({ id: 'JL', date: '2026-12-15', route: '204B' });
 ok(r4c.ok === false && /단가 단계가 정해진|시점별 단가가 달라져/.test(r4c.msg), '4c 노선 글자만 바꿔도 막음 (' + r4c.msg + ')');
 // 묶어 올리기: 204A 를 다음 주(기본)로 올렸다 취소 → 내일 204A+204B 묶음 = 204B 는 처음이라 지금 단계 그대로
 ev("appendObj_(SH.PJOB, { id: 'JX', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-23', route: '204A', urg: '' }); 1");
-const k = J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204AB')");
-ok(k && k.add === 200, '5 묶음에 처음 글자가 있으면 그 글자 단계로 (할증이 통째로 사라지지 않음) ' + JSON.stringify(k));
+let k5 = ''; try { J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204AB')"); } catch (e) { k5 = String(e && e.message || e); }
+ok(/노선을 나눠서 따로 올려/.test(k5), '5 (S792-8 · Codex) 먼저 올린 글자(기본)와 처음 글자(+200)를 묶으면 막음 · 따로 올리라고 (' + k5.slice(0, 80) + ')');
+ev("appendObj_(SH.PJOB, { id: 'JY', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-24', route: '204A', urg: 100, urgSt: '이번 주', urgBy: '러너' }); 1");
+const k5b = J("pmUrgKeep_({ add: 400, by: '맡긴 쪽', st: '당일' }, '" + D['김나봄'] + "', '2026-12-24', '204A')");
+ok(k5b && k5b.add === 100 && k5b.st === '이번 주' && k5b.by === '러너', '5b 다시 올리면 처음 단계의 금액 · 이름 · 부담 쪽 그대로 ' + JSON.stringify(k5b));
 ok(J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204A')") === null, '6 같은 글자만 다시 올리면 처음(기본) 그대로');
 // 설정 역전 막음
 const cf = (o) => call('adm_pmCfg', [tok, Object.assign({ price: 1100, urgOn: true, urgDays: 1, urgCut: '19:00', urgAdd: 400, urgBy: '맡긴 쪽', tierWk: 100, tier2: 200, tier2Days: 2, priceUp: true }, o)]);
