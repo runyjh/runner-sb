@@ -65,6 +65,16 @@ const storage = {
 const STORE_PATH = /^memo\/[A-Za-z0-9_-]{6,80}(\.[A-Za-z0-9]{1,8})?$/;
 const PUB_PATH = /^cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/; // (S626)
 const store = async (q: any) => {
+  // (S813) 설정 › 저장 공간: DB · 파일 저장소 용량 (읽기만) — 백업 칸(backup 스키마) · 큰 표 · 버킷별 · 휴지통 표시만 된 파일 · 최근 30일 새 파일
+  if (q.op === 'usage') {
+    const r = (await sql`select pg_database_size(current_database())::bigint as db,
+      coalesce((select sum(pg_total_relation_size(c.oid)) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'backup' and c.relkind in ('r', 'm')), 0)::bigint as bak,
+      (select coalesce(json_agg(t), '[]'::json) from (select c.relname as n, pg_total_relation_size(c.oid)::bigint as b from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by 2 desc limit 6) t) as tabs,
+      (select coalesce(json_agg(t), '[]'::json) from (select bucket_id as k, count(*)::int as n, coalesce(sum((metadata ->> 'size')::bigint), 0)::bigint as b from storage.objects group by 1 order by 3 desc) t) as bk,
+      (select coalesce(sum(size), 0)::bigint from public.sb_files where trashed and stored) as trash,
+      (select coalesce(sum((metadata ->> 'size')::bigint), 0)::bigint from storage.objects where created_at > now() - interval '30 days') as new30`)[0];
+    return { db: String(r.db), bak: String(r.bak), tabs: r.tabs, bk: r.bk, trash: String(r.trash), new30: String(r.new30) };
+  }
   const paths = (Array.isArray(q.paths) ? q.paths : []).map(String).filter((p: string) => STORE_PATH.test(p)).slice(0, 200);
   const base = SB_URL + '/storage/v1', H = { Authorization: 'Bearer ' + SVC, apikey: SVC, 'Content-Type': 'application/json' };
   const bad = async (r: Response, what: string) => { throw new Error(what + ' ' + r.status + ' ' + (await r.text()).slice(0, 120)); };
