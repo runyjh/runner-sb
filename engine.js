@@ -18347,19 +18347,21 @@ function pmUrgOf_(date, now) {
 }
 /** (S792) 늦게 올려 단가 올리기 막기: 같은 기사가 같은 날짜 · 같은 노선 글자로 먼저 올린 일감(취소 · 마감 포함)이 있으면 그때 단계(더 낮은 쪽)를 그대로
  *  ug = 지금 판정 · jobs = 일감 목록(없으면 읽음) → 고친 ug (먼저 올린 일감이 할증 없었으면 null) */
-function pmUrgKeep_(ug, posterId, date, route, jobs) {
+function pmUrgKeep_(ug, posterId, date, route, jobs, skipId) {
   if (!ug || !posterId) return ug;
   const d = pmDate_(date), us = pmUnits_(route);
   if (!d || !us.length) return ug;
-  let best = ug;
+  const lo = {}; // 노선 글자마다 먼저 올린 일감 중 가장 낮은 금액 · 단계
   (jobs || readAll_(SH.PJOB)).forEach(function (j) {
-    if (str_(j.posterId) !== String(posterId) || pmDate_(j.date) !== d || str_(j.parentId)) return; // 나눈 조각은 원래 일감으로 봄
-    if (!pmUnits_(j.route).some(function (x) { return us.indexOf(x) >= 0; })) return;
+    if (str_(j.posterId) !== String(posterId) || pmDate_(j.date) !== d || str_(j.parentId) || (skipId && j.id === skipId)) return; // 나눈 조각은 원래 일감으로 봄 · 고치는 일감 자신은 뺌
     const a = Number(normMoney_(j.urg)) || 0;
-    if (!best) return;
-    if (a <= 0) best = null; else if (a < Number(best.add)) best = { add: a, by: best.by, cut: best.cut, st: str_(j.urgSt) || best.st, kept: 1 };
+    pmUnits_(j.route).forEach(function (x) { if (us.indexOf(x) >= 0 && (!lo[x] || a < lo[x].a)) lo[x] = { a: a, st: str_(j.urgSt) }; });
   });
-  return best;
+  // (S792 검토) 묶어 올리면 글자마다 따로: 처음 올리는 글자는 지금 단계 · 먼저 올린 글자는 그때 단계 → 그중 가장 높은 금액 하나로 (처음 글자 할증이 사라지지 않게)
+  let add = 0, st = '';
+  us.forEach(function (x) { const v = lo[x] ? Math.min(lo[x].a, Number(ug.add)) : Number(ug.add), t = lo[x] && lo[x].a < Number(ug.add) ? lo[x].st : ug.st; if (v > add || (v === add && !st)) { add = v; st = t; } });
+  if (add >= Number(ug.add)) return ug;
+  return add > 0 ? { add: add, by: ug.by, cut: ug.cut, st: st || ug.st, kept: 1 } : null;
 }
 /** (S792) 기사 단가 직접 올리기를 막았을 때: 기본 단가보다 높으면 막음 (고칠 때는 예전 단가까지는 그대로 둠) */
 function pmPriceUpBlock_(price, old) {
@@ -19034,6 +19036,13 @@ function api_pmSave(token, job) {
           if (pmLeaveBlock_(tg, f.date)) fail_(tn + ' 기사님은 ' + f.date + ' 에 이미 퇴사한 기사입니다.');
           if (pmBusyDay_(o.offerToId, f.date, o.id, f.kind)) fail_(tn + ' 기사님은 ' + f.date + ' 에 이미 확정된 품앗이가 있습니다.');
         }
+        if (!o.byOffice && o.posterId !== PM_RUNNER_ID && !str_(o.parentId) && (pmDate_(f.date) !== pmDate_(o.date) || pmCodesJoin_(pmUnits_(f.route)) !== pmCodesJoin_(pmUnits_(o.route)))) { // (S792 검토) 날짜 · 노선을 고치면 시점별 단가를 다시 (고쳐서 단계 피하기 막음)
+          const ug2 = pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id), a2 = ug2 ? Number(ug2.add) || 0 : 0;
+          if (a2 !== (Number(normMoney_(o.urg)) || 0) || str_(o.urgSt) !== (ug2 ? ug2.st || '당일' : '')) {
+            if (a2 > 0) { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, ug2, job.okUrgBy || ''); if (ua) return ua; }
+            f.urg = a2 > 0 ? a2 : ''; f.urgBy = a2 > 0 ? ug2.by : ''; f.urgSt = a2 > 0 ? ug2.st || '당일' : '';
+          }
+        }
         if (attachUrl) f.attach = attachUrl; else if (job.removeAttach) f.attach = '';
         if (f.pick !== undefined && (o.byOffice || o.posterId === PM_RUNNER_ID || str_(o.parentId) || str_(o.split))) delete f.pick; // (S777) 사무실 일감은 늘 선착순 (사무실 규칙) · (S777-2) 나누기 조각 · 나눈 일감도 해당 없음
         f.updatedAt = now;
@@ -19234,7 +19243,7 @@ function pmUnits_(route) {
  */
 function api_pmQuick(token) {
   return run_(function () {
-    const u = pmUser_(token), me = driverById_(u.id) || {}, today = todayText_(), until = pmAvailUntil_(today);
+    const u = pmUser_(token), me = driverById_(u.id) || {}, today = todayText_(), until = pmAvailUntil_(today), qNow = nowText_(); // (S792 검토) 한 시각으로 판정
     const work = pmWorkDays_(me), m = master_(), d = pmData_(), camps = {};
     m.camps.forEach(function (c) { camps[c.id] = c; });
     const mine = d.jobs.filter(function (j) { return j.posterId === u.id && j.status !== PST.CANCEL; });
@@ -19251,9 +19260,9 @@ function api_pmQuick(token) {
         const g = mine.filter(function (j) { return pmDate_(j.date) === dt && j.campId === c.id && j.status !== PST.CLOSED && pmUnits_(j.route).indexOf(code) >= 0; })[0];
         return { code: code, qty: qty, given: g ? pmView_(g, today) : '', jobId: g ? g.id : '', who: g && g.status === PST.DONE ? str_(g.accepted) : '' };
       });
-      return codes.length ? { date: dt, campId: c.id, camp: c.name, codes: codes, time: lastTime[c.id] || '', urg: (pmUrgOf_(dt) || {}).add || 0, urgSt: (pmUrgOf_(dt) || {}).st || '' } : null; // (S719) 지금 맡기면 붙을 할증 (화면 띠용)
+      return codes.length ? { date: dt, campId: c.id, camp: c.name, codes: codes, time: lastTime[c.id] || '', urg: (pmUrgOf_(dt, qNow) || {}).add || 0, urgSt: (pmUrgOf_(dt, qNow) || {}).st || '' } : null; // (S719) 지금 맡기면 붙을 할증 (화면 띠용)
     }).filter(Boolean);
-    return { ok: true, today: today, until: until, days: days, car: me.carName || '', top: pmTopOf_(me), price: pmBase_(), urg: (function () { const c = pmCfg_(); return c.urgOn && c.urgAdd > 0 ? { add: c.urgAdd, cut: c.urgCut, by: c.urgBy } : null; })(), postOn: pmPostOn_(), chk: pmChkN_(d, u.id, today), tiers: pmTierTable_(), priceUp: pmCfg_().priceUp };
+    return { ok: true, today: today, until: until, days: days, car: me.carName || '', top: pmTopOf_(me), price: pmBase_(), urg: (function () { const c = pmCfg_(); return c.urgOn && c.urgAdd > 0 ? { add: c.urgAdd, cut: c.urgCut, by: c.urgBy } : null; })(), postOn: pmPostOn_(), chk: pmChkN_(d, u.id, today), tiers: pmTierTable_(), priceUp: pmCfg_().priceUp, urgBy: pmCfg_().urgBy };
   });
 }
 /** 코드별로 맡기기: g = { date, codes: [527A, 527B], time, memo } → 코드마다 일감 하나 (받는 기사가 코드를 골라 선착순으로 맡음) */
@@ -21506,7 +21515,7 @@ function adm_pmCreate(token, job) {
     // (S681) 당일 요청 할증: 창에서 보낸 값(0 = 빼기)이 있으면 그 값, 없으면 설정대로 · 러너가 맡긴 일감은 할증도 러너 부담
     { const ug = pmUrgOf_(f.date), has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
       if (v === null || v < 0 || v > 100000) fail_('당일 할증은 0 ~ 100,000원 사이 숫자로 입력해 주세요.');
-      f.urg = v > 0 ? v : ''; f.urgSt = v > 0 ? (ug && ug.st) || '당일' : ''; f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
+      f.urg = v > 0 ? v : ''; f.urgSt = v > 0 ? (ug && Number(ug.add) === v ? ug.st || '당일' : '할증') : ''; /* (S792 검토) 사무실이 금액을 직접 고치면 「할증」 */ f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
     if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (f.price && f.price < PM_MIN) low = '건당 단가 ' + pmWon_(f.price) + '원은 ' + pmWon_(PM_MIN) + '원보다 낮습니다 (기사앱에서는 올릴 수 없는 단가).'; if (low) return { ok: false, code: 'LOW', msg: low }; } // (S745-6) 사무실은 확인 후 그대로
     let tgt = null;
     if (mode !== 'open') {
@@ -22075,6 +22084,8 @@ function adm_pmCfg(token, set) {
       const tw = tr ? (str_(set.tierWk) === '' ? 0 : normMoney_(set.tierWk)) : 0, t2 = tr ? (str_(set.tier2) === '' ? 0 : normMoney_(set.tier2)) : 0, t2d = tr ? Number(str_(set.tier2Days)) : 2;
       if (tr && (tw === null || tw < 0 || tw > 100000 || t2 === null || t2 < 0 || t2 > 100000)) fail_('시점별 단가를 숫자로 입력해 주세요 (기본 단가보다 낮을 수 없습니다).');
       if (tr && !(t2d >= 1 && t2d <= 7 && Math.round(t2d) === t2d)) fail_('「N일 전」은 PDD 1~7일 전으로 입력해 주세요.');
+      if (tr) { const lv = [tw, t2, set.urgOn ? add : 0].filter(function (v) { return v > 0; }); if (lv.some(function (v, i) { return i && v < lv[i - 1]; })) fail_('시점별 단가는 배차일에 가까울수록 같거나 높아야 합니다 (다음 주 ≤ 이번 주 ≤ N일 전 ≤ 당일).'); } // (S792 검토) 역전 막음
+      if (tr && t2 > 0 && set.urgOn && add > 0 && ud !== null && ud > t2d) fail_('당일 시작(PDD ' + ud + '일 전)이 「' + t2d + '일 전」보다 앞이면 「' + t2d + '일 전」 단계가 쓰이지 않습니다. 일수를 맞춰 주세요.');
       const pk = set.pickOn !== undefined; // (S777) 기사 일감 확정 방법 — 예전 화면이 보낸 저장은 건드리지 않음
       if (pk && !hm(set.pickCut)) fail_('자동 확정 시각을 18:00 처럼 입력해 주세요.');
       if (qt) { const mm = function (t) { t = pmHm_(t, '00:00'); return +t.slice(0, 2) * 60 + +t.slice(3, 5); }, len = (mm(set.qtTo) - mm(set.qtFrom) + 1440) % 1440; if (len > 1440 - 10) fail_('매너 시간이 너무 깁니다. 하루에 10분 이상은 알림이 나가야 합니다.'); } // (S690 검토) 5분 작업이 끝난 뒤를 놓치지 않게

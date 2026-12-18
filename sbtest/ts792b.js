@@ -1,0 +1,53 @@
+// (S792 검토) 고칠 때 날짜를 바꾸면 시점별 단가 다시 · 묶어 올리면 글자마다 · 설정 역전 막음 — 서버 함수 그대로 (doPost)
+//  사용: node sbtest/ts792b.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+let clock = '2026-12-14T09:00:00+09:00'; KDate.__setClock(() => Date.parse(clock)); // 12-14 (월)
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '삼성1캠프' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+['204A', '204B'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+call('adm_createDriver', [tok, { name: '김나봄', loginId: 'kdy01', driverType: '고정', phone: '010-4300-1010', schCampId: C1, baseRoute: '204AB' }]);
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { D[d.name] = d.id; });
+const TK = (n) => ev("createSession_('" + D[n] + "', true).token");
+let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+['2026-12-15', '2026-12-21', '2026-12-22'].forEach((d) => call('adm_schSave', [tok, [{ row: D['김나봄'], date: d, value: '204AB', old: '' }]]));
+ev("appSetPut_('pmUrgOn', 'ON', ''); appSetPut_('pmUrgAdd', '400', ''); appSetPut_('pmUrgDays', '1', ''); appSetPut_('pmUrgCut', '19:00', ''); appSetPut_('pmPrice', '1100', ''); 1");
+const save = (job) => call('api_pmSave', [TK('김나봄'), Object.assign({ kind: '야간', campId: C1, price: 1100 }, job)]);
+const r1 = save({ date: '2026-12-21', route: '204AB' });
+const J1 = (J("readAll_(SH.PJOB)")[0] || {});
+ok(r1.ok && !J1.urg, '1 다음 주 일감은 기본 단가 (' + JSON.stringify(r1).slice(0, 120) + ')');
+const r2 = save({ id: J1.id, date: '2026-12-15', route: '204AB' });
+ok(r2.ok === false && r2.code === 'URG' && r2.add === 200 && r2.st === '2일 전', '2 고칠 때 날짜를 내일로 → 2일 전 +200 다시 물음 (' + JSON.stringify(r2).slice(0, 160) + ')');
+const r3 = save({ id: J1.id, date: '2026-12-15', route: '204AB', okUrg: 200, okUrgBy: '맡긴 쪽' });
+const J1b = J("readAll_(SH.PJOB)")[0];
+ok(r3.ok && +J1b.urg === 200 && J1b.urgSt === '2일 전', '3 확인하면 +200 · 2일 전 저장 (' + J1b.urg + ' ' + J1b.urgSt + ')');
+const r4 = save({ id: J1.id, date: '2026-12-21', route: '204AB' });
+const J1c = J("readAll_(SH.PJOB)")[0];
+ok(r4.ok && !J1c.urg && !J1c.urgSt, '4 다시 다음 주로 고치면 기본 단가로 (러너 부담 할증 남지 않게)');
+// 묶어 올리기: 204A 를 다음 주(기본)로 올렸다 취소 → 내일 204A+204B 묶음 = 204B 는 처음이라 지금 단계 그대로
+ev("appendObj_(SH.PJOB, { id: 'JX', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-22', route: '204A', urg: '' }); 1");
+const k = J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-22', '204AB')");
+ok(k && k.add === 200, '5 묶음에 처음 글자가 있으면 그 글자 단계로 (할증이 통째로 사라지지 않음) ' + JSON.stringify(k));
+ok(J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-22', '204A')") === null, '6 같은 글자만 다시 올리면 처음(기본) 그대로');
+// 설정 역전 막음
+const cf = (o) => call('adm_pmCfg', [tok, Object.assign({ price: 1100, urgOn: true, urgDays: 1, urgCut: '19:00', urgAdd: 400, urgBy: '맡긴 쪽', tierWk: 100, tier2: 200, tier2Days: 2, priceUp: true }, o)]);
+ok(cf({}).ok, '7 정상 설정 저장');
+ok(cf({ tierWk: 300, tier2: 200 }).ok === false, '8 이번 주 > 2일 전 이면 막음');
+ok(cf({ tier2: 500 }).ok === false, '9 2일 전 > 당일 이면 막음');
+ok(cf({ urgDays: 3 }).ok === false, '10 당일 시작이 N일 전보다 앞이면 막음');
+ok(cf({ tierWk: 0 }).ok, '11 꺼진 단계는 비교에서 뺌');
+console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
