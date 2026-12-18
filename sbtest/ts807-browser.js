@@ -28,7 +28,9 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const ntPick = nt.find((k) => k !== '전체') || nt[0]; if (ntPick) await p.click('#ntTabs [data-nf="' + ntPick + '"]'); await p.waitForTimeout(400);
   await go(p, 'issue'); await p.click('#isQuick [data-q="prev"]'); await p.waitForTimeout(1500);
   await go(p, 'route'); await p.click('#rtvTabs [data-rtvk="perf"]'); await p.waitForTimeout(1500);
-  await go(p, 'einv'); await p.click('#evMode [data-evm="year"]'); await p.waitForTimeout(1500);
+  await go(p, 'einv'); await p.click('#evMode [data-evm="year"]'); await p.waitForTimeout(2500);
+  const ey = await p.evaluate(() => [...document.querySelectorAll('#eyTabs [data-eyt]')].map((x) => x.dataset.eyt));
+  const eyPick = ey.find((k) => k !== '전체') || ''; if (eyPick) { await p.click('#eyTabs [data-eyt="' + eyPick + '"]'); await p.waitForTimeout(500); }
   const sv = await saved(p);
   ok(/^전체/.test(pa0) && /^모집 중/.test(pa1), '1 처음엔 품앗이 「전체」 → 「모집 중」 누름 (' + pa0 + ' → ' + pa1 + ')');
   ok(sv.paTabs && sv.paTabs[1] === '모집 중' && sv.isQuick && sv.isQuick[1] === 'prev' && sv.rtvTabs && sv.rtvTabs[1] === 'perf' && sv.evMode && sv.evMode[1] === 'year' && (!ntPick || (sv.ntTabs && sv.ntTabs[1] === ntPick)), '2 누른 탭이 이 PC에 기억됨 ' + JSON.stringify(sv));
@@ -39,7 +41,8 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const view0 = await p.evaluate(() => sessionStorage.getItem('runner.admView'));
   await go(p, 'pumasi'); const pa2 = await onOf(p, 'paTabs');
   const paRows = await p.evaluate(() => [...document.querySelectorAll('#paRows tr, #paBody tr, #view-pumasi tbody tr')].filter((x) => x.getClientRects().length && x.querySelector('.badge')).map((x) => [...x.querySelectorAll('.badge')].map((y) => y.textContent.trim()).join(',')));
-  ok(/^모집 중/.test(pa2), '3 다시 들어온 품앗이 = 「모집 중」 (' + pa2 + ' · 첫 메뉴 ' + view0 + ')');
+  ok(view0 === 'einv', '3a PC는 다시 열면 마지막 메뉴(계산서 발행 체크)부터 (' + view0 + ')');
+  ok(/^모집 중/.test(pa2), '3 다시 들어온 품앗이 = 「모집 중」 (' + pa2 + ')');
   ok(paRows.every((t) => /모집 중/.test(t)), '4 「모집 중」 일감만 보임 (' + paRows.length + '줄)');
   await go(p, 'notice'); const nt2 = await onOf(p, 'ntTabs');
   ok(!ntPick || nt2.indexOf(ntPick === '게시' ? '게시 중' : ntPick) === 0, '5 공지 탭도 그대로 (' + ntPick + ' → ' + nt2 + ')');
@@ -49,7 +52,8 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await go(p, 'route'); const rt = await onOf(p, 'rtvTabs'); const rtv = await p.evaluate(() => !document.getElementById('rtvPerf') || !!document.getElementById('rtvPerf').getClientRects().length);
   ok(/수행률/.test(rt) && rtv, '7 노선 = 「수행률」 탭 (' + rt + ')');
   await go(p, 'einv'); const ev = await onOf(p, 'evMode');
-  ok(ev === '연간', '8 계산서 = 「연간」 (' + ev + ')');
+  await p.waitForTimeout(1500); const ey2 = await onOf(p, 'eyTabs');
+  ok(ev === '연간' && (!eyPick || ey2.indexOf(eyPick) === 0), '8 계산서 = 「연간」 + 그 아래 탭도 (' + ev + ' · ' + eyPick + ' → ' + ey2 + ')');
   // 한 번 되살린 뒤에는 사람이 고르는 대로 (다시 강제로 바꾸지 않음)
   await go(p, 'pumasi'); await p.click('#paTabs [data-pst="전체"]'); await p.waitForTimeout(400); await go(p, 'dash'); await go(p, 'pumasi');
   const pa3 = await onOf(p, 'paTabs'); const sv2 = await saved(p);
@@ -58,10 +62,12 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
 
   p = await open();
   // 기억한 값이 이상해도 화면은 기본 탭
-  await p.evaluate(() => localStorage.setItem('runner.tabKeep', JSON.stringify({ paTabs: ['pst', '없는 탭'], bmTabs: 'x' })));
+  await p.evaluate(() => localStorage.setItem('runner.tabKeep', JSON.stringify({ paTabs: ['pst', '없는 탭'], bmTabs: 'x', ntTabs: ['bad"]x', '1'], isQuick: ['q', 'prev'] })));
   await p.close(); p = await open(); await go(p, 'pumasi'); await p.waitForTimeout(1500);
   const pa4 = await onOf(p, 'paTabs');
   ok(/^전체/.test(pa4), '9b 기억한 탭이 없어졌으면 기본 「전체」 (' + pa4 + ')');
+  await go(p, 'notice'); await go(p, 'issue'); const iq3 = await onOf(p, 'isQuick');
+  ok(iq3 === '지난달', '9c 망가진 기억이 섞여 있어도 나머지 탭은 되살림 (' + iq3 + ')');
   await p.evaluate(() => localStorage.setItem('runner.tabKeep', '{깨짐')); await go(p, 'board'); await go(p, 'pumasi');
   ok(errs.length === 0, '10 화면 오류 없음 ' + errs.slice(0, 3).join(' / '));
   await b.close();
