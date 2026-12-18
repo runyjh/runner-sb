@@ -25,7 +25,7 @@ const won = (n) => Number(n).toLocaleString('ko-KR');
   const ask = await q.evaluate(() => { const D = document.getElementById('pmDet'); if (!D) return null; const x = document.createElement('button'); x.dataset.act = 'apply'; D.appendChild(x); x.click(); x.remove(); const w = document.getElementById('pmAskW'), c = getComputedStyle(w); return { vis: !w.classList.contains('hidden'), t: w.textContent, b: document.getElementById('pmAskB').textContent, c: c.color + ' ' + c.fontWeight }; });
   if (shots && ask) await q.screenshot({ path: shots + '/S792_7_지원확인창_미수행_빨강.png' });
   if (ask) await q.evaluate(() => document.getElementById('pmAskNo').click());
-  ok(/rgb\(220, 38, 38\) 800/.test(rd) && ask && ask.vis && /^⚠ 미수행\(물량조율/.test(ask.t) && !/미수행/.test(ask.b) && /rgb\(220, 38, 38\) 800/.test(ask.c), '1b 미수행 안내 빨간 굵은 상자 (단가표 ' + rd + ' · 확인창 ' + JSON.stringify(ask) + ')');
+  ok(/rgb\(220, 38, 38\) 800/.test(rd) && ask && ask.vis && /^⚠\uFE0E? 미수행\(물량조율/.test(ask.t) && !/미수행/.test(ask.b) && /rgb\(220, 38, 38\) 800/.test(ask.c), '1b 미수행 안내 빨간 굵은 상자 (단가표 ' + rd + ' · 확인창 ' + JSON.stringify(ask) + ')');
   await q.evaluate(() => document.getElementById('pmNew').click()); await q.waitForFunction(() => document.querySelectorAll('#pfDaySel option').length > 1, null, { timeout: 15000 });
   const pick = async (d) => { await q.selectOption('#pfDaySel', d); await q.waitForTimeout(400); };
   await pick(S.d1);
