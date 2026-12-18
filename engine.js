@@ -22836,6 +22836,8 @@ function pmNopayOf_(j) {
   if (!j || j.status !== PST.DONE || !j.acceptedId) return null;
   let o = null;
   try { o = JSON.parse(str_(j.nopay) || 'null'); } catch (e) { return { st: PM_NOPAY.WAIT, d: '', p: '', m: '', iss: '', by: '', at: '', bad: true }; } // (S791-2) 깨진 값 → 지급하지 말고 보류
+  if (o !== null && (typeof o !== 'object' || Array.isArray(o))) return { st: PM_NOPAY.WAIT, d: '', p: '', m: '', iss: '', by: '', at: '', bad: true }; // (S810-2) 객체가 아닌 값 → 보류
+  if (o && typeof o === 'object' && (typeof o.a !== 'string' || !o.a)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // (S810) 확정 기사 칸이 빠진 값 → 보류 (그냥 지급하지 않음)
   if (!o || typeof o !== 'object' || str_(o.a) !== str_(j.acceptedId)) return null; // 확정을 풀었다 다시 확정하면 예전 처리는 무시
   if (o.st === PM_NOPAY.SET) {
     const isN = function (v) { return (typeof v === 'number' || typeof v === 'string') && /^\d+$/.test(String(v)); }; // (S791-2) 빈 값('' · null)은 0원이 아니라 깨진 값
@@ -22891,6 +22893,7 @@ function adm_pmNopaySet(token, jobId, o) {
       const row = findRow_(SH.PJOB, 'id', String(jobId || ''));
       if (!row) fail_('일감을 찾을 수 없습니다. 새로고침해 주세요.');
       j = readObj_(SH.PJOB, row);
+      if (o.doer !== undefined && str_(o.doer) !== str_(j.acceptedId)) fail_('그 사이 받은 기사가 바뀌었습니다. 일감 창을 다시 열어 주세요.'); // (S810) 예전 일감 창에서 다른 기사 금액을 정하지 않게
       next = pmNopayWrite_(a, j, row, str_(o.act), Object.assign({}, o, { fromAdmin: true }));
       if (o.notify && next && next.st === PM_NOPAY.SET) {
         const lab = pmDate_(j.date).slice(5).replace('-', '/') + ' ' + String(j.camp || '').replace(/\s*캠프$/, '') + ' ' + (str_(j.rot) || j.route || '');
@@ -26903,11 +26906,11 @@ function stlPmAuto_(month, D, X, manual) {
   let jobs;
   try { jobs = pmData_().jobs; } catch (e) { return []; }
   const out = [];
-  out.taken = {}; out.cjobs = []; out.cman = []; out.npMan = []; /* (S791-2) */ // (S786) 협업 찾기용: 이 달의 확정 일감 (나누지 않은 것) · cman = 직접 적은 줄 때문에 같은 아이디 협업을 못 나눈 일감
+  out.taken = {}; out.cjobs = []; out.cman = []; out.cdrop = []; out.npMan = []; /* (S791-2) */ // (S786) 협업 찾기용: 이 달의 확정 일감 (나누지 않은 것) · cman = 직접 적은 줄 때문에 같은 아이디 협업을 못 나눈 일감
   const ak = function (id) { const w = D.byId[id]; return (w && stlAcct_(X, D, w.name, w.loginId)) || ('d:' + id); }; // (S786-4) 정산 묶음 키: 같은 묶음(명의자 · 서브) 기사끼리는 한 사람으로 봄 (자동 줄이 묶음 전체 아이디 건수를 세므로)
   out.ak = ak; out.cno = [];
   const cused = {}; // (S786-3) 협업 줄이 이미 가져간 날짜|노선|기사 (두 일감에 같은 기사 · 같은 노선 = 한 번만)
-  jobs.forEach(function (j) { if (j.status !== PST.DONE || !j.acceptedId || !j.date || stlMonthOfDate_(j.date) !== month) return; const p0 = j.posterId ? D.byId[j.posterId] : null, tk = ak(str_(j.useId) === '주는 기사 아이디' && p0 && str_(p0.loginId) ? p0.id : j.acceptedId); /* (S786-5) 건수를 실제로 쓰는 쪽: 맡긴 기사 아이디 일감 = 맡긴 기사 묶음 */ pmUnits_(j.route).forEach(function (u) { out.taken[j.date + '|' + normCode_(u) + '|' + tk] = 1; }); }); // (S786-3) 먼저 다 모음: 그날 그 노선을 품앗이로 받은 기사 (조각 포함)
+  jobs.forEach(function (j) { if (j.status !== PST.DONE || !j.acceptedId || !j.date || stlMonthOfDate_(j.date) !== month) return; const p0 = j.posterId ? D.byId[j.posterId] : null, tk = ak(str_(j.useId) === '주는 기사 아이디' && p0 && str_(p0.loginId) ? p0.id : j.acceptedId); /* (S786-5) 건수를 실제로 쓰는 쪽: 맡긴 기사 아이디 일감 = 맡긴 기사 묶음 */ pmUnits_(j.route).forEach(function (u) { out.taken[j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + tk] = 1; }); }); // (S786-6) 키에 캠프 (다른 캠프의 같은 노선 코드와 안 섞이게) // (S786-3) 먼저 다 모음: 그날 그 노선을 품앗이로 받은 기사 (조각 포함)
   out.skip = []; // (S139) 확정인데 정산에 못 넣은 일감 (라우트 없음 · 받은 기사 없음) → 경고 (예전: 말없이 빠짐)
   jobs.forEach(function (j) {
     if (j.status !== PST.DONE || !j.acceptedId || !j.date || stlMonthOfDate_(j.date) !== month) return;
@@ -26957,9 +26960,9 @@ function stlPmAuto_(month, D, X, manual) {
       if (hdup) return;
       if (h.sh) { out.push(mk(w, true, true)); return; }
       // (S786-3) 자기 아이디 협업: 그 기사가 그날 다른 확정 일감으로 받은 노선 · 다른 협업 줄이 이미 가져간 노선은 빼고 (같은 건수 두 번 지급 막음)
-      const all = pmUnits_(j.route), mine = all.filter(function (u) { const k = j.date + '|' + normCode_(u) + '|' + ak(w.id); return !out.taken[k] && !cused[k]; });
-      if (!mine.length) return;
-      mine.forEach(function (u) { cused[j.date + '|' + normCode_(u) + '|' + ak(w.id)] = 1; });
+      const all = pmUnits_(j.route), mine = all.filter(function (u) { const k = j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + ak(w.id); return !out.taken[k] && !cused[k]; });
+      if (!mine.length) { if (!(str_(j.useId) !== '주는 기사 아이디' && ak(w.id) === ak(doer.id))) out.cdrop.push(lab + ' · ' + w.name); return; } // 받은 기사와 같은 정산 묶음 = 받은 기사 줄에 이미 포함 → 알리지 않음 // (S786-6) 말없이 빠지지 않게 알림
+      mine.forEach(function (u) { cused[j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + ak(w.id)] = 1; });
       out.push(mk(w, false, true, mine.length === all.length ? '' : mine.map(normCode_).join(',')));
     });
   });
@@ -27053,9 +27056,9 @@ function stlPmShared_(D, j, yong, X) { // (S786-3) → { hs: 같은 아이디로
   if (typeof pmCollabOk_ !== 'function' || !pmCollabOk_(j)) return no;
   const doer = D.byId[str_(j.acceptedId)];
   if (!doer) return no;
-  const hs = pmCollabOf_(j).filter(function (h) { return h.sh && D.byId[h.id]; });
-  if (!hs.length) return no;
-  const cant = !pmCollabShOk_(j) || !doer.loginId; // (S786-5) 같은 아이디 협업이 적혀 있는데 나눌 수 없게 됨 (맡긴 기사 아이디 일감 · 받은 기사 아이디 없음) → 보류 + 경고 (받은 기사에게 전부 지급하지 않게)
+  const hs0 = pmCollabOf_(j).filter(function (h) { return h.sh; }), hs = hs0.filter(function (h) { return D.byId[h.id]; });
+  if (!hs0.length) return no;
+  const cant = !pmCollabShOk_(j) || !doer.loginId || hs.length !== hs0.length; // (S786-6) 같은 아이디 협업 기사를 기사 정보에서 못 찾아도 보류 // (S786-5) 같은 아이디 협업이 적혀 있는데 나눌 수 없게 됨 (맡긴 기사 아이디 일감 · 받은 기사 아이디 없음) → 보류 + 경고 (받은 기사에게 전부 지급하지 않게)
   const date = stlYmd_(j.date), routes = stlYongRoutes_(j.route), ids = {}, keys = {};
   [doer].concat(hs.map(function (h) { return D.byId[h.id]; })).forEach(function (w) { ids[w.id] = 1; const k = X ? stlAcct_(X, D, w.name, w.loginId) : ''; if (k) keys[k] = 1; });
   const got = {}; let man = false;
@@ -27069,7 +27072,7 @@ function stlPmShared_(D, j, yong, X) { // (S786-3) → { hs: 같은 아이디로
     man = true; if (who && ids[who]) got[who] = 1; if (k) got['k:' + k] = 1;
   });
   if (!man && !cant) return { hs: hs, held: false };
-  const allMan = [doer].concat(hs.map(function (h) { return D.byId[h.id]; })).every(function (w) { const k = X ? stlAcct_(X, D, w.name, w.loginId) : ''; return got[w.id] || (k && got['k:' + k]); }); // (S786-4) 받은 기사 · 같은 아이디 협업 기사 모두 직접 적었으면 경고 없이 직접 적은 줄대로
+  const allMan = hs.length === hs0.length && [doer].concat(hs.map(function (h) { return D.byId[h.id]; })).every(function (w) { const k = X ? stlAcct_(X, D, w.name, w.loginId) : ''; return got[w.id] || (k && got['k:' + k]); }); // (S786-4) 받은 기사 · 같은 아이디 협업 기사 모두 직접 적었으면 경고 없이 직접 적은 줄대로
   return { hs: [], held: true, allMan: allMan, cant: cant };
 }
 function stlPmPieces_(D, want) { // want(date) → 그 날짜만 (다른 달 조각 오류로 이번 달 계산이 멈추지 않게)
@@ -27744,15 +27747,20 @@ function stlCompute_(month, opts) {
     // 업체 실지급액: 용차업체가 일당 등으로 청구할 때 그 줄에 실제로 주는 총액 (예: 264,000 × 2명 = 528,000)
     //  → 업체 정산서에 (실지급액 − 지급 단가 × 건수) 자동 반영 · 단가 칸을 비우면 그 금액 그대로 차액부담 기사에게 청구
     const vPay = isVendor ? stlR0_(stlNum_(y.vendorPay)) : 0;
+    const npPay = function (d) { // (S810) 미수행 받은 기사 지급 = 건마다 max(그 건 평소 단가, 정한 건당) (예전: 합계로 한 번만 비교 → 단가가 섞인 날 덜 줌)
+      if (found && autoQty > 0 && qty === autoQty && pieceQty === null && hits.length && hits.every(function (x) { return x.qty > 0 && x.unit > 0 && x.unit + (x.inc || 0) > 0; })) { let s = 0; /* (S810-2) 건마다 바닥은 깨끗한 날만 (취소 · 음수 줄 · 나눈 건수면 예전처럼 합계로) */ hits.forEach(function (x) { s += x.qty * Math.max(x.unit + (x.inc || 0), d); }); return Math.max(existing, stlR0_(s / autoQty * qty)); }
+      if (!(qty > 0)) return existing; // (S810-3) 0건 · 음수면 바닥을 올리지 않음
+      return Math.max(existing, stlR0_(d * qty));
+    };
     const npO = NP && NP.p === PM_NOPAY_ORIG ? NP : null; // (S804-2) 맡긴 기사 공제 원래대로 → 아래 원래 계산에서 공제 · 받은 기사만 정한 건당
     if (npO && (str_(y.payer) || str_(y.payerId)) && !stlAcct_(X, D, y.payer, y.payerId)) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; }
     if (NP && !npO) { // (S791) 미수행: 받은 기사 = 러너가 정한 건당 × 건수 (평소 단가보다 낮으면 평소 단가만) · 맡긴 기사 공제 = 정한 건당 × 건수 (맡긴 쪽이 러너면 없음)
       const pO = stlAcct_(X, D, y.payer, y.payerId);
-      if (str_(y.payer) && !pO) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; } // (S791-2) 공제를 말없이 빼먹지 않게 보류
-      const want = stlR0_(NP.d * qty), paidN = Math.max(existing, want), extraN = paidN - existing, cutN = pO && qty ? stlR0_(NP.p * qty) : 0;
+      if ((str_(y.payer) || str_(y.payerId)) && !pO) { pmNopayWait.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y._from + ' → ' + y.who + ' · ' + (camp || y._camp) + ' ' + routeLabel + ' (맡긴 기사 정산 아이디를 못 찾음)'); return; } // (S791-2) 공제를 말없이 빼먹지 않게 보류
+      const want = stlR0_(NP.d * qty), paidN = npPay(NP.d) /* (S810) */, extraN = paidN - existing, cutN = pO && qty ? stlR0_(NP.p * qty) : 0;
       const lineN = {
         date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: NP.d, vendorPay: 0, qty: qty, autoQty: found ? autoQty : '',
-        payAmt: paidN, charge: want, defUnit: NP.d, vendor: false, whoStaff: !!(wg && isStaff_(D.byId[wg.ownerId])), toRunner: false, gain: '수행자 지급', runnerGain: pO ? cutN - extraN : 0,
+        payAmt: paidN, charge: paidN /* (S810-2) */, defUnit: NP.d, vendor: false, whoStaff: !!(wg && isStaff_(D.byId[wg.ownerId])), toRunner: false, gain: '수행자 지급', runnerGain: pO ? cutN - extraN : 0,
         sales: sales, profit: sales - paidN, camp: camp, existing: existing, extra: extraN,
         payer: pO ? stlAcctLabel_(X, D, pO) : y.payer, payerId: pO, payerPrice: NP.p, cut: cutN, memo: y.memo + ' · 미수행: 러너가 정한 건당 (받은 기사 ' + won_(NP.d) + ' · 맡긴 기사 ' + won_(NP.p) + ')' + (NP.m ? ' · ' + NP.m : ''), _row: y._row,
         auto: true, jobId: y._job || '', from: y._from || '', bear: pO ? stlAcctLabel_(X, D, pO) : '러너', nopay: { d: NP.d, p: NP.p }
@@ -27827,7 +27835,7 @@ function stlCompute_(month, opts) {
       if (!cutDone) cut = stlR0_(cb / qty - payerPrice) * qty;
       if (urgAmt && !y._urgRunner) cut += urgAmt; // (S681) 할증: 맡긴 쪽 부담이면 공제에 그대로 더함 · 러너 부담이면 안 더함
     }
-    if (npO) { paid = Math.max(existing, stlR0_(npO.d * qty)); extra = paid - existing; } // (S804-2) 받은 기사 = 러너가 정한 건당 (평소 단가보다 낮으면 평소 단가) · 맡긴 기사 공제는 위 원래 계산 그대로
+    if (npO) { paid = npPay(npO.d) /* (S810) */; extra = paid - existing; } // (S804-2) 받은 기사 = 러너가 정한 건당 (평소 단가보다 낮으면 평소 단가) · 맡긴 기사 공제는 위 원래 계산 그대로
     const line = {
       date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: isAmt ? '금액' : '건당', price: y.price, vendorPay: vPay, qty: qty, autoQty: found ? autoQty : '',
       payAmt: paid, charge: charge, defUnit: defUnit, vendor: isVendor, whoStaff: !!(wg && !isVendor && isStaff_(D.byId[wg.ownerId])), toRunner: toRunner, gain: toRunner ? '러너 몫' : '수행자 지급', runnerGain: npO ? (payerOwner ? cut - extra : 0) : (toRunner || vPay) && payerOwner ? charge - paid : 0, sales: sales, profit: sales - paid, camp: camp, existing: existing, extra: extra,
@@ -28109,12 +28117,13 @@ function stlCompute_(month, opts) {
     W('pmSplitDone', '✂ 한 아이디를 나눠 쓴 날 · 넣은 건수 (고치려면 [건수 고치기])', L2, 'info', A2); }
   W('pmSplitBad', '품앗이 나누기 조각을 정산에서 못 알아봄 — 보류 (품앗이 일감 · 받은 기사 정보를 확인한 뒤 다시 계산)', pmSplitBad, 'bad');
   W('pmSplitWait', '품앗이 나누기 정산 보류 — 같은 노선을 두 기사가 한 아이디로 나눠 뛰어 건수 입력이 필요함 (위 「한 아이디 나눠 쓴 날」)', pmSplitWait, 'warn');
-  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적거나 일감 창에서 협업 기사를 빼 주세요)', pmAuto.cno || [], 'bad');
+  W('pmCollabDrop', '🤝 협업 기사 줄을 못 만듦 — 그 기사가 그날 그 노선을 다른 확정 품앗이(또는 다른 협업)로 이미 받음 (먼저 반영된 일감이 그 아이디 건수를 모두 가져감 · 나눠 줄 것이면 겹친 일감들 몫을 모두 품앗이 · 용차에 직접 적어 주세요)', pmAuto.cdrop || [], 'warn');
+  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 또는 협업 기사를 기사 정보에서 못 찾음(이때는 일감 창에서 그 기사를 빼야 풀림) · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적거나 일감 창에서 협업 기사를 빼 주세요)', pmAuto.cno || [], 'bad');
   W('pmCollabMan', '🤝 같은 아이디 협업 일감에 직접 적은 품앗이 · 용차 줄이 있어 자동으로 못 나눔 — 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 직접 적거나 직접 적은 줄을 지워 주세요)', pmAuto.cman || [], 'bad');
   { // (S786) 확정 품앗이 노선이 받은 기사 말고 같은 캠프 다른 기사 아이디로도 배송됨 → 협업이면 한 번 눌러 품앗이로
     const ak = pmAuto.ak || function (id) { return 'd:' + id; };
     const L = [], A = [], taken = Object.assign({}, pmAuto.taken || {}), extOn = typeof pmExtOn_ === 'function' && pmExtOn_();
-    (pmAuto.cjobs || []).forEach(function (c) { c.units.forEach(function (u) { c.has.forEach(function (id) { taken[c.date + '|' + u + '|' + ak(id)] = 1; }); }); }); // 받은 기사는 pmAuto.taken 에 이미 (S786-5)
+    (pmAuto.cjobs || []).forEach(function (c) { c.units.forEach(function (u) { c.has.forEach(function (id) { taken[c.date + '|' + u + '|' + c.camp + '|' + ak(id)] = 1; }); }); }); // 받은 기사는 pmAuto.taken 에 이미 (S786-5)
     const manOf = function (own, date, units) { // (S786-3) 그 기사 · 날짜 · 노선에 직접 적은 줄이 이미 있으면 찾기에서 뺌 (넣어도 직접 적은 줄이 이김)
       const o = D.byId[own], wk = stlAcct_(X, D, o.name, o.loginId);
       return yongMan.some(function (y) { if (stlYmd_(y.date) !== date) return false; if (stlPerson_(D, y.who, y.whoId) !== own && !(wk && stlAcct_(X, D, y.who, y.whoId) === wk)) return false; const r = stlYongRoutes_(y.route); return !r.length || r.some(function (u) { return units.indexOf(u) >= 0; }); }); // 일감 단위 (자동 줄 hdup 과 같은 기준)
@@ -28130,7 +28139,7 @@ function stlCompute_(month, opts) {
         if (ak(own) === ak(c.doerId) || (c.posterId && ak(own) === ak(c.posterId)) || manOf(own, c.date, c.units)) return; // (S786-4) 같은 정산 묶음 · 그 일감 노선에 직접 적은 줄이 있는 기사
         if (!str_(D.byId[own].loginId)) return; // (S786-3) 자기 쿠팡 아이디가 없는 기사(서브 아이디만) = 저장이 막힘 → 알리지 않음
         if (D.byId[own].status !== ST.ACTIVE || !pmCollabSameCamp_(D.byId[own], { campId: c.campId, camp: c.campName })) return;
-        byDateLogin[dk].forEach(function (x) { if (c.units.indexOf(x.route) < 0 || stlShort_(x.camp) !== c.camp || taken[c.date + '|' + x.route + '|' + ak(own)]) return; by[own] = (by[own] || 0) + x.qty; });
+        byDateLogin[dk].forEach(function (x) { if (c.units.indexOf(x.route) < 0 || stlShort_(x.camp) !== c.camp || taken[c.date + '|' + x.route + '|' + c.camp + '|' + ak(own)]) return; by[own] = (by[own] || 0) + x.qty; });
       });
       Object.keys(by).forEach(function (id) { if (!(by[id] > 0)) return; L.push(c.lab + ' · ' + D.byId[id].name + ' ' + won_(by[id]) + '건'); A.push({ pmc: { jobId: c.id, driverId: id, name: D.byId[id].name, doerId: c.doerId } }); });
     });
