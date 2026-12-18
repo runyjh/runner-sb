@@ -32,12 +32,14 @@ try {
   appendObj_(SH.RFBP, { key: 'K813a', date: d100, code: 'T813', route: 'T813A', camp: '시험', m: mk('a1'), mt: mk('a2'), d: mk('a3'), dt: mk('a4') });
   appendObj_(SH.RFBP, { key: 'K813b', date: d200, code: 'T813', route: 'T813B', camp: '시험', m: mk('b1'), mt: mk('b2'), d: mk('b3'), dt: mk('b4') });
   var row = function (k) { return fbpAll_().filter(function (o) { return o.key === k; })[0]; };
+  // (S812-3) 1단계 숨김 → 30분 뒤 2단계 지움: 숨긴 시각을 31분 앞으로 돌려 두 번 돌림
+  var sweep2 = function () { cache_().remove('fbpSweep'); fbpSweep_(); var old = Utilities.formatDate(new Date(Date.now() - 31 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'); fbpAll_().forEach(function (o) { if (o.hide === 'Y' && /^K813/.test(o.key)) writeFields_(SH.RFBP, o._row, { hidAt: old }); }); cache_().remove('fbpSweep'); fbpSweep_(); };
   var st = sbuFbpStat_(); out.stat = [st.cut[3] >= 2, st.cut[6] >= 1, st.cut[6] < st.cut[3] || st.cut[6] === 1, st.cut[12]];
-  adm_sbKeepSave('x', 0); cache_().remove('fbpSweep'); fbpSweep_();
+  adm_sbKeepSave('x', 0); sweep2();
   out.keep0 = [!!row('K813a').m, !!row('K813b').m];
-  adm_sbKeepSave('x', 6); cache_().remove('fbpSweep'); fbpSweep_();
+  adm_sbKeepSave('x', 6); sweep2();
   out.keep6 = [!!row('K813a').m, !!row('K813b').m, row('K813b').hide];
-  adm_sbKeepSave('x', 3); cache_().remove('fbpSweep'); fbpSweep_();
+  adm_sbKeepSave('x', 3); sweep2();
   out.keep3 = [!!row('K813a').m, row('K813a').hide];
   out.log = readAll_(SH.ALOG).filter(function (o) { return /저장 공간 설정/.test(JSON.stringify(o)); }).length;
 } catch (e) { out.err = String(e && e.stack || e); }

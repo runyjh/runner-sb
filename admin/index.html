@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-62d96d45","vat":1797567728819,"upd":"S813-2 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e0090034","vat":1797569987962,"upd":"S813 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -12659,7 +12659,7 @@
     "const SEARCH = 'has:attachment filename:xlsx newer_than:7d'; // 최근 7일 · 엑셀 첨부가 있는 메일",
     "const SEARCH2 = 'from:coupangls.com subject:(정산 일정) newer_than:40d'; // 쿠팡 정산 일정 안내 메일 (본문을 보내 업무스케줄에 넣음)",
     "const SEARCH3 = 'from:coupangls.com newer_than:30d'; // 쿠팡LS 메일 전부 → 게시판관리 › 본사 메일 (제목 · 본문 글자 · 첨부 이름만)",
-    "const SEARCH4 = 'from:coupangls.com subject:(프레시백 미회수 사진) has:attachment newer_than:21d'; // 프레시백 미회수 사진 PDF → 기사앱 가중요인 사진 (PC 관리자 화면이 사진을 뽑아 올림)",
+    "const SEARCH4 = 'from:coupangls.com subject:(프레시백 사진) has:attachment newer_than:21d'; // 프레시백 미회수 사진 PDF → 기사앱 가중요인 사진 (PC 관리자 화면이 사진을 뽑아 올림)",
     '',
     '/** 처음 한 번 실행: 10분마다 collect 가 돌도록 예약하고 바로 한 번 수집합니다. */',
     'function install() {',
@@ -12699,24 +12699,31 @@
     '        if (ok && !stop) { done.push(id); seen[id] = 1; }',
     '      });',
     '    });',
-    '    GmailApp.search(SEARCH4, 0, 10).forEach(function (th) {',
+    "    let pf = {}; try { pf = JSON.parse(P.getProperty('pf') || '{}') || {}; } catch (e) { pf = {}; } // 메일마다 보내기 실패 수 (6번 = 1시간이면 넘어가고 올인원에 알림)",
+    "    const pfKeep = {}; let full = false;",
+    '    GmailApp.search(SEARCH4, 0, 20).forEach(function (th) {',
     '      th.getMessages().forEach(function (m) {',
     "        const id = 'p:' + m.getId();",
-    '        if (stop || seen[id] || Date.now() - t0 > 180000) return;',
+    "        if (stop || full || seen[id] || Date.now() - t0 > 180000) { if (pf[id]) pfKeep[id] = pf[id]; return; } // (S812-4) 이번에 못 본 메일의 실패 수는 그대로 둠",
     '        let ok = true;',
     '        m.getAttachments().forEach(function (a) {',
-    '          if (stop || !ok || !/\\.pdf$/i.test(a.getName()) || a.getSize() > 9000000) return;',
+    '          if (stop || full || !ok || !/\\.pdf$/i.test(a.getName())) return;',
+    "          const big = a.getSize() > 9000000; // 너무 크면 이름만 알림 (올인원 수집 기록에 남음)",
     '          try {',
     "            const res = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,",
-    "              payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: Utilities.base64Encode(a.getBytes()), from: m.getFrom(), subject: m.getSubject(),",
+    "              payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: big ? '' : Utilities.base64Encode(a.getBytes()), tooBig: big, from: m.getFrom(), subject: m.getSubject(),",
     "                date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: m.getId() }] }) });",
     '            const r = JSON.parse(res.getContentText());',
-    "            if (!r || !r.ok) { ok = false; if (r && (r.code === 'KEY' || r.code === 'OFF')) { stop = true; console.log('올인원: ' + r.msg); } }",
+    "            if (!r || !r.ok) { ok = false; if (r && r.code === 'FULL') { full = true; console.log('올인원: ' + r.msg); } else if (r && (r.code === 'KEY' || r.code === 'OFF')) { stop = true; console.log('올인원: ' + r.msg); } }",
     "          } catch (e) { ok = false; console.log('보내지 못함: ' + e); }",
     '        });',
-    '        if (ok && !stop) { done.push(id); seen[id] = 1; }',
+    "        if (!ok && !stop && !full && (pf[id] = (pf[id] || 0) + 1) >= 6) { ok = true; console.log('6번 실패해 넘어감: ' + m.getSubject()); // (S812-4) 올인원 칸이 꽉 찬 것(FULL)은 실패로 세지 않음 · 알림이 닿아야만 넘어감",
+    "          m.getAttachments().forEach(function (a) { if (!ok || !/\\.pdf$/i.test(a.getName())) return; try { const rr = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: '', failed: true, from: m.getFrom(), subject: m.getSubject(), date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: m.getId() }] }) }); const r2 = JSON.parse(rr.getContentText()); if (!r2 || !r2.ok) ok = false; } catch (e) { ok = false; /* 알림도 못 하면 다음에 다시 */ } }); }",
+    "        if (pf[id] && !ok) pfKeep[id] = pf[id];",
+    '        if (ok && !stop) { done.push(id); seen[id] = 1; delete pf[id]; }',
     '      });',
     '    });',
+    "    P.setProperty('pf', JSON.stringify(pfKeep)); // 지금 검색에 걸린 실패만 남김",
     '    GmailApp.search(SEARCH2, 0, 10).forEach(function (th) {',
     '      th.getMessages().forEach(function (m) {',
     "        const id = 'b:' + m.getId();",
@@ -12797,7 +12804,7 @@
       '<li>끝입니다. 이 화면을 새로고침하면 아래 기록에 가져온 파일이 보입니다. 멈추려면 위 [끄기] 또는 수집기에서 uninstall 을 실행합니다.</li></ol></details></div>' +
       (D.rows.length ? '<div class="al-card" style="margin-top:12px;padding:6px 4px">' + '<div class="sub" style="padding:4px 10px 6px;font-weight:700">수집 · 업로드 기록 <small style="font-weight:400">(메일 자동 수집 + 직접 올린 파일 · 업무스케줄에는 적지 않습니다)</small></div>' + D.rows.map((r) => '<div class="al-row"' + (warn(r) ? ' style="background:#fff7d6;border-radius:8px"' : '') + '><span class="tx"><b>' + (r.kind ? '<span class="ml-k ' + (kc[r.kind] || '') + '">' + esc(r.kind) + '</span> ' : '') + esc(r.file) + '</b><small>' + (r.period ? esc(r.period) + ' · ' : '') + esc(sigCut(r.detail)) + '</small><small>' + esc(alT(r.at)) + (manual(r) ? ' · ' + esc(r.from) : ' 처리 · 메일 ' + esc(r.mailAt || '') + ' · ' + esc(r.subject || '')) + '</small></span><span class="v ' + (warn(r) ? 'al-no' : stc(r.status)) + '">' + (warn(r) ? '확인할 것 있음' : esc(r.status)) + '</span></div>').join('') + '</div>'
         : '<div class="empty" style="margin-top:12px">아직 가져온 메일이 없습니다.' + (D.hasKey ? ' 수집기가 설치되어 있으면 10분 안에 최근 7일 메일부터 들어옵니다.' : '') + '</div>') +
-      '<p class="al-note">· 주간 수행률 · SLA 점수 · 가중요인 · 피크 물량 · 쿠팡 정산서로 알아본 파일만 저장합니다 (같은 기간은 덮어씀 · 손으로 올릴 때와 같은 규칙). 다른 엑셀은 "쿠팡 파일 아님"으로만 남습니다.<br>· 주차나 연도를 분명히 읽지 못한 수행률 파일은 저장하지 않고 "확인 필요"로 남깁니다. 그때는 「자료 올리기」로 직접 올려 주세요.<br>· 쿠팡 정산서는 매달 27일 ~ 다음 달 5일에 온 메일만 반영합니다 (정산월은 배송일로 판단 · 차수는 마지막 차수 다음 · 마감된 달과 같은 내용의 파일은 건너뜀). 반영 결과는 정산관리에서 확인하세요.<br>· (S812) 쿠팡 「프레시백 미회수 사진 안내」 메일의 PDF 는 받아 두었다가 PC 관리자 화면이 열려 있을 때 사진을 뽑아 기사앱에 올립니다. 못 읽은 줄이 있으면 「자료 올리기」에 넣어 두니 미리보기를 보고 올려 주세요. 새 수집 코드가 필요합니다 (아래 코드를 다시 붙여 넣기).</p></div>');
+      '<p class="al-note">· 주간 수행률 · SLA 점수 · 가중요인 · 피크 물량 · 쿠팡 정산서로 알아본 파일만 저장합니다 (같은 기간은 덮어씀 · 손으로 올릴 때와 같은 규칙). 다른 엑셀은 "쿠팡 파일 아님"으로만 남습니다.<br>· 주차나 연도를 분명히 읽지 못한 수행률 파일은 저장하지 않고 "확인 필요"로 남깁니다. 그때는 「자료 올리기」로 직접 올려 주세요.<br>· 쿠팡 정산서는 매달 27일 ~ 다음 달 5일에 온 메일만 반영합니다 (정산월은 배송일로 판단 · 차수는 마지막 차수 다음 · 마감된 달과 같은 내용의 파일은 건너뜀). 반영 결과는 정산관리에서 확인하세요.<br>· (S812) 쿠팡 「프레시백 미회수 사진 안내」 메일의 PDF 는 받아 두었다가 PC 관리자 화면이 열려 있을 때 사진을 뽑아 기사앱에 올립니다. 못 읽은 줄이 있으면 「자료 올리기」에 넣어 두니 확인 창을 보고 올리거나 × 로 빼 주세요. 새 수집 코드가 필요합니다 (아래 코드를 다시 붙여 넣기).</p></div>');
   }
   document.addEventListener('click', (e) => {
     const k = e.target.closest('[data-mlkey]'), c = e.target.closest('[data-mlcopy]'), t = e.target.closest('[data-mlset]');
@@ -12883,7 +12890,7 @@
   });
   $('#fhList').addEventListener('click', (e) => {
     const g = e.target.closest('[data-fhgo]'); if (g) return void fhGo(g.dataset.fhgo);
-    const x = e.target.closest('[data-fhx]'); if (x) { FH.items = FH.items.filter((it) => String(it.id) !== x.dataset.fhx); fhPaint(); }
+    const x = e.target.closest('[data-fhx]'); if (x) { const it0 = FH.items.find((it) => String(it.id) === x.dataset.fhx); if (it0 && it0.mail) { if (!confirm('메일로 온 프레시백 PDF 입니다. 빼면 다시 들어오지 않고 파일도 지웁니다. 뺄까요?')) return; x.disabled = true; api('adm_fbpMailDone', it0.mail, 'skip', '「자료 올리기」에서 뺌').then((r) => { if (!r || !r.ok) return toast((r && r.msg) || '빼지 못했습니다. 다시 눌러 주세요.'); FBM.hand.delete(it0.mail); FH.items = FH.items.filter((it) => it !== it0); fhPaint(); }).catch(() => toast('빼지 못했습니다. 다시 눌러 주세요.')).finally(() => { x.disabled = false; }); return; } FH.items = FH.items.filter((it) => String(it.id) !== x.dataset.fhx); fhPaint(); } // (S812-3) 서버에서 뺀 뒤에 목록에서 뺌 // (S812-2) 메일 PDF 를 빼면 다시 넣지 않음
   });
   $('#fhList').addEventListener('change', (e) => { const sl = e.target.closest('[data-fhk]'); if (!sl) return; const it = FH.items.find((y) => String(y.id) === sl.dataset.fhk); if (it) { it.kind = sl.value; it.sure = false; fhPaint(); } });
   // ───── SLA 점수 (쿠팡 '[QF] Vendor SLA' 월간 파일 · route_sla) ─────
@@ -13639,41 +13646,53 @@
       added += res.added; same += res.same;
     }
     const done = '새로 ' + added + ' · 이미 있음 ' + same;
-    if (U.mailId) { try { await api('adm_fbpMailDone', U.mailId, 'done', '사진 ' + R.length + '건 · ' + done + (U.P.bad ? ' · 못 읽은 줄 ' + U.P.bad : '')); FBM.byKey.forEach((v, k) => { if (v === U.mailId) FBM.byKey.delete(k); }); } catch (e) { /* 다음에 화면을 열면 다시 */ } }
+    if (U.mailId) { try { const r = await api('adm_fbpMailDone', U.mailId, 'done', '사진 ' + R.length + '건 · ' + done + (U.P.bad ? ' · 못 읽은 줄 ' + U.P.bad : '')); if (r && r.ok) { FBM.byKey.forEach((v, k) => { if (v === U.mailId) FBM.byKey.delete(k); }); fbmUnhand(U.mailId); } } catch (e) { /* (S812-2) 못 적으면 다음에 화면을 열 때 다시 (같은 사진은 「이미 있음」) */ } }
     return done;
   }
   // ── (S812) 메일 수집기가 받아 둔 프레시백 PDF: PC 관리자 화면이 열려 있으면 알아서 사진을 뽑아 올림 (휴대폰은 하지 않음)
   //  · 모든 줄을 분명히 읽었을 때만 바로 저장 · 못 읽은 줄이 있으면 「자료 올리기」 목록에 넣어 사람이 미리보기를 보고 [올리기]
   const FBM = { busy: false, hand: new Set(), byKey: new Map(), t: 0 };
   async function fbmFile(id, claim) {
-    let parts = 1, s = '', name = '', size = 0;
+    let parts = 1, s = '', name = '', size = 0, lease = '';
+    const bad = (m) => { const e = new Error(m); e.lease = lease; return e; }; // (S812-3) 맡은 뒤 실패하면 놓아 줄 수 있게
     for (let p = 0; p < parts; p++) {
-      const r = await api('adm_fbpMailGet', id, p, !!claim);
-      if (!r || !r.ok) throw new Error((r && r.msg) || '메일로 온 PDF 를 받지 못했습니다');
+      let r = null; try { r = await api('adm_fbpMailGet', id, p, !!claim); } catch (e) { throw bad('메일로 온 PDF 를 받지 못했습니다'); }
+      if (!r || !r.ok) { if (p === 0 && r && r.lease) lease = r.lease; throw bad((r && r.msg) || '메일로 온 PDF 를 받지 못했습니다'); } // (S812-4) 맡은 뒤 못 읽으면 놓아 줌 (다음에 다시)
       if (r.busy || r.done) return null;
-      parts = Math.min(10, r.parts || 1); name = r.name; size = r.size; s += r.b64 || '';
+      parts = Math.min(10, r.parts || 1); name = r.name; size = r.size; s += r.b64 || ''; if (p === 0) lease = r.lease || '';
     }
-    const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    if (size && u.length !== size) throw new Error('메일로 온 PDF 를 다 받지 못했습니다');
+    let bin = ''; try { bin = atob(s); } catch (e) { throw bad('메일로 온 PDF 내용이 이상합니다'); }
+    const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    if (size && u.length !== size) throw bad('메일로 온 PDF 를 다 받지 못했습니다');
     const f = new File([u], name || '프레시백 비정상 사진.pdf', { type: 'application/pdf' });
-    FBM.byKey.set(f.name + '|' + f.size, id);
+    FBM.byKey.set(f.name + '|' + f.size, id); f.fbmLease = lease;
     return f;
   }
-  function fbmHand(id, f) { if (FBM.hand.has(id)) return; FBM.hand.add(id); FH.items.push({ id: ++FH.seq, f: f, kind: 'rp', sure: true }); fhPaint(); }
+  function fbmHand(id, f) { if (FBM.hand.has(id)) return; FBM.hand.add(id); FH.items.push({ id: ++FH.seq, f: f, kind: 'rp', sure: true, mail: id }); fhPaint(); }
+  function fbmUnhand(id) { const n = FH.items.length; FH.items = FH.items.filter((it) => it.mail !== id); if (FH.items.length !== n) fhPaint(); } // (S812-2) 끝난 메일 PDF 는 목록에서 뺌
   async function fbmRun() {
     if (FBM.busy || !me || document.documentElement.classList.contains('m')) return;
     FBM.busy = true;
     try {
       const q = await api('adm_fbpMailQ'); if (!q || !q.ok) return;
+      const live = new Set((q.items || []).map((it) => it.id)); [...FBM.hand].forEach((id) => { if (!live.has(id)) { FBM.hand.delete(id); fbmUnhand(id); } }); // (S812-3) 다른 화면이 끝내거나 뺀 것은 이 화면 목록에서도 뺌
       for (const it of q.items || []) {
         try {
           if (it.st === 'chk') { if (!FBM.hand.has(it.id)) { const f = await fbmFile(it.id, false); if (f) { fbmHand(it.id, f); toast('메일로 온 프레시백 사진 PDF 「' + f.name + '」를 확인해 주세요. 「자료 올리기」에 넣어 두었습니다.'); } } continue; }
-          const f = await fbmFile(it.id, true); if (!f) continue;
+          let f = null; try { f = await fbmFile(it.id, true); } catch (e) { if (e && e.lease) await api('adm_fbpMailDone', it.id, 'free', String(e.message || e).slice(0, 100), e.lease).catch(() => {}); continue; }
+          if (!f) continue;
+          const free = (why) => api('adm_fbpMailDone', it.id, 'free', why, f.fbmLease).catch(() => {}); // (S812-2) 이 화면 사정(읽기 도구 · 연결 · 저장 실패)은 확인 필요로 만들지 않고 다시 맡을 수 있게 놓아 줌
           let P = null, why = '';
-          try { P = await fbpParsePdf(await f.arrayBuffer()); if (!P.rows.length) why = '사진 표를 찾지 못함'; else if (P.bad) why = '못 읽은 줄 ' + P.bad + '개'; } catch (e) { why = String((e && e.message) || e).slice(0, 120); }
-          if (!why) { try { const m = await fbpMuSave({ file: f.name, kind: 'fbp', P, n: P.rows.length, mailId: it.id }); toast('메일로 온 프레시백 미회수 사진을 기사앱에 올렸습니다 · ' + m); continue; } catch (e) { why = '저장 실패: ' + String((e && e.message) || e).slice(0, 100); } }
-          await api('adm_fbpMailDone', it.id, 'chk', why);
-          fbmHand(it.id, f); toast('메일로 온 프레시백 사진 PDF 에 확인할 것이 있습니다 (' + why + '). 「자료 올리기」에서 미리보기를 보고 올려 주세요.');
+          try { await fbpPdfLib(); } catch (e) { await free('PDF 읽기 도구를 불러오지 못함'); continue; }
+          try { P = await fbpParsePdf(await f.arrayBuffer()); if (!P.rows.length) why = '사진 표를 찾지 못함'; else if (P.bad) why = '못 읽은 줄 ' + P.bad + '개'; } catch (e) { await free('PDF 를 읽지 못함: ' + String((e && e.message) || e).slice(0, 100)); continue; } // (S812-3) 읽다 난 오류(읽기 도구 · 메모리 등)는 이 화면 사정일 수 있어 놓아 줌 · 같은 파일이 3번 실패하면 서버가 확인 필요로
+          if (!why) {
+            try { const m = await fbpMuSave({ file: f.name, kind: 'fbp', P, n: P.rows.length, mailId: it.id }); toast('메일로 온 프레시백 미회수 사진을 기사앱에 올렸습니다 · ' + m); try { if (FBP.loaded) loadFbp(true); } catch (x) { /* 다음에 */ } }
+            catch (e) { await free('저장 실패: ' + String((e && e.message) || e).slice(0, 100)); }
+            continue;
+          }
+          const r = await api('adm_fbpMailDone', it.id, 'chk', why, f.fbmLease);
+          if (!r || !r.ok || r.stale) continue; // 다른 화면이 이어 맡았으면 그쪽에 맡김
+          fbmHand(it.id, f); toast('메일로 온 프레시백 사진 PDF 에 확인할 것이 있습니다 (' + why + '). 「자료 올리기」에서 확인 창을 보고 올리거나 × 로 빼 주세요.');
         } catch (e) { /* 이 파일은 다음에 다시 */ }
       }
     } catch (e) { /* 다음에 다시 */ } finally { FBM.busy = false; }
@@ -23182,7 +23201,7 @@
     }
     const F = R.fbp || {}, k = R.keep, dis = CSB.busy ? ' disabled' : '';
     const opt = (v, t) => '<option value="' + v + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + t + '</option>';
-    if (k != null) h += '<div class="cfg-box"><h4>🧺 프레시백 미회수 사진 보관 기간</h4><div class="sub">배송일(PDD)부터 이 기간이 지나면 사진 파일만 지웁니다 (10분마다 조금씩). 줄 기록은 남고, 아직 확인 안 한 소명(요청함 · 제출됨)이 걸린 사진은 지우지 않습니다.</div>' +
+    if (k != null) h += '<div class="cfg-box"><h4>🧺 프레시백 미회수 사진 보관 기간</h4><div class="sub">배송일(PDD)부터 이 기간이 지나면 사진 파일만 지웁니다 (10분마다 조금씩). 줄 기록은 남고, 끝나지 않은 소명(요청 · 제출 · 쿠팡 서베이 전)이 걸린 사진은 지우지 않습니다.</div>' +
       '<label class="cfg-it"><b>보관 기간</b><select class="inp" id="csbKeep"' + dis + '>' + opt(3, '3개월 (기본)') + opt(6, '6개월') + opt(12, '1년') + opt(0, '계속 보관 (지우지 않음)') + '</select></label>' +
       '<div class="sub" id="csbKeepNote" style="margin:6px 0 0;font-size:12.5px"></div>' +
       '<div class="sub" style="margin:6px 0 0;font-size:12.5px">지금 보관 중: 사진 ' + (F.files || 0).toLocaleString() + '장 (' + (F.rows || 0).toLocaleString() + '줄)' + (F.oldest ? ' · 가장 오래된 배송일 ' + esc(F.oldest) : '') + '</div>' +
