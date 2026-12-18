@@ -1,0 +1,83 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index ec74450..f23c990 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -903,6 +903,18 @@
+   /* (S445) 글씨를 9px 까지 줄여도 한 줄에 안 들어가면(휴대폰) 여러 줄로 — 탭 글자(건수 · ✓올림 · 바뀜)가 … 으로 잘리지 않게 */
+   #upTabs.up-wrapd { flex-wrap: wrap; }
+   #upTabs.up-wrapd button { overflow: visible; text-overflow: clip; padding: 0 .7em; }
++  /* (S806) 올린 뒤 스케줄이 바뀌어 쿠팡 어드민을 고쳐야 하는 주 · 줄 — 반짝이로 바로 보이게 */
++  #upTabs button.up-need { background: #fff1e6; color: #c2410c; font-weight: 800; box-shadow: inset 0 0 0 2px #f97316; animation: upNeed 1.4s ease-in-out infinite; }
++  #upTabs button.up-need.on { background: #ffedd5; }
++  #upTabs button.up-need small.need { color: #c2410c !important; font-weight: 800; }
++  @keyframes upNeed { 0%, 100% { box-shadow: inset 0 0 0 2px #f97316, 0 0 0 0 rgba(249,115,22,.55); } 50% { box-shadow: inset 0 0 0 2px #fdba74, 0 0 0 5px rgba(249,115,22,0); } }
++  table.up tr.upchg td { background: #fff3d6 !important; animation: upChg 1.4s ease-in-out infinite; }
++  table.up tr.upchg td.n { color: #c2410c; font-weight: 800; }
++  @keyframes upChg { 0%, 100% { background-color: #ffe2b8; } 50% { background-color: #fff7e8; } }
++  .up-need-band { margin: 8px 4px; padding: 9px 12px; border-radius: 10px; background: #fff7ed; border: 2px solid #f97316; color: #9a3412; font-size: 13px; line-height: 1.5; }
++  .up-need-band b { color: #c2410c; }
++  .up-need-band .btn { margin-left: 8px; }
++  @media (prefers-reduced-motion: reduce) { #upTabs button.up-need, table.up tr.upchg td { animation: none; } }
+   .up-wrap { flex: 1; overflow: auto; background: #fff; }
+   table.up { border-collapse: collapse; font-size: 12.5px; white-space: nowrap; min-width: 100%; }
+   table.up th { position: sticky; top: 0; background: #f1f3f4; z-index: 1; font-weight: 700; text-align: left; }
+@@ -18289,6 +18301,13 @@
+     if (tab === 'c7') return upRes.over7 || [];
+     return upRes.dups;
+   }
++  /** (S806) 이 주(일요일 wk0)에서 올린 뒤 바뀌어 쿠팡 어드민을 고쳐야 하는 줄: n = 마감 전 줄 · late = 마감 지난 줄 · k = 줄 열쇠(날짜|캠프|아이디) */
++  function upNeedWk(wk0) {
++    const L = ((UPSD.r || {}).diffs || []).filter((x) => x.week === wk0), k = {};
++    L.forEach((x) => { if (!x.late) k[x.k] = x; });
++    return { n: Object.keys(k).length, late: L.length - Object.keys(k).length, k: k, off: L.filter((x) => !x.late && !x.work) };
++  }
++  const upRowK = (r) => String(r[0]).slice(0, 10) + '|' + String(r[2] || '').replace(/\s*캠프\s*$/, '').trim() + '|' + String(r[4] || '').toLowerCase(); // 서버 upsMap_ 열쇠와 같은 모양
+   function upTabsRender() {
+     // 주차(일~토) 탭: '2주차 (11/8~11/14) 출근 170건' — 한 주 시작은 항상 일요일 · 그 주 일요일이 든 달의 N주차 (표 머리글과 같은 셈법)
+     const md = (d) => +d.slice(5, 7) + '/' + +d.slice(8, 10);
+@@ -18298,10 +18317,13 @@
+     const miReal = upRes.missing.filter((r) => !/용차업체/.test(r[8] || '')).length;
+     $('#upTabs').innerHTML = t.map(([k, l, u]) => k === 'mi' ? '<button type="button" data-up="mi" class="' + (k === upTab ? 'on' : '') + '" title="실제 빈 노선 ' + miReal + '건 · 용차업체 입차 ' + (upRows('mi').length - miReal) + '건">미입차 ' + upRows('mi').length + '건 (실제 ' + miReal + ')</button>' : '<button type="button" data-up="' + k + '" class="' + (k === upTab ? 'on' : '') + '"' + (k === 'c7' && k !== upTab ? ' style="color:#b91c1c;font-weight:800"' : '') + ' title="' + esc(l + ' ' + upRows(k).length + u) + '">' + l + ' ' + upRows(k).length + u + '</button>').join('');
+     // (S421) 주차 탭에 올린 기록이 있는지 표시 (기록이 있는 주차만 바뀐 칸을 알려 주므로)
+-    $$('#upTabs button[data-up^="w"]').forEach((b) => { const wi = (((UPSD.r || {}).weeks) || []).find((x) => x.week === upRes.dates[(+String(b.dataset.up).slice(1) - 1) * 7]); b.insertAdjacentHTML('beforeend', wi ? ' <small style="color:#0b7285;font-weight:700">✓올림' + (wi.changed ? ' · 바뀜 ' + wi.changed : '') + '</small>' : ' <small style="color:var(--faint)">기록 없음</small>'); });
++    $$('#upTabs button[data-up^="w"]').forEach((b) => { const wk0 = upRes.dates[(+String(b.dataset.up).slice(1) - 1) * 7], wi = (((UPSD.r || {}).weeks) || []).find((x) => x.week === wk0), nd = upNeedWk(wk0);
++      // (S806) 올린 뒤 바뀌어 쿠팡 어드민을 고쳐야 하는 주 = 주황 반짝이 + 「✨ 고칠 것 N」 (마감 지난 줄만 있으면 반짝이 없이 글자만)
++      if (nd.n) { b.classList.add('up-need'); b.title += '\n✨ 올린 뒤 바뀐 줄 ' + nd.n + '개 — 쿠팡 어드민에서 고쳐야 합니다' + (nd.late ? ' (마감 지난 줄 ' + nd.late + '개 따로)' : ''); }
++      b.insertAdjacentHTML('beforeend', wi ? (nd.n ? ' <small class="need">✨ 고칠 것 ' + nd.n + '</small>' : ' <small style="color:#0b7285;font-weight:700">✓올림' + (wi.changed ? ' · 바뀜 ' + wi.changed : '') + '</small>') : ' <small style="color:var(--faint)">기록 없음</small>'); });
+     // (S420) 올린 뒤 바뀜 · 올린 기록
+     { const u = UPSD.r || {}, nc = (u.diffs || []).length;
+-      $('#upTabs').insertAdjacentHTML('beforeend', '<button type="button" data-up="chg" class="' + (upTab === 'chg' ? 'on' : '') + '"' + (nc ? ' style="color:#b45309"' : '') + ' title="표를 복사하거나 엑셀을 받은 뒤 스케줄이 바뀌어 달라진 줄">올린 뒤 바뀜 ' + nc + '건</button><button type="button" data-up="log" class="' + (upTab === 'log' ? 'on' : '') + '">올린 기록</button>'); }
++      $('#upTabs').insertAdjacentHTML('beforeend', '<button type="button" data-up="chg" class="' + (upTab === 'chg' ? 'on' : '') + ((u.diffs || []).some((x) => !x.late) ? ' up-need' : '') + '"' + (nc ? ' style="color:#b45309"' : '') + ' title="표를 복사하거나 엑셀을 받은 뒤 스케줄이 바뀌어 달라진 줄">올린 뒤 바뀜 ' + nc + '건</button><button type="button" data-up="log" class="' + (upTab === 'log' ? 'on' : '') + '">올린 기록</button>'); }
+     upTabsFit();
+   }
+   function upRenderChg() {
+@@ -18333,8 +18355,9 @@
+       if (upTab === 'mi' || r[4] === '미입차') return /용차업체/.test(r[8] || '') ? 'mi vd' : 'mi'; // 용차업체가 실제로 들어간 노선 (쿠팡 어드민에만 미입차)
+       if (upTab === 'dup' || upTab === 'c7') return 'dup';
+       const w = upWk(upTab);
+-      return w >= 0 && upRes.keys[w][i] ? 'key' : '';
++      return (w >= 0 && upRes.keys[w][i] ? 'key' : '') + (nd && nd.k[upRowK(r)] ? ' upchg' : ''); // (S806) 올린 뒤 바뀐 줄 = 주황 반짝이
+     };
++    const nd = upWk(upTab) >= 0 ? upNeedWk(upRes.dates[upWk(upTab) * 7]) : null;
+     const sepAt = -1;
+     $('#upInfo').textContent = upTab === 'c7' ? '' : upTab === 'dup' ? '같은 날 같은 캠프·노선·회전에 2명 이상 — 업로드 전에 정리하세요.'
+       : upTab === 'mi' ? '빨강 = 실제로 아무도 안 들어간 노선 · 파랑 = 용차업체가 들어감 (쿠팡 어드민에는 미입차로 올라감)' : '파란 줄 = 업무등록·업무·선탑·신규 등 확인이 필요한 줄';
+@@ -18343,7 +18366,9 @@
+       $('#upInfo').textContent += wi ? ' · 이 주차: ' + String(wi.at).slice(5, 16).replace('-', '/') + ' ' + (wi.by || '') + ' (' + wi.how + ')' + (wi.changed ? ' · 그 뒤 ' + wi.changed + '줄 바뀜' : ' · 그 뒤 바뀐 줄 없음') : ' · 이 주차는 아직 올린 기록 없음';
+     }
+     if (!rows.length) { $('#upWrap').innerHTML = '<div class="empty">' + (upTab === 'dup' ? '중복이 없습니다.' : upTab === 'mi' ? '미입차가 없습니다.' : '해당하는 줄이 없습니다.') + '</div>'; return; }
+-    $('#upWrap').innerHTML = '<table class="up"><thead><tr><th></th>' + UP_HEAD.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
++    // (S806) 고칠 것이 있는 주 = 표 위 주황 띠 (휴무로 바뀐 줄은 표에 없으니 이름을 띠에)
++    const band = nd && nd.n ? '<div class="up-need-band">✨ 이 주는 올린 뒤 <b>' + nd.n + '줄</b>이 바뀌었어요 — 쿠팡 어드민에서 고쳐 주세요. 표에서 <b>주황으로 반짝이는 줄</b>' + (nd.off.length ? ' · 휴무로 바뀐 줄 ' + nd.off.length + '개 (' + esc(nd.off.slice(0, 3).map((x) => cpMd(x.date).replace(/ \(.\)$/, '') + ' ' + (x.name || x.id)).join(', ')) + (nd.off.length > 3 ? ' …' : '') + ')' : '') + '<button type="button" class="btn sm" data-up="chg">바뀐 줄만 보기</button></div>' : '';
++    $('#upWrap').innerHTML = band + '<table class="up"><thead><tr><th></th>' + UP_HEAD.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+       rows.map((r, i) => (i === sepAt ? '<tr class="sep"><td colspan="12"></td></tr>' : '') +
+         '<tr class="' + cls(r, i) + '"><td class="n">' + (i + 1) + '</td>' + r.map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+   }
+@@ -18566,6 +18591,7 @@
+   }
+   if (window.ResizeObserver) new ResizeObserver(() => upTabsFit()).observe($('#upTabs')); else window.addEventListener('resize', upTabsFit);
+   $('#upTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-up]'); if (!b) return; upTab = b.dataset.up; upTabsRender(); upRender(); });
++  $('#upWrap').addEventListener('click', (e) => { const b = e.target.closest('.up-need-band [data-up]'); if (!b) return; upTab = 'chg'; upTabsRender(); upRender(); }); // (S806) 띠의 [바뀐 줄만 보기]
+   $('#upCopy').addEventListener('click', () => {
+     if (upTab === 'chg') return upDiffCopy(); // (S420) 바뀐 줄만
+     if (upTab === 'log') return toast('주차 탭을 고른 뒤 복사해 주세요.');
