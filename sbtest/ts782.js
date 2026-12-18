@@ -256,7 +256,7 @@ t(/UPSD\.regFail = false; \} \/\* \(S782-15\)/.test(AD) && /writeText\(tsv\)\.th
   t(/cp: cpSeen \}\)/.test(AD) && /toast\('지금 고칠 줄이 없습니다\.'\)/.test(AD) && /function upDiffPaint\(\) \{\n    try \{ updLateNow\(\); \}/.test(AD) && /r\.cpFail \?/.test(AD), '56 화면: 본 품앗이 같이 보냄 · 빈 목록 안내 · 그릴 때 마감 다시 매김 · 품앗이 정리 실패 안내'); }
 { const GS = require('fs').readFileSync(path.join(SRC, 'Code.gs'), 'utf8'), AK = GS.slice(GS.indexOf('function adm_schUpAck('), GS.indexOf('function upsAck_(')), XP = GS.slice(GS.indexOf('function adm_schUpExp('), GS.indexOf('function adm_schUpAck('));
   t(/function upsCpClose_\(a, set\)/.test(GS) && /function adm_schCpRetry\(token\)/.test(GS) && /out\.cpRetry = rl\.length/.test(GS) && /const cc = upsCpClose_\(a, cs\); c = cc\.n; cpFail = cc\.fail; cpLost = cc\.lost;/.test(AK) && /out\.cpFail = cpFail;/.test(AK), '57 서버: 품앗이 반영 완료 실패 · 덜 됨 → 다시 하기 목록 (마감 지나도) · 줄 반영은 성공으로');
-  t(/catch \(e\) \{ putBack\(true\); throw e; \}/.test(AK) && /if \(nk && !n\) \{ putBack\(\); bad\(\); \}/.test(AK), '58 서버: 줄 반영 0건 · 오류면 뺀 내보낸 값 되돌림');
+  t(/catch \(e\) \{\n      putBack\(true\);/.test(AK) && /if \(nk && !n\) \{ putBack\(\); bad\(\); \}/.test(AK), '58 서버: 줄 반영 0건 · 오류면 뺀 내보낸 값 되돌림');
   t(!/length > 20000\)/.test(XP) && /same = !cpNew &&/.test(XP) && /if \(p\.chk == null\) fail_\('관리자 화면이 새 버전으로/.test(GS), '59 서버: 줄 수 한도 없음 · 못 본 품앗이 · 읽기 오류면 same 아님 · 옛 화면은 새로고침 안내');
   t(/data-upd="cprt"/.test(AD) && /api\('adm_schCpRetry'\)/.test(AD) && /cpSeen = updCpSeen\(\), rows = upDiffCpRows\(true, L\)/.test(AD) && /cpSeen = updCpSeen\(\), rows = upDiffCpRows\(false, L\)/.test(AD) && /function upRenderChg\(\) \{\n    try \{ updLateNow\(\); \}/.test(AD), '60 화면: 품앗이 다시 하기 띠 · 줄 뽑는 순간 품앗이 같이 잡음 · 탭에서도 마감 다시 매김'); }
 { ev("PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', JSON.stringify({ ids: ['NOPE1'] }))"); const d1 = call('adm_schUpDiff', [tok]); const r1 = call('adm_schCpRetry', [tok]);
@@ -271,4 +271,8 @@ t(/UPSD\.regFail = false; \} \/\* \(S782-15\)/.test(AD) && /writeText\(tsv\)\.th
   t(all.length === 1 && ids(all).join() === 'X1,X2' && ids(sk).join() === 'X2' && ids(sk2).join() === 'X1', '64 서버 실행: 다시 하기 건은 묶기 전에 원래 줄 id 로 빠짐 · 같은 묶음의 다른 건은 남음 (' + JSON.stringify([ids(all), ids(sk), ids(sk2)]) + ')'); }
 { ev("PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', '')"); const e1 = (() => { try { J("upsCpRetryIds_()"); return false; } catch (e) { return true; } })(); ev("PropertiesService.getScriptProperties().deleteProperty('UPS_CPRETRY')");
   t(e1 && /if \(UPSD\.reg\) return toast/.test(AD.slice(AD.indexOf('function upDiffRetry('), AD.indexOf('function upDiffRetry(') + 300)), '65 서버 실행: 빈 글자 다시 하기 목록은 깨진 것 · 화면: 기록 중엔 다시 하기 막음'); }
+{ ev("PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', JSON.stringify({ ids: [' X9 '] }))"); const ids9 = J("upsCpRetryIds_()");
+  ev("PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', '{bad')"); const d9 = call('adm_schUpDiff', [tok]); ev("PropertiesService.getScriptProperties().deleteProperty('UPS_CPRETRY')");
+  const GS = require('fs').readFileSync(path.join(SRC, 'Code.gs'), 'utf8');
+  t(ids9.join() === 'X9' && d9.ok && d9.cpRetryErr && d9.cpErr && !/keys\.length > 300/.test(GS) && /줄 반영 오류 뒤 품앗이 정리/.test(GS), '66 서버: 다시 하기 id 는 다듬은 값 · 목록 못 읽으면 품앗이 묶음 보류(cpErr) · 300 한도 없음 · 쓴 뒤 오류에도 품앗이 정리 (' + JSON.stringify([ids9, d9.cpRetryErr, d9.cpErr]) + ')'); }
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

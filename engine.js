@@ -9909,6 +9909,7 @@ function upsCpJoin_(out, base, tmr) {
   let L = [];
   const byLogin = Object.create(null);
   try {
+    if (out.cpRetryErr) throw new Error('다시 하기 목록 읽기 실패'); // (S782-20) 뺄 id 를 모르면 품앗이 묶음을 만들지 않음 (반영 단추 숨김)
     L = cpFixPend_(rtSet); // (S782-18) 묶기 전에 원래 줄 id 로 뺌 // (S782-17) 다시 하기 띠에 있는 건은 다른 상자에 안 띄움
     // (S782-3) 기사 명단을 못 읽으면 품앗이 줄을 나누지 않고 오류로 · (S782-4) 같은 아이디가 두 기사면 모름(null) · 일하는 기사가 먼저
     // (S782-5) 아이디마다 일하는 기사가 하나면 그 기사 · 일하는 기사가 없으면 나머지가 하나일 때만 · 둘 이상이면 모름(null)
@@ -10011,7 +10012,7 @@ function upsCpRetryIds_() { // (S782-17) 속성이 없을 때만 빈 목록 · �
   if (s == null) return []; // (S782-18) 빈 글자는 깨진 것으로
   let o = null; try { o = JSON.parse(s); } catch (e) { o = null; }
   if (!o || !Array.isArray(o.ids) || o.ids.some(function (x) { return typeof x !== 'string' || !str_(x); })) fail_('품앗이 다시 하기 목록을 읽지 못했습니다.');
-  return o.ids.slice();
+  return o.ids.map(str_); // (S782-20) 검사한 값 그대로
 }
 /** 반환 = 저장했는지 (읽기 오류면 덮어쓰지 않고 false) */
 function upsCpRetryAdd_(ids) { try { const s = Object.create(null); upsCpRetryIds_().concat(ids || []).forEach(function (id) { if (str_(id)) s[str_(id)] = 1; }); PropertiesService.getScriptProperties().setProperty('UPS_CPRETRY', JSON.stringify({ ids: Object.keys(s), at: nowText_() })); return true; } catch (e) { softFail_('품앗이 다시 하기 기록', e); return false; } }
@@ -10097,7 +10098,7 @@ function adm_schUpAck(token, p) {
     p = p || {};
     const keys = (Array.isArray(p.keys) ? p.keys : []).map(str_).filter(Boolean), cps = (Array.isArray(p.cp) ? p.cp : []).map(str_).filter(Boolean);
     if (!keys.length && !cps.length) fail_('반영할 줄을 고르지 못했습니다.');
-    if (keys.length > 300 || cps.length > 300) fail_('한 번에 반영할 줄이 너무 많습니다. [모두 반영했어요]를 써 주세요.');
+    if (keys.length > 20000 || cps.length > 20000) fail_('한 번에 반영할 줄이 너무 많습니다.'); // (S782-20) 300 한도 없앰 (묶음 전체 검사만)
     // (S782-2·3) 화면에서 본 것과 지금이 같은지 먼저 견줌 (그 사이 표를 새로 받았거나 칸 · 품앗이가 바뀌었으면 아무것도 쓰지 않음)
     const bad = function () { fail_('그 사이 목록이 바뀌었습니다. 새 목록을 받았으니 다시 확인해 주세요.'); };
     const chk0 = p.chk && typeof p.chk === 'object' && !Array.isArray(p.chk) ? p.chk : {}, chk = Object.create(null);
@@ -10135,7 +10136,12 @@ function adm_schUpAck(token, p) {
     else if (rec) { Object.keys(ks).forEach(function (lk) { if (Object.prototype.hasOwnProperty.call(rec.chk, lk)) { took[lk] = rec.chk[lk]; delete rec.chk[lk]; } }); if (Object.keys(took).length) upsExpPut_(rec); }
     const putBack = function (reread) { if (!rec || rec.bad || !Object.keys(took).length) return; try { let left = null; if (reread) { left = Object.create(null); upsDiff_().diffs.forEach(function (d) { left[str_(d.k).toLowerCase()] = 1; }); } Object.keys(took).forEach(function (lk) { if (!left || left[lk]) rec.chk[lk] = took[lk]; }); upsExpPut_(rec); } catch (e) { try { rec.stale = true; rec.fromBad = true; upsExpPut_(rec); } catch (e2) { softFail_('내보낸 기록 되돌리기', e2); } } }; // (S782-16·17) 오류면 목록을 다시 읽어 아직 남은 줄만 · 못 읽으면 「맞지 않음」
     let n = 0;
-    try { n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0; } catch (e) { putBack(true); throw e; }
+    try { n = Object.keys(ks).length ? upsAck_(who, '줄 반영', function (x) { return !!ks[str_(x.k).toLowerCase()]; }) : 0; } catch (e) {
+      putBack(true);
+      // (S782-20) 쓴 뒤 오류: 고른 줄이 모두 반영돼 목록에서 빠졌으면 품앗이도 정리(못 하면 다시 하기에) 하고 오류를 알림
+      try { if (Object.keys(cs).length) { const lf = Object.create(null); upsDiff_().diffs.forEach(function (d) { lf[str_(d.k).toLowerCase()] = 1; }); if (!Object.keys(ks).some(function (lk) { return lf[lk]; })) upsCpClose_(a, cs); } } catch (e2) { softFail_('줄 반영 오류 뒤 품앗이 정리', e2); }
+      throw e;
+    }
     const nk = Object.keys(ks).length;
     if (nk && !n) { putBack(); bad(); } // (S782-7) 아무것도 못 씀 → 거절 (쓴 것이 없어 그대로 다시 누를 수 있음) · (S782-16) 뺀 내보낸 값은 되돌림
     if (n !== nk) softFail_('줄 반영 건수 다름', new Error(n + ' / ' + nk)); // 일부만 씀: 쓴 뒤라 거절하지 않고 품앗이는 정리하지 않음 (다음 목록에서 다시 보임)
@@ -14720,7 +14726,8 @@ function adm_fbpSave(token, p) {
     let added = 0, same = 0, made = 0;
     try {
       const cur = fbpAll_(), have = {}, fileOf = {};
-      cur.forEach(function (o) { have[o.key] = o; if (o.mh && o.m) fileOf[o.mh] = { f: o.m, t: o.mt }; if (o.dh && o.d) fileOf[o.dh] = { f: o.d, t: o.dt }; }); // (S809-3) 숨긴 줄의 사진도 아직 남아 있으면 다시 씀 (정리는 fbpSweep_ 만)
+      const fresh = Utilities.formatDate(new Date(Date.now() - 20 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
+      cur.forEach(function (o) { have[o.key] = o; if (o.hide === 'Y' && !(str_(o.hidAt) > fresh)) return; if (o.mh && o.m) fileOf[o.mh] = { f: o.m, t: o.mt }; if (o.dh && o.d) fileOf[o.dh] = { f: o.d, t: o.dt }; }); // (S809-4) 숨긴 줄 사진은 숨긴 지 20분 안일 때만 다시 씀 (정리 fbpSweep_ 는 30분 뒤라 겹치지 않음)
       const folder = fbpFolder_(), add = [], unhide = [];
       const put = function (h) {
         if (fileOf[h]) return fileOf[h];
@@ -14823,9 +14830,9 @@ function fbpSweep_() {
   const todo = all.filter(function (o) { return o.hide === 'Y' && o.hidAt && str_(o.hidAt) <= cut && (o.m || o.mt || o.d || o.dt); });
   if (!todo.length) return;
   const claimed = {}; docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL) claimed[o.fbpKey] = 1; });
-  const used = {}; all.forEach(function (o) { if (todo.indexOf(o) < 0 || claimed[o.key]) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 정리할 줄이 아닌 줄 · 소명이 걸린 줄이 쓰는 사진은 남김
-  todo.slice(0, 30).forEach(function (o) {
-    if (claimed[o.key]) return; // 소명이 걸린 줄은 사진을 남김
+  const batch = todo.filter(function (o) { return !claimed[o.key]; }).slice(0, 30); // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
+  const used = {}; all.forEach(function (o) { if (batch.indexOf(o) < 0) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 이번에 비울 줄이 아닌 모든 줄이 쓰는 사진은 남김
+  batch.forEach(function (o) {
     [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 이미 없음 */ } } });
     writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' });
   });
@@ -14958,7 +14965,8 @@ function api_fbpClaim(token, key, note, files) {
       const open = docRows_().filter(function (x) { return x.typeId === FBP_TYPE.id && x.fbpKey === r.key && String(x.driverId) === String(u.id) && x.status !== DOC_ST.CANCEL; });
       if (open.some(function (x) { return x.status === DOC_ST.SUB; })) fail_('이미 소명을 보냈습니다. 사무실이 확인하고 있어요.');
       if (open.some(function (x) { return x.status === DOC_ST.OK; })) fail_('이미 인정된 건입니다.');
-      if (docRows_().some(function (x) { return x.typeId === FBP_TYPE.id && x.fbpKey === r.key && String(x.driverId) !== String(u.id) && (x.status === DOC_ST.SUB || x.status === DOC_ST.OK); })) fail_('이 건은 다른 기사가 이미 소명했습니다. 사무실 확인을 기다려 주세요.'); // (S809-3) 같은 건 두 번 접수 · 서베이 두 번 제출 막기
+      const other = docRows_().filter(function (x) { return x.typeId === FBP_TYPE.id && x.fbpKey === r.key && String(x.driverId) !== String(u.id) && (x.status === DOC_ST.SUB || x.status === DOC_ST.OK); })[0];
+      if (other) fail_(other.status === DOC_ST.OK ? '이 건은 다른 기사의 소명으로 이미 인정됐습니다.' : '이 건은 다른 기사가 이미 소명했습니다. 사무실 확인을 기다려 주세요.'); // (S809-3) 같은 건 두 번 접수 · 서베이 두 번 제출 막기
       const folder = docReqFolder_(), stamp = Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd_HHmmss'), safe = function (x) { return str_(x).replace(/[\\/:*?"<>|.\s]+/g, '_').slice(0, 30); };
       const urls = bins.map(function (f, i) { return folder.createFile(Utilities.newBlob(f.b, f.mime, safe(d.name || d.id) + '_' + safe(d.id) + '_프레시백소명_' + stamp + '_' + (i + 1) + (f.mime === 'image/png' ? '.png' : '.jpg'))).getUrl(); });
       const now = nowText_(), reason = docMd_(r.date) + ' ' + (r.shift ? r.shift + ' ' : '') + r.camp + ' ' + r.route + ' 미회수';
