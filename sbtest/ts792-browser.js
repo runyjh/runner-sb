@@ -20,6 +20,12 @@ const won = (n) => Number(n).toLocaleString('ko-KR');
   const t0 = await q.evaluate(() => { const e = document.querySelector('#v-pumasi [data-pmtier]'); return e ? { hid: e.classList.contains('hidden'), t: e.innerText.replace(/\s+/g, ' ') } : null; });
   ok(t0 && !t0.hid && /품앗이 단가/.test(t0.t) && /다음 주 1,100원/.test(t0.t) && /이번 주 1,200원/.test(t0.t) && /2일 전 1,300원/.test(t0.t) && /당일 1,500원/.test(t0.t) && /미수행\(물량조율, 프레시백 회수율\) 완벽히 수행하지 못할 시 품앗이 단가 변경됩니다/.test(t0.t), '1 품앗이 맨 위 단가 안내 4단계 + 미수행 안내 (' + (t0 && t0.t) + ')');
   if (shots) await q.screenshot({ path: shots + '/S792_1_품앗이_단가안내.png' });
+  // (S792-7) 미수행 안내 = 빨간 굵은 상자 (단가표 · 지원 확인창)
+  const rd = await q.evaluate(() => { const n = document.querySelector('#v-pumasi [data-pmtier] .nn'), c = n && getComputedStyle(n); return c ? c.color + ' ' + c.fontWeight : ''; });
+  const ask = await q.evaluate(() => { const D = document.getElementById('pmDet'); if (!D) return null; const x = document.createElement('button'); x.dataset.act = 'apply'; D.appendChild(x); x.click(); x.remove(); const w = document.getElementById('pmAskW'), c = getComputedStyle(w); return { vis: !w.classList.contains('hidden'), t: w.textContent, b: document.getElementById('pmAskB').textContent, c: c.color + ' ' + c.fontWeight }; });
+  if (shots && ask) await q.screenshot({ path: shots + '/S792_7_지원확인창_미수행_빨강.png' });
+  if (ask) await q.evaluate(() => document.getElementById('pmAskNo').click());
+  ok(/rgb\(220, 38, 38\) 800/.test(rd) && ask && ask.vis && /^⚠ 미수행\(물량조율/.test(ask.t) && !/미수행/.test(ask.b) && /rgb\(220, 38, 38\) 800/.test(ask.c), '1b 미수행 안내 빨간 굵은 상자 (단가표 ' + rd + ' · 확인창 ' + JSON.stringify(ask) + ')');
   await q.evaluate(() => document.getElementById('pmNew').click()); await q.waitForFunction(() => document.querySelectorAll('#pfDaySel option').length > 1, null, { timeout: 15000 });
   const pick = async (d) => { await q.selectOption('#pfDaySel', d); await q.waitForTimeout(400); };
   await pick(S.d1);
