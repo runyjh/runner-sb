@@ -14826,7 +14826,7 @@ function adm_fbpSave(token, p) {
       list.forEach(function (o) {
         const old = have[o.key];
         const U = str_(old && old.ups).split(',').filter(Boolean);
-        if (old && old.hide !== 'Y') { same++; if (U.indexOf(up) < 0) { if (!U.length) U.push(fbpLegId_(old.file)); U.push(up); unhide.push({ o: old, w: { ups: U.join(',') }, same: 1 }); } return; } // 다른 업로드에도 든 줄 → 번호만 더함 (S809-5: 번호 없는 예전 줄은 「예전 업로드」 번호를 먼저 붙여 새 업로드를 지워도 남게 · 개수 제한 없음 (지울 때까지 보관))
+        if (old && old.hide !== 'Y') { same++; if (U.indexOf(up) < 0) { if (!U.length) U.push(fbpLegId_(old.file, old.uploadedAt)); U.push(up); unhide.push({ o: old, w: { ups: U.join(',') }, same: 1 }); } return; } // 다른 업로드에도 든 줄 → 번호만 더함 (S809-5: 번호 없는 예전 줄은 「예전 업로드」 번호를 먼저 붙여 새 업로드를 지워도 남게 · 개수 제한 없음 (지울 때까지 보관))
         const m = put(o.mh), d = put(o.dh);
         if (old) { unhide.push({ o: old, w: { hide: '', hidAt: '', m: m.f, mt: m.t, d: d.f, dt: d.t, drivers: o.drivers, file: file, uploadedAt: now, ups: up } }); old.hide = ''; old.ups = up; return; } // 지웠던 줄을 다시 올림
         const row = { key: o.key, date: o.date, shift: o.shift, camp: o.camp, code: o.code, route: o.route, mh: o.mh, dh: o.dh, m: m.f, mt: m.t, d: d.f, dt: d.t,
@@ -14849,9 +14849,9 @@ function adm_fbpList(token) {
     const all = fbpLive_(), from = fbpFrom_(), files = {}, routes = {};
     const UP = fbpUps_();
     all.forEach(function (o) {
-      const us = str_(o.ups).split(',').filter(Boolean); if (!us.length) us.push(fbpLegId_(o.file)); // (S809-5) 번호 없는 예전 줄도 목록에 (지울 수 있게 · 원래 파일마다)
+      const us = str_(o.ups).split(',').filter(Boolean); if (!us.length) us.push(fbpLegId_(o.file, o.uploadedAt)); // (S812-7) 같은 이름이라도 올린 시각(분)이 다르면 따로 // (S809-5) 번호 없는 예전 줄도 목록에 (지울 수 있게 · 원래 파일마다)
       us.forEach(function (u) { // (S809-3) 업로드마다
-        const m = UP[u] || (u.indexOf(FBP_LEGACY) === 0 ? { file: str_(o.file) + ' (예전에 올림)' } : {}), f = files[u] = files[u] || { up: u, file: m.file || o.file, n: 0, from: o.date, to: o.date, uploadedAt: m.at || o.uploadedAt, by: m.by || o.by };
+        const m = UP[u] || (u.indexOf(FBP_LEGACY) === 0 ? { file: (str_(o.file) || '이름 없는 파일') + ' (예전에 올림 ' + str_(o.uploadedAt).slice(0, 16) + ')' } : {}), f = files[u] = files[u] || { up: u, file: m.file || o.file, n: 0, from: o.date, to: o.date, uploadedAt: m.at || o.uploadedAt, by: m.by || o.by };
         f.n++; if (o.date < f.from) f.from = o.date; if (o.date > f.to) f.to = o.date;
       });
       if (o.date < from) return;
@@ -14877,8 +14877,8 @@ function adm_fbpSet(token, f) {
 }
 /** 업로드 기록 { 번호: { file, at, by } } (최근 60개) */
 const FBP_LEGACY = 'legacy'; // (S809-5) 업로드 번호가 생기기 전(S809 · S809-2)에 올린 줄 → (S812-6) 원래 파일 이름마다 따로 (legacy + 이름 지문)
-function fbpLegId_(file) { return FBP_LEGACY + fbpHash_(Utilities.newBlob(str_(file) || '?').getBytes()).replace(/[^A-Za-z0-9]/g, '').slice(0, 10); }
-function fbpUps_() { let o = {}; try { o = JSON.parse(str_(PropertiesService.getScriptProperties().getProperty('FBP_UPS')) || '{}') || {}; } catch (e) { o = {}; } return o; }
+function fbpLegId_(file, at) { return FBP_LEGACY + fbpHash_(Utilities.newBlob((str_(file) || '?') + '|' + str_(at).slice(0, 16)).getBytes()).replace(/[^A-Za-z0-9]/g, '').slice(0, 10); }
+function fbpUps_() { const v = PropertiesService.getScriptProperties().getProperty('FBP_UPS'); if (v === null || v === undefined) return {}; let o = null; try { o = JSON.parse(v); } catch (e) { o = null; } if (!o || typeof o !== 'object' || Array.isArray(o)) fail_('업로드 기록을 읽지 못했습니다. 관리자에게 알려 주세요.'); return o; } // (S812-7) 깨진 기록을 빈 것으로 덮어쓰지 않음
 function fbpUpPut_(up, m) {
   const o = fbpUps_(); if (o[up]) return;
   o[up] = m; const ks = Object.keys(o).sort(function (a, b) { return str_(o[b].at).localeCompare(str_(o[a].at)); });
@@ -14897,7 +14897,7 @@ function adm_fbpDel(token, up) {
     const lock = scriptLock_(); lock.waitLock(30000);
     let n = 0, hid = 0;
     try {
-      const now = nowText_(), mine = fbpAll_().filter(function (o) { return o.hide !== 'Y' && (str_(o.ups).split(',').indexOf(up) >= 0 || (up.indexOf(FBP_LEGACY) === 0 && !str_(o.ups) && fbpLegId_(o.file) === up)); }); // (S809-5) 「예전 업로드」 = 그 파일의 번호 없는 줄도
+      const now = nowText_(), mine = fbpAll_().filter(function (o) { return o.hide !== 'Y' && (str_(o.ups).split(',').indexOf(up) >= 0 || (up.indexOf(FBP_LEGACY) === 0 && !str_(o.ups) && fbpLegId_(o.file, o.uploadedAt) === up)); }); // (S809-5) 「예전 업로드」 = 그 파일의 번호 없는 줄도
       if (!mine.length) fail_('그 업로드의 사진이 없습니다. 새로고침해 주세요.');
       mine.forEach(function (o) {
         const U = str_(o.ups).split(',').filter(function (x) { return x && x !== up; });
@@ -14915,7 +14915,7 @@ function adm_fbpDel(token, up) {
 /** (S812-4) 지웠거나 이미 없으면 true · 저장소 오류면 false (부른 쪽은 기록을 지우지 않고 다음 정리 때 다시) */
 function fbpWipe_(id) {
   if (!id) return true;
-  let f = null; try { f = DriveApp.getFileById(String(id)); } catch (e) { return /찾을 수 없|not found|could not be found/i.test(String(e && e.message || e)); } // (S812-5) 없다고 분명할 때만 지운 것으로
+  let f = null; try { f = DriveApp.getFileById(String(id)); } catch (e) { return /파일을 찾을 수 없습니다|No item with the given ID could be found/i.test(String(e && e.message || e)); } // (S812-7) 포트(sbtest/gas.js getFileById) · 영문 Apps Script 의 「없음」 문구만 // (S812-5) 없다고 분명할 때만 지운 것으로
   try { if (typeof f.sbWipe === 'function') f.sbWipe(); else f.setTrashed(true); return true; } catch (e) { return false; }
 }
 const FBP_MAIL_KEEP_DAYS = 30; // (S813) 미회수 사진 보관 일수는 설정 › 저장 공간 (sbuKeepDays_ · 기본 3개월 = 92일 · 0 = 계속 보관)
@@ -14949,13 +14949,11 @@ function fbpSweep_() {
   const batch = todo.filter(function (o) { return !keep(o); }).slice(0, 30); if (!batch.length) return; // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
   const used = {}; all.forEach(function (o) { if (batch.indexOf(o) < 0) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 이번에 비울 줄이 아닌 모든 줄이 쓰는 사진은 남김
   // (S812-5) 2단계는 줄에서 사진 번호만 떼고 지울 목록에 올림 (저장소는 건드리지 않음) → 실제로 비우는 것은 다음 정리(3단계)
-  batch.forEach(function (o) {
-    [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { used[id] = 1; if (q2.indexOf(id) < 0) q2.push(id); } });
-    writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' });
-  });
-  fbpWipeQPut_(q2);
+  batch.forEach(function (o) { [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { used[id] = 1; if (q2.indexOf(id) < 0) q2.push(id); } }); });
+  fbpWipeQPut_(q2); // (S812-7) 지울 목록을 먼저 적고 → 줄에서 뗌 (중간에 멈춰도 번호를 잃지 않음 · 3단계는 쓰는 줄이 있으면 지우지 않음)
+  batch.forEach(function (o) { writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' }); });
 }
-function fbpRealDate_(s) { const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[ T])/.exec(s); if (!m) return false; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; } // (S812-5) 실제 달력 날짜만
+function fbpRealDate_(s) { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.exec(s); if (!m) return false; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; } // (S812-5) 실제 달력 날짜만
 const FBP_WIPEQ_MAX = 3000;
 function fbpWipeQ_() { const v = PropertiesService.getScriptProperties().getProperty('FBP_WIPEQ'); if (v === null || v === undefined) return []; const a = JSON.parse(v); if (!Array.isArray(a)) throw new Error('FBP_WIPEQ 형식'); return a; }
 function fbpWipeQPut_(a) { if (a.length > FBP_WIPEQ_MAX) throw new Error('지울 사진 목록이 너무 깁니다'); PropertiesService.getScriptProperties().setProperty('FBP_WIPEQ', JSON.stringify(a)); _props = null; } // (S812-6) 자르지 않음
@@ -15228,7 +15226,7 @@ function adm_fbpSurveyMark(token, id, on) {
     const o = docRows_().filter(function (x) { return x.id === str_(id); })[0];
     if (!o || o.typeId !== FBP_TYPE.id || !o.fbpKey) fail_('프레시백 소명을 찾을 수 없습니다.');
     if (on && o.status !== DOC_ST.OK) fail_('인정한 소명만 서베이 낸 것으로 표시할 수 있습니다.');
-    if (!on) { const fr = fbpAll_().filter(function (x) { return x.key === o.fbpKey; })[0]; if (fr && !(fr.m || fr.mt || fr.d || fr.dt)) fail_('보관 기간이 지나 사진을 지운 소명이라 취소할 수 없습니다.'); } // (S812-6) 사진을 뗀 뒤 다시 열어 두지 않게
+    if (!on) { const fr = fbpAll_().filter(function (x) { return x.key === o.fbpKey; })[0]; if (!fr || !(fr.m || fr.mt || fr.d || fr.dt)) fail_('보관 기간이 지나 사진을 지운 소명이라 취소할 수 없습니다.'); } // (S812-6) 사진을 뗀 뒤 다시 열어 두지 않게
     const v = on ? nowText_() + ' ' + str_(a.name) : '';
     writeFields_(SH.DREQ, o._row, { svAt: v, upAt: nowText_() });
     logAdmin_(a, '프레시백 소명', on ? '쿠팡 서베이 냄' : '쿠팡 서베이 냄 취소', o.name + ' · ' + o.reason);
