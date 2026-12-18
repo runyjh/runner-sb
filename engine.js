@@ -10412,7 +10412,7 @@ function adm_schIssueSave(token, o) {
       }
       issWriteRow_(sh, next);
       let pmNopay = null;
-      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep') pmNopay = pmIt.keep(a, next, trim.removed); // (S791-3) 새 등록이 겹쳐 지운 이슈가 건 미정도 // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
+      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep') pmNopay = pmIt.keep(a, next, trim.removed, !hit); // (S791-3) 새 등록이 겹쳐 지운 이슈가 건 미정도 // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
       delRows.sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
       // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
@@ -16170,11 +16170,12 @@ function issPmCheck_(o, drv, date, result, kind) {
       pmTouch_();
       return r;
     },
-    keep: function (a, iss, gone) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
+    keep: function (a, iss, gone, isNew) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
       const row = findRow_(SH.PJOB, 'id', j.id);
       if (!row) return null;
       const jj = readObj_(SH.PJOB, row), cur = pmNopayOf_(jj);
-      if (!cur || cur.st !== PM_NOPAY.WAIT || !cur.iss || (cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0)) return null;
+      if (!cur || cur.bad || cur.st !== PM_NOPAY.WAIT || !cur.iss || (cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0)) return null; // (S791-4) 깨진 값은 품앗이 일감 창에서만
+      if (isNew) { pmNopayWrite_(a, jj, row, 'wait', { iss: iss.id }); pmTouch_(); return null; } // (S791-4) 새 이슈가 겹쳐 지운 이슈의 「금액 미정」은 풀지 않고 새 이슈로 이어받음 (풀기는 고칠 때 · 일감 창에서)
       pmNopayWrite_(a, jj, row, 'clear');
       pmTouch_();
       return 'cleared';

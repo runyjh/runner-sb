@@ -132,7 +132,8 @@ const chg = call('adm_schIssueSave', [tok, { id: kid, driverId: D.C, date: '2026
 rep(!chg.ok, '35', '품앗이 이슈 고칠 때 기사 바꾸기 막힘 ' + (chg.msg || ''));
 const m5 = call('adm_schIssueSave', [tok, { id: kid, driverId: D.B, date: '2026-11-23', result: '노쇼', kind: '개인사정', reason: 'z7', pmJob: JID, pmNopay: 'mark' }]);
 const n5 = call('adm_schIssueSave', [tok, { driverId: D.B, date: '2026-11-23', result: '미입차', kind: '개인사정', reason: 'z8', pmJob: JID, pmNopay: 'keep' }]);
-rep(m5.ok && n5.ok && (n5.trimmed.removed || []).indexOf(kid) >= 0 && n5.pmNopay === 'cleared' && !jobSt().nopay, '36', '새 이슈(그대로 지급)가 겹쳐 지운 이슈가 건 미정도 풀림 ' + JSON.stringify([n5.pmNopay, n5.trimmed, jobSt().nopay]));
+rep(m5.ok && n5.ok && (n5.trimmed.removed || []).indexOf(kid) >= 0 && !n5.pmNopay && JSON.parse(jobSt().nopay).iss === n5.issue.id, '36', '새 이슈가 겹쳐 지운 이슈의 미정은 풀지 않고 새 이슈로 이어받음 ' + JSON.stringify([n5.pmNopay, n5.trimmed, jobSt().nopay]));
+call('adm_pmNopaySet', [tok, JID, { act: 'clear' }]);
 const u1 = npOf(JSON.stringify({ a: D.B, st: '이상함' }));
 rep(u1 && u1.st === '미정', '37', '모르는 상태 → 보류');
 // 마감한 달은 못 바꿈
