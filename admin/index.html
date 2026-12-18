@@ -20,9 +20,9 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1b64da">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e0090034","vat":1797569987962,"upd":"S813 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-dfb4b841","vat":1797570920200,"upd":"S824 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2665,6 +2665,7 @@
       </div></div>
       <div class="ng g-ops"><button type="button" class="ngh" aria-expanded="false"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="2.5" y="6" width="10" height="7.5" rx="1.2"/><path d="M12.5 8.5h3l2 2.5v2.5h-5"/><circle cx="6" cy="15" r="1.6"/><circle cx="14.5" cy="15" r="1.6"/></svg></i><span class="ngt">운영관리</span><i class="ngc" aria-hidden="true"></i></button><div class="ngb">
         <a data-view="route">노선</a>
+        <a data-view="rtplan">배송순서</a>
         <a data-view="memo">업무달력</a>
       </div></div>
       <div class="ng g-fin"><button type="button" class="ngh" aria-expanded="false"><i class="ngi" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4" y="2.5" width="12" height="15" rx="1.5"/><path d="M7 7h6M7 10h6M7 13h4"/></svg></i><span class="ngt">정산관리</span><i class="ngc" aria-hidden="true"></i></button><div class="ngb">
@@ -2857,6 +2858,57 @@
     </div>
     <div class="al-tabs" id="alTabs"></div>
     <div id="alBody"></div>
+   </section>
+   <!-- (S824) 배송 순서 짜기 — 네이버 지도 · 주소 → 좌표 → 가까운 순서 (참고용) -->
+   <section id="view-rtplan" class="hidden">
+    <div class="head">
+      <h2>배송순서</h2>
+      <div class="tools"><span class="sub" id="rpKey"></span></div>
+    </div>
+    <style>
+      .rp-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+      @media(max-width:900px){.rp-grid{grid-template-columns:minmax(0,1fr)}}
+      #rpMap{height:min(68vh,620px);border-radius:12px;background:var(--bg2,#f3f5f8);position:relative;overflow:hidden}
+      #rpMap svg{width:100%;height:100%;display:block}
+      .rp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+      .rp-list ol{list-style:none;margin:0;padding:0}
+      .rp-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#e5e8ec)}
+      .rp-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px}
+      .rp-hd{display:flex;justify-content:space-between;font-weight:800;padding:10px 0 4px;border-top:2px solid var(--text,#191f28)}
+      .rp-dot{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #e5484d;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%);cursor:grab}
+      #rzBar .btn[aria-pressed="true"]{background:var(--text,#191f28);color:#fff}
+      .rp-pin.sm{min-width:20px;height:20px;padding:0 4px;font-size:10px;border-width:1.5px}
+      .rp-pin{display:grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;color:#fff;font:800 12px/1 sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%)}
+      #rpIn{width:100%;min-height:170px;font-size:15px;line-height:1.5}
+    </style>
+    <div class="rp-grid">
+      <div>
+        <div class="rp-bar">
+          <select id="rpWho"><option value="1">1명이 다 돌기</option><option value="2">2명이 나눠 돌기</option></select>
+          <button class="btn" id="rpGo">주소 찾고 순서 짜기</button>
+          <span class="sub" id="rpSum"></span>
+        </div>
+        <div class="rp-bar" id="rzBar">
+          <select id="rzSel" aria-label="구역"><option value="">구역 선택</option></select>
+          <button class="btn ghost" id="rzDraw" aria-pressed="false">구역 그리기</button>
+          <button class="btn ghost" id="rzStart" aria-pressed="false">출발지 찍기</button>
+          <button class="btn" id="rzGo">구역 노선 짜기</button>
+          <button class="btn ghost" id="rzSave">저장</button>
+          <button class="btn ghost" id="rzDel">삭제</button>
+          <button class="btn ghost" id="rzClear">지우기</button>
+        </div>
+        <div class="sub" id="rzHint" aria-live="polite" style="min-height:1.4em;font-weight:700;color:var(--primary,#1b64da)"></div>
+        <div id="rpMap"></div>
+        <p class="sub" style="margin:6px 0 0">구역 노선은 네이버 길찾기(자동차)로 그려요. 주소로 짠 순서는 직선거리 참고용이에요.</p>
+      </div>
+      <div class="rp-list">
+        <label class="sub" for="rpIn">한 줄에 하나씩: <b>첫 줄은 출발 주소</b>, 그다음은 배송지 「이름 | 주소」 또는 주소만 (최대 80곳)</label>
+        <textarea id="rpIn" spellcheck="false" placeholder="서울 양천구 목동동로 130 (출발)&#10;701동 | 서울 양천구 목동서로 280&#10;702동 | 서울 양천구 목동서로 280"></textarea>
+        <div id="rpErr" class="sub" style="color:var(--danger);min-height:1.4em"></div>
+        <div id="rpOut"></div>
+        <button class="btn ghost" id="rpCopy" style="margin-top:8px">순서 글로 복사</button>
+      </div>
+    </div>
    </section>
    <section id="view-cafead" class="hidden">
     <div class="head">
@@ -3403,6 +3455,7 @@
     </div>
     <div class="mm-card"><p>운영관리</p>
       <button type="button" data-mmv="route">노선</button>
+      <button type="button" data-mmv="rtplan">배송순서</button>
       <button type="button" data-mmv="memo">업무달력</button>
     </div>
     <div class="mm-card"><p>정산관리</p>
@@ -6300,6 +6353,7 @@
     $('#view-applog').classList.toggle('hidden', v !== 'applog');
     if (v === 'applog') loadAppLog();
     $('#view-cafead').classList.toggle('hidden', v !== 'cafead'); // (S621)
+    $('#view-rtplan').classList.toggle('hidden', v !== 'rtplan'); if (v === 'rtplan') rpOpen(); // (S824)
     if (v === 'cafead') loadCafeAd();
     if (v === 'insrep') { if (IY.mode === 'year') loadInsYear(); else loadInsRep(); }
     if (v === 'board') loadBoardAdm();
@@ -11722,6 +11776,341 @@
     $('#ncLog').innerHTML = L.length ? '<table class="nc-t"><tbody>' + L.map((x) => '<tr><td>' + esc(String(x.at || '').slice(5, 16)) + '</td><td>' + (x.ok ? '✅' : '❌') + '</td><td>' + esc(x.adName || x.subject || '') + (x.test ? ' <small>(테스트)</small>' : '') + (x.board ? ' <small>· ' + esc(x.board) + '</small>' : '') + (x.why ? ' <small>· ' + esc(x.why) + '</small>' : '') + '</td><td>' + (x.ok && x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">글 보기</a>' : '<span style="color:var(--danger)">' + esc(x.err || '') + '</span>') + '</td><td style="width:1%;white-space:nowrap">' + (x.k ? '<button type="button" class="btn ghost sm" data-nclk="' + esc(x.k) + '" title="이 기록 지우기">지우기</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '아직 없습니다.';
     $('#ncLogAll').classList.toggle('hidden', !L.length); // (S736)
   }
+  // ───── (S824) 배송순서: 주소 → 네이버 좌표 → 가까운 순서 (참고용) ─────
+  const RPL = { cfg: null, groups: [], map: null, objs: [], mapTry: false };
+  const RPL_COL = ['#1b64da', '#e5484d'];
+  function rpOpen() {
+    try { const t = localStorage.getItem('runner.rpIn'); if (t && !$('#rpIn').value) $('#rpIn').value = t; } catch (e) { /* 없어도 됨 */ }
+    if (!$('#rzSel').options || $('#rzSel').options.length < 2) rzSelFill('');
+    if (RPL.cfg) return;
+    call('adm_rtConfig', store.get()).then((r) => {
+      if (!r || !r.ok) return;
+      RPL.cfg = r;
+      $('#rpKey').textContent = r.geo ? '네이버 지도 연결됨' : '네이버 지도 열쇠 없음 (RUNNER_NMAP_ID · RUNNER_NMAP_SECRET)';
+      if (r.mapId) rpLoadMap(r.mapId);
+      rzMap();
+      call('adm_rtZones', store.get()).then((z) => { if (z && z.ok) { RPL.zones = z.zones; rzSelFill($('#rzSel').value); } }).catch(() => {});
+    }).catch(() => {});
+  }
+  function rpLoadMap(id) {
+    if (RPL.mapTry) return; RPL.mapTry = true;
+    if (window.naver && window.naver.maps) return;
+    const sc = document.createElement('script');
+    sc.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' + encodeURIComponent(id);
+    sc.onload = () => { rzMap(); if (RPL.z.poly.length) { rzOver(); rzFitView(); } if (RPL.groups.length) rpDraw(); };
+    sc.onerror = () => { $('#rpKey').textContent = '네이버 지도를 불러오지 못해 간단한 그림으로 보여 줍니다'; };
+    document.head.appendChild(sc);
+  }
+  const rpD = (p, q) => { const k = 111320 * Math.cos(((p.lat + q.lat) / 2) * Math.PI / 180); return Math.hypot((p.lng - q.lng) * k, (p.lat - q.lat) * 110540); };
+  const rpLen = (r) => r.reduce((t, p, i) => t + (i ? rpD(r[i - 1], p) : 0), 0);
+  const rpKm = (m) => m >= 1000 ? (m / 1000).toFixed(2) + 'km' : Math.round(m) + 'm';
+  function rpSolve(start, stops) {
+    const left = stops.slice(), r = [start];
+    while (left.length) { const cur = r[r.length - 1]; let bi = 0; left.forEach((p, i) => { if (rpD(cur, p) < rpD(cur, left[bi])) bi = i; }); r.push(left.splice(bi, 1)[0]); }
+    let better = true, guard = 0;
+    while (better && guard++ < 200) {
+      better = false;
+      for (let i = 1; i < r.length - 1; i++) for (let k = i + 1; k < r.length; k++) {
+        const a = r[i - 1], b = r[i], c = r[k], e = r[k + 1];
+        if (rpD(a, c) + (e ? rpD(b, e) : 0) < rpD(a, b) + (e ? rpD(c, e) : 0) - 0.01) { r.splice(i, k - i + 1, ...r.slice(i, k + 1).reverse()); better = true; }
+      }
+    }
+    return r;
+  }
+  function rpSplit(start, stops, n) {
+    if (n < 2 || stops.length < 2) return [stops];
+    const ang = (p) => Math.atan2(p.lat - start.lat, p.lng - start.lng), s = stops.slice().sort((p, q) => ang(p) - ang(q));
+    // 각도 순으로 세운 뒤 · 가장 넓게 벌어진 틈에서 시작해 반으로 자름 (둘이 같은 방향을 나눠 갖지 않게)
+    let gap = -1, at = 0; s.forEach((p, i) => { const q = s[(i + 1) % s.length], g = (ang(q) - ang(p) + 2 * Math.PI) % (2 * Math.PI); if (g > gap) { gap = g; at = (i + 1) % s.length; } });
+    const t = s.slice(at).concat(s.slice(0, at)), h = Math.ceil(t.length / 2);
+    return [t.slice(0, h), t.slice(h)];
+  }
+  function rpParse() {
+    const L = $('#rpIn').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (L.length < 2) throw new Error('첫 줄에 출발 주소, 그다음 줄부터 배송지를 넣어 주세요.');
+    if (L.length > 81) throw new Error('배송지는 80곳까지 넣을 수 있어요.');
+    return L.map((x, i) => { const m = x.split('|'); const name = m.length > 1 ? m[0].trim() : (i ? x : '출발'), addr = (m.length > 1 ? m.slice(1).join('|') : x).trim(); return { name: name || addr, addr }; });
+  }
+  function rpRun() {
+    $('#rpErr').textContent = '';
+    let L; try { L = rpParse(); } catch (e) { $('#rpErr').textContent = e.message; return; }
+    try { localStorage.setItem('runner.rpIn', $('#rpIn').value); } catch (e) { /* 없어도 됨 */ }
+    const btn = $('#rpGo'); btn.disabled = true; $('#rpSum').textContent = '주소 찾는 중…';
+    const qs = [...new Set(L.map((x) => x.addr))];
+    call('adm_rtGeocode', store.get(), qs).then((r) => {
+      btn.disabled = false;
+      if (!r || !r.ok) { $('#rpSum').textContent = ''; $('#rpErr').textContent = r ? r.msg : '주소를 찾지 못했습니다.'; return; }
+      const hit = {}; r.rows.forEach((x) => { hit[x.q] = x; });
+      const pts = [], bad = [];
+      L.forEach((x, i) => { const h = hit[x.addr.replace(/\s+/g, ' ').trim().slice(0, 120)]; if (h && h.ok) pts.push({ name: x.name, addr: x.addr, lat: h.lat, lng: h.lng, start: !i }); else bad.push((i ? '' : '[출발] ') + x.name + (h && h.err ? ' — ' + h.err : '')); });
+      if (bad.length) $('#rpErr').textContent = '못 찾은 주소 ' + bad.length + '곳: ' + bad.slice(0, 5).join(' · ') + (bad.length > 5 ? ' …' : '');
+      if (!pts.length || !pts[0].start) { $('#rpSum').textContent = ''; if (!bad.length) $('#rpErr').textContent = '출발 주소를 찾지 못했어요.'; return; }
+      if (pts.length < 2) { $('#rpSum').textContent = ''; return; }
+      const start = pts[0], stops = pts.slice(1), n = +$('#rpWho').value;
+      RPL.groups = rpSplit(start, stops, n).map((g) => rpSolve(start, g));
+      const tot = RPL.groups.reduce((t, g) => t + rpLen(g), 0);
+      const base = rpSplit(start, stops, n).map((g) => [start].concat(g.slice().sort((p, q) => p.name.localeCompare(q.name, 'ko', { numeric: true })))).reduce((t, g) => t + rpLen(g), 0);
+      $('#rpSum').textContent = '이동 ' + rpKm(tot) + (base > tot ? ' · 이름 순서보다 ' + Math.round((1 - tot / base) * 100) + '% 짧음' : '');
+      rpList(); rpDraw();
+    }).catch(() => { btn.disabled = false; $('#rpSum').textContent = ''; });
+  }
+  function rpList() {
+    $('#rpOut').innerHTML = RPL.groups.map((g, gi) => {
+      let acc = 0;
+      return '<div class="rp-hd">' + (RPL.groups.length > 1 ? '기사 ' + (gi + 1) : '순서') + '<span class="sub" style="font-weight:500">' + (g.length - 1) + '곳 · ' + rpKm(rpLen(g)) + '</span></div><ol>' +
+        g.slice(1).map((p, i) => { acc += rpD(g[i], p); return '<li><span class="rp-n" style="background:' + RPL_COL[gi] + '">' + (i + 1) + '</span><span>' + esc(p.name) + (p.name !== p.addr ? '<br><small class="sub">' + esc(p.addr) + '</small>' : '') + '</span><small class="sub">' + rpKm(acc) + '</small></li>'; }).join('') + '</ol>';
+    }).join('');
+  }
+  function rpDraw() {
+    const box = $('#rpMap'), all = RPL.groups.flat();
+    if (!all.length) return;
+    const nm = window.naver && window.naver.maps;
+    if (nm) {
+      if (!RPL.map) { box.innerHTML = ''; RPL.map = new nm.Map(box, { zoom: 16, center: new nm.LatLng(all[0].lat, all[0].lng) }); }
+      RPL.objs.forEach((o) => o.setMap(null)); RPL.objs = [];
+      const bounds = new nm.LatLngBounds(new nm.LatLng(all[0].lat, all[0].lng), new nm.LatLng(all[0].lat, all[0].lng));
+      RPL.groups.forEach((g, gi) => {
+        RPL.objs.push(new nm.Polyline({ map: RPL.map, path: g.map((p) => new nm.LatLng(p.lat, p.lng)), strokeColor: RPL_COL[gi], strokeWeight: 5, strokeOpacity: 0.85 }));
+        g.forEach((p, i) => {
+          const ll = new nm.LatLng(p.lat, p.lng); bounds.extend(ll);
+          if (!i && gi) return;
+          RPL.objs.push(new nm.Marker({ map: RPL.map, position: ll, title: p.name, icon: { content: '<div class="rp-pin" style="background:' + (i ? RPL_COL[gi] : '#191f28') + '">' + (i ? i : '출') + '</div>', anchor: new nm.Point(0, 0) } }));
+        });
+      });
+      RPL.map.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
+      return;
+    }
+    // 지도를 못 불러오면 간단한 그림 (위경도 → 평면)
+    const W = 800, H = 560, P = 40, lat0 = all[0].lat, k = Math.cos(lat0 * Math.PI / 180);
+    const xs = all.map((p) => p.lng * k), ys = all.map((p) => p.lat), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * P) / Math.max(x1 - x0, 1e-9), (H - 2 * P) / Math.max(y1 - y0, 1e-9));
+    const X = (p) => P + (p.lng * k - x0) * sc, Y = (p) => H - P - (p.lat - y0) * sc;
+    let h = '';
+    RPL.groups.forEach((g, gi) => { h += '<polyline points="' + g.map((p) => X(p).toFixed(1) + ',' + Y(p).toFixed(1)).join(' ') + '" fill="none" stroke="' + RPL_COL[gi] + '" stroke-width="4" stroke-linejoin="round" opacity=".85"/>'; });
+    RPL.groups.forEach((g, gi) => g.forEach((p, i) => { if (!i && gi) return; h += '<circle cx="' + X(p) + '" cy="' + Y(p) + '" r="11" fill="' + (i ? RPL_COL[gi] : '#191f28') + '" stroke="#fff" stroke-width="2"/><text x="' + X(p) + '" y="' + (Y(p) + 4) + '" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">' + (i ? i : '출') + '</text>'; }));
+    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="배송 순서 그림">' + h + '</svg>';
+  }
+
+  // ───── (S824) 구역으로 짜기: 구역(지도에 그리거나 그림에서 읽음) → 구역 안 골목 → 순서 → 네이버 길찾기로 실제 노선 ─────
+  const RZ = {
+    d(p, q) { const k = 111320 * Math.cos(((p.lat + q.lat) / 2) * Math.PI / 180); return Math.hypot((p.lng - q.lng) * k, (p.lat - q.lat) * 110540); },
+    inPoly(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lng < (b.lng - a.lng) * (p.lat - a.lat) / (b.lat - a.lat) + a.lng) c = !c; } return c; },
+    // 구역 선까지 거리(m)
+    edgeDist(p, poly) {
+      const k = 111320 * Math.cos(p.lat * Math.PI / 180); let best = Infinity;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const ax = (poly[j].lng - p.lng) * k, ay = (poly[j].lat - p.lat) * 110540, bx = (poly[i].lng - p.lng) * k, by = (poly[i].lat - p.lat) * 110540, vx = bx - ax, vy = by - ay;
+        const t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / (vx * vx + vy * vy || 1))); best = Math.min(best, Math.hypot(ax + vx * t, ay + vy * t));
+      }
+      return best;
+    },
+    // 찻길 목록 → 그래프 (구역 안 길은 step m 마다 잘게 · 일방통행은 한쪽으로만) · pad = 구역 선 위의 길도 포함하는 여유(m)
+    graph(ways, poly, step, pad) {
+      const N = [], adj = [], zin = [], ix = new Map();
+      const node = (lat, lng) => { const key = lat.toFixed(6) + ',' + lng.toFixed(6); let i = ix.get(key); if (i === undefined) { i = N.length; ix.set(key, i); N.push({ lat, lng }); adj.push([]); zin.push(false); } return i; };
+      const inside = (p) => RZ.inPoly(p, poly) || RZ.edgeDist(p, poly) <= pad;
+      ways.forEach((w) => {
+        for (let i = 1; i < w.g.length; i++) {
+          const a = { lat: w.g[i - 1][0], lng: w.g[i - 1][1] }, b = { lat: w.g[i][0], lng: w.g[i][1] }, L = RZ.d(a, b);
+          if (!(L > 0)) continue;
+          const n = Math.max(1, Math.ceil(L / step)), at = (t) => ({ lat: a.lat + (b.lat - a.lat) * t / n, lng: a.lng + (b.lng - a.lng) * t / n });
+          let prev = node(a.lat, a.lng);
+          for (let t = 1; t <= n; t++) {
+            const q = at(t), cur = t === n ? node(b.lat, b.lng) : node(q.lat, q.lng);
+            if (cur !== prev) { const m = RZ.d(N[prev], N[cur]); if (w.o >= 0) adj[prev].push([cur, m]); if (w.o <= 0) adj[cur].push([prev, m]); if (inside(at(t - 0.5))) { zin[prev] = true; zin[cur] = true; } }
+            prev = cur;
+          }
+        }
+      });
+      return { N, adj, zin };
+    },
+    // 구역 안 길 위에 gap m 마다 정차 자리
+    stops(G, gap) {
+      const sel = [];
+      G.N.forEach((p, i) => { if (G.zin[i] && sel.every((j) => RZ.d(p, G.N[j]) >= gap)) sel.push(i); });
+      return sel;
+    },
+    dij(G, s) {
+      const D = new Float64Array(G.N.length).fill(Infinity), H = [[0, s]]; D[s] = 0;
+      const up = (i) => { while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } };
+      const down = (i) => { for (;;) { let m = i; const l = 2 * i + 1, r = l + 1; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[m], H[i]] = [H[i], H[m]]; i = m; } };
+      while (H.length) {
+        const top = H[0], last = H.pop(); if (H.length) { H[0] = last; down(0); }
+        if (top[0] > D[top[1]]) continue;
+        G.adj[top[1]].forEach(([v, w]) => { const nd = top[0] + w; if (nd < D[v]) { D[v] = nd; H.push([nd, v]); up(H.length - 1); } });
+      }
+      return D;
+    },
+    nearest(G, p) { let b = -1, bd = Infinity; G.N.forEach((q, i) => { if (!G.adj[i].length) return; const m = RZ.d(p, q); if (m < bd) { bd = m; b = i; } }); return b; },
+    // 출발 노드에서 시작해 정차 자리를 모두 도는 순서 (길 따라 거리 · 일방통행 반영) → { order: [노드…], drop: 못 가는 곳 수, m: 어림 거리 }
+    order(G, s, stops) {
+      const ids = [s].concat(stops.filter((x) => x !== s)), M = ids.map((a) => { const D = RZ.dij(G, a); return ids.map((b) => D[b]); });
+      const left = []; let drop = 0;
+      for (let i = 1; i < ids.length; i++) { if (isFinite(M[0][i])) left.push(i); else drop++; }
+      const r = [0];
+      while (left.length) { const cur = r[r.length - 1]; let bi = -1; left.forEach((x, i) => { if (isFinite(M[cur][x]) && (bi < 0 || M[cur][x] < M[cur][left[bi]])) bi = i; }); if (bi < 0) { drop += left.length; break; } r.push(left.splice(bi, 1)[0]); }
+      let better = true, guard = 0;
+      while (better && guard++ < 60) {
+        better = false;
+        for (let i = 1; i < r.length - 1; i++) {
+          let fwd = 0, rev = 0;
+          for (let k = i + 1; k < r.length; k++) {
+            fwd += M[r[k - 1]][r[k]]; rev += M[r[k]][r[k - 1]];
+            const a = r[i - 1], e = r[k + 1], before = M[a][r[i]] + fwd + (e === undefined ? 0 : M[r[k]][e]), after = M[a][r[k]] + rev + (e === undefined ? 0 : M[r[i]][e]);
+            if (after < before - 0.5) { const seg = r.slice(i, k + 1).reverse(); r.splice(i, seg.length, ...seg); better = true; break; }
+          }
+        }
+        // 한 곳씩 더 나은 자리로 옮겨 보기
+        for (let i = 1; i < r.length; i++) {
+          const x = r[i], a = r[i - 1], e = r[i + 1], cut = M[a][x] + (e === undefined ? 0 : M[x][e] - M[a][e]);
+          let bj = -1, bg = 0.5;
+          for (let j = 0; j < r.length; j++) { if (j === i || j === i - 1) continue; const u = r[j], v = r[j + 1], add = M[u][x] + (v === undefined ? 0 : M[x][v] - M[u][v]); if (cut - add > bg) { bg = cut - add; bj = j; } }
+          if (bj >= 0) { r.splice(i, 1); r.splice(bj < i ? bj + 1 : bj, 0, x); better = true; }
+        }
+      }
+      let m = 0; for (let i = 1; i < r.length; i++) m += M[r[i - 1]][r[i]];
+      return { order: r.slice(1).map((x) => ids[x]), drop, m };
+    },
+    // 지도 그림의 점(px) → 위경도: 그림 속 건물 주소(marks: {x, y, lat, lng})로 자리 · 축척을 맞춤 (네이버 지도 확대 단계 축척에 가까우면 그 값으로)
+    fit(marks, pts) {
+      const lat0 = marks[0].lat, k = 111320 * Math.cos(lat0 * Math.PI / 180), base = 156543.03392 * Math.cos(lat0 * Math.PI / 180) / Math.pow(2, 17);
+      let mpp = base / 1.25;
+      if (marks.length > 1) {
+        let sm = 0, sp = 0; for (let i = 1; i < marks.length; i++) { sm += RZ.d(marks[0], marks[i]); sp += Math.hypot(marks[i].x - marks[0].x, marks[i].y - marks[0].y); }
+        const est = sm / (sp || 1); let best = est, gap = 0.1;
+        [-2, -1, 0, 1, 2].forEach((z) => [1, 1.25, 1.5, 2].forEach((dpr) => { const c = base * Math.pow(2, z) / dpr, g = Math.abs(c - est) / est; if (g < gap) { gap = g; best = c; } }));
+        mpp = best;
+      }
+      let E = 0, Nn = 0; marks.forEach((m) => { E += m.lng * k - mpp * m.x; Nn += m.lat * 110540 + mpp * m.y; }); E /= marks.length; Nn /= marks.length;
+      return { mpp, pts: pts.map(([x, y]) => ({ lat: (Nn - mpp * y) / 110540, lng: (E + mpp * x) / k })) };
+    }
+  };
+  // 대표가 준 지도 그림(빨간 선)에서 읽은 구역 — 그림 위 자리(px) · 그림 속 건물 2곳의 주소로 지도에 맞춤
+  const RZ_IMG = [{ name: '(그림) 개포4동 519AB', poly: [[225, 175], [548, 100], [1000, 655], [805, 800], [1035, 1085], [1490, 703], [1540, 778], [995, 1215], [295, 370]], marks: [{ q: '서울 강남구 개포로24길 33', x: 852, y: 348 }, { q: '서울 강남구 논현로12길 3-4', x: 699, y: 746 }] }];
+  Object.assign(RPL, { z: { poly: [], start: null, name: '' }, zmode: null, zobjs: [], zroute: [], zones: [], roads: {}, busy: false });
+  const rzHint = (t) => { $('#rzHint').textContent = t || ''; };
+  const rzLL = (p) => new naver.maps.LatLng(p.lat, p.lng);
+  function rzMap() {
+    const nm = window.naver && window.naver.maps;
+    if (!nm) return null;
+    if (!RPL.map) { $('#rpMap').innerHTML = ''; RPL.map = new nm.Map($('#rpMap'), { zoom: 12, center: new nm.LatLng(37.5665, 126.978), zoomControl: true }); }
+    if (!RPL.zev) {
+      RPL.zev = true;
+      nm.Event.addListener(RPL.map, 'click', (e) => {
+        const c = e.coord || e.latlng; if (!c || !RPL.zmode) return;
+        const p = { lat: typeof c.lat === 'function' ? c.lat() : c.y, lng: typeof c.lng === 'function' ? c.lng() : c.x };
+        if (RPL.zmode === 'draw') { RPL.z.poly.push(p); rzOver(); rzHint('모서리 ' + RPL.z.poly.length + '개. 다 찍었으면 [구역 그리기]를 다시 누르세요.'); }
+        else if (RPL.zmode === 'start') { RPL.z.start = p; rzMode('start'); rzOver(); }
+      });
+    }
+    return nm;
+  }
+  function rzMode(m) {
+    RPL.zmode = RPL.zmode === m ? null : m;
+    $('#rzDraw').setAttribute('aria-pressed', RPL.zmode === 'draw'); $('#rzStart').setAttribute('aria-pressed', RPL.zmode === 'start');
+    rzHint(RPL.zmode === 'draw' ? '지도에서 구역 모서리를 차례로 누르세요. 찍은 점을 누르면 지워져요.' : RPL.zmode === 'start' ? '지도에서 출발할 자리를 누르세요.' : '');
+  }
+  // 구역 선 · 모서리 점(끌어서 옮김) · 출발 표시
+  function rzOver() {
+    const nm = rzMap(); if (!nm) return;
+    RPL.zobjs.forEach((o) => o.setMap(null)); RPL.zobjs = [];
+    const P = RPL.z.poly;
+    if (P.length >= 3) RPL.zobjs.push(new nm.Polygon({ map: RPL.map, paths: [P.map(rzLL)], strokeColor: '#e5484d', strokeWeight: 4, strokeOpacity: 0.9, fillColor: '#e5484d', fillOpacity: 0.06, clickable: false }));
+    else if (P.length === 2) RPL.zobjs.push(new nm.Polyline({ map: RPL.map, path: P.map(rzLL), strokeColor: '#e5484d', strokeWeight: 4 }));
+    P.forEach((p, i) => {
+      const mk = new nm.Marker({ map: RPL.map, position: rzLL(p), draggable: true, title: '모서리 ' + (i + 1), icon: { content: '<div class="rp-dot"></div>', anchor: new nm.Point(0, 0) } });
+      nm.Event.addListener(mk, 'dragend', () => { const c = mk.getPosition(); P[i] = { lat: c.lat(), lng: c.lng() }; rzOver(); });
+      nm.Event.addListener(mk, 'click', () => { if (RPL.zmode === 'draw') { P.splice(i, 1); rzOver(); } });
+      RPL.zobjs.push(mk);
+    });
+    if (RPL.z.start) RPL.zobjs.push(new nm.Marker({ map: RPL.map, position: rzLL(RPL.z.start), title: '출발', icon: { content: '<div class="rp-pin" style="background:#191f28">출</div>', anchor: new nm.Point(0, 0) } }));
+  }
+  function rzFitView() {
+    const nm = rzMap(), P = RPL.z.poly; if (!nm || !P.length) return;
+    const b = new nm.LatLngBounds(rzLL(P[0]), rzLL(P[0])); P.forEach((p) => b.extend(rzLL(p))); RPL.map.fitBounds(b, { top: 30, right: 30, bottom: 30, left: 30 });
+  }
+  function rzClearRoute() { RPL.zroute.forEach((o) => o.setMap(null)); RPL.zroute = []; }
+  function rzSelFill(keep) {
+    $('#rzSel').innerHTML = '<option value="">구역 선택</option>' + RPL.zones.map((z) => '<option value="z:' + esc(z.name) + '">' + esc(z.name) + '</option>').join('') + RZ_IMG.map((z, i) => '<option value="i:' + i + '">' + esc(z.name) + '</option>').join('');
+    if (keep) $('#rzSel').value = keep;
+  }
+  function rzPick() {
+    const v = $('#rzSel').value; if (!v) return;
+    rzClearRoute(); if (RPL.zmode) rzMode(RPL.zmode);
+    if (v[0] === 'z') {
+      const z = RPL.zones.find((x) => 'z:' + x.name === v); if (!z) return;
+      RPL.z = { poly: z.poly.map((p) => ({ lat: p[0], lng: p[1] })), start: z.start ? { lat: z.start[0], lng: z.start[1] } : null, name: z.name };
+      rzOver(); rzFitView(); rzHint(''); return;
+    }
+    const im = RZ_IMG[+v.slice(2)]; rzHint('그림 속 건물 주소로 자리를 맞추는 중…');
+    call('adm_rtGeocode', store.get(), im.marks.map((m) => m.q)).then((r) => {
+      const hit = {}; ((r && r.rows) || []).forEach((x) => { if (x.ok) hit[x.q] = x; });
+      const marks = im.marks.filter((m) => hit[m.q]).map((m) => ({ x: m.x, y: m.y, lat: hit[m.q].lat, lng: hit[m.q].lng }));
+      if (!marks.length) { rzHint((r && r.msg) || '그림 속 건물 주소를 찾지 못했어요. [구역 그리기]로 직접 그려 주세요.'); return; }
+      RPL.z = { poly: RZ.fit(marks, im.poly).pts, start: null, name: im.name.replace(/^\(그림\)\s*/, '') };
+      rzOver(); rzFitView(); rzHint('그림에서 읽은 구역이에요. 어긋난 모서리는 끌어서 맞추고 [저장]하세요.');
+    }).catch(() => rzHint('주소를 찾지 못했어요.'));
+  }
+  const rzMin = (s) => s >= 3600 ? Math.floor(s / 3600) + '시간 ' + Math.round((s % 3600) / 60) + '분' : Math.max(1, Math.round(s / 60)) + '분';
+  async function rzRun() {
+    const nm = rzMap(), Z = RPL.z;
+    if (!nm) return rzHint('네이버 지도를 불러오지 못했어요.');
+    if (Z.poly.length < 3) return rzHint('먼저 구역을 고르거나 [구역 그리기]로 그려 주세요.');
+    if (RPL.busy) return;
+    RPL.busy = true; $('#rzGo').disabled = true; rzClearRoute(); if (RPL.zmode) rzMode(RPL.zmode);
+    try {
+      const lats = Z.poly.map((p) => p.lat), lngs = Z.poly.map((p) => p.lng), pad = 0.0015;
+      const box = [Math.min(...lats) - pad, Math.min(...lngs) - pad, Math.max(...lats) + pad, Math.max(...lngs) + pad].map((x) => Math.round(x * 1e4) / 1e4), bk = box.join(',');
+      if (!RPL.roads[bk]) { rzHint('구역 안 골목을 찾는 중…'); const r = await call('adm_rtRoads', store.get(), box); if (!r || !r.ok) throw new Error((r && r.msg) || '골목 목록을 받지 못했습니다.'); RPL.roads[bk] = r.ways; }
+      const G = RZ.graph(RPL.roads[bk], Z.poly, 10, 12);
+      let gap = 30, st = RZ.stops(G, gap); while (st.length > 240) { gap = Math.round(gap * 1.25); st = RZ.stops(G, gap); }
+      if (!st.length) throw new Error('구역 안에서 찻길을 찾지 못했어요. 구역을 다시 확인해 주세요.');
+      const start = Z.start || Z.poly[0], sN = RZ.nearest(G, start), od = RZ.order(G, sN, st);
+      if (!od.order.length) throw new Error('출발지에서 갈 수 있는 길이 없어요. 출발지를 길 가까이에 찍어 주세요.');
+      const pts = [start].concat(od.order.map((i) => G.N[i])), path = []; let dist = 0, dur = 0, miss = 0, err = '';
+      const nCall = Math.ceil((pts.length - 1) / 16);
+      for (let i = 0, c = 1; i < pts.length - 1; i += 16, c++) {
+        const ch = pts.slice(i, i + 17); rzHint('네이버 길찾기 ' + c + ' / ' + nCall + '…');
+        let r = null; if (!err) { try { r = await call('adm_rtDrive', store.get(), ch.map((p) => [p.lat, p.lng])); } catch (e) { r = null; } if (!r || !r.ok) err = (r && r.msg) || '네이버 길찾기에 실패했습니다.'; }
+        if (r && r.ok && !r.none) { r.path.forEach((q) => path.push({ lat: q[0], lng: q[1] })); dist += r.dist; dur += r.dur; }
+        else { miss++; ch.forEach((p) => path.push(p)); for (let t = 1; t < ch.length; t++) dist += RZ.d(ch[t - 1], ch[t]); }
+      }
+      RPL.zroute.push(new nm.Polyline({ map: RPL.map, path: path.map(rzLL), strokeColor: RPL_COL[0], strokeWeight: 5, strokeOpacity: 0.8, strokeLineJoin: 'round' }));
+      od.order.forEach((i, n) => RPL.zroute.push(new nm.Marker({ map: RPL.map, position: rzLL(G.N[i]), title: (n + 1) + '번', icon: { content: '<div class="rp-pin sm" style="background:' + RPL_COL[0] + '">' + (n + 1) + '</div>', anchor: new nm.Point(0, 0) } })));
+      if (!Z.start) { Z.start = start; } rzOver();
+      RPL.zres = { n: od.order.length, dist, dur, miss, drop: od.drop, gap };
+      $('#rpOut').innerHTML = '<div class="rp-hd">구역 노선<span class="sub" style="font-weight:500">정차 ' + od.order.length + '곳 · ' + rpKm(dist) + (dur ? ' · 운전 약 ' + rzMin(dur) : '') + '</span></div><p class="sub">지도의 번호 순서대로 돌면 돼요. 번호는 구역 안 길을 약 ' + gap + 'm마다 끊은 정차 자리예요. 운전 시간에는 배송하는 시간이 들어 있지 않아요.' + (od.drop ? ' 차로 갈 수 없어 뺀 자리 ' + od.drop + '곳.' : '') + '</p>';
+      rzHint(err ? err + ' — 순서만 직선으로 이었어요.' : miss ? '길찾기가 안 된 구간 ' + miss + '곳은 직선으로 이었어요.' : '');
+    } catch (e) { rzHint(e.message || '노선을 짜지 못했습니다.'); }
+    RPL.busy = false; $('#rzGo').disabled = false;
+  }
+  $('#rzDraw').addEventListener('click', () => { if (!rzMap()) return rzHint('네이버 지도를 불러오지 못했어요.'); rzMode('draw'); });
+  $('#rzStart').addEventListener('click', () => { if (!rzMap()) return rzHint('네이버 지도를 불러오지 못했어요.'); rzMode('start'); });
+  $('#rzGo').addEventListener('click', rzRun);
+  $('#rzSel').addEventListener('change', rzPick);
+  $('#rzClear').addEventListener('click', () => { rzClearRoute(); RPL.z = { poly: [], start: null, name: '' }; $('#rzSel').value = ''; if (RPL.zmode) rzMode(RPL.zmode); rzOver(); rzHint(''); });
+  $('#rzSave').addEventListener('click', () => {
+    if (RPL.z.poly.length < 3) return rzHint('저장할 구역이 없어요.');
+    const name = (window.prompt('구역 이름', RPL.z.name || '') || '').trim(); if (!name) return;
+    call('adm_rtZoneSave', store.get(), name, RPL.z.poly.map((p) => [p.lat, p.lng]), RPL.z.start ? [RPL.z.start.lat, RPL.z.start.lng] : null).then((r) => {
+      if (!r || !r.ok) return rzHint((r && r.msg) || '저장하지 못했습니다.');
+      RPL.zones = r.zones; RPL.z.name = name; rzSelFill('z:' + name); toast('구역을 저장했어요.');
+    }).catch(() => rzHint('저장하지 못했습니다.'));
+  });
+  $('#rzDel').addEventListener('click', () => {
+    const v = $('#rzSel').value; if (v.slice(0, 2) !== 'z:') return rzHint('저장해 둔 구역을 고른 뒤 눌러 주세요.');
+    if (!window.confirm('「' + v.slice(2) + '」 구역을 지울까요?')) return;
+    call('adm_rtZoneDel', store.get(), v.slice(2)).then((r) => { if (!r || !r.ok) return rzHint((r && r.msg) || '지우지 못했습니다.'); RPL.zones = r.zones; rzSelFill(''); toast('구역을 지웠어요.'); }).catch(() => {});
+  });
+  window.RZ = RZ; // 자동 시험용
+  $('#rpGo').addEventListener('click', rpRun);
+  $('#rpWho').addEventListener('change', () => { if (RPL.groups.length) rpRun(); });
+  $('#rpCopy').addEventListener('click', () => {
+    if (!RPL.groups.length) return toast('먼저 순서를 짜 주세요.');
+    const t = RPL.groups.map((g, gi) => (RPL.groups.length > 1 ? '[기사 ' + (gi + 1) + '] ' : '') + g.slice(1).map((p, i) => (i + 1) + '. ' + p.name).join(' → ')).join('\n');
+    navigator.clipboard.writeText(t).then(() => toast('순서를 복사했어요.'), () => toast('복사하지 못했어요.'));
+  });
+
   function loadCafeAd() {
     let cb = null;
     try { cb = JSON.parse(sessionStorage.getItem('runner.ncCb') || 'null'); sessionStorage.removeItem('runner.ncCb'); } catch (e) { cb = null; }
