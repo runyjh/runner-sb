@@ -1,0 +1,41 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 0dee2ce..7e39d3a 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -108,11 +108,11 @@ function pmUrgKeep_(ug, posterId, date, route, jobs, skipId) {
+     pmUnits_(j.route).forEach(function (x) { if (us.indexOf(x) >= 0 && (!lo[x] || a < lo[x].a)) lo[x] = { a: a, st: str_(j.urgSt), by: str_(j.urgBy) }; });
+   });
+   // (S792-8 · Codex) 글자마다 따로 판정: 처음 올리는 글자는 지금 단계 · 먼저 올린 글자는 그때 단계(금액 · 단계 이름 · 부담 쪽 그대로) → 글자마다 금액이 다르면 한 일감으로 묶을 수 없음 (높은 쪽으로 저장되면 낮던 글자까지 비싸짐)
+-  const cur = Number(ug.add) || 0; let src = null, add = null;
++  const cur = Number(ug.add) || 0; let src = null, add = null, rn0 = null;
+   us.forEach(function (x) {
+-    const h = lo[x] && lo[x].a <= cur ? lo[x] : null, v = h ? h.a : cur;
+-    if (add !== null && v !== add) fail_(pmCodesJoin_(us) + ' 중 먼저 올렸던 노선은 그때 단가가 남아 있어 노선마다 단가가 다릅니다. 노선을 나눠서 따로 올려 주세요.');
+-    add = v; if (h && !src) src = h;
++    const h = lo[x] && lo[x].a <= cur ? lo[x] : null, v = h ? h.a : cur, rn = v > 0 && str_(h ? h.by || ug.by : ug.by) === '러너'; /* (S792-8 · Gemini) 금액이 같아도 부담 쪽이 다르면 묶지 않음 */
++    if (add !== null && (v !== add || rn !== rn0)) fail_(pmCodesJoin_(us) + ' 중 먼저 올렸던 노선은 그때 단가가 남아 있어 노선마다 단가가 다릅니다. 노선을 나눠서 따로 올려 주세요.');
++    add = v; rn0 = rn; if (h && !src) src = h;
+   });
+   if (!src) return ug;
+   return add > 0 ? { add: add, by: src.by || ug.by, cut: ug.cut, st: src.st || ug.st, kept: 1 } : null;
+@@ -791,8 +791,9 @@ function api_pmSave(token, job) {
+           if (pmBusyDay_(o.offerToId, f.date, o.id, f.kind)) fail_(tn + ' 기사님은 ' + f.date + ' 에 이미 확정된 품앗이가 있습니다.');
+         }
+         if (pmDate_(f.date) !== pmDate_(o.date) || pmCodesJoin_(pmUnits_(f.route)) !== pmCodesJoin_(pmUnits_(o.route))) { // (S792 검토) 날짜 · 노선을 고쳐 시점별 단가 단계를 바꾸지 못하게: 지금 그 날짜 · 노선으로 올렸을 때 단계가 원래와 같을 때만 고침
+-          const ug2 = pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id);
+-          if ((ug2 ? Number(ug2.add) || 0 : 0) !== (Number(normMoney_(o.urg)) || 0)) fail_('배차일자 · 노선을 바꾸면 시점별 단가가 달라져 고칠 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
++          const sub = pmDate_(f.date) === pmDate_(o.date) && pmUnits_(f.route).every(function (x) { return pmUnits_(o.route).indexOf(x) >= 0; }); /* (S792-8 · Gemini) 같은 날 노선만 줄이면 원래 단가 그대로 (다시 판정하면 묶음 이력이 갈려 막히던 것) */
++          const ug2 = sub ? null : pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id);
++          if (!sub && (ug2 ? Number(ug2.add) || 0 : 0) !== (Number(normMoney_(o.urg)) || 0)) fail_('배차일자 · 노선을 바꾸면 시점별 단가가 달라져 고칠 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
+           const ugO = pmUrgOf_(o.date, now), oAdd = Number(normMoney_(o.urg)) || 0; /* (S792-5 · Gemini 3차) 원래 날짜 · 노선이 지금 더 높은 단계면 옮기지 못하게 (옮기면 낮은 단계 이력이 사라져 다시 올릴 때 비싸짐) · 금액이 같아도 부담 쪽이 바뀌면 막음 */
+           if ((ugO ? Number(ugO.add) || 0 : 0) > oAdd || (ug2 && Number(ug2.add) > 0 && (str_(ug2.by) === '러너') !== (str_(o.urgBy) === '러너')) /* (S792-6) 비어 있는 옛 일감은 맡긴 쪽으로 봄 */) fail_('단가 단계가 정해진 일감이라 배차일자 · 노선을 바꿀 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
+         }
+@@ -3266,7 +3267,7 @@ function adm_pmCreate(token, job) {
+     f.secret = t(job.secret, 1500, '비공개 정보');
+     f.byOffice = a.name + ' · ' + nowText_().slice(0, 16);
+     // (S681) 당일 요청 할증: 창에서 보낸 값(0 = 빼기)이 있으면 그 값, 없으면 설정대로 · 러너가 맡긴 일감은 할증도 러너 부담
+-    { const ug = byRunner ? pmUrgOf_(f.date) : pmUrgKeep_(pmUrgOf_(f.date), poster && poster.id, f.date, f.route) /* (S792-8 · Codex) 사무실이 기사 명의로 올려도 처음 단계 그대로 */, has = job.urg !== undefined && job.urg !== null; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
++    { const has = job.urg !== undefined && job.urg !== null, ug = byRunner || has ? pmUrgOf_(f.date) : pmUrgKeep_(pmUrgOf_(f.date), poster && poster.id, f.date, f.route) /* (S792-8 · Codex) 사무실이 기사 명의로 올려도 처음 단계 그대로 · 사무실이 금액을 직접 정하면 그 값 */; const v = has ? (str_(job.urg) === '' ? 0 : pmMoney_(job.urg)) : ug ? ug.add : 0;
+       if (v === null || v < 0 || v > 100000) fail_('당일 할증은 0 ~ 100,000원 사이 숫자로 입력해 주세요.');
+       f.urg = v > 0 ? v : ''; f.urgSt = v > 0 ? (ug && Number(ug.add) === v ? ug.st || '당일' : '할증') : ''; /* (S792 검토) 사무실이 금액을 직접 고치면 「할증」 */ f.urgBy = v > 0 ? (byRunner ? '러너' : ['맡긴 쪽', '러너'].indexOf(str_(job.urgBy)) >= 0 ? str_(job.urgBy) : ug ? ug.by : pmCfg_().urgBy) : ''; }
+     if (!job.okLow) { let low = pmLowPriceNote_(f.campId, f.route, f.price); if (f.price && f.price < PM_MIN) low = '건당 단가 ' + pmWon_(f.price) + '원은 ' + pmWon_(PM_MIN) + '원보다 낮습니다 (기사앱에서는 올릴 수 없는 단가).'; if (low) return { ok: false, code: 'LOW', msg: low }; } // (S745-6) 사무실은 확인 후 그대로

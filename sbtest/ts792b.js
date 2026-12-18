@@ -51,6 +51,11 @@ ev("appendObj_(SH.PJOB, { id: 'JY', status: PST.CANCEL, posterId: '" + D['김나
 const k5b = J("pmUrgKeep_({ add: 400, by: '맡긴 쪽', st: '당일' }, '" + D['김나봄'] + "', '2026-12-24', '204A')");
 ok(k5b && k5b.add === 100 && k5b.st === '이번 주' && k5b.by === '러너', '5b 다시 올리면 처음 단계의 금액 · 이름 · 부담 쪽 그대로 ' + JSON.stringify(k5b));
 ok(J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204A')") === null, '6 같은 글자만 다시 올리면 처음(기본) 그대로');
+let k5c = ''; try { J("pmUrgKeep_({ add: 100, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-24', '204AB')"); } catch (e) { k5c = String(e && e.message || e); }
+ok(/나눠서 따로/.test(k5c), '5c (Gemini) 금액이 같아도 부담 쪽이 다르면(204A 러너 · 204B 맡긴 쪽) 묶지 않음');
+ev("appendObj_(SH.PJOB, { id: 'JZ0', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-22', route: '204A', urg: '', kind: '야간', campId: '" + C1 + "', price: 1100 }); appendObj_(SH.PJOB, { id: 'JZ1', status: PST.OPEN, posterId: '" + D['김나봄'] + "', date: '2026-12-22', route: '204AB', urg: '', kind: '야간', campId: '" + C1 + "', price: 1100 }); 1");
+const r5d = save({ id: 'JZ1', date: '2026-12-22', route: '204A' });
+ok(r5d.ok, '5d (Gemini) 같은 날 묶음에서 노선만 줄이는 고치기는 됨 (' + (r5d.msg || 'ok') + ')');
 // 설정 역전 막음
 const cf = (o) => call('adm_pmCfg', [tok, Object.assign({ price: 1100, urgOn: true, urgDays: 1, urgCut: '19:00', urgAdd: 400, urgBy: '맡긴 쪽', tierWk: 100, tier2: 200, tier2Days: 2, priceUp: true }, o)]);
 ok(cf({}).ok, '7 정상 설정 저장');
