@@ -31,18 +31,17 @@ const r1 = save({ date: '2026-12-21', route: '204AB' });
 const J1 = (J("readAll_(SH.PJOB)")[0] || {});
 ok(r1.ok && !J1.urg, '1 다음 주 일감은 기본 단가 (' + JSON.stringify(r1).slice(0, 120) + ')');
 const r2 = save({ id: J1.id, date: '2026-12-15', route: '204AB' });
-ok(r2.ok === false && r2.code === 'URG' && r2.add === 200 && r2.st === '2일 전', '2 고칠 때 날짜를 내일로 → 2일 전 +200 다시 물음 (' + JSON.stringify(r2).slice(0, 160) + ')');
-const r3 = save({ id: J1.id, date: '2026-12-15', route: '204AB', okUrg: 200, okUrgBy: '맡긴 쪽' });
-const J1b = J("readAll_(SH.PJOB)")[0];
-ok(r3.ok && +J1b.urg === 200 && J1b.urgSt === '2일 전', '3 확인하면 +200 · 2일 전 저장 (' + J1b.urg + ' ' + J1b.urgSt + ')');
-const r4 = save({ id: J1.id, date: '2026-12-21', route: '204AB' });
-const J1c = J("readAll_(SH.PJOB)")[0];
-ok(r4.ok && !J1c.urg && !J1c.urgSt, '4 다시 다음 주로 고치면 기본 단가로 (러너 부담 할증 남지 않게)');
+ok(r2.ok === false && /시점별 단가가 달라져/.test(r2.msg) && !J("readAll_(SH.PJOB)")[0].urg && J("readAll_(SH.PJOB)")[0].date === '2026-12-21', '2 고칠 때 날짜를 내일로 바꾸면(단계가 달라짐) 막음 · 취소하고 다시 올리라고 (' + r2.msg + ')');
+const r3 = save({ id: J1.id, date: '2026-12-22', route: '204AB' });
+ok(r3.ok && J("readAll_(SH.PJOB)")[0].date === '2026-12-22', '3 단계가 같은 날(다음 주 → 다음 주)로는 고쳐짐');
+ev("appendObj_(SH.PJOB, { id: 'JR', status: PST.OPEN, posterId: '" + D['김나봄'] + "', date: '2026-12-15', route: '204AB', urg: 200, urgSt: '2일 전', kind: '야간', campId: '" + C1 + "', price: 1100 }); 1");
+const r4 = save({ id: 'JR', date: '2026-12-21', route: '204AB' });
+ok(r4.ok === false && /시점별 단가가 달라져/.test(r4.msg), '4 할증 붙은 일감을 다음 주로 옮겨 할증 남기기도 막음 (' + r4.msg + ')');
 // 묶어 올리기: 204A 를 다음 주(기본)로 올렸다 취소 → 내일 204A+204B 묶음 = 204B 는 처음이라 지금 단계 그대로
-ev("appendObj_(SH.PJOB, { id: 'JX', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-22', route: '204A', urg: '' }); 1");
-const k = J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-22', '204AB')");
+ev("appendObj_(SH.PJOB, { id: 'JX', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-23', route: '204A', urg: '' }); 1");
+const k = J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204AB')");
 ok(k && k.add === 200, '5 묶음에 처음 글자가 있으면 그 글자 단계로 (할증이 통째로 사라지지 않음) ' + JSON.stringify(k));
-ok(J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-22', '204A')") === null, '6 같은 글자만 다시 올리면 처음(기본) 그대로');
+ok(J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204A')") === null, '6 같은 글자만 다시 올리면 처음(기본) 그대로');
 // 설정 역전 막음
 const cf = (o) => call('adm_pmCfg', [tok, Object.assign({ price: 1100, urgOn: true, urgDays: 1, urgCut: '19:00', urgAdd: 400, urgBy: '맡긴 쪽', tierWk: 100, tier2: 200, tier2Days: 2, priceUp: true }, o)]);
 ok(cf({}).ok, '7 정상 설정 저장');

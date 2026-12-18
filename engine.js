@@ -19036,12 +19036,9 @@ function api_pmSave(token, job) {
           if (pmLeaveBlock_(tg, f.date)) fail_(tn + ' 기사님은 ' + f.date + ' 에 이미 퇴사한 기사입니다.');
           if (pmBusyDay_(o.offerToId, f.date, o.id, f.kind)) fail_(tn + ' 기사님은 ' + f.date + ' 에 이미 확정된 품앗이가 있습니다.');
         }
-        if (!o.byOffice && o.posterId !== PM_RUNNER_ID && !str_(o.parentId) && (pmDate_(f.date) !== pmDate_(o.date) || pmCodesJoin_(pmUnits_(f.route)) !== pmCodesJoin_(pmUnits_(o.route)))) { // (S792 검토) 날짜 · 노선을 고치면 시점별 단가를 다시 (고쳐서 단계 피하기 막음)
-          const ug2 = pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id), a2 = ug2 ? Number(ug2.add) || 0 : 0;
-          if (a2 !== (Number(normMoney_(o.urg)) || 0) || str_(o.urgSt) !== (ug2 ? ug2.st || '당일' : '')) {
-            if (a2 > 0) { const ua = pmUrgAsk_(f.date, f.price, job.okUrg, ug2, job.okUrgBy || ''); if (ua) return ua; }
-            f.urg = a2 > 0 ? a2 : ''; f.urgBy = a2 > 0 ? ug2.by : ''; f.urgSt = a2 > 0 ? ug2.st || '당일' : '';
-          }
+        if (pmDate_(f.date) !== pmDate_(o.date) || pmCodesJoin_(pmUnits_(f.route)) !== pmCodesJoin_(pmUnits_(o.route))) { // (S792 검토) 날짜 · 노선을 고쳐 시점별 단가 단계를 바꾸지 못하게: 지금 그 날짜 · 노선으로 올렸을 때 단계가 원래와 같을 때만 고침
+          const ug2 = pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id);
+          if ((ug2 ? Number(ug2.add) || 0 : 0) !== (Number(normMoney_(o.urg)) || 0)) fail_('배차일자 · 노선을 바꾸면 시점별 단가가 달라져 고칠 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
         }
         if (attachUrl) f.attach = attachUrl; else if (job.removeAttach) f.attach = '';
         if (f.pick !== undefined && (o.byOffice || o.posterId === PM_RUNNER_ID || str_(o.parentId) || str_(o.split))) delete f.pick; // (S777) 사무실 일감은 늘 선착순 (사무실 규칙) · (S777-2) 나누기 조각 · 나눈 일감도 해당 없음

@@ -15,6 +15,7 @@ const ev = (src) => fresh().__sbEval(src);
 const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
 KDate.__setClock(() => Date.parse('2026-11-21T10:00:00+09:00'));
 fresh().ensureColumns_();
+fresh().__sbEval("appSetPut_('pmTierWk', '0', ''); appSetPut_('pmTier2', '0', ''); 1"); // (S792) 시점별 단가 끔 (날짜를 고치면 단계가 바뀌어 막히므로 · 여기는 제안 규칙만)
 ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
 const tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '군포1캠프' }]);
