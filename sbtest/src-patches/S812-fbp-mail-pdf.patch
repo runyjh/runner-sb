@@ -120,10 +120,50 @@ index d08f652..682ffc8 100644
      const have = new Set(RT.routes.map((r) => r.id));
      rsel = new Set([...rsel].filter((id) => have.has(id)));
 diff --git a/src/FbPhoto.gs b/src/FbPhoto.gs
-index 891f462..3e92a03 100644
+index 891f462..fee4690 100644
 --- a/src/FbPhoto.gs
 +++ b/src/FbPhoto.gs
-@@ -473,3 +473,83 @@ function adm_fbpSurveyMark(token, id, on) {
+@@ -185,18 +185,24 @@ function adm_fbpDel(token, up) {
+     return { ok: true, n: hid, kept: n - hid };
+   });
+ }
+-/** 숨긴 줄의 사진 정리 (docTick_ 에서 · 10분에 한 번) — 그 실행 안에서 쓰는 곳을 다시 확인한 뒤에만 */
++/** 파일 지우기 — (S812) 내용을 빈 것으로 덮어써 저장소 자리를 실제로 비움 (휴지통 표시만 하면 수파베이스 저장소에 그대로 남음) */
++function fbpWipe_(id) { if (!id) return; try { const f = DriveApp.getFileById(String(id)); if (typeof f.sbWipe === 'function') f.sbWipe(); else f.setTrashed(true); } catch (e) { /* 이미 없음 */ } }
++const FBP_KEEP_DAYS = 92, FBP_MAIL_KEEP_DAYS = 30; // (S812) 미회수 사진은 PDD 로부터 3개월만 · 메일 PDF 는 다 올리면 바로 (못 올린 것도 30일 뒤) 지움
++/** 사진 정리 (docTick_ 에서 · 10분에 한 번) — 숨긴 지 30분 지난 줄 + (S812) PDD 가 3개월 지난 줄 · 그 실행 안에서 쓰는 곳을 다시 확인한 뒤에만 */
+ function fbpSweep_() {
+   const c = cache_(); if (c.get('fbpSweep')) return; c.put('fbpSweep', '1', 600);
+-  const all = fbpAll_(), cut = Utilities.formatDate(new Date(Date.now() - 30 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
+-  const todo = all.filter(function (o) { return o.hide === 'Y' && o.hidAt && str_(o.hidAt) <= cut && (o.m || o.mt || o.d || o.dt); });
++  try { fbpMailSweep_(); } catch (e) { softFail_('메일 PDF 정리', e); }
++  const all = fbpAll_(), cut = Utilities.formatDate(new Date(Date.now() - 30 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'), old = ymd_(new Date(Date.now() - FBP_KEEP_DAYS * 864e5));
++  const has = function (o) { return o.m || o.mt || o.d || o.dt; }, aged = function (o) { return o.hide !== 'Y' && str_(o.date) < old && has(o); };
++  const todo = all.filter(function (o) { return (o.hide === 'Y' && o.hidAt && str_(o.hidAt) <= cut && has(o)) || aged(o); });
+   if (!todo.length) return;
+-  const claimed = {}; docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL) claimed[o.fbpKey] = 1; });
+-  const batch = todo.filter(function (o) { return !claimed[o.key]; }).slice(0, 30); // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
++  const claimed = {}, open = {}; docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL) { claimed[o.fbpKey] = 1; if (o.status === DOC_ST.REQ || o.status === DOC_ST.SUB) open[o.fbpKey] = 1; } });
++  const batch = todo.filter(function (o) { return aged(o) ? !open[o.key] : !claimed[o.key]; }).slice(0, 30); // (S809-4) 소명 걸린 줄은 빼고 고름 · (S812) 3개월 지난 줄은 아직 확인 안 한 소명만 남김
+   const used = {}; all.forEach(function (o) { if (batch.indexOf(o) < 0) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 이번에 비울 줄이 아닌 모든 줄이 쓰는 사진은 남김
++  const now = nowText_();
+   batch.forEach(function (o) {
+-    [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 이미 없음 */ } } });
+-    writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' });
++    [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) fbpWipe_(id); });
++    writeFields_(SH.RFBP, o._row, aged(o) ? { m: '', mt: '', d: '', dt: '', hide: 'Y', hidAt: now } : { m: '', mt: '', d: '', dt: '' }); // 3개월 지난 줄은 숨김 (같은 PDF 를 다시 올리면 사진을 새로 저장)
+   });
+ }
+ /** 사진 한 장 (관리자) — which = m(미회수) · d(배송완료) · small = 작은 사진 */
+@@ -210,6 +216,7 @@ function adm_fbpPhoto(token, key, which, small) {
+ }
+ function fbpBlob_(o, which, small) {
+   const id = which === 'd' ? (small && o.dt ? o.dt : o.d) : (small && o.mt ? o.mt : o.m);
++  if (!id) fail_('보관 기간(3개월)이 지나 지운 사진입니다.'); // (S812)
+   let f; try { f = DriveApp.getFileById(String(id)); } catch (e) { fail_('사진을 열 수 없습니다.'); }
+   const b = f.getBlob(), bytes = b.getBytes(), mime = docSniff_(bytes);
+   if (mime !== 'image/jpeg' && mime !== 'image/png') fail_('사진을 열 수 없습니다.');
+@@ -473,3 +480,98 @@ function adm_fbpSurveyMark(token, id, on) {
      return { ok: true, svAt: v };
    });
  }
@@ -134,7 +174,22 @@ index 891f462..3e92a03 100644
 +//    애매한 줄이 있거나 못 읽으면 chk → 「자료 올리기」 목록에 넣어 사람이 미리보기 보고 [올리기]
 +const FBP_MAIL_KIND = '미회수 사진', FBP_MAILQ_MAX = 30, FBP_PART = 3000000, FBP_BUSY_MS = 15 * 60000;
 +function fbpMailQ_() { let a = []; try { a = JSON.parse(str_(PropertiesService.getScriptProperties().getProperty('FBP_MAILQ')) || '[]'); } catch (e) { a = []; } return Array.isArray(a) ? a : []; }
-+function fbpMailQPut_(a) { PropertiesService.getScriptProperties().setProperty('FBP_MAILQ', JSON.stringify(a.slice(-FBP_MAILQ_MAX))); _props = null; }
++function fbpMailQPut_(a) { a.slice(0, Math.max(0, a.length - FBP_MAILQ_MAX)).forEach(function (x) { if (!x.wiped) fbpWipe_(x.fid); }); PropertiesService.getScriptProperties().setProperty('FBP_MAILQ', JSON.stringify(a.slice(-FBP_MAILQ_MAX))); _props = null; } // 목록에서 밀려나는 PDF 는 지움
++/** (S812) 메일 PDF 정리: 올린 것 · 30일 지난 것 (fbpSweep_ 안에서) */
++function fbpMailSweep_() {
++  const lim = Utilities.formatDate(new Date(Date.now() - FBP_MAIL_KEEP_DAYS * 864e5), CFG.TZ, 'yyyy-MM-dd HH:mm:ss');
++  const lock = scriptLock_(); lock.waitLock(20000);
++  try {
++    const q = fbpMailQ_(); let n = 0;
++    q.forEach(function (x) {
++      if (x.wiped) return;
++      const late = x.st !== 'done' && str_(x.at) < lim && !(x.st === 'busy' && !fbpMailStale_(x));
++      if (x.st !== 'done' && !late) return;
++      fbpWipe_(x.fid); x.wiped = 1; if (late) { x.st = 'old'; x.msg = '30일 동안 올리지 않아 지움'; } n++;
++    });
++    if (n) fbpMailQPut_(q);
++  } finally { lock.releaseLock(); }
++}
 +function fbpMailName_(n) { n = String(n || ''); try { n = n.normalize('NFC'); } catch (e) { /* 그대로 */ } return /\.pdf$/i.test(n) && /프레시백|비정상\s*사진|미회수/.test(n); }
 +function fbpMailStale_(x) { return x.st === 'busy' && !(Date.now() - Number(x.busyAt || 0) < FBP_BUSY_MS); }
 +/** 수집기 → (api_mailFile 안에서) PDF 하나 받기 · 다시 보내면 안 되는 결과는 ok: true */

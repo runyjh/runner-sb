@@ -30,6 +30,20 @@ try {
   var bb = pdf(big); var g2 = api_mailFile('k812', F({ msgId: 'g2', name: '프레시백 비정상 사진_러너_20261210.pdf', b64: bb })); var id2 = adm_fbpMailQ('x').items[0].id;
   var s = '', n = 1; for (var p = 0; p < n; p++) { var r = adm_fbpMailGet('x', id2, p, p === 0); n = r.parts; s += r.b64; }
   out.big = [g2.status, n, s === bb, bb.length, adm_fbpMailGet('x', id2, 9, false).ok];
+  // (S812) 3개월 보관 · 메일 PDF 지우기
+  var fol = fbpFolder_(), mk = function (t) { return fol.createFile(Utilities.newBlob('\u00ff\u00d8' + t, 'image/jpeg', t + '.jpg')).getId(); };
+  var oldD = ymd_(new Date(Date.now() - 100 * 864e5)), newD = ymd_(new Date(Date.now() - 10 * 864e5)), shared = mk('sh');
+  var R = function (k, d, m) { return { key: k, date: d, shift: '주간', camp: '인천7', code: '703A', route: '703A', mh: 'h' + k + 'aaaaaaaaaa', dh: 'h' + k + 'bbbbbbbbbb', m: m || mk(k + 'm'), mt: mk(k + 'mt'), d: mk(k + 'd'), dt: mk(k + 'dt'), file: 'x.pdf', hide: '', ups: 'u1', hidAt: '' }; };
+  appendObjs_(SH.RFBP, [R('O1', oldD), R('O2', oldD), R('O3', oldD), R('N1', newD), R('O4', oldD, shared), R('N2', newD, shared)]);
+  appendObjs_(SH.DREQ, [{ id: 'dq1', typeId: 'fbp', fbpKey: 'O2', status: DOC_ST.SUB }, { id: 'dq2', typeId: 'fbp', fbpKey: 'O3', status: DOC_ST.OK }]);
+  var q1 = fbpMailQ_(); q1.forEach(function (x) { if (x.st !== 'done') { x.st = 'chk'; x.at = '2026-01-01 00:00:00'; } }); fbpMailQPut_(q1);
+  var fid0 = fbpMailQ_()[0].fid;
+  cache_().remove('fbpSweep'); fbpSweep_();
+  var row = function (k) { return fbpAll_().filter(function (o) { return o.key === k; })[0]; }, sz = function (id) { return DriveApp.getFileById(id).getSize(); };
+  var o1 = row('O1'), o2 = row('O2'), o3 = row('O3'), n1 = row('N1'), o4 = row('O4');
+  out.keep = [o1.m, o1.hide, o2.m !== '' && o2.hide, o3.m, n1.m !== '' && n1.hide, o4.m, sz(shared) > 0];
+  var ph = null; try { ph = adm_fbpPhoto('x', 'O3', 'm'); } catch (e) { ph = { msg: String(e.message) }; } out.ph = ph.msg || '';
+  out.mailW = [sz(fid0), fbpMailQ_().map(function (x) { return x.st + (x.wiped ? '*' : ''); }).join(','), adm_fbpMailQ('x').items.length];
 } catch (e) { out.err = String(e.stack || e).slice(0, 600); }
 JSON.stringify(out);`);
   if (a.err) { console.log('ERR', a.err); process.exitCode = 1; return; }
@@ -48,4 +62,7 @@ JSON.stringify(out);`);
   ok(a.done[0] && a.done[1] === 0 && a.done[2] === true && a.done[3] === 1 && a.done[4] === true, '13 끝 표시 = 목록에서 빠지고 수집 기록에 「저장」 · 두 번 눌러도 한 번 ' + JSON.stringify(a.done));
   ok(a.badId[0] === false && a.badId[1] === false, '14 없는 번호는 안 됨');
   ok(a.big[0] === '받음' && a.big[1] === Math.ceil(a.big[3] / 3e6) && a.big[1] >= 2 && a.big[2] && a.big[4] === false, '15 큰 PDF 는 3MB 조각으로 나눠 받아 그대로 이어짐 · 없는 조각 번호는 안 됨 ' + JSON.stringify(a.big));
+  ok(a.keep[0] === '' && a.keep[1] === 'Y' && a.keep[2] === '' && a.keep[3] === '' && a.keep[4] === '' && a.keep[5] === '' && a.keep[6], '16 PDD 3개월 지난 줄은 사진을 지우고 숨김 · 확인 안 한 소명 줄은 남김 · 확인 끝난 소명 줄은 지움 · 최근 줄 · 함께 쓰는 사진은 그대로 ' + JSON.stringify(a.keep));
+  ok(/보관 기간/.test(a.ph), '17 지운 사진을 열면 보관 기간이 지났다고 ' + a.ph);
+  ok(a.mailW[0] === 0 && /^done\*,old\*$/.test(a.mailW[1]) && a.mailW[2] === 0, '18 메일 PDF: 다 올린 것 · 30일 지난 것은 저장소에서 비움 ' + JSON.stringify(a.mailW));
 })();
