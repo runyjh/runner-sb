@@ -1,0 +1,51 @@
+// S812 메일로 온 프레시백 PDF: 수집기 → api_mailFile(PDF) → 받아 둠(FBP_MAILQ) → 관리자 PC 화면이 받아(조각) 읽고 끝 표시
+//  새 서버에서 실행: SB_OUT=<out> node sbtest/_uisrv.js → node sbtest/ts812-server.js
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = async (src) => { const t = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text(); let d = JSON.parse(t); if (typeof d === 'string') d = JSON.parse(d); return d; };
+(async () => {
+  const a = await ev(`var out = {};
+try {
+  var P = PropertiesService.getScriptProperties(); P.setProperty('MAIL_KEY_HASH', sha256b64_('k812')); P.setProperty('MAIL_ON', '1'); _props = null;
+  var WHO = 'adm1';
+  requireAdmin_ = function () { return { name: '시험관리', id: 'A1', loginId: WHO }; };
+  var pdf = function (s) { return Utilities.base64Encode(Utilities.newBlob('%PDF-1.4\\n' + s).getBytes()); };
+  var F = function (o) { return Object.assign({ name: '프레시백 비정상 사진_러너_20261217.pdf', b64: pdf('a'), from: 'GRP_Quickflex <grp_quickflex@coupangls.com>', subject: '[CLS] 프레시백 미회수 사진 안내(Weekly)_러너', date: '2026-12-17 18:09', msgId: 'g1' }, o || {}); };
+  var logN = function () { return readAll_(SH.MAILLOG).filter(function (o) { return o.kind === '미회수 사진'; }).length; };
+  out.key = api_mailFile('bad', F()).code;
+  out.from = api_mailFile('k812', F({ from: 'x <a@evil.com>' })).status;
+  out.name = api_mailFile('k812', F({ name: '견적서.pdf' })).status;
+  out.notPdf = [api_mailFile('k812', F({ b64: Utilities.base64Encode(Utilities.newBlob('hello world').getBytes()) })).status, logN()];
+  var g = api_mailFile('k812', F()); out.good = [g.ok, g.status, g.kind, fbpMailQ_().length, logN()];
+  out.dup = [api_mailFile('k812', F()).dup, api_mailFile('k812', F({ msgId: 'g9', name: '프레시백 비정상 사진 (1).pdf' })).dup, fbpMailQ_().length];
+  out.xlsxSkip = api_mailFile('k812', F({ name: 'a.txt' })).status;
+  var Q = adm_fbpMailQ('x'); var id = Q.items[0].id; out.q = [Q.items.length, Q.items[0].st, Q.items[0].name, 'fid' in Q.items[0], 'sha' in Q.items[0]];
+  var G = adm_fbpMailGet('x', id, 0, true); out.get = [G.ok, G.parts, G.b64 === pdf('a'), G.size, fbpMailQ_()[0].st, fbpMailQ_()[0].by];
+  WHO = 'adm2'; out.other = [adm_fbpMailGet('x', id, 0, true).busy, adm_fbpMailQ('x').items.length];
+  var q0 = fbpMailQ_(); q0[0].busyAt = Date.now() - 16 * 60000; fbpMailQPut_(q0); out.stale = [adm_fbpMailQ('x').items.length, adm_fbpMailGet('x', id, 0, true).ok && fbpMailQ_()[0].by];
+  out.chk = [adm_fbpMailDone('x', id, 'chk', '못 읽은 줄 2개').ok, adm_fbpMailQ('x').items[0].st, adm_fbpMailQ('x').items[0].msg, adm_fbpMailGet('x', id, 0, true).busy, adm_fbpMailGet('x', id, 0, false).b64 === pdf('a')];
+  var n0 = readAll_(SH.MAILLOG).filter(function (o) { return o.status === MAIL_ST.SAVED && o.kind === '미회수 사진'; }).length;
+  out.done = [adm_fbpMailDone('x', id, 'done', '새로 3 · 이미 있음 0').ok, adm_fbpMailQ('x').items.length, adm_fbpMailGet('x', id, 0, true).done, readAll_(SH.MAILLOG).filter(function (o) { return o.status === MAIL_ST.SAVED && o.kind === '미회수 사진'; }).length - n0, adm_fbpMailDone('x', id, 'done', '').already];
+  out.badId = [adm_fbpMailGet('x', 'nope', 0, true).ok, adm_fbpMailDone('x', 'nope', 'done', '').ok];
+  var big = ''; for (var i = 0; i < 6000; i++) big += 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  var bb = pdf(big); var g2 = api_mailFile('k812', F({ msgId: 'g2', name: '프레시백 비정상 사진_러너_20261210.pdf', b64: bb })); var id2 = adm_fbpMailQ('x').items[0].id;
+  var s = '', n = 1; for (var p = 0; p < n; p++) { var r = adm_fbpMailGet('x', id2, p, p === 0); n = r.parts; s += r.b64; }
+  out.big = [g2.status, n, s === bb, bb.length, adm_fbpMailGet('x', id2, 9, false).ok];
+} catch (e) { out.err = String(e.stack || e).slice(0, 600); }
+JSON.stringify(out);`);
+  if (a.err) { console.log('ERR', a.err); process.exitCode = 1; return; }
+  ok(a.key === 'KEY', '1 수집 키가 틀리면 막음 ' + a.key);
+  ok(a.from === '쿠팡 파일 아님', '2 쿠팡LS 가 보낸 메일이 아니면 건너뜀 ' + a.from);
+  ok(a.name === '쿠팡 파일 아님', '3 프레시백 사진 PDF 이름이 아니면 건너뜀 ' + a.name);
+  ok(a.notPdf[0] === '쿠팡 파일 아님' && a.notPdf[1] === 1, '4 PDF 가 아니면 건너뛰고 기록 ' + JSON.stringify(a.notPdf));
+  ok(a.good[0] && a.good[1] === '받음' && a.good[2] === '미회수 사진' && a.good[3] === 1 && a.good[4] === 2, '5 받아 두고 수집 기록에 남김 ' + JSON.stringify(a.good));
+  ok(a.dup[0] && a.dup[1] && a.dup[2] === 1, '6 같은 메일 · 같은 파일 내용은 다시 받지 않음 ' + JSON.stringify(a.dup));
+  ok(a.xlsxSkip === '쿠팡 파일 아님', '7 다른 첨부는 예전처럼 ' + a.xlsxSkip);
+  ok(a.q[0] === 1 && a.q[1] === 'new' && /프레시백/.test(a.q[2]) && !a.q[3] && !a.q[4], '8 관리자 목록: 새 PDF 1개 (파일 번호 · 지문은 안 보냄) ' + JSON.stringify(a.q));
+  ok(a.get[0] && a.get[1] === 1 && a.get[2] && a.get[3] > 0 && a.get[4] === 'busy' && a.get[5] === 'adm1', '9 받기 = 이 PC 가 맡음 (busy) · 내용 그대로 ' + JSON.stringify(a.get));
+  ok(a.other[0] === true && a.other[1] === 0, '10 다른 PC 는 맡은 것을 건드리지 않음 ' + JSON.stringify(a.other));
+  ok(a.stale[0] === 1 && a.stale[1] === 'adm2', '11 15분 넘게 멈춘 것은 다른 PC 가 이어 맡음 ' + JSON.stringify(a.stale));
+  ok(a.chk[0] && a.chk[1] === 'chk' && /못 읽은/.test(a.chk[2]) && a.chk[3] === true && a.chk[4], '12 확인 필요 = 자동으로 다시 읽지 않고 손으로 올릴 때만 받음 ' + JSON.stringify(a.chk));
+  ok(a.done[0] && a.done[1] === 0 && a.done[2] === true && a.done[3] === 1 && a.done[4] === true, '13 끝 표시 = 목록에서 빠지고 수집 기록에 「저장」 · 두 번 눌러도 한 번 ' + JSON.stringify(a.done));
+  ok(a.badId[0] === false && a.badId[1] === false, '14 없는 번호는 안 됨');
+  ok(a.big[0] === '받음' && a.big[1] === Math.ceil(a.big[3] / 3e6) && a.big[1] >= 2 && a.big[2] && a.big[4] === false, '15 큰 PDF 는 3MB 조각으로 나눠 받아 그대로 이어짐 · 없는 조각 번호는 안 됨 ' + JSON.stringify(a.big));
+})();

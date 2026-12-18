@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-ea48a92a","vat":1797565767712,"upd":"S792 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-be3126fe","vat":1797566277753,"upd":"S812 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4690,6 +4690,7 @@
     uiLoad();
     setTimeout(() => { try { eodNavLoad(); } catch (e) { /* (S663) 일일 마감보고 메뉴는 켜졌을 때만 */ } }, 1500);
     setTimeout(() => { try { clsBadgeLoad(); } catch (e) { /* (S720) 본사 메일 새 메일 수 */ } }, 2500);
+    setTimeout(() => { try { fbmStart(); } catch (e) { /* (S812) 메일로 온 프레시백 PDF 자동 올리기 */ } }, 9000);
     try { if (document.documentElement.classList.contains('m')) $('#q').placeholder = '이름 · 아이디 · 연락처 · 차량'; } catch (e) { /* 무시 */ }
     setTimeout(() => { try { liveStart(); } catch (e) {} }, 3000); // 실시간 갱신 구독 (Firestore pub/meta)
     if (AN.nat) setTimeout(() => { anSync().then(() => anOpenView()).catch(() => {}); anUpdCheck(); }, 1200); // (S765) 러너 관리자 앱: 알림 등록 · 알림 눌러 연 화면 · 새 버전
@@ -12652,6 +12653,7 @@
     "const SEARCH = 'has:attachment filename:xlsx newer_than:7d'; // 최근 7일 · 엑셀 첨부가 있는 메일",
     "const SEARCH2 = 'from:coupangls.com subject:(정산 일정) newer_than:40d'; // 쿠팡 정산 일정 안내 메일 (본문을 보내 업무스케줄에 넣음)",
     "const SEARCH3 = 'from:coupangls.com newer_than:30d'; // 쿠팡LS 메일 전부 → 게시판관리 › 본사 메일 (제목 · 본문 글자 · 첨부 이름만)",
+    "const SEARCH4 = 'from:coupangls.com subject:(프레시백 미회수 사진) has:attachment newer_than:21d'; // 프레시백 미회수 사진 PDF → 기사앱 가중요인 사진 (PC 관리자 화면이 사진을 뽑아 올림)",
     '',
     '/** 처음 한 번 실행: 10분마다 collect 가 돌도록 예약하고 바로 한 번 수집합니다. */',
     'function install() {',
@@ -12684,6 +12686,24 @@
     "            const res = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,",
     "              payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: Utilities.base64Encode(a.getBytes()), from: m.getFrom(), subject: m.getSubject(),",
     "                date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: id }] }) });",
+    '            const r = JSON.parse(res.getContentText());',
+    "            if (!r || !r.ok) { ok = false; if (r && (r.code === 'KEY' || r.code === 'OFF')) { stop = true; console.log('올인원: ' + r.msg); } }",
+    "          } catch (e) { ok = false; console.log('보내지 못함: ' + e); }",
+    '        });',
+    '        if (ok && !stop) { done.push(id); seen[id] = 1; }',
+    '      });',
+    '    });',
+    '    GmailApp.search(SEARCH4, 0, 10).forEach(function (th) {',
+    '      th.getMessages().forEach(function (m) {',
+    "        const id = 'p:' + m.getId();",
+    '        if (stop || seen[id] || Date.now() - t0 > 180000) return;',
+    '        let ok = true;',
+    '        m.getAttachments().forEach(function (a) {',
+    '          if (stop || !ok || !/\\.pdf$/i.test(a.getName()) || a.getSize() > 9000000) return;',
+    '          try {',
+    "            const res = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,",
+    "              payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: Utilities.base64Encode(a.getBytes()), from: m.getFrom(), subject: m.getSubject(),",
+    "                date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: m.getId() }] }) });",
     '            const r = JSON.parse(res.getContentText());',
     "            if (!r || !r.ok) { ok = false; if (r && (r.code === 'KEY' || r.code === 'OFF')) { stop = true; console.log('올인원: ' + r.msg); } }",
     "          } catch (e) { ok = false; console.log('보내지 못함: ' + e); }",
@@ -12755,7 +12775,7 @@
     const D = ML.d;
     if (!D && ML.err) { ML.err = 0; box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="sub">불러오지 못했습니다 · 탭을 다시 눌러 주세요</div></div>'); return; }
     if (!D) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadMail(); return; }
-    const kc = { '허위배송 의심': 'fk', '허위배송': 'fk', '주간 수행률': 'wk', 'SLA 점수': 'sla', '가중요인': 'fb', '피크 물량': 'pk', '정산서': 'st' };
+    const kc = { '허위배송 의심': 'fk', '허위배송': 'fk', '주간 수행률': 'wk', 'SLA 점수': 'sla', '가중요인': 'fb', '피크 물량': 'pk', '정산서': 'st', '미회수 사진': 'fb' };
     const sigCut = (t) => String(t || '').replace(/\s*#[A-Za-z0-9+\/=]{16}$/, ''), stc = (st) => st === '저장' ? 'al-ok' : st === '확인 필요' || st === '실패' ? 'al-no' : 'al-dim';
     const warn = (r) => String(r.detail || '').indexOf('\u26A0') === 0, manual = (r) => String(r.from || '').indexOf('직접 올림') === 0; // (S59) ⚠ = 저장은 됐지만 확인할 것 있음 · 직접 올린 것도 이 기록에
     const last = D.rows.find((r) => r.status === '저장'), hold = D.rows.filter((r) => r.status === '확인 필요' || r.status === '실패').length, chk = D.rows.filter((r) => warn(r) && String(r.at).slice(0, 10) >= String(D.now).slice(0, 10)).length;
@@ -12771,7 +12791,7 @@
       '<li>끝입니다. 이 화면을 새로고침하면 아래 기록에 가져온 파일이 보입니다. 멈추려면 위 [끄기] 또는 수집기에서 uninstall 을 실행합니다.</li></ol></details></div>' +
       (D.rows.length ? '<div class="al-card" style="margin-top:12px;padding:6px 4px">' + '<div class="sub" style="padding:4px 10px 6px;font-weight:700">수집 · 업로드 기록 <small style="font-weight:400">(메일 자동 수집 + 직접 올린 파일 · 업무스케줄에는 적지 않습니다)</small></div>' + D.rows.map((r) => '<div class="al-row"' + (warn(r) ? ' style="background:#fff7d6;border-radius:8px"' : '') + '><span class="tx"><b>' + (r.kind ? '<span class="ml-k ' + (kc[r.kind] || '') + '">' + esc(r.kind) + '</span> ' : '') + esc(r.file) + '</b><small>' + (r.period ? esc(r.period) + ' · ' : '') + esc(sigCut(r.detail)) + '</small><small>' + esc(alT(r.at)) + (manual(r) ? ' · ' + esc(r.from) : ' 처리 · 메일 ' + esc(r.mailAt || '') + ' · ' + esc(r.subject || '')) + '</small></span><span class="v ' + (warn(r) ? 'al-no' : stc(r.status)) + '">' + (warn(r) ? '확인할 것 있음' : esc(r.status)) + '</span></div>').join('') + '</div>'
         : '<div class="empty" style="margin-top:12px">아직 가져온 메일이 없습니다.' + (D.hasKey ? ' 수집기가 설치되어 있으면 10분 안에 최근 7일 메일부터 들어옵니다.' : '') + '</div>') +
-      '<p class="al-note">· 주간 수행률 · SLA 점수 · 가중요인 · 피크 물량 · 쿠팡 정산서로 알아본 파일만 저장합니다 (같은 기간은 덮어씀 · 손으로 올릴 때와 같은 규칙). 다른 엑셀은 "쿠팡 파일 아님"으로만 남습니다.<br>· 주차나 연도를 분명히 읽지 못한 수행률 파일은 저장하지 않고 "확인 필요"로 남깁니다. 그때는 「자료 올리기」로 직접 올려 주세요.<br>· 쿠팡 정산서는 매달 27일 ~ 다음 달 5일에 온 메일만 반영합니다 (정산월은 배송일로 판단 · 차수는 마지막 차수 다음 · 마감된 달과 같은 내용의 파일은 건너뜀). 반영 결과는 정산관리에서 확인하세요.</p></div>');
+      '<p class="al-note">· 주간 수행률 · SLA 점수 · 가중요인 · 피크 물량 · 쿠팡 정산서로 알아본 파일만 저장합니다 (같은 기간은 덮어씀 · 손으로 올릴 때와 같은 규칙). 다른 엑셀은 "쿠팡 파일 아님"으로만 남습니다.<br>· 주차나 연도를 분명히 읽지 못한 수행률 파일은 저장하지 않고 "확인 필요"로 남깁니다. 그때는 「자료 올리기」로 직접 올려 주세요.<br>· 쿠팡 정산서는 매달 27일 ~ 다음 달 5일에 온 메일만 반영합니다 (정산월은 배송일로 판단 · 차수는 마지막 차수 다음 · 마감된 달과 같은 내용의 파일은 건너뜀). 반영 결과는 정산관리에서 확인하세요.<br>· (S812) 쿠팡 「프레시백 미회수 사진 안내」 메일의 PDF 는 받아 두었다가 PC 관리자 화면이 열려 있을 때 사진을 뽑아 기사앱에 올립니다. 못 읽은 줄이 있으면 「자료 올리기」에 넣어 두니 미리보기를 보고 올려 주세요. 새 수집 코드가 필요합니다 (아래 코드를 다시 붙여 넣기).</p></div>');
   }
   document.addEventListener('click', (e) => {
     const k = e.target.closest('[data-mlkey]'), c = e.target.closest('[data-mlcopy]'), t = e.target.closest('[data-mlset]');
@@ -13587,7 +13607,7 @@
   async function fbpDetect(f) {
     const P = await fbpParsePdf(await f.arrayBuffer(), (p, n) => { if (n > 3) toast('PDF 읽는 중… ' + p + ' / ' + n + '쪽'); });
     if (!P.rows.length) throw new Error('미회수 사진 표(PDD · 캠프 · 라우트 · 사진 두 장)를 찾지 못했습니다.');
-    return { file: f.name, kind: 'fbp', P, n: P.rows.length };
+    return { file: f.name, kind: 'fbp', P, n: P.rows.length, mailId: FBM.byKey.get(f.name + '|' + f.size) || '' }; // (S812) 메일로 온 PDF 를 손으로 올려도 그 줄을 끝냄
   }
   function fbpMuLine(U) {
     const R = U.P.rows, ds = R.map((r) => r.date).sort(), rt = new Set(R.map((r) => r.camp + ' ' + r.route.replace(/^(\d{2,4}[A-Z]?).*$/, '$1')));
@@ -13612,8 +13632,47 @@
       if (!res || !res.ok) { part.forEach((x) => { if (x.m) sent.delete(x.mh); if (x.d) sent.delete(x.dh); }); throw new Error((res && res.msg) || '저장하지 못했습니다'); }
       added += res.added; same += res.same;
     }
-    return '새로 ' + added + ' · 이미 있음 ' + same;
+    const done = '새로 ' + added + ' · 이미 있음 ' + same;
+    if (U.mailId) { try { await api('adm_fbpMailDone', U.mailId, 'done', '사진 ' + R.length + '건 · ' + done + (U.P.bad ? ' · 못 읽은 줄 ' + U.P.bad : '')); FBM.byKey.forEach((v, k) => { if (v === U.mailId) FBM.byKey.delete(k); }); } catch (e) { /* 다음에 화면을 열면 다시 */ } }
+    return done;
   }
+  // ── (S812) 메일 수집기가 받아 둔 프레시백 PDF: PC 관리자 화면이 열려 있으면 알아서 사진을 뽑아 올림 (휴대폰은 하지 않음)
+  //  · 모든 줄을 분명히 읽었을 때만 바로 저장 · 못 읽은 줄이 있으면 「자료 올리기」 목록에 넣어 사람이 미리보기를 보고 [올리기]
+  const FBM = { busy: false, hand: new Set(), byKey: new Map(), t: 0 };
+  async function fbmFile(id, claim) {
+    let parts = 1, s = '', name = '', size = 0;
+    for (let p = 0; p < parts; p++) {
+      const r = await api('adm_fbpMailGet', id, p, !!claim);
+      if (!r || !r.ok) throw new Error((r && r.msg) || '메일로 온 PDF 를 받지 못했습니다');
+      if (r.busy || r.done) return null;
+      parts = Math.min(10, r.parts || 1); name = r.name; size = r.size; s += r.b64 || '';
+    }
+    const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    if (size && u.length !== size) throw new Error('메일로 온 PDF 를 다 받지 못했습니다');
+    const f = new File([u], name || '프레시백 비정상 사진.pdf', { type: 'application/pdf' });
+    FBM.byKey.set(f.name + '|' + f.size, id);
+    return f;
+  }
+  function fbmHand(id, f) { if (FBM.hand.has(id)) return; FBM.hand.add(id); FH.items.push({ id: ++FH.seq, f: f, kind: 'rp', sure: true }); fhPaint(); }
+  async function fbmRun() {
+    if (FBM.busy || !me || document.documentElement.classList.contains('m')) return;
+    FBM.busy = true;
+    try {
+      const q = await api('adm_fbpMailQ'); if (!q || !q.ok) return;
+      for (const it of q.items || []) {
+        try {
+          if (it.st === 'chk') { if (!FBM.hand.has(it.id)) { const f = await fbmFile(it.id, false); if (f) { fbmHand(it.id, f); toast('메일로 온 프레시백 사진 PDF 「' + f.name + '」를 확인해 주세요. 「자료 올리기」에 넣어 두었습니다.'); } } continue; }
+          const f = await fbmFile(it.id, true); if (!f) continue;
+          let P = null, why = '';
+          try { P = await fbpParsePdf(await f.arrayBuffer()); if (!P.rows.length) why = '사진 표를 찾지 못함'; else if (P.bad) why = '못 읽은 줄 ' + P.bad + '개'; } catch (e) { why = String((e && e.message) || e).slice(0, 120); }
+          if (!why) { try { const m = await fbpMuSave({ file: f.name, kind: 'fbp', P, n: P.rows.length, mailId: it.id }); toast('메일로 온 프레시백 미회수 사진을 기사앱에 올렸습니다 · ' + m); continue; } catch (e) { why = '저장 실패: ' + String((e && e.message) || e).slice(0, 100); } }
+          await api('adm_fbpMailDone', it.id, 'chk', why);
+          fbmHand(it.id, f); toast('메일로 온 프레시백 사진 PDF 에 확인할 것이 있습니다 (' + why + '). 「자료 올리기」에서 미리보기를 보고 올려 주세요.');
+        } catch (e) { /* 이 파일은 다음에 다시 */ }
+      }
+    } catch (e) { /* 다음에 다시 */ } finally { FBM.busy = false; }
+  }
+  function fbmStart() { if (FBM.t) return; fbmRun(); FBM.t = setInterval(() => { if (document.visibilityState !== 'hidden') fbmRun(); }, 15 * 60000); }
   function renderBulk() {
     const have = new Set(RT.routes.map((r) => r.id));
     rsel = new Set([...rsel].filter((id) => have.has(id)));
