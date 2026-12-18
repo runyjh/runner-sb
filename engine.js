@@ -14953,7 +14953,7 @@ function fbpSweep_() {
   fbpWipeQPut_(q2); // (S812-7) 지울 목록을 먼저 적고 → 줄에서 뗌 (중간에 멈춰도 번호를 잃지 않음 · 3단계는 쓰는 줄이 있으면 지우지 않음)
   batch.forEach(function (o) { writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' }); });
 }
-function fbpRealDate_(s) { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.exec(s); if (!m) return false; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; } // (S812-5) 실제 달력 날짜만
+function fbpRealDate_(s) { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/.exec(s); if (!m) return false; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; } // (S812-5) 실제 달력 날짜만
 const FBP_WIPEQ_MAX = 3000;
 function fbpWipeQ_() { const v = PropertiesService.getScriptProperties().getProperty('FBP_WIPEQ'); if (v === null || v === undefined) return []; const a = JSON.parse(v); if (!Array.isArray(a)) throw new Error('FBP_WIPEQ 형식'); return a; }
 function fbpWipeQPut_(a) { if (a.length > FBP_WIPEQ_MAX) throw new Error('지울 사진 목록이 너무 깁니다'); PropertiesService.getScriptProperties().setProperty('FBP_WIPEQ', JSON.stringify(a)); _props = null; } // (S812-6) 자르지 않음

@@ -12,7 +12,7 @@ function world(threads, server) {
   const P = { getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } };
   const byId = {}; threads.forEach((t) => t.forEach((m) => { byId[m.id] = m; }));
   const mk = (m) => ({ getId: () => m.id, getFrom: () => m.from, getSubject: () => m.subject, getDate: () => new Date('2026-12-17T09:00:00Z'),
-    getAttachments: () => m.atts.map((a) => ({ getName: () => a.name, getSize: () => a.size || 100, getBytes: () => [1, 2, 3] })) });
+    getAttachments: () => m.atts.map((a) => ({ getName: () => a.name, getSize: () => a.size || 100, getBytes: () => { if (a.boom) throw new Error('boom'); return [1, 2, 3]; } })) });
   const env = {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     PropertiesService: { getScriptProperties: () => P },
@@ -28,12 +28,13 @@ function world(threads, server) {
 }
 const FROM = 'GRP <grp_quickflex@coupangls.com>', SUBJ = '[CLS] 프레시백 미회수 사진 안내(Weekly)_러너';
 const q = (w) => JSON.parse(w.props.p4q || '[]');
-// 1) 120 통 · 서버가 두 번째부터 꽉 참 → 목록에 남고 다음에 이어서
+// 1) 120 통 · 서버가 두 번째부터 꽉 참 → 목록에 남고 다음에 이어서 (S812-8: 목록 크기 제한 → 60일 검색은 멈춘 자리부터 이어서)
 let n = 0; const T1 = []; for (let i = 0; i < 120; i++) T1.push([{ id: 'm' + i, from: FROM, subject: SUBJ, atts: [{ name: 'a' + i + '.pdf' }] }]);
 let fullNow = true; const w1 = world(T1, () => { n++; return fullNow && n > 2 ? { ok: false, code: 'FULL', msg: 'full' } : { ok: true }; });
-w1.run(); ok(q(w1).length === 118 && w1.sent.length === 3, '1 찾은 120통을 먼저 목록에 · 꽉 차면 멈추고 나머지는 목록에 남음 ' + q(w1).length + ' / 보냄 ' + w1.sent.length);
-ok(w1.queries.some((x) => /60d/.test(x)) && w1.props.p4full === '2026-12-18', '2 하루 첫 번은 60일을 끝까지 보고 표시');
-fullNow = false; w1.run(); ok(q(w1).length === 0 && JSON.parse(w1.props.done).filter((x) => /^p:/.test(x)).length === 120, '3 꽉 참이 풀리면 목록에서 이어서 모두 보냄 (검색 기간과 상관없이)');
+w1.run(); const q1 = q(w1).length; ok(q1 > 50 && q1 < 118 && w1.sent.length === 3 && (w1.props.p4q || '').length < 7500, '1 찾은 메일을 먼저 목록에 (9KB 안) · 꽉 차면 멈추고 나머지는 목록에 남음 ' + q1 + ' / 보냄 ' + w1.sent.length + ' / ' + (w1.props.p4q || '').length + 'B');
+ok(w1.queries.some((x) => /60d/.test(x)) && !w1.props.p4full && Number(w1.props.p4s) > 0, '2 목록이 차서 60일을 다 못 보면 날짜 표시 안 하고 멈춘 자리 저장 ' + w1.props.p4s);
+fullNow = false; for (let i = 0; i < 4 && !w1.props.p4full; i++) w1.run(); w1.run();
+ok(q(w1).length === 0 && JSON.parse(w1.props.done).filter((x) => /^p:/.test(x)).length === 120 && w1.props.p4full === '2026-12-18', '3 꽉 참이 풀리면 이어서 120통 모두 보내고 60일 끝까지 본 뒤 날짜 표시');
 ok(w1.queries.every((x) => /3d/.test(x)), '4 같은 날 다음 번은 최근 3일만 검색');
 // 2) 다른 곳 · 다른 제목은 넣지 않음
 const w2 = world([[{ id: 'x1', from: 'evil <a@coupangls.com.evil.io>', subject: SUBJ, atts: [{ name: 'a.pdf' }] }, { id: 'x2', from: FROM, subject: '[CLS] 프레시백 회수율', atts: [{ name: 'b.pdf' }] }, { id: 'x3', from: FROM, subject: SUBJ, atts: [{ name: 'c.pdf' }] }]], () => ({ ok: true }));
@@ -50,3 +51,21 @@ ok(q(w4).length === 1 && !JSON.parse(w4.props.done || '[]').includes('p:z1'), '7
 // 5) 목록이 깨지면 건너뛰고 덮어쓰지 않음
 const w5 = world([[{ id: 'k1', from: FROM, subject: SUBJ, atts: [{ name: 'a.pdf' }] }]], () => ({ ok: true })); w5.props.p4q = '{깨짐'; w5.run();
 ok(w5.props.p4q === '{깨짐' && w5.sent.length === 0, '8 대기 목록이 깨지면 건너뛰고 덮어쓰지 않음');
+// 6) (S812-8) 메일 열기가 잠깐 실패해도 넘기지 않음 · 12번 넘으면 알림이 닿아야 뺌
+const w6 = world([[{ id: 'e1', from: FROM, subject: SUBJ, atts: [{ name: 'a.pdf' }] }]], () => ({ ok: true }));
+w6.run(); const keep6 = w6.GmailApp.getMessageById; w6.props.p4q = JSON.stringify([{ id: 'p:e2', fr: 'grp_quickflex@coupangls.com', d: '2026-12-17 18:00', g: 0, ok: [], f: {} }]);
+w6.GmailApp.getMessageById = () => { throw new Error('Service error'); };
+for (let i = 0; i < 5; i++) w6.run();
+ok(q(w6).length === 1 && q(w6)[0].g === 5 && !JSON.parse(w6.props.done).includes('p:e2'), '9 메일 열기 오류는 완료로 치지 않고 목록에 남음 (g=' + q(w6)[0].g + ')');
+for (let i = 0; i < 7; i++) w6.run(); const n6 = w6.sent.filter((x) => x.failed && x.msgId === 'e2');
+ok(q(w6).length === 0 && n6.length === 1 && /coupangls/.test(n6[0].from) && n6[0].date === '2026-12-17 18:00', '10 12번 넘게 못 열면 적어 둔 보낸 곳 · 날짜로 알림 보내고 닿은 뒤 뺌');
+w6.GmailApp.getMessageById = keep6;
+// 7) 첨부 읽기 오류가 난 메일이 있어도 뒤 메일은 보냄 · 오류는 그 첨부의 실패로 셈
+const w7 = world([[{ id: 'b1', from: FROM, subject: SUBJ, atts: [{ name: 'boom.pdf', boom: 1 }] }], [{ id: 'b2', from: FROM, subject: SUBJ, atts: [{ name: 'fine.pdf' }] }]], () => ({ ok: true }));
+w7.run();
+ok(w7.sent.some((x) => x.name === 'fine.pdf') && q(w7).length === 1 && q(w7)[0].f[0] === 1, '11 앞 메일 첨부가 터져도 뒤 메일은 보내고 그 첨부 실패 1번만 셈');
+// 8) 검색이 터져도 이미 있는 목록은 보냄
+const w8 = world([[{ id: 'c1', from: FROM, subject: SUBJ, atts: [{ name: 'a.pdf' }] }]], () => ({ ok: true }));
+w8.props.p4q = JSON.stringify([{ id: 'p:c1', fr: 'a@coupangls.com', d: 'x', g: 0, ok: [], f: {} }]); const ks = w8.GmailApp.search; w8.GmailApp.search = (qq) => { if (/프레시백/.test(qq)) throw new Error('quota'); return []; };
+w8.run(); ok(w8.sent.length === 1 && q(w8).length === 0, '12 검색이 실패해도 대기 목록은 보냄');
+
