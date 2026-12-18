@@ -14932,6 +14932,8 @@ function fbpSweep_() {
   // (S812-3) 1단계: 3개월 지난 줄은 먼저 숨기기만 (DB 만 · 파일은 그대로) → 30분 뒤 아래 2단계에서 지움 (그 사이 다시 쓰는 저장과 겹치지 않게 · 숨긴 줄 사진은 20분 안에만 다시 씀)
   const now = nowText_();
   all.filter(function (o) { return o.hide !== 'Y' && isOld(o) && has(o) && !keep(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: 'Y', hidAt: now }); o.hide = 'Y'; o.hidAt = now; });
+  // (S813-3 · Codex) 나이로 숨긴 줄(업로드 번호 ups 가 남아 있음 · 관리자가 지운 줄은 ups 가 빔)이 보관 기간을 늘려 이제 오래되지 않았으면 지우지 않고 되살림
+  all.filter(function (o) { return o.hide === 'Y' && str_(o.ups) && has(o) && !isOld(o); }).slice(0, 100).forEach(function (o) { writeFields_(SH.RFBP, o._row, { hide: '', hidAt: '' }); o.hide = ''; o.hidAt = ''; });
   // 2단계: 숨긴 지 30분 지난 줄의 사진 지우기 (hidAt 이 없는 예전 숨김도)
   // (S812-5) 3단계: 지난번에 줄에서 뗀 사진(FBP_WIPEQ)을 이제 저장소에서 비움 — 아무 줄도 그 번호를 쓰지 않을 때만 (떼는 것과 지우는 것을 다른 호출로 → 지우기 전에 뗀 상태가 저장돼 있음)
   const WQ = fbpWipeQ_();
@@ -24978,8 +24980,8 @@ function sbuKeepMonths_() {
 function sbuKeepDays_() { const m = sbuKeepMonths_(); return m ? SBU_KEEP_DAYS[m] : 0; }
 /** 프레시백 사진 몇 장 · 가장 오래된 PDD (보관 중인 것만) */
 function sbuFbpStat_() {
-  const out = { rows: 0, files: 0, oldest: '', cut: {} }; const seen = {};
-  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; }); } catch (e) { /* 없음 */ } // (S813-2) 미리보기도 fbpSweep_ 와 같게: 끝나지 않은 소명 줄은 안 지움 (S812-4 기준)
+  const out = { rows: 0, files: 0, oldest: '', cut: {}, fail: false }; const seen = {};
+  const open = {}; try { docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL && !(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; }); } catch (e) { out.fail = true; } // (S813-3 · Codex) 못 셌으면 화면이 「확인 못 함」 // (S813-2) 미리보기도 fbpSweep_ 와 같게: 끝나지 않은 소명 줄은 안 지움 (S812-4 기준)
   const cuts = {}; Object.keys(SBU_KEEP_DAYS).forEach(function (m) { cuts[m] = ymd_(new Date(Date.now() - SBU_KEEP_DAYS[m] * 864e5)); out.cut[m] = 0; }); // 그 기간으로 바꾸면 지워질 줄 수 (미리보기)
   try {
     fbpAll_().forEach(function (o) {
@@ -24990,7 +24992,7 @@ function sbuFbpStat_() {
       if (!out.oldest || dt < out.oldest) out.oldest = dt;
       if (!open[o.key]) Object.keys(cuts).forEach(function (m) { if (dt < cuts[m]) out.cut[m]++; });
     });
-  } catch (e) { /* 표 없음 */ }
+  } catch (e) { out.fail = true; }
   return out;
 }
 /** 서버 함수에서 용량 읽기 (30분 기억 · force = 새로) */
@@ -25026,13 +25028,14 @@ function adm_sbUsage(token, opt) {
   });
 }
 /** 미회수 사진 보관 기간 저장 (0 · 3 · 6 · 12 개월) */
-function adm_sbKeepSave(token, months) {
+function adm_sbKeepSave(token, months, prev) {
   return run_(function () {
     const a = requireAdmin_(token);
     const raw = months == null ? '' : String(months).trim();
     if (!/^(0|3|6|12)$/.test(raw)) fail_('보관 기간을 다시 골라 주세요.'); // (S813-2 · Gemini) 빈 값 · 소수가 0 으로 통과하지 않게
     const m = Number(raw);
     const before = sbuKeepMonths_();
+    if (prev != null && String(prev) !== String(before)) return { ok: false, changed: true, keep: before, msg: '그사이 보관 기간이 ' + (before ? before + '개월' : '계속 보관') + '(으)로 바뀌었습니다. 다시 확인하고 골라 주세요.' }; // (S813-3 · Codex) 다른 관리자가 먼저 바꿨으면 거절
     appSetPut_('stFbpKeep', String(m), '(S813) 프레시백 미회수 사진 보관 개월 (0 = 계속 보관)');
     logAdmin_(a, '저장 공간 설정', '미회수 사진 보관 기간', (before ? before + '개월' : '계속 보관') + ' → ' + (m ? m + '개월' : '계속 보관'));
     return { ok: true, keep: m };
@@ -25042,7 +25045,7 @@ function adm_sbKeepSave(token, months) {
 function adm_sbWarn(token) {
   return run_(function () {
     requireAdmin_(token);
-    let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null }; }
+    let u = null; try { u = sbuRead_(false); } catch (e) { return { ok: true, warn: null, fail: true }; } // (S813-3) 못 읽음 ≠ 여유
     const p = sbuPct_(u), hi = Math.max(p.db, p.file);
     return { ok: true, warn: hi >= SBU_WARN ? { db: Math.floor(p.db), file: Math.floor(p.file) } : null };
   });
@@ -27428,6 +27431,7 @@ function stlPmAuto_(month, D, X, manual) {
     // (S786) 협업 기사: 자기 아이디 = 그 아이디 건수 자동 · 같은 아이디(sh) = 받은 기사와 건수 나눔 (stlPmPieces_ · 「✂ 건수 넣기」)
     const cOk = typeof pmCollabOk_ === 'function' && pmCollabOk_(j);
     const helpers = cOk ? pmCollabOf_(j).filter(function (h) { return D.byId[h.id]; }) : [];
+    if (cOk) pmCollabOf_(j).forEach(function (h) { if (!h.sh && !D.byId[h.id]) out.cdrop.push(lab + ' · 협업 기사(' + str_(h.id) + ')를 기사 정보에서 못 찾음'); }); // (S786-7) 자기 아이디 협업 기사가 기사 정보에서 없어져도 말없이 빠지지 않게
     const scanLogin = doer.loginId || '';
     const sp = stlPmShared_(D, j, manual, X), shOn = !dup && sp.hs.length > 0; // (S786-2) 조각(stlPmPieces_)과 같은 판단
     const held = sp.held; // (S786-3) 같은 아이디 협업인데 직접 적은 줄이 있음 → 자동으로 못 나눔: 받은 기사 자동 줄도 보류 + 경고 (말없이 한쪽만 지급하지 않게)
@@ -27457,7 +27461,7 @@ function stlPmAuto_(month, D, X, manual) {
       if (h.sh) { out.push(mk(w, true, true)); return; }
       // (S786-3) 자기 아이디 협업: 그 기사가 그날 다른 확정 일감으로 받은 노선 · 다른 협업 줄이 이미 가져간 노선은 빼고 (같은 건수 두 번 지급 막음)
       const all = pmUnits_(j.route), mine = all.filter(function (u) { const k = j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + ak(w.id); return !out.taken[k] && !cused[k]; });
-      if (!mine.length) { if (!(str_(j.useId) !== '주는 기사 아이디' && ak(w.id) === ak(doer.id))) out.cdrop.push(lab + ' · ' + w.name); return; } // 받은 기사와 같은 정산 묶음 = 받은 기사 줄에 이미 포함 → 알리지 않음 // (S786-6) 말없이 빠지지 않게 알림
+      if (!mine.length) { if (!(str_(j.useId) !== '주는 기사 아이디' && ak(w.id) === ak(doer.id) && !dup && !held && !shOn)) out.cdrop.push(lab + ' · ' + w.name + (ak(w.id) === ak(doer.id) ? ' (받은 기사와 같은 정산 묶음 · 이 기사 아이디 건수는 자동으로 안 잡힘)' : '')); return; } // (S786-7) 받은 기사 줄이 묶음 전체를 세는 보통 자동 줄일 때만 조용히 (직접 적음 · 보류 · 같은 아이디 나눔이면 그 기사 아이디 건수가 안 잡히므로 알림) // 받은 기사와 같은 정산 묶음 = 받은 기사 줄에 이미 포함 → 알리지 않음 // (S786-6) 말없이 빠지지 않게 알림
       mine.forEach(function (u) { cused[j.date + '|' + normCode_(u) + '|' + stlShort_(j.camp) + '|' + ak(w.id)] = 1; });
       out.push(mk(w, false, true, mine.length === all.length ? '' : mine.map(normCode_).join(',')));
     });
@@ -28613,8 +28617,8 @@ function stlCompute_(month, opts) {
     W('pmSplitDone', '✂ 한 아이디를 나눠 쓴 날 · 넣은 건수 (고치려면 [건수 고치기])', L2, 'info', A2); }
   W('pmSplitBad', '품앗이 나누기 조각을 정산에서 못 알아봄 — 보류 (품앗이 일감 · 받은 기사 정보를 확인한 뒤 다시 계산)', pmSplitBad, 'bad');
   W('pmSplitWait', '품앗이 나누기 정산 보류 — 같은 노선을 두 기사가 한 아이디로 나눠 뛰어 건수 입력이 필요함 (위 「한 아이디 나눠 쓴 날」)', pmSplitWait, 'warn');
-  W('pmCollabDrop', '🤝 협업 기사 줄을 못 만듦 — 그 기사가 그날 그 노선을 다른 확정 품앗이(또는 다른 협업)로 이미 받음 (먼저 반영된 일감이 그 아이디 건수를 모두 가져감 · 나눠 줄 것이면 겹친 일감들 몫을 모두 품앗이 · 용차에 직접 적어 주세요)', pmAuto.cdrop || [], 'warn');
-  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 또는 협업 기사를 기사 정보에서 못 찾음(이때는 일감 창에서 그 기사를 빼야 풀림) · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적거나 일감 창에서 협업 기사를 빼 주세요)', pmAuto.cno || [], 'bad');
+  W('pmCollabDrop', '🤝 협업 기사 줄을 못 만듦 — 그 기사가 그날 그 노선을 다른 확정 품앗이(또는 다른 협업)로 이미 받았거나 기사 정보에 없음 (먼저 반영된 일감이 그 아이디 건수를 모두 가져감 · 줄 몫이 있으면 품앗이 · 용차에 직접 적어 주세요)', pmAuto.cdrop || [], 'warn');
+  W('pmCollabNo', '🤝 같은 아이디 협업을 나눌 수 없음 — 받은 기사 쿠팡 아이디가 없거나 맡긴 기사 아이디로 배송한 일감 또는 협업 기사를 기사 정보에서 못 찾음 · 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 품앗이 · 용차에 직접 적어 주세요 · 기사 정보에 없는 협업 기사는 몫을 먼저 직접 적은 뒤 일감 창에서 빼야 풀림 — 적지 않고 빼기만 하면 그 몫이 받은 기사 쪽에 잡힘)', pmAuto.cno || [], 'bad');
   W('pmCollabMan', '🤝 같은 아이디 협업 일감에 직접 적은 품앗이 · 용차 줄이 있어 자동으로 못 나눔 — 받은 기사 자동 반영도 보류 (받은 기사 · 협업 기사 몫을 모두 직접 적거나 직접 적은 줄을 지워 주세요)', pmAuto.cman || [], 'bad');
   { // (S786) 확정 품앗이 노선이 받은 기사 말고 같은 캠프 다른 기사 아이디로도 배송됨 → 협업이면 한 번 눌러 품앗이로
     const ak = pmAuto.ak || function (id) { return 'd:' + id; };
