@@ -920,3 +920,4 @@ engine.js 를 바꾸면 서버 함수(index.ts)의 지문도 같이 바꿔 올�
 | `S804-pm-job-issue-button.patch` | 관리자: 품앗이 일감 창(배차 확정)에 「📝 이 품앗이로 이슈 등록」 → 이슈 등록 창이 받은 기사 · 날짜 · 그 품앗이 노선을 골라 둔 채 열림 (화면만) | `ts804-browser` |
 | `S804-2-nopay-poster-orig.patch` | 품앗이 미수행: 맡긴 기사 공제 칸을 비우면(또는 「원래대로」) 공제는 원래 계산 그대로 · 받은 기사만 정한 건당 (서버) + S804 검토 반영 (PA.job 비우기 · 기사/날짜 없으면 안 열림) | `ts804` |
 | `S804-3-review-fixes.patch` | S804-2 Gemini 검토 반영: 맡긴 기사 ID만 있고 못 찾으면 보류 · 원래대로 줄은 수행자 지급으로 표시 · 공제 값 없으면 거부 | `ts804` |
+| S805 (서버 함수 본문 `index.template.ts` · `api-handler.js` · `index.ts`, engine 그대로) | 드라이브 리포트(adm_teamsReport, 외부 연결 4~5번 · 4~8초)가 서버 줄을 막아 다른 PC 요청이 2~8초 멈추던 것 → 서버 묶음은 한 번만 읽고 서버(줄)는 둘: `core` = 모든 요청 · `core2` = SLOW_LANE(adm_teamsReport)만. 12-18 측정: 리포트 앞뒤 15초 안 요청 34%가 2초 초과(그 밖 2%) | `ts805` (11) |

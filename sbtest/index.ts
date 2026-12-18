@@ -110,12 +110,13 @@ const secrets: Record<string, string> = {};
 for (const k of ['ENC_KEY', 'MAC_KEY', 'PEPPER', 'FCM_SA', 'NAVER_ID', 'NAVER_SECRET'] /* (S621) 네이버 카페 글쓰기 앱 키 */) { const v = Deno.env.get('RUNNER_' + k); if (v) secrets[k] = v.trim(); }
 
 const hex = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, '0')).join('');
-let coreP: Promise<any> | null = null, coreStaleAt = 0;
-function core() {
+let modP: Promise<any> | null = null, coreP: Promise<any> | null = null, core2P: Promise<any> | null = null, coreStaleAt = 0;
+// (S805) 서버 묶음 읽기 · 실행 준비는 한 번만 → 서버(줄)는 둘: core = 모든 요청 · core2 = 외부 연결이 길게 걸리는 읽기 전용 기능만 (드라이브 리포트 4~8초가 다른 요청을 줄 세우던 것)
+function mod() {
   // (S132) 이전 묶음으로 잠깐 돌던 중이면 30초마다 새 묶음을 다시 받아 본다 (예전: 깃허브 페이지가 늦게 바뀐 사이 뜬 서버가 이전 코드로 계속 돌았음)
-  if (coreP && coreStaleAt && Date.now() > coreStaleAt) { coreP = null; coreStaleAt = 0; }
-  if (!coreP) {
-    coreP = (async () => {
+  if (modP && coreStaleAt && Date.now() > coreStaleAt) { modP = null; coreP = null; core2P = null; coreStaleAt = 0; }
+  if (!modP) {
+    modP = (async () => {
       // 서버 묶음은 DB(sb_code)에 보관된 것을 먼저 쓴다 → 깃허브가 멈춰도 서버는 돈다
       // DB 에 맞는 지문이 없을 때만(새 묶음을 올린 직후 한 번) 깃허브에서 받아 DB 에 넣는다
       // 묶음은 지문별로 따로 보관 (engine:<지문>) → 새 묶음을 넣어도 아직 돌고 있는 이전 서버 함수는 자기 묶음을 그대로 읽는다
@@ -135,12 +136,22 @@ function core() {
           src = keep; coreStaleAt = Date.now() + 30000;
         }
       }
-      const m = new Function(src + '\n;return { sbMakeServer: sbMakeServer, sbMakeKDate: sbMakeKDate, sbMakeExt: typeof sbMakeExt === "function" ? sbMakeExt : null, __ENGINE: __ENGINE, __GAS_NAMES: __GAS_NAMES };')();
-      return m.sbMakeServer({ engine: m.__ENGINE, gasNames: m.__GAS_NAMES, db, storage, secrets, ext: m.sbMakeExt ? m.sbMakeExt({ fetch, store }) : null, Date: m.sbMakeKDate(), ref: 'nlczahktyiwdbuakfncb', now: () => performance.now(), bg: (p: Promise<unknown>) => { try { (globalThis as any).EdgeRuntime.waitUntil(p); } catch (_) { /* 없으면 그냥 */ } } });
+      return new Function(src + '\n;return { sbMakeServer: sbMakeServer, sbMakeKDate: sbMakeKDate, sbMakeExt: typeof sbMakeExt === "function" ? sbMakeExt : null, __ENGINE: __ENGINE, __GAS_NAMES: __GAS_NAMES };')();
     })();
-    coreP.catch(() => { coreP = null; });
+    modP.catch(() => { modP = null; });
   }
+  return modP;
+}
+const mkCore = (m: any) => m.sbMakeServer({ engine: m.__ENGINE, gasNames: m.__GAS_NAMES, db, storage, secrets, ext: m.sbMakeExt ? m.sbMakeExt({ fetch, store }) : null, Date: m.sbMakeKDate(), ref: 'nlczahktyiwdbuakfncb', now: () => performance.now(), bg: (p: Promise<unknown>) => { try { (globalThis as any).EdgeRuntime.waitUntil(p); } catch (_) { /* 없으면 그냥 */ } } });
+function core() {
+  const mp = mod();
+  if (!coreP) { coreP = mp.then(mkCore); coreP.catch(() => { coreP = null; }); }
   return coreP;
+}
+function core2() {
+  const mp = mod();
+  if (!core2P) { core2P = mp.then(mkCore); core2P.catch(() => { core2P = null; }); }
+  return core2P;
 }
 async function who(tok: string) {
   // 점검용 열쇠: DB 의 __test (지문|만료 시각) 와 맞을 때만 · 점검이 끝나면 지운다
@@ -166,6 +177,8 @@ var CRON_FNS = ['cleanupSessions', 'firstRunNotify', 'pushQuietFlush', 'cafeAdTi
 var MAIL_FNS = ['api_mailFile', 'api_mailPing', 'api_mailBody', 'api_mailOut', 'api_mailSent', 'api_mailNote']; // api_mailNote: (S720) 본사 메일 // api_mailBody: 쿠팡 정산 일정 메일 본문 (S24)
 // 기사앱 요청 제한: 같은 인터넷 주소에서 1분에 이만큼 넘게 오면 잠깐 막는다 (통신사 공용 주소로 여러 기사가 함께 써도 넉넉하게)
 var RATE_MAX = 300;
+// (S805) 따로 줄에서 돌리는 기능: 외부 연결(구글 드라이브 등)을 여러 번 기다리는 읽기 전용 · 여기서 4~8초 걸려도 다른 요청은 기다리지 않는다
+var SLOW_LANE = ['adm_teamsReport'];
 function sbMakeHandler(deps) {
   var allowCache = new Map();
   var cors = function (req) {
@@ -264,7 +277,8 @@ function sbMakeHandler(deps) {
       }
       var fn = String(body && body.fn || ''), args = Array.isArray(body && body.args) ? body.args : [];
       if (!/^(api|adm)_[A-Za-z0-9_]+$/.test(fn) || /_$/.test(fn)) return json(req, 200, { out: { ok: false, code: 'UNKNOWN_FN', msg: '알 수 없는 요청입니다. 화면을 새로고침해 주세요.' } });
-      var c = await deps.core(), t0 = Date.now();
+      // (S805) 외부 연결이 길게 걸리는 읽기 전용 기능은 따로 줄(core2)에서 → 그동안 다른 PC 요청이 기다리지 않음
+      var c = await (SLOW_LANE.indexOf(fn) >= 0 && deps.core2 ? deps.core2() : deps.core()), t0 = Date.now();
       var r = await c.call(fn, args, fn === 'adm_login' && !deps.realLogin ? 'login' : '');
       // (S111) 기사앱 호출은 느리거나(2.5초 넘게) 서버 오류일 때만 기록 (관리자앱처럼 화면이 보내는 속도 기록이 없어서 · 기사 쪽 느림을 알 수 있게)
       if (driverCall && deps.db && deps.db.perf) { var ms = Date.now() - t0, o = (r && r.out) || {}, bad = o && o.ok === false && /^서버 오류/.test(String(o.msg || '')); if (ms > 2500 || bad) { try { await deps.db.perf([{ sess: 'drv', fn: fn, ms: ms, save_ms: Math.round((r.T && r.T.db) || 0), n: (r.T && r.T.runs) || 1, note: (bad ? 'ERR ' + String(o.msg).slice(0, 200) : '') + (r.T && r.T.conflicts ? ' 충돌 ' + r.T.conflicts : '') + (r.T && r.T.push ? ' 알림 ' + Math.round(r.T.push) + 'ms' : '') }]); } catch (e4) { /* 기록 실패는 무시 */ } } }
@@ -358,5 +372,5 @@ const live = sbMakeLive({
   now: () => Date.now()
 });
 
-const handler = sbMakeHandler({ core, db, who, allowed, mig, cronOk, live, rate: db.rate, origins: ORIGINS, realLogin: !!secrets.PEPPER, secretNames: Object.keys(secrets) });
+const handler = sbMakeHandler({ core, core2, db, who, allowed, mig, cronOk, live, rate: db.rate, origins: ORIGINS, realLogin: !!secrets.PEPPER, secretNames: Object.keys(secrets) });
 Deno.serve(handler);

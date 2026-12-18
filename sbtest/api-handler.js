@@ -8,6 +8,8 @@ var CRON_FNS = ['cleanupSessions', 'firstRunNotify', 'pushQuietFlush', 'cafeAdTi
 var MAIL_FNS = ['api_mailFile', 'api_mailPing', 'api_mailBody', 'api_mailOut', 'api_mailSent', 'api_mailNote']; // api_mailNote: (S720) 본사 메일 // api_mailBody: 쿠팡 정산 일정 메일 본문 (S24)
 // 기사앱 요청 제한: 같은 인터넷 주소에서 1분에 이만큼 넘게 오면 잠깐 막는다 (통신사 공용 주소로 여러 기사가 함께 써도 넉넉하게)
 var RATE_MAX = 300;
+// (S805) 따로 줄에서 돌리는 기능: 외부 연결(구글 드라이브 등)을 여러 번 기다리는 읽기 전용 · 여기서 4~8초 걸려도 다른 요청은 기다리지 않는다
+var SLOW_LANE = ['adm_teamsReport'];
 function sbMakeHandler(deps) {
   var allowCache = new Map();
   var cors = function (req) {
@@ -106,7 +108,8 @@ function sbMakeHandler(deps) {
       }
       var fn = String(body && body.fn || ''), args = Array.isArray(body && body.args) ? body.args : [];
       if (!/^(api|adm)_[A-Za-z0-9_]+$/.test(fn) || /_$/.test(fn)) return json(req, 200, { out: { ok: false, code: 'UNKNOWN_FN', msg: '알 수 없는 요청입니다. 화면을 새로고침해 주세요.' } });
-      var c = await deps.core(), t0 = Date.now();
+      // (S805) 외부 연결이 길게 걸리는 읽기 전용 기능은 따로 줄(core2)에서 → 그동안 다른 PC 요청이 기다리지 않음
+      var c = await (SLOW_LANE.indexOf(fn) >= 0 && deps.core2 ? deps.core2() : deps.core()), t0 = Date.now();
       var r = await c.call(fn, args, fn === 'adm_login' && !deps.realLogin ? 'login' : '');
       // (S111) 기사앱 호출은 느리거나(2.5초 넘게) 서버 오류일 때만 기록 (관리자앱처럼 화면이 보내는 속도 기록이 없어서 · 기사 쪽 느림을 알 수 있게)
       if (driverCall && deps.db && deps.db.perf) { var ms = Date.now() - t0, o = (r && r.out) || {}, bad = o && o.ok === false && /^서버 오류/.test(String(o.msg || '')); if (ms > 2500 || bad) { try { await deps.db.perf([{ sess: 'drv', fn: fn, ms: ms, save_ms: Math.round((r.T && r.T.db) || 0), n: (r.T && r.T.runs) || 1, note: (bad ? 'ERR ' + String(o.msg).slice(0, 200) : '') + (r.T && r.T.conflicts ? ' 충돌 ' + r.T.conflicts : '') + (r.T && r.T.push ? ' 알림 ' + Math.round(r.T.push) + 'ms' : '') }]); } catch (e4) { /* 기록 실패는 무시 */ } } }
