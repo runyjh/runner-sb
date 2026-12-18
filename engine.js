@@ -22337,7 +22337,7 @@ function pmNopayOf_(j) {
   let o = null;
   try { o = JSON.parse(str_(j.nopay) || 'null'); } catch (e) { return { st: PM_NOPAY.WAIT, d: '', p: '', m: '', iss: '', by: '', at: '', bad: true }; } // (S791-2) 깨진 값 → 지급하지 말고 보류
   if (o !== null && (typeof o !== 'object' || Array.isArray(o))) return { st: PM_NOPAY.WAIT, d: '', p: '', m: '', iss: '', by: '', at: '', bad: true }; // (S810-2) 객체가 아닌 값 → 보류
-  if (o && typeof o === 'object' && !str_(o.a)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // (S810) 확정 기사 칸이 빠진 값 → 보류 (그냥 지급하지 않음)
+  if (o && typeof o === 'object' && (typeof o.a !== 'string' || !o.a)) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // (S810) 확정 기사 칸이 빠진 값 → 보류 (그냥 지급하지 않음)
   if (!o || typeof o !== 'object' || str_(o.a) !== str_(j.acceptedId)) return null; // 확정을 풀었다 다시 확정하면 예전 처리는 무시
   if (o.st === PM_NOPAY.SET) {
     const isN = function (v) { return (typeof v === 'number' || typeof v === 'string') && /^\d+$/.test(String(v)); }; // (S791-2) 빈 값('' · null)은 0원이 아니라 깨진 값
@@ -27248,7 +27248,8 @@ function stlCompute_(month, opts) {
     //  → 업체 정산서에 (실지급액 − 지급 단가 × 건수) 자동 반영 · 단가 칸을 비우면 그 금액 그대로 차액부담 기사에게 청구
     const vPay = isVendor ? stlR0_(stlNum_(y.vendorPay)) : 0;
     const npPay = function (d) { // (S810) 미수행 받은 기사 지급 = 건마다 max(그 건 평소 단가, 정한 건당) (예전: 합계로 한 번만 비교 → 단가가 섞인 날 덜 줌)
-      if (found && autoQty > 0 && qty === autoQty && pieceQty === null && hits.length && hits.every(function (x) { return x.qty > 0 && x.unit > 0; })) { let s = 0; /* (S810-2) 건마다 바닥은 깨끗한 날만 (취소 · 음수 줄 · 나눈 건수면 예전처럼 합계로) */ hits.forEach(function (x) { s += x.qty * Math.max(x.unit + (x.inc || 0), d); }); return Math.max(existing, stlR0_(s / autoQty * qty)); }
+      if (found && autoQty > 0 && qty === autoQty && pieceQty === null && hits.length && hits.every(function (x) { return x.qty > 0 && x.unit > 0 && x.unit + (x.inc || 0) > 0; })) { let s = 0; /* (S810-2) 건마다 바닥은 깨끗한 날만 (취소 · 음수 줄 · 나눈 건수면 예전처럼 합계로) */ hits.forEach(function (x) { s += x.qty * Math.max(x.unit + (x.inc || 0), d); }); return Math.max(existing, stlR0_(s / autoQty * qty)); }
+      if (!(qty > 0)) return existing; // (S810-3) 0건 · 음수면 바닥을 올리지 않음
       return Math.max(existing, stlR0_(d * qty));
     };
     const npO = NP && NP.p === PM_NOPAY_ORIG ? NP : null; // (S804-2) 맡긴 기사 공제 원래대로 → 아래 원래 계산에서 공제 · 받은 기사만 정한 건당
