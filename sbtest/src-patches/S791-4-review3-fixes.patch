@@ -1,0 +1,84 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index bd00782..949968a 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7953,7 +7953,7 @@
+       $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value;
+       ISM.res = x ? (x.result || (x.kind === '노쇼' ? '노쇼' : x.mi ? '미입차' : x.kind === '물량조율' ? '물량조율' : '')) : '';
+       ISM.cut = []; ISM.cutU = []; ISM.cutRaw = '';
+-      ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = x ? 'keep' : 'mark'; ISM.pmPayTouched = false; /* (S791-2) 고칠 때는 이 이슈로 건 「금액 미정」일 때만 미수행 쪽 */ // (S791) 고칠 때는 노선을 못 바꿈
++      ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = x ? '' : 'mark'; ISM.pmPayTouched = false; /* (S791-4) 고칠 때는 일감 상태를 받기 전까지 '' = 안 바꿈 */ /* (S791-2) 고칠 때는 이 이슈로 건 「금액 미정」일 때만 미수행 쪽 */ // (S791) 고칠 때는 노선을 못 바꿈
+       if (x && x.cut) {
+         if (/\d{3}/.test(x.cut)) {
+           const xd = isDrvOf(x.driverId), xr = xd ? isCampRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {};
+@@ -8020,7 +8020,7 @@
+       ISM.pmBusy = false;
+       if (!r || !r.ok) return;
+       ISM.pmList = r.list || [];
+-      if (ISM.pm && ISM.pm.fixed) { const f = ISM.pmList.find((j) => j.id === ISM.pm.id); if (f) { ISM.pm = Object.assign({}, f, { fixed: true }); if (IS.cur && f.nopay && f.nopay.iss === IS.cur.id && !ISM.pmPayTouched) ISM.pmPay = 'mark'; } }
++      if (ISM.pm && ISM.pm.fixed) { const f = ISM.pmList.find((j) => j.id === ISM.pm.id); if (f) { ISM.pm = Object.assign({}, f, { fixed: true }); if (IS.cur && !ISM.pmPayTouched) ISM.pmPay = f.nopay && f.nopay.iss === IS.cur.id ? 'mark' : 'keep'; } }
+       else if (IS.eod && !IS.cur) { const rt = String(IS.eod.route || '').toUpperCase(); const f = ISM.pmList.find((j) => Object.keys(isUnits((j.rot || '').replace(/\([^)]*\)/g, '') || j.route, isCampRots(j.campId)) || {}).includes(rt)); if (f) ISM.pm = f; } // 마감보고 물량조율 줄이 품앗이 노선이면 바로 고름
+       isPaintModal();
+     }).catch(() => { if (seq === ISM.pmSeq) ISM.pmBusy = false; });
+@@ -8042,7 +8042,7 @@
+       (np && np.st === '정함' ? '<div class="sub">이미 미수행 처리됨 · 받은 기사 건당 ' + wn(np.d) + '원 · 맡긴 기사 건당 ' + wn(np.p) + '원 (품앗이 일감 창에서 바꿀 수 있어요)</div>'
+         : '<label><input type="radio" name="isPmPay" value="mark"' + (ISM.pmPay === 'mark' ? ' checked' : '') + '> <b>미수행으로 표시하고 금액은 러너가 정하기</b></label>' +
+           '<label><input type="radio" name="isPmPay" value="keep"' + (ISM.pmPay === 'keep' ? ' checked' : '') + '> 그대로 지급 <small>(사정이 있어 인정)</small></label>' +
+-          '<small>미수행으로 표시하면 금액(건당)을 정하기 전까지 이 품앗이의 추가지급 · 맡긴 기사 공제가 정산에서 보류돼요.' + (np && np.st === '미정' ? (!IS.cur || np.iss !== IS.cur.id ? ' (다른 곳에서 이미 「금액 미정」 · 풀려면 품앗이 일감 창에서)' : ' (이미 「금액 미정」 · 「그대로 지급」을 고르면 풀려요)') : '') + '</small>');
++          (IS.cur && !ISM.pmPay ? '<small>' + (ISM.pmBusy ? '품앗이 상태를 확인하는 중…' : '품앗이 상태를 못 받아 지급 방식은 그대로 둬요 (바꾸려면 하나를 고르세요)') + '</small>' : '') + '<small>미수행으로 표시하면 금액(건당)을 정하기 전까지 이 품앗이의 추가지급 · 맡긴 기사 공제가 정산에서 보류돼요.' + (np && np.st === '미정' ? (!IS.cur || np.iss !== IS.cur.id ? ' (다른 곳에서 이미 「금액 미정」 · 풀려면 품앗이 일감 창에서)' : ' (이미 「금액 미정」 · 「그대로 지급」을 고르면 풀려요)') : '') + '</small>');
+   }
+   $('#isMPm').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-pmsrc]'); if (!b || b.disabled) return;
+@@ -8098,7 +8098,7 @@
+     const o = { id: IS.cur ? IS.cur.id : '', driverId: $('#isMDrv').value, date: $('#isMDate').value, end: $('#isMEnd').value || $('#isMDate').value,
+       result: ISM.res, cut: ISM.res === '물량조율' ? isCutStr() : '', kind: ISM.kind || (ISM.res === '노쇼' ? '노쇼' : ''), reason: $('#isMReason').value.trim(),
+       sub: ISM.sub, subWho: IS_OURS(ISM.sub) ? $('#isMSubWho').value : '', qty: ISM.res === '물량조율' ? $('#isMQty').value.trim() : '', action: $('#isMAction').value.trim(), eodItem: IS.eod ? IS.eod.id : '',
+-      pmJob: ISM.pm ? ISM.pm.id : '', pmNopay: ISM.pm && !(ISM.pm.nopay && ISM.pm.nopay.st === '정함') ? (ISM.pmPay === 'mark' ? 'mark' : 'keep') : '' }; // (S791) (S791-2) keep = 이 이슈로 건 「금액 미정」 풀기
++      pmJob: ISM.pm ? ISM.pm.id : '', pmNopay: ISM.pm && !(ISM.pm.nopay && ISM.pm.nopay.st === '정함') ? (ISM.pmPay === 'mark' ? 'mark' : ISM.pmPay === 'keep' ? 'keep' : '') : '' }; // (S791) (S791-2) (S791-4 '' = 지급 방식 안 바꿈) keep = 이 이슈로 건 「금액 미정」 풀기
+     if (o.pmJob && !['미입차', '노쇼', '물량조율'].includes(o.result)) return toast('품앗이 노선 이슈는 결과를 미입차 · 노쇼 · 물량조율 중에서 골라 주세요.');
+     if (o.pmJob) o.end = o.date;
+     if (o.eodItem && o.result !== '물량조율') return toast('마감보고 물량조율은 결과를 「물량조율」로 골라 주세요.');
+@@ -8120,9 +8120,8 @@
+       if (!r) return back();
+       dqIssueSend(dqSt, Object.assign({ name: (isDrvOf(o.driverId) || {}).name || '' }, o), (r.issue && r.issue.id) || o.id);
+       if (o.eodItem) { try { loadEodAdm(); eodNavLoad(); } catch (e) { /* 마감보고 화면이 없음 */ } }
+-      if (r.pmNopay === 'cleared') toast('품앗이 「금액 미정」을 풀었습니다 (원래대로 정산).'); // (S791-3)
+-      else if (r.pmNopay && r.pmNopay.st === '미정' && r.pmJob) setTimeout(() => { if (confirm('품앗이를 「미수행 · 금액 미정」으로 표시했습니다 (정산 보류).\n지금 품앗이 일감 창을 열어 건당 금액을 정할까요?')) { try { openPumasi(r.pmJob); } catch (e) { toast('품앗이 메뉴에서 그 일감을 열어 금액을 정해 주세요.'); } } }, 300); // (S791)
+-      toast((o.eodItem ? '물량조율을 승인했습니다 · ' : '') + '이슈를 ' + (o.id ? '고쳤습니다' : '기록했습니다') + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 바꿈' + (o.subWho && r.cells.some((c) => c.row !== o.driverId) ? ' (' + o.subWho + ' 칸 포함)' : '') : '') + '.'); loadIssue();
++      if (r.pmNopay && r.pmNopay !== 'cleared' && r.pmNopay.st === '미정' && r.pmJob) setTimeout(() => { if (confirm('품앗이를 「미수행 · 금액 미정」으로 표시했습니다 (정산 보류).\n지금 품앗이 일감 창을 열어 건당 금액을 정할까요?')) { try { openPumasi(r.pmJob); } catch (e) { toast('품앗이 메뉴에서 그 일감을 열어 금액을 정해 주세요.'); } } }, 300); // (S791)
++      toast((o.eodItem ? '물량조율을 승인했습니다 · ' : '') + (r.pmNopay === 'cleared' ? '품앗이 「금액 미정」 풀림 (원래대로 정산) · ' : '') /* (S791-4) */ + '이슈를 ' + (o.id ? '고쳤습니다' : '기록했습니다') + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 바꿈' + (o.subWho && r.cells.some((c) => c.row !== o.driverId) ? ' (' + o.subWho + ' 칸 포함)' : '') : '') + '.'); loadIssue();
+     }).catch(() => { back(); toast('저장하지 못했습니다. 다시 눌러 주세요.'); }).finally(() => { b.disabled = false; b.textContent = '저장'; });
+   });
+   $('#isMDel').addEventListener('click', () => {
+diff --git a/src/Code.gs b/src/Code.gs
+index f5351b3..d07b5d6 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7570,7 +7570,7 @@ function adm_schIssueSave(token, o) {
+       }
+       issWriteRow_(sh, next);
+       let pmNopay = null;
+-      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep') pmNopay = pmIt.keep(a, next, trim.removed); // (S791-3) 새 등록이 겹쳐 지운 이슈가 건 미정도 // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
++      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep') pmNopay = pmIt.keep(a, next, trim.removed, !hit); // (S791-3) 새 등록이 겹쳐 지운 이슈가 건 미정도 // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
+       delRows.sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
+       // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
+       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index ccdb0b4..6655fee 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -713,11 +713,12 @@ function issPmCheck_(o, drv, date, result, kind) {
+       pmTouch_();
+       return r;
+     },
+-    keep: function (a, iss, gone) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
++    keep: function (a, iss, gone, isNew) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
+       const row = findRow_(SH.PJOB, 'id', j.id);
+       if (!row) return null;
+       const jj = readObj_(SH.PJOB, row), cur = pmNopayOf_(jj);
+-      if (!cur || cur.st !== PM_NOPAY.WAIT || !cur.iss || (cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0)) return null;
++      if (!cur || cur.bad || cur.st !== PM_NOPAY.WAIT || !cur.iss || (cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0)) return null; // (S791-4) 깨진 값은 품앗이 일감 창에서만
++      if (isNew) { pmNopayWrite_(a, jj, row, 'wait', { iss: iss.id }); pmTouch_(); return null; } // (S791-4) 새 이슈가 겹쳐 지운 이슈의 「금액 미정」은 풀지 않고 새 이슈로 이어받음 (풀기는 고칠 때 · 일감 창에서)
+       pmNopayWrite_(a, jj, row, 'clear');
+       pmTouch_();
+       return 'cleared';
