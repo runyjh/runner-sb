@@ -23,7 +23,8 @@ try {
   // 4) 예정일이 요청일보다 앞이면 막음
   var r4 = adm_updateDriver(tk, id, { leaveReq: fut, leavePlan: past }, null); out.s4 = r4;
   // 5) 철회: 요청일 지우면 예정일도 지워짐
-  adm_updateDriver(tk, id, { leaveReq: '' }, null);
+  adm_updateDriver(tk, id, { leaveReq: '', leavePlan: '' }, null); // (S814-2) 직접 고친 예정일은 둘 다 비워야 철회
+  adm_updateDriver(tk, id, { leaveReq: '2026-12-18' }, null); adm_updateDriver(tk, id, { leaveReq: '' }, null); // 자동 예정일은 요청일만 지워도 지워짐
   var o5 = driverById_(id); out.s5 = { req: str_(o5.leaveReq), plan: str_(o5.leavePlan), from: schLeaveFrom_(o5) };
   // 6) 새벽 자동 퇴사: 예정일이 어제
   adm_updateDriver(tk, id, { leaveReq: req, leavePlan: past }, null);
@@ -46,6 +47,15 @@ try {
   adm_updateDriver(tk, id, { leavePlan: fut }, null); out.s10 = str_(driverById_(id).leavePlan);
   adm_updateDriver(tk, id, { workStatus: '재직', leaveDate: '', leaveReq: '' }, null);
   out.end = { ws: str_(driverById_(id).workStatus), plan: str_(driverById_(id).leavePlan) };
+  // 12) (S814-2) 직접 고친 예정일은 요청일만 고쳐도 그대로 · 예정일만 요청일보다 앞으로 고치면 막음 · 퇴사 번복하면 요청일·예정일 지움
+  adm_updateDriver(tk, id, { leaveReq: '2026-12-18' }, null);
+  adm_updateDriver(tk, id, { leavePlan: '2027-03-10' }, null);
+  adm_updateDriver(tk, id, { leaveReq: '2026-12-19' }, null);
+  out.s12a = driverById_(id).leavePlan;
+  out.s12b = adm_updateDriver(tk, id, { leavePlan: '2026-12-01' }, null);
+  adm_updateDriver(tk, id, { workStatus: '퇴사', leaveDate: past }, null);
+  adm_updateDriver(tk, id, { workStatus: '재직' }, null);
+  var o12 = driverById_(id); out.s12c = { req: str_(o12.leaveReq), plan: str_(o12.leavePlan), from: schLeaveFrom_(o12) };
   // 11) 홈: 퇴사 예정 목록 · 인원
   adm_updateDriver(tk, id, { leaveReq: today, leavePlan: ymd_(addDays_(t0, 3)) }, null);
   var hm = homeMain_(); out.s11 = { n: hm.tiles.leavePlan, soon: (hm.soon || []).some(function (x) { return x.label === '퇴사 예정 · ' + d.name; }) };
@@ -67,5 +77,8 @@ JSON.stringify(out);`);
   ok(a.s9 && a.s9.ws === '퇴사' && a.s9.plan === '' && a.s9.ld < a.s3.plan, '즉시 퇴사 + 퇴사일 직접 → 그 날짜');
   ok(a.s10 === '', '퇴사인 기사에는 예정일이 남지 않음');
   ok(a.end && a.end.ws === '' && a.end.plan === '', '재직으로 되돌림');
+  ok(a.s12a === '2027-03-10', '직접 고친 예정일은 요청일만 고쳐도 그대로 ' + a.s12a);
+  ok(a.s12b && a.s12b.ok === false && /퇴사예정일/.test(a.s12b.msg), '예정일만 요청일보다 앞으로 고치면 막음');
+  ok(a.s12c && a.s12c.req === '' && a.s12c.plan === '' && a.s12c.from === '', '퇴사 번복(재직) → 요청일 · 예정일 지움 ' + JSON.stringify(a.s12c));
   ok(a.s11 && a.s11.n >= 1 && a.s11.soon, '홈: 퇴사예정 인원 · 다가오는 일정 ' + JSON.stringify(a.s11));
 })();

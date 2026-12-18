@@ -65,6 +65,19 @@ const storage = {
 const STORE_PATH = /^memo\/[A-Za-z0-9_-]{6,80}(\.[A-Za-z0-9]{1,8})?$/;
 const PUB_PATH = /^cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/; // (S626)
 const store = async (q: any) => {
+  // (S813) 설정 › 저장 공간: DB · 파일 저장소 용량 (읽기만) — 백업 칸(backup 스키마) · 큰 표 · 버킷별 · 휴지통 표시만 된 파일 · 최근 30일 새 파일
+  if (q.op === 'usage') {
+    // (S813-2 · Gemini) 크기 글자가 숫자가 아니어도 멈추지 않게 · storage.objects 는 한 번만 훑음 · 순서는 json_agg 안에서
+    const r = (await sql`with o as (select bucket_id, created_at, case when (metadata ->> 'size') ~ '^[0-9]+$' then (metadata ->> 'size')::bigint else 0 end as sz from storage.objects),
+      b as (select bucket_id as k, count(*)::int as n, coalesce(sum(sz), 0)::bigint as b, coalesce(sum(sz) filter (where created_at > now() - interval '30 days'), 0)::bigint as n30 from o group by 1)
+      select pg_database_size(current_database())::bigint as db,
+      coalesce((select sum(pg_total_relation_size(c.oid)) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'backup' and c.relkind in ('r', 'm')), 0)::bigint as bak,
+      (select coalesce(json_agg(t order by t.b desc), '[]'::json) from (select c.relname as n, pg_total_relation_size(c.oid)::bigint as b from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by 2 desc limit 6) t) as tabs,
+      (select coalesce(json_agg(json_build_object('k', k, 'n', n, 'b', b) order by b desc), '[]'::json) from b) as bk,
+      (select coalesce(sum(size), 0)::bigint from public.sb_files where trashed and stored) as trash,
+      (select coalesce(sum(n30), 0)::bigint from b) as new30`)[0];
+    return { db: String(r.db), bak: String(r.bak), tabs: r.tabs, bk: r.bk, trash: String(r.trash), new30: String(r.new30) };
+  }
   const paths = (Array.isArray(q.paths) ? q.paths : []).map(String).filter((p: string) => STORE_PATH.test(p)).slice(0, 200);
   const base = SB_URL + '/storage/v1', H = { Authorization: 'Bearer ' + SVC, apikey: SVC, 'Content-Type': 'application/json' };
   const bad = async (r: Response, what: string) => { throw new Error(what + ' ' + r.status + ' ' + (await r.text()).slice(0, 120)); };
