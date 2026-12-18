@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-51d8f958","vat":1797567936665,"upd":"S812 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-601b6aa4","vat":1797569017451,"upd":"S812 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -12694,25 +12694,25 @@
     '      });',
     '    });',
     "    let pf = {}; try { pf = JSON.parse(P.getProperty('pf') || '{}') || {}; } catch (e) { pf = {}; } // 메일마다 보내기 실패 수 (6번 = 1시간이면 넘어가고 올인원에 알림)",
-    "    const pfKeep = {};",
+    "    const pfKeep = {}; let full = false;",
     '    GmailApp.search(SEARCH4, 0, 20).forEach(function (th) {',
     '      th.getMessages().forEach(function (m) {',
     "        const id = 'p:' + m.getId();",
-    '        if (stop || seen[id] || Date.now() - t0 > 180000) return;',
+    "        if (stop || full || seen[id] || Date.now() - t0 > 180000) { if (pf[id]) pfKeep[id] = pf[id]; return; } // (S812-4) 이번에 못 본 메일의 실패 수는 그대로 둠",
     '        let ok = true;',
     '        m.getAttachments().forEach(function (a) {',
-    '          if (stop || !ok || !/\\.pdf$/i.test(a.getName())) return;',
+    '          if (stop || full || !ok || !/\\.pdf$/i.test(a.getName())) return;',
     "          const big = a.getSize() > 9000000; // 너무 크면 이름만 알림 (올인원 수집 기록에 남음)",
     '          try {',
     "            const res = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,",
     "              payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: big ? '' : Utilities.base64Encode(a.getBytes()), tooBig: big, from: m.getFrom(), subject: m.getSubject(),",
     "                date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: m.getId() }] }) });",
     '            const r = JSON.parse(res.getContentText());',
-    "            if (!r || !r.ok) { ok = false; if (r && (r.code === 'KEY' || r.code === 'OFF')) { stop = true; console.log('올인원: ' + r.msg); } }",
+    "            if (!r || !r.ok) { ok = false; if (r && r.code === 'FULL') { full = true; console.log('올인원: ' + r.msg); } else if (r && (r.code === 'KEY' || r.code === 'OFF')) { stop = true; console.log('올인원: ' + r.msg); } }",
     "          } catch (e) { ok = false; console.log('보내지 못함: ' + e); }",
     '        });',
-    "        if (!ok && !stop && (pf[id] = (pf[id] || 0) + 1) >= 6) { ok = true; console.log('6번 실패해 넘어감: ' + m.getSubject());",
-    "          m.getAttachments().forEach(function (a) { if (!/\\.pdf$/i.test(a.getName())) return; try { UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: '', failed: true, from: m.getFrom(), subject: m.getSubject(), date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: m.getId() }] }) }); } catch (e) { /* 알림도 못 하면 그냥 */ } }); }",
+    "        if (!ok && !stop && !full && (pf[id] = (pf[id] || 0) + 1) >= 6) { ok = true; console.log('6번 실패해 넘어감: ' + m.getSubject()); // (S812-4) 올인원 칸이 꽉 찬 것(FULL)은 실패로 세지 않음 · 알림이 닿아야만 넘어감",
+    "          m.getAttachments().forEach(function (a) { if (!ok || !/\\.pdf$/i.test(a.getName())) return; try { const rr = UrlFetchApp.fetch(ALLINONE_URL, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'api_mailFile', args: [MAIL_KEY, { name: a.getName(), b64: '', failed: true, from: m.getFrom(), subject: m.getSubject(), date: Utilities.formatDate(m.getDate(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), msgId: m.getId() }] }) }); const r2 = JSON.parse(rr.getContentText()); if (!r2 || !r2.ok) ok = false; } catch (e) { ok = false; /* 알림도 못 하면 다음에 다시 */ } }); }",
     "        if (pf[id] && !ok) pfKeep[id] = pf[id];",
     '        if (ok && !stop) { done.push(id); seen[id] = 1; delete pf[id]; }',
     '      });',
@@ -13651,11 +13651,12 @@
     const bad = (m) => { const e = new Error(m); e.lease = lease; return e; }; // (S812-3) 맡은 뒤 실패하면 놓아 줄 수 있게
     for (let p = 0; p < parts; p++) {
       let r = null; try { r = await api('adm_fbpMailGet', id, p, !!claim); } catch (e) { throw bad('메일로 온 PDF 를 받지 못했습니다'); }
-      if (!r || !r.ok) throw bad((r && r.msg) || '메일로 온 PDF 를 받지 못했습니다');
+      if (!r || !r.ok) { if (p === 0 && r && r.lease) lease = r.lease; throw bad((r && r.msg) || '메일로 온 PDF 를 받지 못했습니다'); } // (S812-4) 맡은 뒤 못 읽으면 놓아 줌 (다음에 다시)
       if (r.busy || r.done) return null;
       parts = Math.min(10, r.parts || 1); name = r.name; size = r.size; s += r.b64 || ''; if (p === 0) lease = r.lease || '';
     }
-    const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    let bin = ''; try { bin = atob(s); } catch (e) { throw bad('메일로 온 PDF 내용이 이상합니다'); }
+    const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     if (size && u.length !== size) throw bad('메일로 온 PDF 를 다 받지 못했습니다');
     const f = new File([u], name || '프레시백 비정상 사진.pdf', { type: 'application/pdf' });
     FBM.byKey.set(f.name + '|' + f.size, id); f.fbmLease = lease;

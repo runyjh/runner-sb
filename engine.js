@@ -14824,14 +14824,19 @@ function adm_fbpDel(token, up) {
   });
 }
 /** 파일 지우기 — (S812) 내용을 빈 것으로 덮어써 저장소 자리를 실제로 비움 (휴지통 표시만 하면 수파베이스 저장소에 그대로 남음) */
-function fbpWipe_(id) { if (!id) return; try { const f = DriveApp.getFileById(String(id)); if (typeof f.sbWipe === 'function') f.sbWipe(); else f.setTrashed(true); } catch (e) { /* 이미 없음 */ } }
+/** (S812-4) 지웠거나 이미 없으면 true · 저장소 오류면 false (부른 쪽은 기록을 지우지 않고 다음 정리 때 다시) */
+function fbpWipe_(id) {
+  if (!id) return true;
+  let f = null; try { f = DriveApp.getFileById(String(id)); } catch (e) { return true; } // 이미 없음
+  try { if (typeof f.sbWipe === 'function') f.sbWipe(); else f.setTrashed(true); return true; } catch (e) { return false; }
+}
 const FBP_KEEP_DAYS = 92, FBP_MAIL_KEEP_DAYS = 30; // (S812) 미회수 사진은 PDD 로부터 3개월만 · 메일 PDF 는 다 올리면 바로 (못 올린 것도 30일 뒤) 지움
 /** 사진 정리 (docTick_ 에서 · 10분에 한 번) — 숨긴 지 30분 지난 줄 + (S812) PDD 가 3개월 지난 줄 · 그 실행 안에서 쓰는 곳을 다시 확인한 뒤에만 */
 function fbpSweep_() {
   const c = cache_(); if (c.get('fbpSweep')) return; c.put('fbpSweep', '1', 600);
   try { fbpMailSweep_(); } catch (e) { softFail_('메일 PDF 정리', e); }
   const all = fbpAll_(), cut = Utilities.formatDate(new Date(Date.now() - 30 * 60000), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'), old = ymd_(new Date(Date.now() - FBP_KEEP_DAYS * 864e5));
-  const has = function (o) { return o.m || o.mt || o.d || o.dt; }, isOld = function (o) { return str_(o.date) < old; };
+  const has = function (o) { return o.m || o.mt || o.d || o.dt; }, isOld = function (o) { return /^\d{4}-\d{2}-\d{2}/.test(str_(o.date)) && str_(o.date) < old; }; // (S812-4) 날짜 없는 줄은 오래된 것으로 보지 않음
   // 소명: 끝나지 않은 것(요청 · 제출 · 다시 요청 · 인정했지만 쿠팡 서베이 아직) 은 늘 남김 · 끝난 소명은 3개월이 지나면 지움
   const claimed = {}, open = {}; docRows_().forEach(function (o) { if (o.typeId === FBP_TYPE.id && o.fbpKey && o.status !== DOC_ST.CANCEL) { claimed[o.fbpKey] = 1; if (!(o.status === DOC_ST.OK && o.svAt)) open[o.fbpKey] = 1; } });
   const keep = function (o) { return isOld(o) ? !!open[o.key] : !!claimed[o.key]; };
@@ -14844,8 +14849,9 @@ function fbpSweep_() {
   const batch = todo.filter(function (o) { return !keep(o); }).slice(0, 30); // (S809-4) 소명 걸린 줄은 빼고 고름 (앞에 쌓여도 막히지 않게)
   const used = {}; all.forEach(function (o) { if (batch.indexOf(o) < 0) [o.m, o.mt, o.d, o.dt].forEach(function (x) { if (x) used[x] = 1; }); }); // 이번에 비울 줄이 아닌 모든 줄이 쓰는 사진은 남김
   batch.forEach(function (o) {
-    [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { used[id] = 1; fbpWipe_(id); } });
-    writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' });
+    let allOk = true;
+    [o.m, o.mt, o.d, o.dt].forEach(function (id) { if (id && !used[id]) { if (fbpWipe_(id)) used[id] = 1; else allOk = false; } });
+    if (allOk) writeFields_(SH.RFBP, o._row, { m: '', mt: '', d: '', dt: '' }); // (S812-4) 못 지운 사진이 있으면 다음 정리 때 다시
   });
 }
 /** 사진 한 장 (관리자) — which = m(미회수) · d(배송완료) · small = 작은 사진 */
@@ -15134,8 +15140,8 @@ function fbpMailFinal_(x) { return x.st === 'done' || x.st === 'old' || x.st ===
 function fbpMailQPut_(a) {
   // (S812-3) 넘치면 끝난 것(done · old · skip)만 오래된 순으로 뺌 · 아직 할 것은 절대 빼지 않음 (끝난 상태는 되돌아가지 않으니 파일을 지워도 안전)
   let over = a.length - FBP_MAILQ_MAX; const drop = [];
-  for (let i = 0; i < a.length && over > 0; i++) if (fbpMailFinal_(a[i])) { drop.push(a[i]); over--; }
-  drop.forEach(function (x) { if (!x.wiped) fbpWipe_(x.fid); });
+  // (S812-4) 파일을 이미 지운 것만 뺌 (지우기는 끝난 상태가 저장된 뒤 fbpMailSweep_ 가 함 → 여기서는 저장 전에 지우지 않음)
+  for (let i = 0; i < a.length && over > 0; i++) if (fbpMailFinal_(a[i]) && a[i].wiped) { drop.push(a[i]); over--; }
   PropertiesService.getScriptProperties().setProperty('FBP_MAILQ', JSON.stringify(a.filter(function (x) { return drop.indexOf(x) < 0; }))); _props = null;
 }
 /** (S812) 메일 PDF 정리: 올린 것 · 30일 지난 것 (fbpSweep_ 안에서) */
@@ -15150,7 +15156,7 @@ function fbpMailSweep_() {
         if (str_(x.at) < lim && !(x.st === 'busy' && !fbpMailStale_(x))) { x.st = 'old'; x.msg = '30일 동안 올리지 않아 지움'; delete x.lease; n++; }
         return;
       }
-      fbpWipe_(x.fid); x.wiped = 1; n++;
+      if (fbpWipe_(x.fid)) { x.wiped = 1; n++; } // (S812-4) 못 지우면 다음 정리 때 다시
     });
     if (n) fbpMailQPut_(q);
   } finally { lock.releaseLock(); }
@@ -15164,10 +15170,11 @@ function fbpMailIn_(f, name, msgId) {
   name = full.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^.*?(.{0,110})$/, '$1'); // (S812-2) 이름은 뒤쪽(.pdf)을 남기고 자름 · 경로 글자 빼기
   const base = { at: nowText_(), from: str_(f.from).slice(0, 120), subject: str_(f.subject).slice(0, 160), mailAt: str_(f.date).slice(0, 30), file: name, msgId: msgId };
   const skip = function (why) { mailLog_(Object.assign(base, { kind: FBP_MAIL_KIND, status: MAIL_ST.SKIP, detail: why })); return { ok: true, status: MAIL_ST.SKIP, detail: why }; };
+  const hold = function (why) { mailLog_(Object.assign(base, { kind: FBP_MAIL_KIND, status: MAIL_ST.HOLD, detail: why })); return { ok: true, status: MAIL_ST.HOLD, detail: why }; }; // (S812-4) 사람이 직접 올려야 하는 것은 「확인 필요」 로 (회색에 묻히지 않게)
   if (!clsFromOk_(f.from)) return { ok: true, status: MAIL_ST.SKIP }; // 쿠팡LS 가 보낸 메일만
   if (!nameOk) return /\.pdf$/i.test(name) && /프레시백/.test(str_(f.subject)) ? skip('프레시백 메일이지만 파일 이름이 미회수 사진 PDF 가 아닙니다') : { ok: true, status: MAIL_ST.SKIP };
-  if (f.tooBig) return skip('파일이 너무 커서(9MB 넘음) 수집기가 보내지 않았습니다. 「자료 올리기」로 직접 올려 주세요.'); // (S812-2) 수집기가 큰 첨부를 알림
-  if (f.failed) return skip('수집기가 여러 번 보내지 못해 넘어갔습니다. 메일의 PDF 를 「자료 올리기」로 직접 올려 주세요.'); // (S812-3) 조용히 빠지지 않게
+  if (f.tooBig) return hold('파일이 너무 커서(9MB 넘음) 수집기가 보내지 않았습니다. 「자료 올리기」로 직접 올려 주세요.'); // (S812-2) 수집기가 큰 첨부를 알림
+  if (f.failed) return hold('수집기가 여러 번 보내지 못해 넘어갔습니다. 메일의 PDF 를 「자료 올리기」로 직접 올려 주세요.'); // (S812-3) 조용히 빠지지 않게
   const b64 = String(f.b64 || '');
   if (b64.length > 14000000) return skip('파일이 너무 큽니다');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4) return skip('파일 내용이 이상합니다');
@@ -15178,7 +15185,7 @@ function fbpMailIn_(f, name, msgId) {
   try {
     const q = fbpMailQ_();
     if (q.some(function (x) { return x.sha === sha; })) return { ok: true, status: '이미 처리', dup: true }; // (S812-2) 같은 내용만 (한 메일에 이름이 같은 다른 PDF 가 와도 받음)
-    if (q.filter(function (x) { return !fbpMailFinal_(x); }).length >= FBP_MAILQ_MAX) return { ok: false, msg: '올리지 않은 메일 PDF 가 ' + FBP_MAILQ_MAX + '개입니다. 관리자 PC 화면을 열어 정리해 주세요.' }; // (S812-3) 수집기가 다음에 다시 보냄
+    if (q.filter(function (x) { return !fbpMailFinal_(x); }).length >= FBP_MAILQ_MAX) return { ok: false, code: 'FULL', msg: '올리지 않은 메일 PDF 가 ' + FBP_MAILQ_MAX + '개입니다. 관리자 PC 화면을 열어 정리해 주세요.' }; // (S812-3) 수집기가 다음에 다시 보냄
     const file = fbpFolder_().createFile(Utilities.newBlob(bytes, 'application/pdf', name));
     q.push({ id: 'm' + Utilities.getUuid().replace(/-/g, '').slice(0, 14), fid: file.getId(), name: name, msgId: msgId, mailAt: base.mailAt, at: base.at, sha: sha, size: bytes.length, st: 'new' });
     fbpMailQPut_(q);
@@ -15214,12 +15221,8 @@ function adm_fbpMailGet(token, id, part, claim) {
     } finally { lock.releaseLock(); }
     if (toChk) { mailLog_({ at: nowText_(), from: '', subject: '메일 PDF 확인 필요', mailAt: x.mailAt, file: x.name, msgId: x.msgId, kind: FBP_MAIL_KIND, status: MAIL_ST.HOLD, detail: x.msg + ' · 「자료 올리기」에서 확인 후 올려 주세요' }); return { ok: true, busy: true, chk: true }; }
     let raw = null; try { raw = DriveApp.getFileById(x.fid).getBlob().getBytes(); } catch (e) { raw = null; }
-    if (!raw || (x.size && raw.length !== Number(x.size))) { // (S812-3) 파일이 없거나 비었으면 끝냄 (30일 동안 다시 시도하지 않게) + 기록
-      const lk = scriptLock_(); lk.waitLock(20000);
-      try { const q2 = fbpMailQ_(), y = q2.filter(function (z) { return z.id === id; })[0]; if (y && !fbpMailFinal_(y)) { y.st = 'old'; y.msg = '파일을 열 수 없음'; delete y.lease; fbpMailQPut_(q2); } } finally { lk.releaseLock(); }
-      mailLog_({ at: nowText_(), from: '', subject: '메일 PDF 를 열 수 없음', mailAt: x.mailAt, file: x.name, msgId: x.msgId, kind: FBP_MAIL_KIND, status: MAIL_ST.FAIL, detail: '받아 둔 파일을 열 수 없습니다. 메일의 PDF 를 「자료 올리기」로 직접 올려 주세요.' });
-      return { ok: true, done: true, gone: true };
-    }
+    // (S812-4) 읽지 못해도 끝내거나 지우지 않음 (잠깐의 저장소 오류일 수 있음) → 화면이 놓아 주면 다음에 다시 · 3번 못 하면 「확인 필요」
+    if (!raw || (x.size && raw.length !== Number(x.size))) return { ok: false, msg: '받아 둔 메일 PDF 를 지금 열 수 없습니다', lease: claim && part === 0 ? str_(x.lease) : '' };
     const b64 = Utilities.base64Encode(raw), n = Math.max(1, Math.ceil(b64.length / FBP_PART));
     if (part >= n) fail_('PDF 조각 번호가 이상합니다.');
     return { ok: true, name: x.name, size: x.size, part: part, parts: n, lease: claim ? str_(x.lease) : '', b64: b64.slice(part * FBP_PART, (part + 1) * FBP_PART) };
@@ -15239,7 +15242,7 @@ function adm_fbpMailDone(token, id, st, msg, lease) {
       if (fbpMailFinal_(x) && !(st === 'done' && x.st === 'skip')) return { ok: true, already: true }; // (S812-3) 뺀 뒤에 다른 화면이 올렸으면 「올림」 으로
       if ((st === 'chk' || st === 'free') && (x.st !== 'busy' || str_(lease) !== str_(x.lease))) return { ok: true, stale: true };
       x.st = st === 'free' ? 'new' : st; x.msg = msg; x.doneAt = nowText_(); x.by = str_(a.loginId || a.name); delete x.busyAt; delete x.lease;
-      if (st === 'skip') { fbpWipe_(x.fid); x.wiped = 1; }
+      // (S812-4) 뺀 것(skip)의 파일은 여기서 지우지 않고 다음 정리(fbpMailSweep_) 때 지움 (끝난 상태가 저장된 뒤에)
       fbpMailQPut_(q);
     } finally { lock.releaseLock(); }
     if (st === 'skip') mailLog_({ at: nowText_(), from: '', subject: '메일 PDF 뺌 (' + str_(a.name) + ')', mailAt: x.mailAt, file: x.name, msgId: x.msgId, kind: FBP_MAIL_KIND, status: MAIL_ST.SKIP, detail: msg });

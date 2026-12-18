@@ -50,7 +50,10 @@ try {
   out.failed = [fl.status, readAll_(SH.MAILLOG).some(function (o) { return /여러 번 보내지 못해/.test(o.detail || ''); })];
   var longName = '프레시백 비정상 사진_러너_' + new Array(130).join('가') + '.pdf'; var ln = api_mailFile('k812', F({ msgId: 'g6', b64: pdf('long'), name: longName }));
   var lx = fbpMailQ_().filter(function (x) { return x.msgId === 'g6'; })[0]; out.longN = [ln.status, !!lx && /\.pdf$/.test(lx.name)];
-  if (lx) { var gq = fbpMailQ_(); gq.forEach(function (x) { if (x.msgId === 'g6') { x.size = 999999; } }); fbpMailQPut_(gq); var gg = adm_fbpMailGet('x', lx.id, 0, true); out.gone = [gg.done, gg.gone, fbpMailQ_().filter(function (x) { return x.msgId === 'g6'; })[0].st]; }
+  if (lx) { var gq = fbpMailQ_(); gq.forEach(function (x) { if (x.msgId === 'g6') { x.size = 999999; } }); fbpMailQPut_(gq); var gg = adm_fbpMailGet('x', lx.id, 0, true); var st1 = fbpMailQ_().filter(function (x) { return x.msgId === 'g6'; })[0].st; var fr = adm_fbpMailDone('x', lx.id, 'free', '열 수 없음', gg.lease); out.gone = [gg.ok, !!gg.lease, st1, fr.ok && fbpMailQ_().filter(function (x) { return x.msgId === 'g6'; })[0].st, DriveApp.getFileById(lx.fid).getSize() > 0]; }
+  var fq = fbpMailQ_(); for (var fi = 0; fi < 30; fi++) fq.push({ id: 'full' + fi, st: 'new', at: nowText_(), name: 'x.pdf', fid: '' }); fbpMailQPut_(fq);
+  var fullR = api_mailFile('k812', F({ msgId: 'g7', b64: pdf('full7') })); out.full = [fullR.ok, fullR.code];
+  fbpMailQPut_(fbpMailQ_().filter(function (x) { return !/^full/.test(x.id); }));
   out.rd = FS_READ_FNS.indexOf('adm_fbpMailQ') >= 0;
   // (S812) 3개월 보관 · 메일 PDF 지우기
   var fol = fbpFolder_(), mk = function (t) { return fol.createFile(Utilities.newBlob('\u00ff\u00d8' + t, 'image/jpeg', t + '.jpg')).getId(); };
@@ -92,15 +95,16 @@ JSON.stringify(out);`);
   ok(a.same[0] === '받음' && a.same[1] && a.same[2] && a.same[3] && a.same[4], '19 긴 이름도 .pdf 를 남김 · 같은 계정의 두 화면도 한 번만 맡음 ' + JSON.stringify(a.same));
   ok(a.free[0] && a.free[1] === 'new', '20 화면 사정으로 못 하면 놓아 줌 (다시 new) ' + JSON.stringify(a.free));
   ok(a.tries[0] && a.tries[1] === 'chk' && a.tries[2], '21 자동으로 3번 맡고도 못 끝내면 사람이 확인 ' + JSON.stringify(a.tries));
-  ok(a.skip[0] && a.skip[1] === 'skip' && a.skip[2] === 0 && a.skip[3] === 0, '22 「자료 올리기」에서 빼면 다시 안 들어오고 파일도 비움 ' + JSON.stringify(a.skip));
-  ok(a.big2[0] === '쿠팡 파일 아님' && a.big2[1], '23 9MB 넘는 PDF 는 수집 기록에 알림 ' + JSON.stringify(a.big2));
+  ok(a.skip[0] && a.skip[1] === 'skip' && a.skip[2] > 0 && a.skip[3] === 0, '22 「자료 올리기」에서 빼면 다시 안 들어옴 (파일은 다음 정리 때 비움) ' + JSON.stringify(a.skip));
+  ok(a.big2[0] === '확인 필요' && a.big2[1], '23 9MB 넘는 PDF 는 수집 기록에 알림 ' + JSON.stringify(a.big2));
+  ok(a.full && a.full[0] === false && a.full[1] === 'FULL', '29 올리지 않은 PDF 가 30개면 FULL 로 알림 (수집기가 실패로 세지 않음) ' + JSON.stringify(a.full));
   ok(a.rd, '24 목록 보기는 읽기 전용 (FS_READ_FNS)');
   ok(a.phase1[0] === 'Y' && a.phase1[1] && a.phase1[2] && /old(?!\*)/.test(a.phase1[3]), '16a 1단계: 3개월 지난 줄 · 30일 지난 메일 PDF 는 먼저 숨김/끝 표시만 (파일은 그대로) ' + JSON.stringify(a.phase1));
   ok(a.keep[7] === '', '16b 인정했지만 쿠팡 서베이를 아직 안 낸 소명 줄은 남김');
   ok(a.fin[0] === true && a.fin[1] === true, '25 뺀 것은 받기를 요청해도 끝났다고 ' + JSON.stringify(a.fin));
-  ok(a.failed[0] === '쿠팡 파일 아님' && a.failed[1], '26 수집기가 여러 번 못 보낸 PDF 는 수집 기록에 알림 ' + JSON.stringify(a.failed));
+  ok(a.failed[0] === '확인 필요' && a.failed[1], '26 수집기가 여러 번 못 보낸 PDF 는 수집 기록에 알림 ' + JSON.stringify(a.failed));
   ok(a.longN[0] === '받음' && a.longN[1], '27 긴 이름도 앞의 「프레시백」 으로 알아봄 ' + JSON.stringify(a.longN));
-  ok(a.gone && a.gone[0] && a.gone[1] && a.gone[2] === 'old', '28 파일을 열 수 없으면 끝내고 기록 (30일 동안 다시 시도하지 않음) ' + JSON.stringify(a.gone));
+  ok(a.gone && a.gone[0] === false && a.gone[1] && a.gone[2] === 'busy' && a.gone[3] === 'new' && a.gone[4], '28 파일을 열 수 없어도 끝내거나 지우지 않고 놓아 줌 (다음에 다시) ' + JSON.stringify(a.gone));
   ok(a.keep[0] === '' && a.keep[1] === 'Y' && a.keep[2] === '' && a.keep[3] === '' && a.keep[4] === '' && a.keep[5] === '' && a.keep[6], '16 PDD 3개월 지난 줄은 사진을 지우고 숨김 · 확인 안 한 소명 줄은 남김 · 확인 끝난 소명 줄은 지움 · 최근 줄 · 함께 쓰는 사진은 그대로 ' + JSON.stringify(a.keep));
   ok(/보관 기간/.test(a.ph), '17 지운 사진을 열면 보관 기간이 지났다고 ' + a.ph);
   ok(a.mailW[0] === 0 && /^done\*,old\*,skip\*(,old\*)?$/.test(a.mailW[1]) && a.mailW[2] === 0, '18 메일 PDF: 다 올린 것 · 30일 지난 것은 저장소에서 비움 ' + JSON.stringify(a.mailW));
