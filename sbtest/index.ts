@@ -138,19 +138,19 @@ function mod() {
       }
       return new Function(src + '\n;return { sbMakeServer: sbMakeServer, sbMakeKDate: sbMakeKDate, sbMakeExt: typeof sbMakeExt === "function" ? sbMakeExt : null, __ENGINE: __ENGINE, __GAS_NAMES: __GAS_NAMES };')();
     })();
-    modP.catch(() => { modP = null; });
+    const mp0 = modP; mp0.catch(() => { if (modP === mp0) { modP = null; coreP = null; core2P = null; coreStaleAt = 0; } }); // (S805-2) 자기 것일 때만 비움 · 실패하면 30초 다시 받기 표시도 풂
   }
   return modP;
 }
 const mkCore = (m: any) => m.sbMakeServer({ engine: m.__ENGINE, gasNames: m.__GAS_NAMES, db, storage, secrets, ext: m.sbMakeExt ? m.sbMakeExt({ fetch, store }) : null, Date: m.sbMakeKDate(), ref: 'nlczahktyiwdbuakfncb', now: () => performance.now(), bg: (p: Promise<unknown>) => { try { (globalThis as any).EdgeRuntime.waitUntil(p); } catch (_) { /* 없으면 그냥 */ } } });
 function core() {
   const mp = mod();
-  if (!coreP) { coreP = mp.then(mkCore); coreP.catch(() => { coreP = null; }); }
+  if (!coreP) { const p = coreP = mp.then(mkCore); p.catch(() => { if (coreP === p) coreP = null; }); }
   return coreP;
 }
 function core2() {
   const mp = mod();
-  if (!core2P) { core2P = mp.then(mkCore); core2P.catch(() => { core2P = null; }); }
+  if (!core2P) { const p = core2P = mp.then(mkCore); p.catch(() => { if (core2P === p) core2P = null; }); }
   return core2P;
 }
 async function who(tok: string) {

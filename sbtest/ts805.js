@@ -34,7 +34,7 @@ const wait = (ms) => new Promise((f) => setTimeout(f, ms));
 
   // 3. index.ts: 서버 묶음은 한 번만 읽고, 줄(서버)은 둘을 따로 만든다 · handler 에 core2 를 넘김
   const ix = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8');
-  ok(/function mod\(\)/.test(ix) && /coreP = mp\.then\(mkCore\)/.test(ix) && /core2P = mp\.then\(mkCore\)/.test(ix), '6 index.ts: 묶음 한 번 · 서버 두 개 (core · core2)');
+  ok(/function mod\(\)/.test(ix) && /coreP = mp\.then\(mkCore\)/.test(ix) && /core2P = mp\.then\(mkCore\)/.test(ix) && /if \(coreP === p\) coreP = null/.test(ix) && /if \(core2P === p\) core2P = null/.test(ix) && /if \(modP === mp0\)/.test(ix), '6 index.ts: 묶음 한 번 · 서버 두 개 (core · core2)');
   ok(/sbMakeHandler\(\{ core, core2,/.test(ix), '7 index.ts: handler 에 core2 전달');
   ok(/modP = null; coreP = null; core2P = null/.test(ix), '8 이전 묶음으로 돌던 중 30초 뒤 다시 받을 때 두 줄 모두 새로');
   const tpl = fs.readFileSync(path.join(__dirname, 'index.template.ts'), 'utf8');
