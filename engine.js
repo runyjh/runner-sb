@@ -19152,6 +19152,8 @@ function api_pmSave(token, job) {
         if (pmDate_(f.date) !== pmDate_(o.date) || pmCodesJoin_(pmUnits_(f.route)) !== pmCodesJoin_(pmUnits_(o.route))) { // (S792 검토) 날짜 · 노선을 고쳐 시점별 단가 단계를 바꾸지 못하게: 지금 그 날짜 · 노선으로 올렸을 때 단계가 원래와 같을 때만 고침
           const ug2 = pmUrgKeep_(pmUrgOf_(f.date, now), u.id, f.date, f.route, null, o.id);
           if ((ug2 ? Number(ug2.add) || 0 : 0) !== (Number(normMoney_(o.urg)) || 0)) fail_('배차일자 · 노선을 바꾸면 시점별 단가가 달라져 고칠 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
+          const ugO = pmUrgOf_(o.date, now), oAdd = Number(normMoney_(o.urg)) || 0; /* (S792-5 · Gemini 3차) 원래 날짜 · 노선이 지금 더 높은 단계면 옮기지 못하게 (옮기면 낮은 단계 이력이 사라져 다시 올릴 때 비싸짐) · 금액이 같아도 부담 쪽이 바뀌면 막음 */
+          if ((ugO ? Number(ugO.add) || 0 : 0) > oAdd || (ug2 && Number(ug2.add) > 0 && str_(ug2.by) !== str_(o.urgBy))) fail_('단가 단계가 정해진 일감이라 배차일자 · 노선을 바꿀 수 없습니다. 이 일감을 취소하고 다시 올려 주세요.');
         }
         if (attachUrl) f.attach = attachUrl; else if (job.removeAttach) f.attach = '';
         if (f.pick !== undefined && (o.byOffice || o.posterId === PM_RUNNER_ID || str_(o.parentId) || str_(o.split))) delete f.pick; // (S777) 사무실 일감은 늘 선착순 (사무실 규칙) · (S777-2) 나누기 조각 · 나눈 일감도 해당 없음
@@ -22418,7 +22420,7 @@ function adm_pmDoneOf(token, driverId, date) {
 function pmNopayOrig_(j) {
   if (!j || j.status !== PST.DONE) return null;
   const urg = Number(j.urg) > 0 ? Number(j.urg) : 0, price = Number(String(j.price || '').replace(/[^\d.]/g, '')) || 0;
-  return { price: price, urg: urg, unit: price ? price + urg : '', runner: !j.posterId || (function () { const po = driverById_(j.posterId); return !po || isStaff_(po); })() };
+  return { price: price, urg: urg, st: str_(j.urgSt) || '당일', urgR: str_(j.urgBy) === '러너' /* (S792-5) 시점별 단계 이름 · 러너 부담 할증 */, unit: price ? price + urg : '', runner: !j.posterId || (function () { const po = driverById_(j.posterId); return !po || isStaff_(po); })() };
 }
 
 ;

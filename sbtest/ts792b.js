@@ -37,6 +37,12 @@ ok(r3.ok && J("readAll_(SH.PJOB)")[0].date === '2026-12-22', '3 단계가 같은
 ev("appendObj_(SH.PJOB, { id: 'JR', status: PST.OPEN, posterId: '" + D['김나봄'] + "', date: '2026-12-15', route: '204AB', urg: 200, urgSt: '2일 전', kind: '야간', campId: '" + C1 + "', price: 1100 }); 1");
 const r4 = save({ id: 'JR', date: '2026-12-21', route: '204AB' });
 ok(r4.ok === false && /시점별 단가가 달라져/.test(r4.msg), '4 할증 붙은 일감을 다음 주로 옮겨 할증 남기기도 막음 (' + r4.msg + ')');
+// (S792-5 · Gemini 3차) 세탁 막기: 미리 0원으로 올린 내일 일감을 다음 주(역시 0원)로 옮기면 내일 0원 이력이 사라짐 → 막음
+ev("appendObj_(SH.PJOB, { id: 'JL', status: PST.OPEN, posterId: '" + D['김나봄'] + "', date: '2026-12-15', route: '204A', urg: '', kind: '야간', campId: '" + C1 + "', price: 1100 }); 1");
+const r4b = save({ id: 'JL', date: '2026-12-22', route: '204A' });
+ok(r4b.ok === false && /단가 단계가 정해진/.test(r4b.msg) && J("readAll_(SH.PJOB)").filter((j) => j.id === 'JL')[0].date === '2026-12-15', '4b 0원으로 올린 일감을 지금 더 비싼 날에서 다른 날로 옮겨 이력 지우기 막음 (' + r4b.msg + ')');
+const r4c = save({ id: 'JL', date: '2026-12-15', route: '204B' });
+ok(r4c.ok === false && /단가 단계가 정해진|시점별 단가가 달라져/.test(r4c.msg), '4c 노선 글자만 바꿔도 막음 (' + r4c.msg + ')');
 // 묶어 올리기: 204A 를 다음 주(기본)로 올렸다 취소 → 내일 204A+204B 묶음 = 204B 는 처음이라 지금 단계 그대로
 ev("appendObj_(SH.PJOB, { id: 'JX', status: PST.CANCEL, posterId: '" + D['김나봄'] + "', date: '2026-12-23', route: '204A', urg: '' }); 1");
 const k = J("pmUrgKeep_({ add: 200, by: '맡긴 쪽', st: '2일 전' }, '" + D['김나봄'] + "', '2026-12-23', '204AB')");
