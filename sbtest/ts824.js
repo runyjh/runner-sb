@@ -14,7 +14,7 @@ const ctx = {
   PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { P[k] = String(v); } }) },
   UrlFetchApp: { fetch: (u, o) => {
     calls.push({ u, h: o.headers });
-    if (/overpass/.test(u)) { if (mode === 'osm1' && /overpass-api\.de/.test(u)) return { getResponseCode: () => 504, getContentText: () => 'busy' }; return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ elements: [
+    if (/overpass/.test(u)) { if (mode === 'osmall') return { getResponseCode: () => 504, getContentText: () => 'x' }; if (mode === 'osm1' && /openstreetmap\.fr/.test(u)) return { getResponseCode: () => 200, getContentText: () => '<html>Error</html>' }; if (mode === 'osm1' && /overpass-api\.de/.test(u)) return { getResponseCode: () => 504, getContentText: () => 'busy' }; return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ elements: [
       { type: 'way', tags: { highway: 'residential' }, geometry: [{ lat: 37.4771234567, lon: 127.05 }, { lat: 37.478, lon: 127.051 }] },
       { type: 'way', tags: { highway: 'residential', oneway: 'yes' }, geometry: [{ lat: 37.477, lon: 127.05 }, { lat: 37.477, lon: 127.051 }] },
       { type: 'way', tags: { highway: 'service', service: 'parking_aisle' }, geometry: [{ lat: 37.477, lon: 127.05 }, { lat: 37.4771, lon: 127.05 }] },
@@ -55,9 +55,10 @@ ok(call('adm_rtZoneSave', 't', '', [[37.48, 127.045], [37.481, 127.05], [37.476,
 ok(call('adm_rtZones', 't').zones.length === 1 && call('adm_rtZoneDel', 't', '개포4동 519AB').zones.length === 0 && call('adm_rtZoneDel', 't', '없음').ok === false, '16 구역 목록 · 지우기');
 let c0 = calls.length; r = call('adm_rtRoads', 't', [37.47, 127.04, 37.485, 127.06]);
 ok(r.ok && r.ways.length === 3 && r.ways[0].o === 0 && r.ways[1].o === 1 && r.ways[2].o === -1 && r.ways[0].g[0][0] === 37.477123, '17 골목 목록: 찻길만 (주차장 통로 · 차량 금지 빼고) · 일방통행 표시 · 좌표 6자리');
-ok(/overpass-api\.de\/api\/interpreter\?data=/.test(calls[c0].u) && /37\.47,127\.04,37\.485,127\.06/.test(decodeURIComponent(calls[c0].u)) && !calls[c0].h['x-ncp-apigw-api-key'], '18 골목 목록 요청에는 네이버 열쇠를 보내지 않음');
+ok(/overpass\.openstreetmap\.fr\/api\/interpreter\?data=/.test(calls[c0].u) && /37\.47,127\.04,37\.485,127\.06/.test(decodeURIComponent(calls[c0].u)) && !calls[c0].h['x-ncp-apigw-api-key'], '18 골목 목록 요청에는 네이버 열쇠를 보내지 않음');
 mode = 'osm1'; c0 = calls.length; r = call('adm_rtRoads', 't', [37.47, 127.04, 37.485, 127.06]);
-ok(r.ok && calls.length === c0 + 2 && /kumi/.test(calls[c0 + 1].u), '19 첫 서버가 바쁘면 둘째 서버로');
+ok(r.ok && calls.length === c0 + 3 && /kumi/.test(calls[c0 + 2].u), '19 첫 서버가 고장(200 인데 오류 글) · 둘째가 504 면 셋째 서버로');
+mode = 'osmall'; r = call('adm_rtRoads', 't', [37.47, 127.04, 37.485, 127.06]); ok(r.ok === false && /4곳이 모두/.test(r.msg), '19-2 네 곳 모두 안 되면 알아볼 수 있게');
 ok(call('adm_rtRoads', 't', [37.4, 127.0, 37.5, 127.1]).ok === false, '20 너무 넓은 구역은 거절');
 mode = 'ok'; c0 = calls.length; r = call('adm_rtDrive', 't', [[37.477, 127.05], [37.4775, 127.0505], [37.478, 127.051]]);
 ok(r.ok && r.dist === 1234 && r.dur === 321 && r.path[0][0] === 37.477 && r.path[0][1] === 127.05, '21 네이버 길찾기: 길 위 선(위도, 경도) · 거리 · 시간(초)');
@@ -69,7 +70,7 @@ mode = 'dnone'; r = call('adm_rtDrive', 't', [[37.477, 127.05], [37.478, 127.051
 const S = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
 ok(/'NMAP_ID', 'NMAP_SECRET'/.test(S('index.ts')) && /'NMAP_ID', 'NMAP_SECRET'/.test(S('index.template.ts')), '10 서버 함수가 RUNNER_NMAP_ID · RUNNER_NMAP_SECRET 을 읽음');
 ok(/'maps\.apigw\.ntruss\.com'/.test(S('ext.js')), '11 바깥 연결 허용 목록에 maps.apigw.ntruss.com');
-ok(/'overpass-api\.de', 'overpass\.kumi\.systems'/.test(S('ext.js')), '11-2 골목 목록 서버(오픈스트리트맵) 허용');
+ok(/'overpass-api\.de', 'overpass\.kumi\.systems', 'overpass\.openstreetmap\.fr', 'overpass\.private\.coffee'/.test(S('ext.js')) && /AbortSignal\.timeout\(12000\)/.test(S('ext.js')), '11-2 골목 목록 서버 4곳 허용 · 12초만 기다림');
 const out = process.env.SB_OUT;
 if (out) {
   const adm = fs.readFileSync(path.join(out, 'admin/index.html'), 'utf8'), drv = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
