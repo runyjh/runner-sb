@@ -31,9 +31,9 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
     await pick(S.t);
     let s = await sum();
     ok(/지금까지 미제출\s*1명/.test(s) && /제출\s*1명/.test(s), '1 오늘(마감 전): 「지금까지 미제출 1명」 (' + s + ')');
-    const rows = await p.$$eval('#eoRows tr', (L) => L.map((x) => ({ t: x.innerText.replace(/\s+/g, ' '), miss: x.classList.contains('miss') })));
+    const rows = await p.$$eval('#eoRows tr', (L) => L.map((x) => ({ t: x.innerText.replace(/\s+/g, ' '), miss: x.classList.contains('miss'), wait: x.classList.contains('wait') })));
     const rb = rows.find((x) => x.t.includes(S.b));
-    ok(rb && /미제출/.test(rb.t) && /마감 전/.test(rb.t) && rb.miss, '2 B 줄: 미제출 · 마감 전 · 줄 색 ' + JSON.stringify(rb));
+    ok(rb && /미제출/.test(rb.t) && /\(마감 전\)/.test(rb.t) && rb.wait && !rb.miss, '2 B 줄: 미제출 (마감 전) · 주황 줄 (마감 지난 빨강과 구분) ' + JSON.stringify(rb));
     await p.click('#eoSum button[data-eoc="miss"]'); await p.waitForTimeout(300);
     const names = await p.$$eval('#eoRows tr td:nth-child(2) b', (L) => L.map((x) => x.textContent).join(','));
     ok(names === S.b, '3 「미제출」 칸 → 아직 안 낸 기사만 ' + names);
@@ -43,7 +43,8 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   // 어제 (마감 지남): 미제출 그대로
   await pick(S.y);
   let s = await sum();
-  ok(/미제출\s*1명/.test(s) && !/지금까지/.test(s), '4 어제(마감 지남): 「미제출 1명」 (' + s + ')');
+  const ry = await p.$$eval('#eoRows tr.miss', (L) => L.length);
+  ok(/미제출\s*1명/.test(s) && !/지금까지/.test(s) && ry === 1, '4 어제(마감 지남): 「미제출 1명」 (' + s + ')');
   // 내일 (앞날): 미제출 아님
   await pick(S.tm);
   s = await sum();
@@ -53,7 +54,7 @@ const ev = (p, src) => p.evaluate(async (src) => (await fetch('/__eval', { metho
   // 2주 보기 (오늘까지): B = 어제 미제출 + 오늘 마감 전
   await pick(S.t);
   await p.click('#eoMode button[data-m="2w"]'); await p.waitForTimeout(3000);
-  const g = await p.$$eval('#eoRows tr.eo-grp', (L) => L.map((x) => ({ t: x.innerText.replace(/\s+/g, ' '), miss: x.classList.contains('miss') })));
+  const g = await p.$$eval('#eoRows tr.eo-grp', (L) => L.map((x) => ({ t: x.innerText.replace(/\s+/g, ' '), miss: x.classList.contains('miss'), wait: x.classList.contains('wait') })));
   const gb = g.find((x) => x.t.includes(S.b)), ga = g.find((x) => x.t.includes(S.a));
   if (!S.closed && S.now === S.t) {
     ok(gb && /2일 · 0 · 2/.test(gb.t) && /마감 전 1 포함/.test(gb.t) && gb.miss, '7 2주 B: 근무 2 · 제출 0 · 미제출 2 (마감 전 1 포함) ' + JSON.stringify(gb));
