@@ -10357,7 +10357,7 @@ function adm_schIssueSave(token, o) {
       let hit = o.id ? list.filter(function (x) { return x.id === str_(o.id); })[0] : null;
       if (o.id && !hit) fail_('이미 지워진 이슈입니다. 새로고침해 주세요.');
       // (S334) 스케줄과 이어진 이슈는 고치면서 기사를 바꿀 수 없다 (예전 기사 칸이 되돌아가지 않고 남음 · 화면은 S328 로 막았고, 예전 화면을 열어 둔 PC 도 여기서 막힘)
-      if (o.id && hit && hit.link === 'Y' && str_(hit.driverId) && str_(hit.driverId) !== str_(drv.id)) fail_('기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요.');
+      if (o.id && hit && (hit.link === 'Y' || hit.pm) && str_(hit.driverId) && str_(hit.driverId) !== str_(drv.id)) /* (S791-3) 품앗이 노선 이슈도 */ fail_('기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요.');
       // 두 번 눌림 · 다시 보내기: 같은 기사 · 같은 날 · 같은 결과 · 같은 뺀 회전의 이슈가 이미 있으면 새로 만들지 않고 그 이슈를 고친다
       if (o.id && hit && !!hit.pm !== !!pmIt) fail_(hit.pm ? '품앗이 노선 이슈는 내 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.' : '내 노선 이슈를 품앗이 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.'); // (S791)
       if (o.id && hit && hit.pm && pmIt && hit.pm.j !== pmIt.pm.j) fail_('다른 품앗이 일감으로 바꾸려면 지우고 새로 등록해 주세요.');
@@ -10412,7 +10412,7 @@ function adm_schIssueSave(token, o) {
       }
       issWriteRow_(sh, next);
       let pmNopay = null;
-      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep' && hit) pmNopay = pmIt.keep(a, next); // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
+      if (pmIt && o.pmNopay === 'mark') pmNopay = pmIt.mark(a, next, trim.removed); else if (pmIt && o.pmNopay === 'keep') pmNopay = pmIt.keep(a, next, trim.removed); // (S791-3) 새 등록이 겹쳐 지운 이슈가 건 미정도 // (S791) 품앗이 지급: 미수행으로 표시 (금액은 품앗이 일감 창에서)
       delRows.sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
       // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
@@ -16170,11 +16170,11 @@ function issPmCheck_(o, drv, date, result, kind) {
       pmTouch_();
       return r;
     },
-    keep: function (a, iss) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
+    keep: function (a, iss, gone) { // (S791-2) 고칠 때 「그대로 지급」: 이 이슈가 건 「금액 미정」이면 풀기
       const row = findRow_(SH.PJOB, 'id', j.id);
       if (!row) return null;
       const jj = readObj_(SH.PJOB, row), cur = pmNopayOf_(jj);
-      if (!cur || cur.st !== PM_NOPAY.WAIT || cur.iss !== iss.id) return null;
+      if (!cur || cur.st !== PM_NOPAY.WAIT || !cur.iss || (cur.iss !== iss.id && (gone || []).indexOf(cur.iss) < 0)) return null;
       pmNopayWrite_(a, jj, row, 'clear');
       pmTouch_();
       return 'cleared';
@@ -22272,7 +22272,7 @@ function pmNopayOf_(j) {
     return { st: PM_NOPAY.SET, d: d, p: p, m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
   }
   if (o.st === PM_NOPAY.WAIT) return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at) };
-  return null;
+  return { st: PM_NOPAY.WAIT, d: '', p: '', m: str_(o.m), iss: str_(o.iss), by: str_(o.by), at: str_(o.at), bad: true }; // (S791-3) 모르는 상태 → 보류
 }
 /** 정산월이 마감됐으면 멈춤 (마감된 달은 다시 계산하지 않아 바꿔도 반영 안 됨) */
 function pmNopayOpen_(j) {
@@ -26359,7 +26359,8 @@ function stlPmAuto_(month, D, X, manual) {
     const scanLogin = doer.loginId || '';
     const sp = stlPmShared_(D, j, manual, X), shOn = !dup && sp.hs.length > 0; // (S786-2) 조각(stlPmPieces_)과 같은 판단
     const held = sp.held; // (S786-3) 같은 아이디 협업인데 직접 적은 줄이 있음 → 자동으로 못 나눔: 받은 기사 자동 줄도 보류 + 경고 (말없이 한쪽만 지급하지 않게)
-    const npDup = dup && helpers.length > 0 && typeof pmNopayOf_ === 'function' && !!pmNopayOf_(j); // (S791-2) 받은 기사 줄을 직접 적은 미수행 일감 → 협업 줄만 미수행 반영되지 않게 협업 자동 줄도 보류
+    const hdupOf = function (w, wk) { return manual.some(function (y) { if (stlYmd_(y.date) !== j.date) return false; if (stlPerson_(D, y.who, y.whoId) !== w.id && !(wk && stlAcct_(X, D, y.who, y.whoId) === wk)) return false; const r = stlYongRoutes_(y.route); return !r.length || r.some(function (x) { return routes.indexOf(x) >= 0; }); }); };
+    const npDup = dup && typeof pmNopayOf_ === 'function' && !!pmNopayOf_(j) && helpers.some(function (h) { const w = D.byId[h.id]; return !h.sh && !hdupOf(w, stlAcct_(X, D, w.name, w.loginId)); }); // (S791-3) 자동 줄이 생길 협업 기사가 남았을 때만 (모두 직접 적었으면 경고 없음) // (S791-2) 받은 기사 줄을 직접 적은 미수행 일감 → 협업 줄만 미수행 반영되지 않게 협업 자동 줄도 보류
     if (npDup) out.npMan.push(lab);
     if (held && !sp.allMan) (sp.cant ? out.cno : out.cman).push(lab); // cno = 나눌 수 없게 된 일감 (S786-5: 이때도 받은 기사 자동 줄 보류)
     if (cOk) out.cjobs.push({ id: j.id, date: j.date, camp: stlShort_(j.camp), campId: str_(j.campId), campName: str_(j.camp), units: pmUnits_(j.route).map(normCode_), doerId: doer.id, posterId: str_(j.posterId), scan: stlLogin_(str_(j.useId) === '주는 기사 아이디' && poster && poster.loginId ? poster.loginId : scanLogin), has: helpers.map(function (h) { return h.id; }), lab: lab });
@@ -26379,7 +26380,7 @@ function stlPmAuto_(month, D, X, manual) {
       if (npDup) return;
       if (h.sh && !shOn) return; // 받은 기사 줄을 직접 적었으면(또는 아이디 없음) 같은 아이디 협업은 자동으로 못 나눔 → 직접 적은 줄로
       const w = D.byId[h.id], wk = stlAcct_(X, D, w.name, w.loginId);
-      const hdup = manual.some(function (y) { if (stlYmd_(y.date) !== j.date) return false; if (stlPerson_(D, y.who, y.whoId) !== w.id && !(wk && stlAcct_(X, D, y.who, y.whoId) === wk)) return false; const r = stlYongRoutes_(y.route); return !r.length || r.some(function (x) { return routes.indexOf(x) >= 0; }); });
+      const hdup = hdupOf(w, wk);
       if (hdup) return;
       if (h.sh) { out.push(mk(w, true, true)); return; }
       // (S786-3) 자기 아이디 협업: 그 기사가 그날 다른 확정 일감으로 받은 노선 · 다른 협업 줄이 이미 가져간 노선은 빼고 (같은 건수 두 번 지급 막음)
