@@ -83,3 +83,5 @@ if (out) {
   ok(/<meta name="referrer" content="no-referrer">/.test(drv), '27 기사앱은 no-referrer 그대로');
   ok(/navermap_authFailure/.test(adm) && /securitypolicyviolation/.test(adm), '28 지도가 안 나오면 까닭(인증 실패 · 막힌 주소)을 화면에 알려 줌');
 }
+if (out) { const adm = fs.readFileSync(path.join(out, 'admin/index.html'), 'utf8'), drv = fs.readFileSync(path.join(out, 'index.html'), 'utf8'); const sc = (x) => (x.match(/script-src[^;]*/) || [''])[0];
+  ok(/https:\/\/\*\.pstatic\.net/.test(sc(adm)) && !/pstatic/.test(sc(drv)), '29 (S826) 관리자 화면: 네이버 지도 프로그램 조각(nrbe.pstatic.net) 허용 · 기사앱은 그대로'); }

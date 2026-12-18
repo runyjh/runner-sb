@@ -18,7 +18,7 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
     const all = []; window.__nv = all;
     class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
     class Ov { constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
-    class Map2 { constructor(el, o) { this.o = o; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } fitBounds(bd) { this.fit = bd; } setCenter() {} }
+    class Map2 { constructor(el, o) { this.o = o; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } fitBounds(bd) { this.fit = bd; } setCenter() {} autoResize() { this.rs = (this.rs || 0) + 1; } }
     window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { constructor() { this.n = 0; } extend() { this.n++; } },
       Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Marker: class Marker extends Ov {},
       Event: { addListener(obj, name, fn) { (obj.__l = obj.__l || {})[name] = fn; } } } };
@@ -50,6 +50,17 @@ const R6 = (x) => Math.round(x * 1e6) / 1e6; ways.forEach((w) => { w.g = w.g.map
   await p.evaluate(() => document.querySelector('.nav a[data-view="rtplan"]').click());
   await p.waitForSelector('#view-rtplan:not(.hidden)', { timeout: 10000 }); await p.waitForTimeout(800);
   ok(await p.$('#fakeMap') !== null && (await p.$$eval('#rzSel option', (o) => o.map((x) => x.textContent))).some((t) => /개포4동 519AB/.test(t)), '1 메뉴를 열면 네이버 지도 · 구역 고르기에 「(그림) 개포4동 519AB」');
+  // (S827) 지도 크기: 창 아래 끝까지 · 창 크기가 바뀌면 따라감
+  const box = async () => p.evaluate(() => { const r = document.querySelector('#rpMap').getBoundingClientRect(); return { h: Math.round(r.height), bottom: Math.round(r.bottom + window.scrollY), vh: window.innerHeight, rs: window.__map.rs || 0 }; });
+  const b1 = await box();
+  ok(b1.h >= 320 && b1.bottom <= b1.vh && b1.bottom >= b1.vh - 60, '1-1 지도가 창 아래 끝까지 (높이 ' + b1.h + ' · 창 ' + b1.vh + ')');
+  await p.setViewportSize({ width: 1900, height: 1300 }); await p.waitForTimeout(500); const b2 = await box();
+  ok(b2.h > b1.h + 200 && b2.bottom <= b2.vh && b2.bottom >= b2.vh - 60 && b2.rs > b1.rs, '1-2 창이 커지면 지도도 커짐 (' + b1.h + ' → ' + b2.h + ') · 네이버 지도에 크기 알림');
+  await p.setViewportSize({ width: 1100, height: 600 }); await p.waitForTimeout(500); const b3 = await box();
+  ok(b3.h >= 320 && b3.h < b1.h, '1-3 창이 작아지면 지도도 작아짐 (최소 320 · ' + b3.h + ')');
+  await p.setViewportSize({ width: 800, height: 1000 }); await p.waitForTimeout(500); const b4 = await box();
+  ok(Math.abs(b4.h - 620) <= 2, '1-4 좁은 화면(한 줄 배치)은 창 높이의 62% (' + b4.h + ')');
+  await p.setViewportSize({ width: 1400, height: 1000 }); await p.waitForTimeout(500);
   // 계산만: 일방통행 · 구역 밖은 정차 없음
   const calc = await p.evaluate((ways) => {
     const m = (i, j) => ({ lat: ways[i].g[0][0] + 0, lng: ways[5 + j].g[0][1] });
