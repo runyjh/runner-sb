@@ -80,6 +80,14 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   const cl = await p.evaluate(() => window.__tkClicks), bk = await onOf(p, 'bKind'), bt2 = await onOf(p, 'btabs'), dq2 = await p.evaluate(() => [...document.querySelectorAll('#dqTabs .on')].map((x) => x.textContent.trim()).join('|'));
   ok(cl >= 1 && cl <= 4, '9d 두 축 · 위아래 탭 되살리기는 몇 번만 누름 (' + cl + '번 · 자료 제출 ' + dq2 + ')');
   ok(/재허가/.test(bk) && (!btPick || bt2.indexOf(btPick) === 0), '9e 배번호 「재허가」 + 그 아래 단계 탭도 (' + bk + ' · ' + btPick + ' → ' + bt2 + ')');
+  // 기사명단: 고른 탭 기억 · 단 승인 기다리는 기사가 있으면 「승인대기」가 먼저
+  await go(p, 'drivers'); await p.waitForTimeout(1500);
+  const df = await p.evaluate(() => [...document.querySelectorAll('#tabs [data-f]')].map((x) => [x.dataset.f, x.textContent.trim()]));
+  const pend = (df.find((x) => x[0] === '승인대기') || ['', ''])[1].replace(/\D/g, '') > 0, dPick = (df.find((x) => !/전체|승인대기/.test(x[0])) || [''])[0];
+  if (dPick) { await p.click('#tabs [data-f="' + dPick + '"]'); await p.waitForTimeout(400); }
+  await p.evaluate(() => localStorage.setItem('runner.admViewPc', 'dash')); await p.close(); p = await open(); await go(p, 'drivers'); await p.waitForTimeout(2000);
+  const d2 = await onOf(p, 'tabs');
+  ok(!dPick || (pend ? /^승인대기/.test(d2) : d2.indexOf(dPick) === 0), '9f 기사명단 탭 (' + dPick + ' · 승인대기 ' + (pend ? '있음' : '없음') + ' → ' + d2 + ')');
   await p.evaluate(() => localStorage.setItem('runner.tabKeep', '{깨짐')); await go(p, 'board'); await go(p, 'pumasi');
   ok(errs.length === 0, '10 화면 오류 없음 ' + errs.slice(0, 3).join(' / '));
   await b.close();
