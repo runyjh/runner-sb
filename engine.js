@@ -20405,7 +20405,7 @@ function api_pmCancelMany(token, ids) {
     const lock = scriptLock_(), out = [];
     lock.waitLock(20000);
     try {
-      ids.forEach(function (id) { const a = readAll_(SH.PAPP).filter(function (x) { return x.jobId === id && x.driverId === u.id && pmActiveApp_(x); })[0]; const j = pmJobById_(id); if (a && j.acceptedId === u.id && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); });
+      ids.forEach(function (id) { const a = readAll_(SH.PAPP).filter(function (x) { return x.jobId === id && x.driverId === u.id && pmActiveApp_(x); })[0]; const j = pmJobById_(id); if (!a) fail_(josa_(j.route || '고른 코드', '은', '는') + ' 지원 기록이 없습니다. 이미 취소했을 수 있습니다. 새로고침해 주세요.'); /* (S833) 하나라도 안 되면 아무것도 취소하지 않음 */ if (a && j.acceptedId === u.id && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); });
       ids.forEach(function (id) { pmCancelOne_(u, id, out); });
       const merged = pmMergeAlerts_(out); merged.sch = out.sch;
       pmAlertAdd_(merged);
@@ -20589,6 +20589,7 @@ function api_pmPick(token, appIds) {
       sel.forEach(function (x) {
         if (pmBusyDay_(x.a.driverId, x.j.date, x.j.id, x.j.kind, x.j.posterId)) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 다른 기사님의 품앗이가 이미 확정되어 맡길 수 없습니다.');
         if (pmLeaveBlock_(driverById_(x.a.driverId), x.j.date)) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 이미 퇴사한 기사입니다.');
+        { const wk = pmWorkOf_(x.a.driverId, x.j).block; if (wk) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 출근하는 날입니다 (기사스케줄: ' + wk + '). 품앗이로 확정할 수 없습니다.'); } /* (S833) 확정 단계(pmDecide_)와 같은 검사를 미리 — 예전: 앞 코드만 확정되고 멈춤 */
       });
       sel.forEach(function (x) { pmDecide_(u.id, x.j.id, x.a.id, 'accept', '', out); });
       const merged = pmMergeAlerts_(out); merged.sch = out.sch;
