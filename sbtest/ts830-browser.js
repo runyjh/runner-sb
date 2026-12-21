@@ -162,6 +162,47 @@ const STUB = () => {
     T('park'); solid()[0].__l.click(LLc(a, c + 0.0002)); R.pinOnLine = GD.cur.pins.length === 1 && GD.cur.pins[0].k === 'park'; T('park');
     return { R, snap };
   }, A);
+  // (S855) 누름 경로 점검에서 찾은 것 · 휴대폰 끝내기
+  const fx = await p.evaluate(([a, c]) => {
+    const R = {}, T = (t) => document.querySelector('#gdTools [data-tool="' + t + '"]').click(), pv = () => window.__on('Polyline').filter((x) => x.o.clickable === false).length, LLc = (x, y) => ({ coord: new naver.maps.LatLng(x, y) });
+    const snap = JSON.stringify({ lines: GD.cur.lines, pins: GD.cur.pins });
+    GD.cur.lines = []; GD.cur.pins = [{ k: 'park', lat: a + 0.0007, lng: c + 0.0007, title: '', tip: '', img: '', n: '' }]; GD.sel = -1; GD.lsel = -1; if (GD.tool) T(GD.tool);
+    T('line'); R.finHidden = document.querySelector('#gdFin').hidden;
+    window.__click(a, c); R.finShown = !document.querySelector('#gdFin').hidden;
+    window.__map.__l.mousemove(LLc(a + 0.0003, c)); R.pv1 = pv() === 1;
+    document.querySelector('#gdUndo').click(); R.pvGoneUndo = pv() === 0 && document.querySelector('#gdFin').hidden;   // 2: 뒤로 가기 뒤 미리보기 선이 남지 않음
+    document.querySelector('#gdRedo').click();
+    // 4: 그리는 중 핀을 누르면 그 자리에 점
+    window.__click(a, c); window.__click(a, c + 0.0005);
+    window.__on('Marker').filter((m) => /gd-pin/.test(m.o.icon.content))[0].__l.click();
+    const L = GD.cur.lines[GD.cur.lines.length - 1];
+    R.pinPt = L.pts.length === 3 && L.pts[2].lat === a + 0.0007 && GD.sel === -1 && !document.querySelector('#gdLn').classList.contains('hidden');
+    // 휴대폰: [선 끝내기] 단추
+    document.querySelector('#gdFin').click(); R.finBtn = GD.drawing === -1 && document.querySelector('#gdFin').hidden && GD.lsel === -1;
+    // 두 번 톡(0.4초 안 · 같은 자리) = 끝내기 (더블클릭이 안 오는 휴대폰)
+    window.__click(a + 0.002, c); window.__click(a + 0.002, c + 0.0005); window.__click(a + 0.002, c + 0.0005);
+    const L2 = GD.cur.lines[GD.cur.lines.length - 1]; R.dblTap = GD.drawing === -1 && L2.pts.length === 2;
+    // 3: 선을 닫은 뒤 다음 누름은 새 선 (예전에는 닫힌 선 끝에 또 붙음)
+    window.__click(a + 0.004, c); window.__click(a + 0.004, c + 0.0006); window.__click(a + 0.0046, c + 0.0003); window.__click(a + 0.00401, c);
+    const n0 = GD.cur.lines.length, loop = GD.cur.lines[n0 - 1];
+    R.loopEnd = GD.drawing === -1 && loop.pts.length === 4 && loop.pts[3].lat === loop.pts[0].lat;
+    window.__click(a + 0.006, c); R.newAfterLoop = GD.cur.lines.length === n0 + 1 && loop.pts.length === 4;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); T('line');
+    // 6: 첫 동작이 더블클릭이면 길이 0 선이 남지 않음
+    T('line'); const n1 = GD.cur.lines.length; window.__click(a + 0.008, c); window.__map.__l.dblclick(LLc(a + 0.008, c)); R.noZero = GD.cur.lines.length === n1; T('line');
+    // 5: 뒤로 가기에 노선 고르기 칸도 따라감
+    const ro = document.querySelector('#gdRoute'), v0 = ro.value, v1 = [...ro.options].map((o) => o.value).find((v) => v && v !== v0);
+    if (v1) { ro.value = v1; ro.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdUndo').click(); R.route = ro.value === v0 && GD.cur.rk === v0; } else R.route = true;
+    const o = JSON.parse(snap); GD.cur.lines = o.lines; GD.cur.pins = o.pins; GD.lsel = -1; GD.sel = -1;
+    return R;
+  }, A);
+  ok(fx.finHidden && fx.finShown && fx.finBtn, '16-10 (S855) 선을 그리는 동안만 지도 아래에 [선 끝내기] — 누르면 끝남 (휴대폰용)');
+  ok(fx.dblTap && fx.noZero, '16-11 (S855) 마지막 점을 두 번 톡(0.4초 안)해도 끝남 · 첫 동작이 더블클릭이어도 길이 0 선이 안 남음');
+  ok(fx.pv1 && fx.pvGoneUndo, '16-12 (S855) 뒤로 가기 하면 미리보기 선이 지도에 남지 않음');
+  ok(fx.loopEnd && fx.newAfterLoop, '16-13 (S855) 선을 닫으면 그리기가 끝나 다음 누름은 새 선 (닫힌 선에 안 붙음)');
+  ok(fx.pinPt, '16-14 (S855) 그리는 중에 핀을 누르면 그 자리에 점이 찍힘 (핀이 골라져 선 설정이 사라지지 않음)');
+  ok(fx.route, '16-15 (S855) 뒤로 가기에 [노선에서 고르기] 칸도 따라감');
+  await p.evaluate(() => { document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); });
   const R = pen.R;
   ok(R.preview && R.noZoom && R.zoomBack, '16-4 선을 그리는 동안 마지막 점에서 마우스까지 미리보기 점선 (그리는 중에는 더블클릭 확대를 끔)');
   ok(R.dbl && R.esc && R.enterOne, '16-5 더블클릭 · Esc · Enter 로 선 그리기를 끝냄 (도구는 그대로 → 바로 새 선 · 점 하나짜리는 안 남음)');
@@ -214,6 +255,14 @@ const STUB = () => {
   await q.evaluate(() => window.__on('Marker')[0].__l.click()); await q.waitForTimeout(200);
   ok(await q.evaluate(() => document.querySelector('#dgList .dg-row.on .dg-n').textContent === '1'), '29 지도에서 핀을 누르면 목록이 그 핀으로');
   if (process.env.SHOT) await q.screenshot({ path: process.env.SHOT + '-driver.png' });
+  // (S855) 배송 가이드를 보던 중 새로 고침 → 첫 화면이 가이드 목록을 받는 동안 가이드 화면이 열려도 목록이 나옴 (예전에는 「불러오는 중…」에 멈춤)
+  await q.evaluate(() => sessionStorage.setItem('runner.view', 'guide'));
+  await q.route('**/sbfake/functions/v1/api*', async (r) => { const b = r.request().postData() || ''; if (/api_gdList/.test(b)) await new Promise((ok) => setTimeout(ok, 1500)); return r.fallback(); });
+  await q.reload(); await q.waitForFunction(() => document.getElementById('v-guide').classList.contains('on'), null, { timeout: 20000 }).catch(() => {});
+  await q.waitForTimeout(4500);
+  const rl = await q.evaluate(() => ({ on: document.getElementById('v-guide').classList.contains('on'), rows: document.querySelectorAll('#dgList .dg-row').length, card: document.getElementById('dgCard').innerText }));
+  ok(rl.on && rl.rows === 3 && !/불러오는 중/.test(rl.card), '29-1 (S855) 가이드 화면에서 새로 고침해도 목록이 나옴 (' + JSON.stringify(rl).slice(0, 90) + ')');
+  await q.unroute('**/sbfake/functions/v1/api*');
   const back = await q.evaluate(() => { document.getElementById('dgBack').click(); return [...document.querySelectorAll('.view.on')].map((v) => v.id).join(); }); await q.waitForTimeout(500);
   ok(back === 'v-home', '30 ← 로 첫 화면 (' + back + ')');
   // 보이기를 끄면 기사앱에서 사라짐

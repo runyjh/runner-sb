@@ -1,0 +1,134 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 1b572f2..2869d87 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2874,6 +2874,7 @@
+       #view-rtplan .btn:disabled{opacity:.4;cursor:default}
+       #view-rtplan #rzHint{min-height:20px;margin:8px 2px;font-size:13px;font-weight:600;color:var(--brand)}
+       #view-rtplan .gd-mapwrap{position:relative}
++      #gdFin{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:120;height:48px;padding:0 22px;font-size:16px;border-radius:24px;box-shadow:0 2px 10px rgba(0,0,0,.3)} /* (S855) 휴대폰: 더블클릭 · Esc · Enter 대신 누르는 단추 */
+       #rpMap{height:68vh;min-height:320px;border-radius:var(--radius);background:var(--gray-weak);position:relative;overflow:hidden}
+       #view-rtplan .gd-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 12px;font-size:15px;font-weight:700}
+       #view-rtplan .gd-h .sub{font-weight:500;font-size:13px}
+@@ -2936,6 +2937,7 @@
+         <div id="rzHint" aria-live="polite"></div>
+         <div class="gd-mapwrap">
+           <div id="rpMap"></div>
++          <button type="button" class="btn" id="gdFin" hidden>선 끝내기</button>
+         </div>
+         <p class="gd-note" id="rpNote" style="margin:8px 2px 0">「기사앱에 보이기」를 켜고 저장한 가이드만 기사앱에 나와요.</p>
+       </div>
+@@ -11936,7 +11938,7 @@
+     const i = GD.hi + d; if (i < 0 || i >= GD.hist.length) return;
+     gdEndLine(); GD.hi = i; Object.assign(GD.cur, JSON.parse(GD.hist[i]));
+     if (GD.sel >= GD.cur.pins.length) GD.sel = -1; if (GD.lsel >= GD.cur.lines.length) GD.lsel = -1;
+-    GD.dirty = true; $('#gdSave').textContent = '저장 *'; $('#gdName').value = GD.cur.name; $('#gdPub').checked = GD.cur.pub; gdHistBtn(); gdPaint();
++    GD.dirty = true; $('#gdSave').textContent = '저장 *'; $('#gdName').value = GD.cur.name; $('#gdPub').checked = GD.cur.pub; $('#gdRoute').value = GD.cur.rk || ''; gdHistBtn(); gdPaint();
+   }
+   function gdSelFill(keep) { $('#gdSel').innerHTML = '<option value="">새 가이드</option>' + (GD.list || []).map((g) => '<option value="' + esc(g.id) + '">' + esc(g.name) + (g.pub ? ' (기사앱에 보임)' : '') + '</option>').join(''); $('#gdSel').value = keep || ''; }
+   // 노선관리의 노선 목록 (쓰는 노선만 · 캠프 이름 + 노선 번호) — 새 가이드 이름은 여기서 고름
+@@ -11958,11 +11960,11 @@
+     call('adm_gdList', store.get()).then((r) => { if (r && r.ok) { GD.list = r.list; gdSelFill(GD.cur && GD.cur.id); gdRouteFill(); } }).catch(() => {});
+     if (!(RT.routes || []).length) Promise.resolve(loadRoutes()).then(gdRouteFill).catch(() => {});
+   }
+-  function gdEndLine() { const c = GD.cur; if (c && GD.drawing >= 0 && c.lines[GD.drawing] && c.lines[GD.drawing].pts.length < 2) { c.lines.splice(GD.drawing, 1); if (GD.lsel === GD.drawing) GD.lsel = -1; } GD.drawing = -1; }
++  function gdEndLine() { gdPreview(null); const c = GD.cur; if (c && GD.drawing >= 0 && c.lines[GD.drawing] && c.lines[GD.drawing].pts.length < 2) { c.lines.splice(GD.drawing, 1); if (GD.lsel === GD.drawing) GD.lsel = -1; } GD.drawing = -1; }
+   function gdTool(t) {
+     gdEndLine(); GD.tool = GD.tool === t ? null : t;
+     $$('#gdTools [data-tool]').forEach((b) => { const on = b.dataset.tool === GD.tool; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); });
+-    rzHint(GD.tool === 'line' ? (GD.lsel >= 0 ? '고른 선의 끝에서 이어서 그려요. 끝내려면 더블클릭 · Esc · Enter.' : '지도를 차례로 눌러 선을 그리세요. 끝내려면 더블클릭 · Esc · Enter.') : GD.tool === 'erase' ? '지울 핀 · 선 · 선의 점을 누르세요.' : GD.tool === 'cut' ? '자를 자리(선 위나 선의 가운데 점)를 누르세요.' : GD.tool ? '지도를 누르면 ' + GD_KIND[GD.tool][0] + ' 핀이 놓여요.' : '');
++    rzHint(GD.tool === 'line' ? (GD.lsel >= 0 ? '고른 선의 끝에서 이어서 그려요. ' : '지도를 차례로 눌러 선을 그리세요. ') + (GD.touch ? '끝내려면 [선 끝내기] 또는 마지막 점을 두 번 톡.' : '끝내려면 더블클릭 · Esc · Enter.') : GD.tool === 'erase' ? '지울 핀 · 선 · 선의 점을 누르세요.' : GD.tool === 'cut' ? '자를 자리(선 위나 선의 가운데 점)를 누르세요.' : GD.tool ? '지도를 누르면 ' + GD_KIND[GD.tool][0] + ' 핀이 놓여요.' : '');
+     gdPreview(null); try { if (RPL.map && RPL.map.setOptions) RPL.map.setOptions('disableDoubleClickZoom', GD.tool === 'line'); } catch (e) { /* 없어도 됨 */ }
+     gdPaint();
+   }
+@@ -12018,6 +12020,7 @@
+   function gdPreview(p) {
+     const nm = window.naver && window.naver.maps, l = GD.cur && GD.cur.lines[GD.drawing];
+     if (!nm || GD.tool !== 'line' || !l || !l.pts.length || !p) { if (RPL.pv) { RPL.pv.setMap(null); RPL.pv = null; } return; }
++    if (GD.touch) return; // 손가락으로 쓰는 기기는 따라올 마우스가 없음
+     const path = [rzLL(l.pts[l.pts.length - 1]), rzLL(p)];
+     if (RPL.pv) RPL.pv.setPath ? RPL.pv.setPath(path) : (RPL.pv.o.path = path); else RPL.pv = new nm.Polyline({ map: RPL.map, path: path, strokeColor: l.c, strokeWeight: Math.max(2, l.w - 2), strokeOpacity: 0.6, strokeStyle: 'shortdash', clickable: false });
+   }
+@@ -12031,11 +12034,15 @@
+         if (GD.lsel >= 0) GD.drawing = GD.lsel; // 고른 선에 이어서
+         else { if (c.lines.length >= 10) return rzHint('선은 10개까지 그릴 수 있어요.'); const last = c.lines[c.lines.length - 1]; c.lines.push({ pts: [], w: last ? last.w : 6, c: last ? last.c : GD_COLS[0], sm: last ? last.sm : 0, ar: last ? last.ar : 0, ds: last ? last.ds : 0, op: last ? last.op : 0.85 }); GD.drawing = c.lines.length - 1; GD.lsel = GD.drawing; GD.sel = -1; }
+       }
++      // (S855) 두 번 톡(0.4초 안 · 같은 자리) = 끝내기 — 휴대폰은 더블클릭이 안 올 수 있어 직접 셈
++      const now = Date.now(), Lp = c.lines[GD.drawing].pts, lastP = Lp[Lp.length - 1];
++      if (lastP && GD.tapT && now - GD.tapT < 400 && gdNear2(p, lastP)) { GD.tapT = 0; return gdFinish(); }
++      GD.tapT = now;
+       if (c.lines[GD.drawing].pts.length >= 400) return rzHint('선 하나는 점 400개까지예요.');
+       const L = c.lines[GD.drawing], hit = L.pts.length ? gdNear(p, GD.drawing, L.pts.length - 1) : null;
+       L.pts.push(hit ? { lat: hit.pt.lat, lng: hit.pt.lng } : p);
+       if (hit && hit.li !== GD.drawing) { const k = gdJoin(GD.drawing, 'last', hit.li, hit.end); GD.lsel = k; GD.drawing = -1; gdTouch(); gdPaint(); return rzHint('두 선을 이었어요. 이어서 그리려면 지도를 계속 누르세요.'); }
+-      if (hit) { GD.drawing = -1; gdTouch(); gdPaint(); return rzHint('선의 처음과 끝을 이었어요.'); }
++      if (hit) { gdTouch(); return gdFinish('선의 처음과 끝을 이었어요. 지도를 누르면 새 선을 그려요.'); } // (S855) 닫은 선은 끝냄 — 예전에는 다음 누름이 닫힌 선 끝에 또 붙었음
+     } else {
+       if (c.pins.length >= 80) return rzHint('핀은 80개까지 놓을 수 있어요.');
+       c.pins.push({ k: GD.tool, lat: p.lat, lng: p.lng, title: '', tip: '', img: '', n: '' }); GD.sel = c.pins.length - 1; GD.lsel = -1;
+@@ -12045,6 +12052,7 @@
+   function gdClearMap() { GD.objs.forEach((o) => o.setMap(null)); GD.objs = []; }
+   function gdPaint() {
+     const c = GD.cur; if (!c) return;
++    $('#gdFin').hidden = !(GD.tool === 'line' && GD.drawing >= 0);
+     // 오른쪽: 선 고치기 · 핀 고치기 · 핀 목록
+     const p = c.pins[GD.sel], ln = p ? null : c.lines[GD.lsel];
+     $('#gdEd').classList.toggle('hidden', !p); $('#gdLn').classList.toggle('hidden', !ln); $('#gdEmpty').classList.toggle('hidden', c.pins.length > 0);
+@@ -12072,7 +12080,7 @@
+     const nm = rzMap(); if (!nm) return;
+     if (!RPL.gdev) { RPL.gdev = true; nm.Event.addListener(RPL.map, 'click', (e) => { const q = e.coord || e.latlng; if (!q) return; gdClick({ lat: typeof q.lat === 'function' ? q.lat() : q.y, lng: typeof q.lng === 'function' ? q.lng() : q.x }); });
+       nm.Event.addListener(RPL.map, 'mousemove', (e) => { if (GD.tool !== 'line' || GD.drawing < 0) return; const q = e.coord || e.latlng; if (q) gdPreview({ lat: typeof q.lat === 'function' ? q.lat() : q.y, lng: typeof q.lng === 'function' ? q.lng() : q.x }); });
+-      nm.Event.addListener(RPL.map, 'dblclick', () => { if (GD.tool !== 'line' || GD.drawing < 0) return; const l = GD.cur.lines[GD.drawing], n = l.pts.length; if (n >= 3 && gdNear2(l.pts[n - 1], l.pts[n - 2])) { l.pts.pop(); gdTouch(); } gdFinish(); }); }
++      nm.Event.addListener(RPL.map, 'dblclick', () => { if (GD.tool !== 'line' || GD.drawing < 0) return; const l = GD.cur.lines[GD.drawing], n = l.pts.length; if (n >= 2 && gdNear2(l.pts[n - 1], l.pts[n - 2])) { l.pts.pop(); gdTouch(); } gdFinish(); }); }
+     gdClearMap();
+     c.lines.forEach((l, li) => {
+       const on = li === GD.lsel;
+@@ -12101,7 +12109,7 @@
+     });
+     c.pins.forEach((x, i) => {
+       const mk = new nm.Marker({ map: RPL.map, position: rzLL(x), draggable: true, title: x.title || GD_KIND[x.k][0], zIndex: i === GD.sel ? 300 : 200, icon: { content: '<div class="gd-pin' + (i === GD.sel ? ' on' : '') + '" style="background:' + GD_KIND[x.k][1] + '">' + esc(gdLabel(c.pins, i)) + '</div>', anchor: new nm.Point(0, 0) } });
+-      nm.Event.addListener(mk, 'click', () => { if (GD.tool === 'erase') { c.pins.splice(i, 1); GD.sel = -1; gdTouch(); } else { GD.sel = i; GD.lsel = -1; } gdPaint(); });
++      nm.Event.addListener(mk, 'click', () => { if (GD.tool === 'line' && GD.drawing >= 0) return gdClick({ lat: x.lat, lng: x.lng }); if (GD.tool === 'erase') { c.pins.splice(i, 1); GD.sel = -1; gdTouch(); } else { GD.sel = i; GD.lsel = -1; } gdPaint(); }); // (S855) 선을 그리는 중에 핀을 누르면 그 자리에 점 (예전에는 핀이 골라져 선 설정이 사라졌음)
+       nm.Event.addListener(mk, 'dragend', () => { const q = mk.getPosition(); x.lat = q.lat(); x.lng = q.lng(); gdTouch(); });
+       GD.objs.push(mk);
+     });
+@@ -12112,6 +12120,8 @@
+     const b = new nm.LatLngBounds(rzLL(all[0]), rzLL(all[0])); all.forEach((q) => b.extend(rzLL(q))); RPL.map.fitBounds(b, { top: 40, right: 40, bottom: 40, left: 40 });
+   }
+   $('#gdTools').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (!b) return; if (!rzMap()) return rzHint('네이버 지도를 불러오지 못했어요.'); gdTool(b.dataset.tool); });
++  $('#gdFin').addEventListener('click', () => gdFinish());
++  window.addEventListener('touchstart', () => { GD.touch = true; }, { once: true, passive: true });
+   $('#gdUndo').addEventListener('click', () => gdStep(-1));
+   $('#gdRedo').addEventListener('click', () => gdStep(1));
+   document.addEventListener('keydown', (e) => {
+diff --git a/src/Index.html b/src/Index.html
+index 2ac2ff6..e94fe4c 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3675,13 +3675,14 @@
+     out.push(P[n - 1]); return out;
+   }
+   function gdvPeek(force) {
+-    const token = store.get(TOKEN); if (!token || GDV.busy || (GDV.list && !force)) return Promise.resolve();
+-    GDV.busy = true;
+-    return api('api_gdList', token).then((r) => {
++    const token = store.get(TOKEN); if (!token || (GDV.list && !force && !GDV.busy)) return Promise.resolve();
++    if (GDV.busy) return GDV.busy; // (S855) 받는 중이면 그 받기를 같이 기다림 — 예전에는 바로 끝난 셈 쳐서 새로 고침 뒤 「불러오는 중…」에 멈췄음
++    GDV.busy = api('api_gdList', token).then((r) => {
+       GDV.busy = false; if (store.get(TOKEN) !== token || !r || !r.ok) return;
+       GDV.list = r.list || []; GDV.mapId = r.mapId || '';
+       const t = document.getElementById('mGuide'); if (t) t.classList.toggle('hidden', !GDV.list.length);
+     }).catch(() => { GDV.busy = false; });
++    return GDV.busy;
+   }
+   function gdvLoadMap() {
+     if (GDV.mapTry || !GDV.mapId) return; GDV.mapTry = true;
+@@ -5483,7 +5484,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+     const tok = FBP.tok;
+     return api('api_fbpPhoto', tok, key, which, !!small).then((r) => { if (!r || !r.ok || !r.data || !/^image\/(jpeg|png)$/.test(r.mime || '') || !/^[A-Za-z0-9+/=]+$/.test(r.data)) throw new Error('사진을 불러오지 못했어요.'); const u = 'data:' + r.mime + ';base64,' + r.data; if (FBP.tok === tok) FBP.img[k] = u; else throw new Error('다른 기사'); return u; }); // (S809-3) 기사가 바뀐 뒤 늦게 온 사진은 버림
+   }
+-  // (S839) 작은 사진을 빨리: ① 폰에 기억(IndexedDB · 기사마다 · 30일 · 800장)해 다시 열면 바로 ② 화면에 보이는 줄부터 ③ 한꺼번에 요청 → 읽기 묶음(api_batch)이 12장씩 한 번에 받음 (예전: 3장씩 차례로 = 장마다 왕복)
++  // (S855) 작은 사진을 빨리: ① 폰에 기억(IndexedDB · 기사마다 · 30일 · 800장)해 다시 열면 바로 ② 화면에 보이는 줄부터 ③ 한꺼번에 요청 → 읽기 묶음(api_batch)이 12장씩 한 번에 받음 (예전: 3장씩 차례로 = 장마다 왕복)
+   const FBPC = { p: null, pruned: 0, DAYS: 30, MAX: 800 };
+   function fbpWho() { try { const u = JSON.parse(store.get(USER) || '{}') || {}; return String(u.id || u.loginId || '').toLowerCase(); } catch (e) { return ''; } }
+   function fbpDb() { // 열지 못하면 null (기억 없이 그대로 동작)
