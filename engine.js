@@ -15046,7 +15046,7 @@ function api_fbpList(token, camp, code) {
       if (cl[r.key]) v.claim = cl[r.key];
       return v;
     }).sort(function (a, b) { return b.date.localeCompare(a.date) || a.key.localeCompare(b.key); });
-    return { ok: true, on: true, camp: camp, code: code, mine: mine, rows: rows, guide: FBP_TYPE.guide, why: FBP_WHY.concat([FBP_WHY_ETC]) };
+    return { ok: true, on: true, camp: camp, code: code, mine: mine, rows: rows, guide: FBP_TYPE.guide };
   });
 }
 /** 사진 한 장 (기사) — 볼 수 있는 줄만 */
@@ -15063,9 +15063,8 @@ function api_fbpPhoto(token, key, which, small) {
  * 사무실에 소명 — 그날 그 노선을 탄 기사(또는 내 기본노선)만 · note(필수) + 사진 0~3장 → 자료 제출(제출됨)로
  *  같은 건에 확인 중 · 인정된 소명이 있으면 또 못 냄 · 불인정(다시 요청)이면 같은 줄을 새 내용으로
  */
-/** (S840) 소명 사유 — 쿠팡 서베이 「소명 내용」에 그대로 들어가는 핵심 문구 · 「기타」는 사무실이 한 줄을 적음 */
-const FBP_WHY = ['방문 시 문 앞에 프레시백이 없었음', '고객이 프레시백 사용 중이라고 답함', '사진 속 장소가 해당 배송지와 다름', '프레시백 회수 완료'], FBP_WHY_ETC = '기타', FBP_SV_MAX = 100;
-function api_fbpClaim(token, key, note, files, why) {
+const FBP_SV_MAX = 100; // (S840) 쿠팡 서베이 「소명 내용」에 넣는 한 줄 (핵심 문구) 길이
+function api_fbpClaim(token, key, note, files) {
   return run_(function () {
     const u = pmUser_(token);
     if (u.pv) fail_('미리 보기에서는 소명할 수 없습니다.');
@@ -15075,9 +15074,7 @@ function api_fbpClaim(token, key, note, files, why) {
     if (!r) fail_('사진을 찾을 수 없습니다. 화면을 새로 열어 주세요.');
     if (!S.own(r)) fail_('그날 이 노선을 탄 기사만 소명할 수 있습니다.');
     note = str_(note).trim().slice(0, FBP_NOTE_MAX);
-    why = str_(why).trim(); if (why && why !== FBP_WHY_ETC && FBP_WHY.indexOf(why) < 0) fail_('소명 사유를 다시 골라 주세요.'); // (S840) 사유를 고르면 글은 없어도 됨 · 「기타」 · 예전 화면(사유 없음)은 글이 있어야
-    const sv = why && why !== FBP_WHY_ETC ? why : '';
-    if (!sv && note.length < 5) fail_('소명 내용을 적어 주세요. (5글자 이상)');
+    if (note.length < 5) fail_('소명 내용을 적어 주세요. (5글자 이상)');
     files = Array.isArray(files) ? files : [];
     if (files.length > FBP_CLAIM_FILES) fail_('사진은 ' + FBP_CLAIM_FILES + '장까지 올릴 수 있습니다.');
     let total = 0;
@@ -15103,12 +15100,12 @@ function api_fbpClaim(token, key, note, files, why) {
       const now = nowText_(), reason = docMd_(r.date) + ' ' + (r.shift ? r.shift + ' ' : '') + r.camp + ' ' + r.route + ' 미회수';
       const re = open.filter(function (x) { return x.status === DOC_ST.RE; })[0];
       if (re) {
-        writeFields_(SH.DREQ, re._row, { files: JSON.stringify(urls), note: note, svNote: sv, status: DOC_ST.SUB, subAt: now, upAt: now, reMsg: '', ver: (Number(re.ver) || 0) + 1, trash: docTrashAdd_(re, docFiles_(re)) });
+        writeFields_(SH.DREQ, re._row, { files: JSON.stringify(urls), note: note, svNote: '', status: DOC_ST.SUB, subAt: now, upAt: now, reMsg: '', ver: (Number(re.ver) || 0) + 1, trash: docTrashAdd_(re, docFiles_(re)) });
         o = readObj_(SH.DREQ, re._row);
       } else {
         o = { id: uniqId_('DQ'), driverId: String(d.id), name: str_(d.name), typeId: FBP_TYPE.id, type: FBP_TYPE.name, icon: FBP_TYPE.icon, sens: '', reason: reason, date: r.date, issueId: '',
           due: '', status: DOC_ST.SUB, reqAt: now, reqBy: '기사 소명', files: JSON.stringify(urls), subAt: now, consentAt: '', chkAt: '', chkBy: '', reMsg: '', purgeAt: '', purgedAt: '', remindAt: '', seenAt: now, upAt: now,
-          keep: FBP_TYPE.keep, ver: 0, trash: '', note: note, fbpKey: r.key, svAt: '', svNote: sv };
+          keep: FBP_TYPE.keep, ver: 0, trash: '', note: note, fbpKey: r.key, svAt: '', svNote: '' };
         appendObj_(SH.DREQ, o);
       }
     } finally { lock.releaseLock(); }

@@ -85,11 +85,7 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   await q.click('#fbpSend');
   ok(await q.evaluate(() => !!document.getElementById('fbpNote')), '14 내용 없으면 안 보냄');
   await q.fill('#fbpNote', '그날 문 앞에서 프레시백을 회수했습니다. 회수한 사진을 함께 올립니다.');
-  await q.click('#fbpWhy [data-fbpwhy="프레시백 회수 완료"]'); // (S840) 사유 단추
-  const jpg = '/tmp/ts809_claim.jpg';
-  if (!fs.existsSync(jpg)) fs.writeFileSync(jpg, Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64'));
-  await q.setInputFiles('#fbpFile', jpg);
-  await q.waitForTimeout(800);
+  ok(await q.evaluate(() => !document.getElementById('fbpFile') && !document.getElementById('fbpAdd') && !document.getElementById('fbpWhy')), '14-2 (S840) 내 사진 고르기 · 사유 단추 없음');
   if (shots) { await q.screenshot({ path: shots + '/S809_7_기사앱_소명쓰기.png', fullPage: false }); }
   await q.click('#fbpSend');
   await q.waitForSelector('#fbpSheet .fbp-st.wait', { timeout: 15000 });
@@ -97,7 +93,7 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   ok(after === 8, '15 보낸 건은 「사무실 확인 중」 · 소명 단추 8개 남음');
   // 관리자 자료 제출
   const dq = await asAdm('var it = adm_docList("x").items.filter(function (x) { return x.typeId === "fbp"; })[0]; return it ? { st: it.status, n: it.n, reason: it.reason, note: it.note, id: it.id } : {};');
-  ok(dq.st === '제출됨' && dq.n === 3 && /인천7 703A/.test(dq.reason), '16 올인원 자료 제출에 들어옴: ' + JSON.stringify(dq).slice(0, 160));
+  ok(dq.st === '제출됨' && dq.n === 2 && /인천7 703A/.test(dq.reason), '16 올인원 자료 제출에 들어옴: ' + JSON.stringify(dq).slice(0, 160));
   await p.reload(); await p.waitForTimeout(6000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
   await p.evaluate(() => { const a = document.querySelector('.nav a[data-view="docs"]'); const g = a.closest('.ng'); if (g && !g.classList.contains('open')) { const h = g.querySelector('.ngh'); if (h) h.click(); } a.click(); });
   await p.waitForSelector('[data-dqv="' + dq.id + '"]', { timeout: 20000 });
@@ -116,7 +112,7 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   const [pop] = await Promise.all([p.waitForEvent('popup', { timeout: 15000 }), p.click('#dqVSv')]);
   let pu = ''; for (let i = 0; i < 20 && !/entry\./.test(pu); i++) { await p.waitForTimeout(500); pu = pop.url(); }
   const PU = decodeURIComponent(pu);
-  ok(/^https:\/\/docs\.google\.com\/forms\/d\/e\/1FAIp.*\/viewform\?usp=pp_url/.test(pu) && /entry\.1535116500=WAVE 1/.test(PU.replace(/\+/g, " ")) && /entry\.1538485245=인천7/.test(PU) && /entry\.1739537601=703A/.test(PU) && /entry\.782545880=프레시백 회수 완료(&|$)/.test(PU.replace(/\+/g, " ")) && !/그날 문 앞에서/.test(PU), '19 인정 → 쿠팡 서베이가 칸이 채워진 채 열림: ' + PU.slice(0, 60) + '…');
+  ok(/^https:\/\/docs\.google\.com\/forms\/d\/e\/1FAIp.*\/viewform\?usp=pp_url/.test(pu) && /entry\.1535116500=WAVE 1/.test(PU.replace(/\+/g, " ")) && /entry\.1538485245=인천7/.test(PU) && /entry\.1739537601=703A/.test(PU) && /entry\.782545880=그날 문 앞에서 프레시백을 회수했습니다(&|$)/.test(PU.replace(/\+/g, " ")) && !/함께 올립니다/.test(PU), '19 인정 → 쿠팡 서베이가 칸이 채워진 채 열림: ' + PU.slice(0, 60) + '…');
   await pop.close().catch(() => {});
   await p.click('#dqVSvM'); await p.waitForFunction(() => /냄 ·/.test((document.getElementById('dqVSide') || {}).textContent || ''), null, { timeout: 10000 });
   const sv = await asAdm('var it = adm_docList("x").items.filter(function (x) { return x.typeId === "fbp"; })[0]; return { sv: it.svAt };');
