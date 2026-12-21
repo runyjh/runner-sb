@@ -99,5 +99,6 @@ t(b31[6] === 'D2', '27 업로드: 12/31 「410A (D2,F3)」 는 D2 로만 올라�
 t(HP.rotOnC(c1, '2027. 1. 1').join() === 'D1,D2,F3' && HP.rotOnC(c1, new Date(2027, 0, 1)).join() === 'D1,D2,F3' && HP.rotOnC(c1, '2026. 12. 31').join() === 'D1,D2', '28 화면 rotOnC: Date · 「2027. 1. 1」 도 바르게');
 t(J("campRotPlan_({ rotPlan: '2027. 1. 1 D1,D2,F3' })").from === '2027-01-01' &&J("campRotPlanText_({ rotPlan: '2027/1/1 f3' })") === '2027-01-01 F3', '29 시트에 「2027. 1. 1 D1,D2,F3」 처럼 적어도 읽음');
 t(/회전 바뀌는 날 날짜를 넣어 주세요/.test(H) && !/const defRotArr = \(camp\) => defRotAt\(camp, 0\)/.test(H), '30 회전만 고르고 날짜 비우면 막음 · compute 바깥 0칸 고정 함수 없음');
+t(/isCampRots\(d\.campId, dt\), bu = isUnits/.test(H), '32 (S845-3) 이슈 당일 연결 검사는 그날 도는 회전 기준');
 t(/id="cmRpDate"/.test(H) && /data-cmrp="F3"/.test(H) && /f\.rotPlan = rd \?/.test(H) && /rotPlanOf\(c\)\.from\) \+ '부터/.test(H), '25 캠프 정보 수정 창에 「회전 바뀌는 날」 · 노선관리 캠프 정보에 「…부터」 표시');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);

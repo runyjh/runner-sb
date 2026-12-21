@@ -11104,7 +11104,7 @@ function schBuildUpload_(data, opt) {
     const addPresent = function (date, camp, routes, rots, effId, effNm, per) {
       const day = defRotArr(camp, date), full = day.length;
       routes.forEach(function (rt) {
-        const rr0 = per && per[rt] ? per[rt] : rots, rk = rr0.filter(function (x) { return day.indexOf(x) >= 0; }), rr = rk.length ? rk : rr0, part = rr.length < full; // (S845-2) 그날 안 도는 회전은 빼고 견줌
+        const rr0 = per && per[rt] ? per[rt] : rots, rk = rr0.filter(function (x) { return day.indexOf(x) >= 0; }), rr = rk.length ? rk : rr0, part = !day.every(function (x) { return rr.indexOf(x) >= 0; }); // (S845-2) 그날 안 도는 회전은 빼고 견줌 · (S845-3) 일부 = 그날 회전을 다 덮지 못함 (개수가 아니라)
         rr.forEach(function (rot) {
           const k = [date, camp, rt, rot].join('|');
           present[k] = 1;
