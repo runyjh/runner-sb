@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-5eed154e","vat":1797846912762,"upd":"S845 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d9b8cc7a","vat":1797852214546,"upd":"S845 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3691,13 +3691,14 @@
     out.push(P[n - 1]); return out;
   }
   function gdvPeek(force) {
-    const token = store.get(TOKEN); if (!token || GDV.busy || (GDV.list && !force)) return Promise.resolve();
-    GDV.busy = true;
-    return api('api_gdList', token).then((r) => {
+    const token = store.get(TOKEN); if (!token || (GDV.list && !force && !GDV.busy)) return Promise.resolve();
+    if (GDV.busy) return GDV.busy; // (S855) 받는 중이면 그 받기를 같이 기다림 — 예전에는 바로 끝난 셈 쳐서 새로 고침 뒤 「불러오는 중…」에 멈췄음
+    GDV.busy = api('api_gdList', token).then((r) => {
       GDV.busy = false; if (store.get(TOKEN) !== token || !r || !r.ok) return;
       GDV.list = r.list || []; GDV.mapId = r.mapId || '';
       const t = document.getElementById('mGuide'); if (t) t.classList.toggle('hidden', !GDV.list.length);
     }).catch(() => { GDV.busy = false; });
+    return GDV.busy;
   }
   function gdvLoadMap() {
     if (GDV.mapTry || !GDV.mapId) return; GDV.mapTry = true;
@@ -3729,7 +3730,7 @@
     });
     g.pins.forEach((x, i) => {
       const mk = new nm.Marker({ map: GDV.map, position: LL(x), zIndex: i === GDV.pi ? 200 : 100, icon: { content: '<div class="dg-pin' + (i === GDV.pi ? ' on' : '') + '" style="background:' + GDV_KIND[x.k][1] + '">' + escH(gdvLabel(g.pins, i)) + '</div>', anchor: new nm.Point(0, 0) } });
-      nm.Event.addListener(mk, 'click', () => gdvPick(i, false, true));
+      let t = 0; nm.Event.addListener(mk, 'tap', () => { t = Date.now(); gdvPick(i, false, true); }); nm.Event.addListener(mk, 'click', () => { if (Date.now() - t > 700) gdvPick(i, false, true); }); // (S856) 휴대폰은 'tap' 으로 옴
       GDV.objs.push(mk);
     });
     if (fit && all.length) { const b = new nm.LatLngBounds(LL(all[0]), LL(all[0])); all.forEach((q) => b.extend(LL(q))); GDV.map.fitBounds(b, { top: 30, right: 30, bottom: 30, left: 30 }); }
@@ -5499,7 +5500,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
     const tok = FBP.tok;
     return api('api_fbpPhoto', tok, key, which, !!small).then((r) => { if (!r || !r.ok || !r.data || !/^image\/(jpeg|png)$/.test(r.mime || '') || !/^[A-Za-z0-9+/=]+$/.test(r.data)) throw new Error('사진을 불러오지 못했어요.'); const u = 'data:' + r.mime + ';base64,' + r.data; if (FBP.tok === tok) FBP.img[k] = u; else throw new Error('다른 기사'); return u; }); // (S809-3) 기사가 바뀐 뒤 늦게 온 사진은 버림
   }
-  // (S839) 작은 사진을 빨리: ① 폰에 기억(IndexedDB · 기사마다 · 30일 · 800장)해 다시 열면 바로 ② 화면에 보이는 줄부터 ③ 한꺼번에 요청 → 읽기 묶음(api_batch)이 12장씩 한 번에 받음 (예전: 3장씩 차례로 = 장마다 왕복)
+  // (S855) 작은 사진을 빨리: ① 폰에 기억(IndexedDB · 기사마다 · 30일 · 800장)해 다시 열면 바로 ② 화면에 보이는 줄부터 ③ 한꺼번에 요청 → 읽기 묶음(api_batch)이 12장씩 한 번에 받음 (예전: 3장씩 차례로 = 장마다 왕복)
   const FBPC = { p: null, pruned: 0, DAYS: 30, MAX: 800 };
   function fbpWho() { try { const u = JSON.parse(store.get(USER) || '{}') || {}; return String(u.id || u.loginId || '').toLowerCase(); } catch (e) { return ''; } }
   function fbpDb() { // 열지 못하면 null (기억 없이 그대로 동작)
