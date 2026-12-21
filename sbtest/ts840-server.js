@@ -33,6 +33,7 @@ try {
   out.alert = [o1.ok, o2.ok, alerts.length, alerts[0] && alerts[0].title];
   // 4) 서베이 주소: 소명 내용 = 한 줄 · 주야 = WAVE 1 (야간 건이어도)
   var P = function (u) { var p = {}; u.split('?')[1].split('&').forEach(function (kv) { var x = kv.split('='); p[x[0]] = decodeURIComponent(x[1] || ''); }); return p; };
+  var v0 = adm_fbpSurvey('x', d1.id); out.sv0 = [v0.ok, P(v0.url)['entry.782545880']]; // 예전 관리자 화면 + 저장된 한 줄 없음 → 기사 글 첫 문장만
   var v1 = adm_fbpSurvey('x', d1.id, '프레시백 회수 완료'), p1 = P(v1.url); out.sv1 = [v1.ok, p1['entry.782545880'], p1['entry.1535116500'], fbpDocRow_(docs(K[0])).shift];
   var e2 = adm_fbpSurvey('x', d2.id, '   '); out.empty = [e2.ok, /한 줄/.test(e2.msg || '')];
   var v2 = adm_fbpSurvey('x', d2.id, '  사진 속   장소가 해당 배송지와 다름  '), p2 = P(v2.url); out.sv2 = [v2.ok, p2['entry.782545880'], docs(K[1]).svNote, v2.svNote, p2['entry.782545880'].indexOf('다시 찍어') < 0];
@@ -49,6 +50,7 @@ JSON.stringify(out);`);
   ok(a.claim[2] === '' && /^그날 문 앞에서/.test(a.claim[3]) && a.list[0] === '' && a.list[1] === 2, '4 서베이 한 줄은 처음엔 빈칸 · 쿠팡 사진 2장은 저절로 붙음 ' + JSON.stringify([a.claim, a.list]));
   ok(a.alert[0] && a.alert[1] && a.alert[2] === 2 && a.alert[3] === '프레시백 소명 접수 되었습니다.', '5 기사 알림 글 ' + JSON.stringify(a.alert));
   ok(a.sv1[0] && a.sv1[1] === '프레시백 회수 완료' && a.sv1[2] === 'WAVE 1' && a.sv1[3] === '야간', '6 서베이: 소명 내용 = 한 줄 · 야간 건도 WAVE 1 ' + JSON.stringify(a.sv1));
+  ok(a.sv0[0] && a.sv0[1] === '그날 문 앞에서 프레시백을 회수했습니다', '6-2 예전 관리자 화면: 기사 글 첫 문장만 ' + JSON.stringify(a.sv0));
   ok(a.empty[0] === false && a.empty[1], '7 한 줄이 비면 서베이를 안 엶');
   ok(a.sv2[0] && a.sv2[1] === '사진 속 장소가 해당 배송지와 다름' && a.sv2[2] === a.sv2[1] && a.sv2[3] === a.sv2[1] && a.sv2[4] && /^그날 문 앞에서/.test(a.keep), '8 사무실이 적은 한 줄이 들어가고 저장됨 · 기사 글 전체는 안 들어감 ' + JSON.stringify(a.sv2));
   ok(a.sv3[0] && a.sv3[1] === '사진 속 장소가 해당 배송지와 다름', '9 예전 관리자 화면도 저장된 한 줄');

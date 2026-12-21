@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8d05c477","vat":1797835718543,"upd":"S840 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-91b0edc2","vat":1797836058169,"upd":"S840 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5401,6 +5401,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   const fbpMd = (d) => d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : '';
   function fbpLoad(token) {
     if (FBP.tok !== token) { FBP.r = null; FBP.img = {}; FBP.tab = 'mine'; FBP._t = 0; FBP.q = ''; FBP.files = []; FBP.fseq = (FBP.fseq || 0) + 1; FBP.fbusy = 0; FBP.busy = 0; FBP.list = null; FBP.cur = null; if ($('#fbpSheet') && !$('#fbpSheet').classList.contains('hidden')) fbpSheetClose(); if ($('#fbpView')) $('#fbpView').classList.add('hidden'); } // 다른 기사로 바뀌면 앞 기사 자료 · 열린 창 · 고른 사진을 버림 (S809-3)
+    if (FBP.tok !== token) FBP.who = store.get(TOKEN) === token ? fbpWho() : ''; // (Codex) 기사 id · 토큰 한 쌍
     FBP.tok = token; fbpPaint();
     api('api_fbpRoutes', token).then((r) => { if (store.get(TOKEN) !== token) return; FBP.r = r && r.ok && r.on ? r : null; fbpPaint(); }).catch(() => { FBP.r = null; fbpPaint(); });
   }
@@ -5509,12 +5510,13 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   function fbpDbPut(k, u, who, tok) { if (!who || fbpWho() !== who || FBP.tok !== tok) return; fbpDbReady().then((db) => { if (!db || fbpWho() !== who || FBP.tok !== tok) return; try { db.transaction('t', 'readwrite').objectStore('t').put({ k: who + '\n' + k, u: u, t: Date.now() }); } catch (e) { /* 무시 */ } }).catch(() => {}); }
   function fbpThumbOne(im) {
     if (im.dataset.fbpGo) return; im.dataset.fbpGo = '1';
-    const p = im.dataset.fbpi.split('|'), key = p.slice(0, -1).join('|'), w = p[p.length - 1], k = key + '|' + w + 's', tok = FBP.tok, who = fbpWho();
-    const show = (u) => { if (im.isConnected && FBP.tok === tok) im.src = u; };
+    const p = im.dataset.fbpi.split('|'), key = p.slice(0, -1).join('|'), w = p[p.length - 1], k = key + '|' + w + 's', tok = FBP.tok, who = FBP.who && FBP.who === fbpWho() && store.get(TOKEN) === tok ? FBP.who : '';
+    const pair = () => FBP.tok === tok && store.get(TOKEN) === tok && (!who || fbpWho() === who);
+    const show = (u) => { if (im.isConnected && pair()) im.src = u; };
     const fresh = Date.now() - (FBP.listAt || 0) < 5 * 60e3; // (Codex) 목록을 받은 지 5분이 넘으면 기억을 쓰지 않고 서버에 물음 (그 사이 볼 수 있는 범위가 줄었을 수 있음)
-    if (fresh && FBP.img[k]) { show(FBP.img[k]); return; }
-    (fresh ? fbpDbGet(k, who, tok) : Promise.resolve('')).then((u) => {
-      if (FBP.tok !== tok) return;
+    if (fresh && who && FBP.img[k]) { show(FBP.img[k]); return; }
+    (fresh && who ? fbpDbGet(k, who, tok) : Promise.resolve('')).then((u) => {
+      if (!pair()) return;
       if (u) { FBP.img[k] = u; show(u); fbpDbPut(k, u, who, tok); return; } // 본 시각 갱신 (자주 보는 사진은 남게)
       return fbpImg(key, w, true).then((u2) => { show(u2); fbpDbPut(k, u2, who, tok); });
     }).catch(() => { if (im.isConnected) { im.alt = '불러오지 못함'; delete im.dataset.fbpGo; } });

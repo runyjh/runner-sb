@@ -95,13 +95,13 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   await q.waitForFunction(() => [...document.querySelectorAll('#fbpSheet img[data-fbpi]')].slice(0, 4).every((i) => /^data:image\//.test(i.src) && i.naturalWidth > 0), null, { timeout: 15000 });
   await q.waitForTimeout(400);
   ok(calls.one + calls.inBatch === 0, 's4 다시 열면 서버 요청 없이 폰에 기억한 사진으로 (요청 ' + (calls.one + calls.inBatch) + ')');
-  // 다른 기사로 바뀌면 기억을 비움
+  // 저장된 기사만 바뀌고 토큰은 그대로인 어긋난 상태 → 기억을 쓰지 않음
   await q.evaluate(() => { const u = JSON.parse(localStorage.getItem('runner.user') || sessionStorage.getItem('runner.user') || '{}'); u.id = 'other-driver'; u.loginId = 'other'; const s = localStorage.getItem('runner.user') ? localStorage : sessionStorage; s.setItem('runner.user', JSON.stringify(u)); });
   await q.evaluate(() => { const s = document.querySelector('#fbpSheet .pmsheet'); document.querySelectorAll('#fbpSheet .fbp-row')[8].scrollIntoView(); });
   await q.waitForTimeout(1200);
-  const who = await q.evaluate(() => localStorage.getItem('runner.fbpWho'));
-  const dbn2 = await q.evaluate(() => new Promise((res) => { const rq = indexedDB.open('runner-fbp', 1); rq.onsuccess = () => { const c = rq.result.transaction('t').objectStore('t').count(); c.onsuccess = () => res(c.result); }; rq.onerror = () => res(-1); }));
-  ok(who === 'other-driver' && dbn2 < 18, 's5 기사가 바뀌면 이전 기억을 비움 (' + who + ' · ' + dbn2 + '장)');
+  const keys2 = await q.evaluate(() => new Promise((res) => { const rq = indexedDB.open('runner-fbp', 1); rq.onsuccess = () => { const c = rq.result.transaction('t').objectStore('t').getAllKeys(); c.onsuccess = () => res(c.result.map(String)); }; rq.onerror = () => res(['ERR']); }));
+  const bad2 = keys2.filter((k) => k.indexOf('other-driver') === 0 || k === 'ERR').length;
+  ok(bad2 === 0 && keys2.every((k) => k.indexOf('\n') > 0), 's5 (Codex) 저장된 기사와 토큰이 짝이 안 맞으면 기억을 읽지도 쓰지도 않음 · 키 앞에 기사 id (다른 기사 키 ' + bad2 + '개 / ' + keys2.length + ')');
   ok(e2.length === 0, 's6 화면 오류 없음 ' + e2.slice(0, 2).join(' | '));
   await b.close();
 })();

@@ -15222,7 +15222,7 @@ function adm_fbpSurvey(token, id, line) {
     if (line !== undefined && line !== null) {
       sv = str_(line).replace(/\s+/g, ' ').trim().slice(0, FBP_SV_MAX); if (!sv) fail_('서베이에 넣을 소명 한 줄을 적어 주세요.');
       if (sv !== str_(o.svNote)) writeFields_(SH.DREQ, o._row, { svNote: sv, upAt: nowText_() });
-    } else if (!sv) sv = str_(o.note);
+    } else if (!sv) sv = str_(str_(o.note).split(/[\n.!?。]/).map(function (s) { return s.trim(); }).filter(Boolean)[0]).slice(0, FBP_SV_MAX);
     const r = fbpDocRow_(o) || {}, k = str_(o.fbpKey).split('|'), info = fbpFormInfo_(), M = fo.map || {};
     const date = str_(r.date || k[0]), camp = str_(r.camp || k[1]), route = str_(r.route || k[2]), shift = str_(r.shift);
     const wave = fo.waves && fo.waves.length ? fo.waves[0] : ''; // (S840) 늘 WAVE 1 (주간 칸) — 주 · 야간을 가리지 않음
