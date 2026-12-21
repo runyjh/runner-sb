@@ -39,6 +39,7 @@ try {
   var v2 = adm_fbpSurvey('x', d2.id, '  사진 속   장소가 해당 배송지와 다름  '), p2 = P(v2.url); out.sv2 = [v2.ok, p2['entry.782545880'], docs(K[1]).svNote, v2.svNote, p2['entry.782545880'].indexOf('다시 찍어') < 0];
   var v3 = adm_fbpSurvey('x', d2.id); out.sv3 = [v3.ok, P(v3.url)['entry.782545880']]; // 예전 관리자 화면 (한 줄 없이) → 저장된 한 줄
   adm_fbpSurvey('x', d1.id, '사무실이 고친 한 줄'); out.keep = docs(K[0]).note; // 사무실이 한 줄을 고쳐도 기사 글은 그대로
+  var st = adm_fbpSurvey('x', d1.id, '프레시백 회수 완료', '프레시백 회수 완료'), nw = adm_fbpSurvey('x', d1.id, '새로 고친 줄', '프레시백 회수 완료'); out.stale = [st.svNote, nw.svNote]; // 옛 화면 값 그대로 = 덮어쓰지 않음 · 일부러 고친 것 = 저장
   var long = adm_fbpSurvey('x', d2.id, new Array(40).join('가나다라마')); out.long = [long.ok, docs(K[1]).svNote.length];
   out.rd = FS_READ_FNS.indexOf('adm_fbpSurvey') < 0;
 } catch (e) { out.err = String(e.stack || e).slice(0, 700); }
@@ -54,6 +55,7 @@ JSON.stringify(out);`);
   ok(a.empty[0] === false && a.empty[1], '7 한 줄이 비면 서베이를 안 엶');
   ok(a.sv2[0] && a.sv2[1] === '사진 속 장소가 해당 배송지와 다름' && a.sv2[2] === a.sv2[1] && a.sv2[3] === a.sv2[1] && a.sv2[4] && /^그날 문 앞에서/.test(a.keep), '8 사무실이 적은 한 줄이 들어가고 저장됨 · 기사 글 전체는 안 들어감 ' + JSON.stringify(a.sv2));
   ok(a.sv3[0] && a.sv3[1] === '사진 속 장소가 해당 배송지와 다름', '9 예전 관리자 화면도 저장된 한 줄');
+  ok(a.stale[0] === '사무실이 고친 한 줄' && a.stale[1] === '새로 고친 줄', '9-2 (Codex) 다른 관리자가 고친 한 줄을 옛 화면 값으로 덮어쓰지 않음 ' + JSON.stringify(a.stale));
   ok(a.long[0] && a.long[1] === 100, '10 한 줄은 100자까지');
   ok(a.rd, '11 서베이 열기는 저장하는 함수 (읽기 전용 목록에서 뺌)');
 })();

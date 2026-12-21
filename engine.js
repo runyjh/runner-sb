@@ -15208,7 +15208,7 @@ function adm_fbpForm(token, f) {
   });
 }
 /** 인정한 소명 → 칸이 채워진 서베이 주소 (제출은 사무실이 직접) */
-function adm_fbpSurvey(token, id, line) {
+function adm_fbpSurvey(token, id, line, prev) {
   return run_(function () {
     const a = requireAdmin_(token);
     if (!docCanView_(a, docCfg_())) fail_('서류를 열어 볼 권한이 있는 관리자만 쓸 수 있습니다.');
@@ -15221,6 +15221,7 @@ function adm_fbpSurvey(token, id, line) {
     let sv = str_(o.svNote);
     if (line !== undefined && line !== null) {
       sv = str_(line).replace(/\s+/g, ' ').trim().slice(0, FBP_SV_MAX); if (!sv) fail_('서베이에 넣을 소명 한 줄을 적어 주세요.');
+      if (prev !== undefined && prev !== null && str_(o.svNote) && str_(prev) !== str_(o.svNote) && sv === str_(prev).replace(/\s+/g, ' ').trim()) sv = str_(o.svNote); // (Codex) 다른 관리자가 그 사이 고친 한 줄을, 옛 화면 값 그대로 눌러서 덮어쓰지 않음
       if (sv !== str_(o.svNote)) writeFields_(SH.DREQ, o._row, { svNote: sv, upAt: nowText_() });
     } else if (!sv) sv = str_(str_(o.note).split(/[\n.!?。]/).map(function (s) { return s.trim(); }).filter(Boolean)[0]).slice(0, FBP_SV_MAX);
     const r = fbpDocRow_(o) || {}, k = str_(o.fbpKey).split('|'), info = fbpFormInfo_(), M = fo.map || {};

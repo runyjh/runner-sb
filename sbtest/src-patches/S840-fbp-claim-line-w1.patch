@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index ee78b18..0e7ab6d 100644
+index ee78b18..84caf45 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -24630,7 +24630,7 @@
@@ -18,10 +18,10 @@ index ee78b18..0e7ab6d 100644
 +      const sl = (($('#dqVSvL') || {}).value || '').replace(/\s+/g, ' ').trim(); if (!sl) { toast('서베이 「소명 내용」에 넣을 한 줄을 적어 주세요.'); const el = $('#dqVSvL'); if (el) el.focus(); return; } // (S840) 핵심 문구 한 줄만
        let w = null; try { w = window.open('', '_blank'); if (w) w.document.write('<p style="font:15px sans-serif;padding:24px">쿠팡 서베이를 여는 중…</p>'); } catch (x2) { w = null; }
 -      api('adm_fbpSurvey', x.id).then((r) => {
-+      api('adm_fbpSurvey', x.id, sl).then((r) => {
++      api('adm_fbpSurvey', x.id, sl, x.svNote || '').then((r) => {
          if (!r || !r.ok) { if (w) w.close(); return toast((r && r.msg) || '서베이를 열지 못했습니다.'); }
          if (!/^https:\/\/docs\.google\.com\/forms\//.test(r.url || '')) { if (w) w.close(); return toast('서베이 주소가 이상합니다. 설정 › 프레시백에서 다시 읽어 주세요.'); }
-+        x.svNote = r.svNote || sl; { const i = DQ.items.findIndex((y) => y.id === x.id); if (i >= 0) DQ.items[i].svNote = x.svNote; }
++        x.svNote = r.svNote || sl; { const el = $('#dqVSvL'); if (el && DQ.cur && DQ.cur.id === x.id && el.value.replace(/\s+/g, ' ').trim() === sl) el.value = x.svNote; } { const i = DQ.items.findIndex((y) => y.id === x.id); if (i >= 0) DQ.items[i].svNote = x.svNote; }
          if (w) { try { w.opener = null; } catch (x3) { /* 무시 */ } w.location.href = r.url; } else window.open(r.url, '_blank', 'noopener');
          toast(r.telMissing ? '대표 연락처가 비어 있습니다. 서베이에서 직접 적거나 설정 › 프레시백에 적어 두세요.' : '서베이를 열었습니다. 확인하고 [제출]을 누른 뒤 「서베이 냈어요」를 눌러 주세요.');
        }).catch(() => { if (w) w.close(); toast('서베이를 열지 못했습니다.'); });
@@ -70,7 +70,7 @@ index ff493c2..3261ada 100644
      logAdmin_(a, o.typeId === FBP_TYPE.id ? (ok ? '프레시백 소명 인정' : '프레시백 소명 불인정') : ok ? '서류 확인 완료' : '서류 다시 요청', o.name + ' (' + o.driverId + ')', o.type + (ok ? '' : ' · ' + o.reMsg));
      if (fixDone) logAdmin_(a, '기사 서류 올리기', o.name + ' (' + o.driverId + ')', fixDone + ' (자료 제출 확인 완료)');
 diff --git a/src/FbPhoto.gs b/src/FbPhoto.gs
-index f5113f5..85c05ab 100644
+index f5113f5..662efa6 100644
 --- a/src/FbPhoto.gs
 +++ b/src/FbPhoto.gs
 @@ -340,6 +340,7 @@ function api_fbpPhoto(token, key, which, small) {
@@ -101,11 +101,11 @@ index f5113f5..85c05ab 100644
  }
  /** 인정한 소명 → 칸이 채워진 서베이 주소 (제출은 사무실이 직접) */
 -function adm_fbpSurvey(token, id) {
-+function adm_fbpSurvey(token, id, line) {
++function adm_fbpSurvey(token, id, line, prev) {
    return run_(function () {
      const a = requireAdmin_(token);
      if (!docCanView_(a, docCfg_())) fail_('서류를 열어 볼 권한이 있는 관리자만 쓸 수 있습니다.');
-@@ -493,12 +494,18 @@ function adm_fbpSurvey(token, id) {
+@@ -493,12 +494,19 @@ function adm_fbpSurvey(token, id) {
      if (o.status !== DOC_ST.OK) fail_('인정한 소명만 쿠팡 서베이로 낼 수 있습니다.');
      const fo = fbpFormGet_(); if (!fo) fail_('설정 › 프레시백에서 쿠팡 소명 서베이 링크를 먼저 읽어 주세요.');
      const need = ['date', 'camp', 'route'].filter(function (k) { return !(fo.map || {})[k]; }); if (need.length) fail_('서베이에서 소명일자 · 캠프 · 서브라우트 칸을 찾지 못했습니다. 설정 › 프레시백에서 서베이를 다시 읽거나 직접 적어 주세요.'); // (S809-3)
@@ -113,6 +113,7 @@ index f5113f5..85c05ab 100644
 +    let sv = str_(o.svNote);
 +    if (line !== undefined && line !== null) {
 +      sv = str_(line).replace(/\s+/g, ' ').trim().slice(0, FBP_SV_MAX); if (!sv) fail_('서베이에 넣을 소명 한 줄을 적어 주세요.');
++      if (prev !== undefined && prev !== null && str_(o.svNote) && str_(prev) !== str_(o.svNote) && sv === str_(prev).replace(/\s+/g, ' ').trim()) sv = str_(o.svNote); // (Codex) 다른 관리자가 그 사이 고친 한 줄을, 옛 화면 값 그대로 눌러서 덮어쓰지 않음
 +      if (sv !== str_(o.svNote)) writeFields_(SH.DREQ, o._row, { svNote: sv, upAt: nowText_() });
 +    } else if (!sv) sv = str_(str_(o.note).split(/[\n.!?。]/).map(function (s) { return s.trim(); }).filter(Boolean)[0]).slice(0, FBP_SV_MAX);
      const r = fbpDocRow_(o) || {}, k = str_(o.fbpKey).split('|'), info = fbpFormInfo_(), M = fo.map || {};
@@ -128,7 +129,7 @@ index f5113f5..85c05ab 100644
  }
  /** 서베이 냈음 표시 (on = false 면 지움) */
 diff --git a/src/Index.html b/src/Index.html
-index ba217a9..18dc7e3 100644
+index ba217a9..8724778 100644
 --- a/src/Index.html
 +++ b/src/Index.html
 @@ -467,6 +467,7 @@
@@ -232,7 +233,7 @@ index ba217a9..18dc7e3 100644
 -      if (u) { FBP.img[k] = u; show(u); fbpDbPut(k, u); return; } // 본 시각 갱신 (자주 보는 사진은 남게)
 -      return fbpImg(key, w, true).then((u2) => { show(u2); fbpDbPut(k, u2); });
 +    const p = im.dataset.fbpi.split('|'), key = p.slice(0, -1).join('|'), w = p[p.length - 1], k = key + '|' + w + 's', tok = FBP.tok, who = FBP.who && FBP.who === fbpWho() && store.get(TOKEN) === tok ? FBP.who : '';
-+    const pair = () => FBP.tok === tok && store.get(TOKEN) === tok && (!who || fbpWho() === who);
++    const pair = () => FBP.tok === tok && store.get(TOKEN) === tok && fbpWho() === (FBP.who || ''); // 저장된 기사가 이 토큰의 기사와 다르면 보이지도 않음
 +    const show = (u) => { if (im.isConnected && pair()) im.src = u; };
 +    const fresh = Date.now() - (FBP.listAt || 0) < 5 * 60e3; // (Codex) 목록을 받은 지 5분이 넘으면 기억을 쓰지 않고 서버에 물음 (그 사이 볼 수 있는 범위가 줄었을 수 있음)
 +    if (fresh && who && FBP.img[k]) { show(FBP.img[k]); return; }

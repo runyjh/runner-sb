@@ -101,7 +101,8 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   await q.waitForTimeout(1200);
   const keys2 = await q.evaluate(() => new Promise((res) => { const rq = indexedDB.open('runner-fbp', 1); rq.onsuccess = () => { const c = rq.result.transaction('t').objectStore('t').getAllKeys(); c.onsuccess = () => res(c.result.map(String)); }; rq.onerror = () => res(['ERR']); }));
   const bad2 = keys2.filter((k) => k.indexOf('other-driver') === 0 || k === 'ERR').length;
-  ok(bad2 === 0 && keys2.every((k) => k.indexOf('\n') > 0), 's5 (Codex) 저장된 기사와 토큰이 짝이 안 맞으면 기억을 읽지도 쓰지도 않음 · 키 앞에 기사 id (다른 기사 키 ' + bad2 + '개 / ' + keys2.length + ')');
+  const shown9 = await q.evaluate(() => Array.from(document.querySelectorAll('#fbpSheet .fbp-row')[8].querySelectorAll('img[data-fbpi]')).filter((im) => im.src).length);
+  ok(bad2 === 0 && shown9 === 0 && keys2.every((k) => k.indexOf('\n') > 0), 's5 (Codex) 저장된 기사와 토큰이 짝이 안 맞으면 기억을 읽지도 쓰지도 않음 · 키 앞에 기사 id (다른 기사 키 ' + bad2 + '개 · 새로 보인 사진 ' + shown9 + '장 / ' + keys2.length + ')');
   ok(e2.length === 0, 's6 화면 오류 없음 ' + e2.slice(0, 2).join(' | '));
   await b.close();
 })();
