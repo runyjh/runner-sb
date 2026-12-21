@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-348af812","vat":1797841030551,"upd":"S844-2 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-4fc53625","vat":1797841110989,"upd":"S844 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3351,7 +3351,7 @@
             <div class="smore-h">표 오른쪽 칸</div>
             <div class="smore-ex" id="sMoreEx"></div>
             <div class="smore-h">편집</div>
-            <button class="btn ghost" id="sFill" title="오늘 이후 빈칸: 고정·품앗이 기사는 출근/고정휴무, 백업 기사는 고정휴무 요일만">빈칸 자동 채우기<small>오늘 이후 빈칸을 출근 · 고정휴무로</small></button>
+            <button class="btn ghost" id="sFill" title="오늘 이후 빈칸을 지난달 같은 요일 스케줄대로: 고정휴무 → 고정휴무 · 휴무 → 빈칸 · 고정·품앗이 기사는 출근 · 백업 기사는 지난달 노선 그대로">빈칸 자동 채우기<small>지난달 같은 요일 스케줄대로</small></button>
             <div class="smore-h">기존 스케줄 (병행 기간)</div>
             <button class="btn ghost" id="sMoreCm" type="button" title="쿠팡 ACM 공유">🚚 신규입차 Commit (ACM 공유)</button>
           </div></div>
@@ -19505,31 +19505,77 @@
     ta.remove();
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#upModal').classList.contains('hidden')) $('#upModal').classList.add('hidden'); });
+  /** (S843) 빈칸 자동 채우기 = 지난달(달력 달) 같은 요일 스케줄 기준
+   *  · 지난달 그 요일에 2번 이상 나온 값만 패턴으로 봄 (휴무 · 추가휴무 · 휴가 · 병가 · 미입차 · 노쇼 · 퇴사 · 용차는 세지 않음 → 그런 날은 빈칸 그대로)
+   *  · 고정휴무 → 고정휴무 · 근무 → 고정·품앗이 기사는 '출근', 백업 기사는 지난달 글자 그대로 (예: 군포1 212CD · 530AB (F3)) — [라우트,입차지 변경] 같은 한글 메모 대괄호는 뺌
+   *  · 같은 횟수면 더 최근 값 · 지난달 칸이 하나도 없는 기사(새 기사)는 예전 규칙 (기사 정보 고정휴무 요일 · 고정·품앗이는 나머지 출근) */
+  const FILL_REST = /휴무|휴가|병가|미입차|노쇼|퇴사|용차/;
+  const fillNorm = (v) => String(v || '').split(/\r?\n/)[0].replace(/\s*\[[^\]]*[가-힣][^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+  function fillPick(vals, go) { // vals = 지난달 같은 요일 값 (날짜 순) → 2번 이상 나온 값 중 가장 많은 것 (같으면 최근) · 없으면 '' · go = 고정·품앗이 기사 (근무 글자는 모두 '출근'으로 세어 고정휴무와 비교)
+    const n = {}, last = {};
+    vals.forEach((v, i) => { const k = v === '고정휴무' ? v : FILL_REST.test(v) ? '' : go ? '출근' : v; if (!k) return; n[k] = (n[k] || 0) + 1; last[k] = i; });
+    let best = '';
+    Object.keys(n).forEach((k) => { if (n[k] >= 2 && (!best || n[k] > n[best] || (n[k] === n[best] && last[k] > last[best]))) best = k; });
+    return best;
+  }
+  const ymAdd = (ym, k) => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  let sFillBusy = false;
   $('#sFill').addEventListener('click', () => {
-    const list = [], skipped = [];
-    // 고정·품앗이 기사: 빈칸 → 고정휴무 요일이면 '고정휴무', 아니면 '출근'
-    // 백업 기사(단가코드 백업 또는 기본노선 백업): 고정휴무 요일만 '고정휴무' 로 채우고 나머지 빈칸은 그대로 (어느 캠프를 뛸지 모르므로 '출근' 은 안 적음)
+    if (sFillBusy) return;
+    const tdy = ymdLocal(new Date()), want = SD.dates.filter((dt) => dt >= tdy);
+    if (!want.length) return toast('채울 빈칸이 없습니다. (오늘 이후 날짜만 채웁니다)');
+    const refMs = [...new Set(want.map((dt) => ymAdd(dt.slice(0, 7), -1)))].sort(); // 채울 날짜마다 그 전달 (12월 칸 → 11월)
+    sFillBusy = true; toast('지난달 스케줄을 확인하는 중…');
+    const seq = sLoadSeq, dates0 = SD.dates.join(',');
+    Promise.all(refMs.map((ym) => { const [y, m] = ym.split('-').map(Number); return api('adm_schRange', ym + '-01', ym + '-' + String(lastDay(y, m)).padStart(2, '0')); }))
+      .then((rs) => {
+        const bad = rs.find((r) => !r || !r.ok); if (rs.some((r) => !r || !r.ok)) return toast((bad && bad.msg) || '지난달 스케줄을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+        if (seq !== sLoadSeq || SD.dates.join(',') !== dates0) return toast('보는 기간이 바뀌었습니다. 다시 눌러 주세요.');
+        const ref = {}; // ref[기사id][YYYY-MM][요일] = [값…] (날짜 순)
+        rs.forEach((r) => (r.dates || []).slice().sort().forEach((d) => Object.keys(r.cells || {}).forEach((row) => {
+          if (String(row).includes('~')) return; // 추가 배정 줄은 빼고 본 줄만
+          const v = fillNorm((r.cells[row] || {})[d]); const id = String(row), ym = d.slice(0, 7);
+          const o = ((ref[id] = ref[id] || {})[ym] = ref[id][ym] || {}); if (v) o.any = 1; // 그 달에 적힌 칸이 하나라도 있으면 그 달 기준 (휴무만 있어도 → 빈칸 그대로)
+          const p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+          if (v) (o[dow] = o[dow] || []).push(v);
+        })));
+        doFill(ref);
+      }).catch(() => toast('지난달 스케줄을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.'))
+      .finally(() => { sFillBusy = false; });
+  });
+  function doFill(ref) {
+    const list = [], skipped = [], tdy = ymdLocal(new Date()); let nOld = 0;
     srows.concat(sHidRows).filter((r) => r.kind === 'd' && !r.d.ex && !r.staff && r.d.status === '승인' && (r.d.type === '고정' || r.d.type === '품앗이' || r.d.type === '백업' || /백업/.test(r.d.baseRoute || '')) && !/용차/.test(r.d.baseRoute || '')).forEach((r) => {
       const backup = r.d.type === '백업' || /백업/.test(r.d.baseRoute || '') || !r.d.baseRoute;
       if (!backup && !r.d.baseRoute) return;
+      const R = ref[String(r.row)] || {}, hasM = (dt) => !!(R[ymAdd(dt.slice(0, 7), -1)] || {}).any; // 채울 날짜의 전달에 칸이 있는지 (달마다 따로)
       const off = r.d.fixedOff ? parseOffDays(r.d.fixedOff) : [];
-      if (off === null) { skipped.push(r.d.name); return; }
-      if (backup && !off.length) return;
+      const oldDays = SD.dates.filter((dt) => dt >= tdy && !hasM(dt));
+      if (oldDays.length && off === null) skipped.push(r.d.name);
+      if (oldDays.length && off !== null && (!backup || off.length)) nOld++;
       SD.dates.forEach((dt) => {
-        if (dt < ymdLocal(new Date()) || sget(r.row, dt) || drvGone(r.d, dt)) return; // // 퇴사일 이후 · 휴직 날은 채우지 않음 (S18) · (S118 #19) 오늘 기준은 지금 시각으로
-        if (pmMark(r.row, dt)) return; // (S304) 품앗이로 맡긴 날도 안 채움 (서버가 막아 되돌아오던 칸 · 여러 칸 입력 창과 같게)
-        try { if (pmTipList(r, dt).some((t) => t.to === r.d.name && t.from !== r.d.name)) return; } catch (e) { /* 무시 */ } // (S118 #8) 품앗이 받은 날은 그 일감 칸 (출근으로 안 채움)
+        if (dt < tdy || sget(r.row, dt) || drvGone(r.d, dt)) return; // 퇴사일 이후 · 휴직 날은 채우지 않음 (S18) · (S118 #19) 오늘 기준은 지금 시각으로
+        if (pmMark(r.row, dt)) return; // (S304) 품앗이로 맡긴 날도 안 채움
+        try { if (pmTipList(r, dt).some((t) => t.to === r.d.name && t.from !== r.d.name)) return; } catch (e) { /* 무시 */ } // (S118 #8) 품앗이 받은 날은 그 일감 칸
         const p = dt.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
-        if (off.includes(dow)) list.push({ row: r.row, date: dt, value: '고정휴무' });
-        else if (!backup) list.push({ row: r.row, date: dt, value: '출근' });
+        if (!hasM(dt)) { // 지난달 자료 없음 → 예전 규칙
+          if (off === null) return;
+          if (off.includes(dow)) list.push({ row: r.row, date: dt, value: '고정휴무' });
+          else if (!backup) list.push({ row: r.row, date: dt, value: '출근' });
+          return;
+        }
+        const v = fillPick(((R[ymAdd(dt.slice(0, 7), -1)] || {})[dow]) || [], !backup);
+        if (!v) return; // 휴무였거나 패턴이 없는 요일 → 빈칸 그대로
+        list.push({ row: r.row, date: dt, value: v === '고정휴무' ? v : backup ? v : '출근' });
       });
     });
-    if (!list.length) return toast('채울 빈칸이 없습니다.' + (skipped.length ? ' (고정휴무일을 요일로 적지 않은 기사: ' + skipped.join(', ') + ')' : ''));
-    const nOff = list.filter((x) => x.value === '고정휴무').length;
-    if (!confirm('오늘 이후 빈칸 ' + list.length + '개를 채웁니다.\n출근 ' + (list.length - nOff) + '칸 · 고정휴무 ' + nOff + '칸\n(고정·품앗이 기사는 출근/고정휴무 · 백업 기사는 고정휴무 요일만 · 이미 적힌 칸은 그대로)' +
-      (skipped.length ? '\n\n고정휴무일을 "월,화"처럼 요일로 적지 않아 건너뛰는 기사: ' + skipped.join(', ') : '') + '\n\n채울까요? (Ctrl+Z 로 되돌릴 수 있습니다)')) return;
-    setCells(list);
-  });
+    if (!list.length) return toast('채울 빈칸이 없습니다.' + (skipped.length ? ' (지난달 스케줄도 없고 고정휴무일을 요일로 적지 않은 기사: ' + skipped.join(', ') + ')' : ''));
+    const nOff = list.filter((x) => x.value === '고정휴무').length, nGo = list.filter((x) => x.value === '출근').length;
+    if (!confirm('오늘 이후 빈칸 ' + list.length + '개를 채웁니다. (지난달 같은 요일 스케줄 기준)\n출근 ' + nGo + '칸 · 고정휴무 ' + nOff + '칸 · 백업 노선 ' + (list.length - nGo - nOff) + '칸\n\n· 지난달 그 요일에 2번 이상 나온 값으로 채움 (같은 횟수면 최근 값)\n· 고정휴무 → 고정휴무 · 휴무였던 요일은 빈칸 그대로\n· 고정·품앗이 기사는 출근 · 백업 기사는 지난달 노선 글자 그대로\n· 이미 적힌 칸 · 품앗이 칸은 그대로' +
+      (nOld ? '\n· 지난달 스케줄이 없는 기사 ' + nOld + '명은 기사 정보의 고정휴무 요일로 (예전 방식)' : '') +
+      (skipped.length ? '\n\n지난달 스케줄도 없고 고정휴무일을 "월,화"처럼 요일로 적지 않아 건너뛰는 기사: ' + skipped.join(', ') : '') + '\n\n채울까요? (Ctrl+Z 로 되돌릴 수 있습니다)')) return;
+    setCells(list.filter((x) => !sget(x.row, x.date))); // 확인 창을 띄운 사이 적힌 칸은 건드리지 않음
+  }
 
   // ── 기사 스케줄 설정 ──
   let sdEdit = null;
