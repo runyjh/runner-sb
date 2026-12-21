@@ -53,12 +53,13 @@ try {
   var s1 = adm_appCfgSet('x', { schAlert: { win: '7', push: '2', quiet: 20, rmOn: false, rmHm: '19:30' } });
   var s2; try { s2 = adm_appCfgSet('x', { schAlert: { win: '7', push: '2', quiet: 20, rmOn: false, rmHm: '23:00' } }).ok ? 'saved' : 'blocked'; } catch (e) { s2 = 'blocked'; }
   var g = adm_appCfg('x');
-  out.adm = [s1.ok, j_(s1.schAlert), s2, j_(g.schAlert), typeof g.schPend, g.schPend[d2] >= 1];
+  out.adm = [s1.ok, j_(s1.schAlert), s2, j_(g.schAlert), typeof g.schPend, Object.keys(g.schPend).some(function (k) { return k.slice(0, 10) === d2 && g.schPend[k] >= 1; })] /* (S842) 키 = 날짜|고친 날 */;
   // 9 확인 기록 화면: 아직 안 뜨는 줄에 뜨는 날(from)
-  var far = schAddDays_(today, 20);
-  seenSchChanges_(ME, [{ row: drv.id, date: far, old: '군포1 212A', value: '군포1 215E' }]);
-  var L = adm_seenList('x').rows.filter(function (x) { return x.k === 'sch' && x.key === far && !x.ack; })[0];
-  out.list = [!!L && L.skip === 1, !!L && L.from === seenFrom_(far), !!L && L.from === schAddDays_(far, -6)];
+  set({ win: 'week', push: '1', quiet: 10, rmOn: true, rmHm: '18:05' }); // (S842) 다음 주 날짜 = 아직 안 보냄(from) · 그보다 먼 날짜 = 알림 안 함(never)
+  var far = schAddDays_(today, 7), far2 = schAddDays_(today, 20);
+  seenSchChanges_(ME, [{ row: drv.id, date: far, old: '군포1 212A', value: '군포1 215E' }, { row: drv.id, date: far2, old: '군포1 212A', value: '군포1 215F' }]);
+  var LL = adm_seenList('x').rows, L = LL.filter(function (x) { return x.k === 'sch' && x.key === far && !x.ack; })[0], L2 = LL.filter(function (x) { return x.k === 'sch' && x.key === far2 && !x.ack; })[0];
+  out.list = [!!L && L.skip === 1 && !L.never, !!L && L.from === seenFrom_(far), !!L2 && L2.skip === 1 && L2.never === 1];
   // 10 저녁 다시 알림은 따로 (처음 가는 노선 작업에서 뺌 · 5분 작업에서 부름)
   out.split = [String(firstRunNotify).indexOf('seenAutoRemind_(') < 0, String(cafeAdTick).indexOf('seenRemindTick_') > 0];
   set({ win: 'week', push: '1', quiet: 10, rmOn: false, rmHm: '18:05' }); out.off = seenRemindTick_().due;
@@ -75,7 +76,7 @@ try {
 function j_(x) { return JSON.stringify(x); }
 JSON.stringify(out)`);
   if (r.err) { console.log('ERR', r.err); process.exitCode = 1; return; }
-  ok(j(r.def) === j({ win: 'week', push: '1', quiet: 10, rmOn: true, rmHm: '18:05' }), '1 설정이 없으면 예전 규칙 (이번 주 · 내일까지 · 10분 · 18:05 켬)');
+  ok(j(r.def) === j({ ahead: '2', win: 'week', push: '1', quiet: 10, rmOn: true, rmHm: '18:05' }), '1 설정이 없으면 예전 규칙 (이번 주 · 내일까지 · 10분 · 18:05 켬)');
   ok(j(r.week) === j([true, false, true, false]), '2 이번 주: 목요일엔 토요일까지 · 토요일엔 내일(일)까지');
   ok(j(r.weekFrom) === j(['2026-12-20', '2026-12-26', '2026-12-20']), '3 이번 주: 뜨기 시작하는 날 = 그 주 일요일 (일요일 칸은 전날 토요일)');
   ok(j(r.w7) === j([true, false, '2026-12-18']), '4 앞으로 7일: 오늘 포함 7일 · 12/24 칸은 12/18부터');
@@ -86,7 +87,7 @@ JSON.stringify(out)`);
   ok(j(r.due2) === j([true, false, true]), '9 바로 알림 모레까지면 모레 칸은 바로 뜸 · 기다림 30분');
   ok(r.plast[1] === '' && r.plast[2] && r.plast[0] > r.plast[2], '10 바로 알림 마지막 날: 끄기 = 없음 · 오늘만 = 오늘');
   ok(r.p2 === 1 && r.p1 === 0 && r.p0 === 0, '11 휴대폰 알림: 모레까지면 모레 칸 보냄 · 내일까지면 3일 뒤 칸은 안 보냄 · 끄기면 내일 칸도 안 보냄');
-  ok(r.adm[0] === true && r.adm[1] === j({ win: '7', push: '2', quiet: 20, rmOn: false, rmHm: '19:30' }) && r.adm[2] === 'blocked' && r.adm[3] === r.adm[1] && r.adm[4] === 'object' && r.adm[5] === true, '12 관리자 저장 · 읽기 · 틀린 시각은 저장 안 됨 · 아직 확인 안 한 변경 날짜 수');
+  ok(r.adm[0] === true && r.adm[1] === j({ ahead: '2', win: '7', push: '2', quiet: 20, rmOn: false, rmHm: '19:30' }) && r.adm[2] === 'blocked' && r.adm[3] === r.adm[1] && r.adm[4] === 'object' && r.adm[5] === true, '12 관리자 저장 · 읽기 · 틀린 시각은 저장 안 됨 · 아직 확인 안 한 변경 날짜 수');
   ok(j(r.list) === j([true, true, true]), '13 확인 기록: 아직 안 뜨는 줄에 뜨기 시작하는 날(from)');
   ok(r.split[0] && r.split[1], '14 저녁 다시 알림은 처음 가는 노선(18시) 작업에서 빠지고 5분 작업에서 고른 시각에');
   ok(r.off === 0, '15 다시 알림을 끄면 안 보냄');

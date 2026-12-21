@@ -1,0 +1,64 @@
+diff --git a/src/Later.gs b/src/Later.gs
+index 2b74998..cea6e74 100644
+--- a/src/Later.gs
++++ b/src/Later.gs
+@@ -46,7 +46,7 @@ function laterFlush_() {
+       // 2) 그 밖: 적힌 순서대로
+       jobs.filter(function (x) { return logs.indexOf(x) < 0; }).forEach(function (x) {
+         try {
+-          if (x.o && x.o.k === 'seen' && typeof seenSchChanges_ === 'function') seenSchChanges_(x.o.d.a || {}, x.o.d.list || []);
++          if (x.o && x.o.k === 'seen' && typeof seenSchChanges_ === 'function') seenSchChanges_(x.o.d.a || {}, x.o.d.list || [], x.o.d.at); // (S842) 고친 시각
+         } catch (e) { softFail_('미뤄 둔 일 처리 실패 (' + (x.o && x.o.k) + ')', e); }
+         sp.deleteProperty(x.key); done++;
+       });
+diff --git a/src/Seen.gs b/src/Seen.gs
+index 81806e7..b9aea3b 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -184,8 +184,9 @@ function api_seenAck(token, dates) {
+     try {
+       let n = 0;
+       const mine = readAll_(SH.SEEN).filter(function (o) { return o.driverId === id; });
++      const vis = {}; if (!only) seenOpenChanges_(mine, todayText_(), Date.now()).forEach(function (c) { vis[str_(c.date) + '|' + str_(c.at)] = 1; }); // (S842) 날짜 없이 「전부 확인」은 앱에 뜬 것만 (아직 안 뜬 다음 주 변경은 남김)
+       mine.forEach(function (o) {
+-        if (o.kind !== SEEN_KIND.SCH || o.ackAt || !hit(o)) return;
++        if (o.kind !== SEEN_KIND.SCH || o.ackAt || !hit(o) || (!only && !vis[str_(o.key) + '|' + str_(o.at)])) return;
+         writeFields_(SH.SEEN, o._row, { ackAt: now }); o.ackAt = now; n++;
+       });
+       return { ok: true, n: n, changes: seenOpenChanges_(mine, todayText_(), Date.now()) }; // 남은 것(그 사이 또 바뀐 칸)은 바로 다시 띄움
+@@ -230,19 +231,23 @@ function seenSchPick_(savedList) {
+ function seenSchLater_(a, savedList) {
+   const list = seenSchPick_(savedList).map(function (x) { return { row: x.row, date: x.date, value: x.value, old: x.old }; });
+   if (!list.length) return 0;
+-  if (typeof laterAdd_ === 'function' && laterAdd_('seen', { a: { name: a.name || '', loginId: a.loginId || '' }, list: list })) return list.length;
++  if (typeof laterAdd_ === 'function' && laterAdd_('seen', { a: { name: a.name || '', loginId: a.loginId || '' }, list: list, at: nowText_() })) return list.length; // (S842) at = 실제로 고친 시각 (1분 작업이 자정을 넘겨도 고친 날 기준)
+   return seenSchChanges_(a, list);
+ }
+-function seenSchChanges_(a, savedList) {
++function seenSchChanges_(a, savedList, at) {
+   const plain = seenPlain_;
+   const list = seenSchPick_(savedList);
+   if (!list.length) return 0;
+-  const now = nowText_(), open = {}, nm = {};
++  const now = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(str_(at)) && str_(at) <= nowText_() ? str_(at) : nowText_(), open = {}, nm = {};
+   readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) nm[String(o.id)] = o.name; }); // (S101) 이름도 남김 (관리자 홈 「스케줄 변경 미확인 기사」가 이름 칸을 읽음)
+   readAll_(SH.SEEN).forEach(function (o) { if (o.kind === SEEN_KIND.SCH && !o.ackAt) open[o.driverId + '|' + o.key] = o; });
+   const add = [];
+   list.forEach(function (x) {
+     const k = x.row + '|' + x.date, o = open[k], val = str_(x.value).replace(/\n/g, ' / '), old = str_(x.old).replace(/\n/g, ' / ');
++    if (o && o._row && !seenMadeOk_(o) && seenMadeOk_({ key: x.date, at: now })) { // (S842) 먼 날짜라 알리지 않던 기록 → 가까워진 뒤 다시 고치면 지금 값에서 바뀐 새 변경으로 (되돌림으로 닫지 않음)
++      writeFields_(SH.SEEN, o._row, { old: old, text: val, at: now, by: a.name || a.loginId }); o.old = old; o.text = val; o.at = now;
++      return;
++    }
+     if (o && o._row) {
+       if (plain(val) === plain(o.old)) { writeFields_(SH.SEEN, o._row, { ackAt: SEEN_CANCEL, text: val, at: now }); delete open[k]; }
+       else writeFields_(SH.SEEN, o._row, { text: val, at: now, by: a.name || a.loginId });
+@@ -256,7 +261,7 @@ function seenSchChanges_(a, savedList) {
+   // (S114) 오늘 · 내일(PDD) 스케줄이 바뀌면 그 기사에게 바로 휴대폰 알림 (예전: 18:05 다시 알림 때만 → 18시 뒤에 바뀐 내일 스케줄을 모르고 출근)
+   try {
+     const td = todayText_(), pdd = schPushLast_(td), md = function (d) { return +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10); }, per = {}; // (S773) 바로 알림 날짜 = 설정 (기본 내일까지 · 끄기 = 안 보냄) · 앱에 띄우는 날짜 안에서만
+-    list.forEach(function (x) { if (pdd && x.date <= pdd && seenWeekOk_(x.date, td) && nm[String(x.row)]) (per[String(x.row)] = per[String(x.row)] || []).push(x); });
++    list.forEach(function (x) { if (pdd && x.date <= pdd && seenWeekOk_(x.date, td) && seenMadeOk_({ key: x.date, at: now }) && nm[String(x.row)]) (per[String(x.row)] = per[String(x.row)] || []).push(x); });
+     // (S118) 같은 기사 · 같은 내용만 10분에 한 번 (예전: 같은 기사는 내용과 상관없이 10분에 한 번 → 잘못 바꿨다 되돌린 알림이 안 감)
+     const L = Object.keys(per).map(function (id) { const xs = per[id]; return { driverId: id, name: nm[id], title: '📅 스케줄이 바뀌었습니다', text: xs.map(function (x) { return md(x.date) + ' ' + (plain(x.value) || '빈칸'); }).join(' · ') + ' — 앱 홈에서 [확인했습니다]를 눌러 주세요.', jobId: SEEN_HOME_JOB, kind: 'seen' }; })
+       .filter(function (a) { const k = 'schp:' + a.driverId + ':' + seenHash_(a.text); if (cache_().get(k)) return false; cache_().put(k, '1', 600); return true; });
