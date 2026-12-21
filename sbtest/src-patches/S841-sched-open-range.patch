@@ -1,0 +1,351 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 395f682..8df9192 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -24810,7 +24810,7 @@
+       '<div class="cfg-box"><h4>메뉴 켜기 · 끄기</h4><p class="sub">끈 메뉴는 기사앱에서 「준비 중입니다」로 보이고, 그 메뉴의 미리 받기 · 휴대폰 알림도 멈춥니다. 기사가 앱을 다시 열면 바로 적용됩니다.</p>' +
+       '<div class="cfg-g2">' + menu + '</div>' + warn +
+       '<div class="cfg-ex"><b>꺼도 그대로 쓰는 사람</b> <span class="sub">준비 중인 메뉴를 미리 써 볼 기사 · 직원</span><div class="cfg-chips">' + exs + '</div></div></div>' +
+-      cfgEodRmHtml(r) + cfgSchAlHtml(r) +
++      cfgEodRmHtml(r) + cfgSchAlHtml(r) + cfgSchOpHtml(r) +
+       '<div class="cfg-box"><h4>정산서 공개</h4><p class="sub">정산관리 › ⚙ 설정의 「기사 앱」 설정과 같습니다.</p><div class="cfg-g2">' +
+       '<div class="cfg-it"><div><b>마감 전 달도 보이기</b><small>확정 전 · 세금계산서 발행 정보는 숨김</small></div>' + cfgSw(r.appShow, 'data-stlshow="1"') + '</div>' +
+       '<div class="cfg-it"><div><b style="white-space:nowrap">보여 줄 기간</b></div><select class="inp" id="cfgRange">' + r.ranges.map((x) => '<option' + (x === r.appRange ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div></div></div>' +
+@@ -24880,11 +24880,42 @@
+     r.schAlert = v; cfgAppPaint();
+     return cfgAppSave({ schAlert: v }, '', null, () => { r.schAlert = was; }, '스케줄 변경 알림 설정을 저장했습니다.');
+   }
++  /** (S841) 기사앱 스케줄 공개 기간 (서버 schOpenCfg_ · schOpenLast_ 와 같은 규칙) */
++  const SCH_OP_DEF = { on: true, day: 16, before: 0, after: 1, staff: false, msg: '아직 스케줄 미정입니다.' };
++  const schOpEnd = (y, m, plus) => { const d = new Date(y, m - 1 + plus + 1, 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
++  function schOpLast(c, today) { if (!c.on) return ''; const y = +today.slice(0, 4), m = +today.slice(5, 7), d = +today.slice(8, 10); return schOpEnd(y, m, d >= c.day ? c.after : c.before); }
++  function schOpNext(c, today) {
++    if (!c.on) return null; const y = +today.slice(0, 4), m = +today.slice(5, 7), d = +today.slice(8, 10), dd = String(c.day).padStart(2, '0');
++    if (d < c.day) return c.after === c.before ? null : { on: today.slice(0, 8) + dd, last: schOpEnd(y, m, c.after) };
++    const n = schOpEnd(y, m, 1); return { on: n.slice(0, 8) + dd, last: schOpEnd(+n.slice(0, 4), +n.slice(5, 7), c.after) };
++  }
++  const schOpYm = (d) => d.slice(0, 4) + '년 ' + +d.slice(5, 7) + '월';
++  function cfgSchOpHtml(r) {
++    const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}), today = r.today, last = schOpLast(c, today), nx = schOpNext(c, today);
++    const opt = (k, L) => '<select class="inp" data-schop="' + k + '"' + (c.on ? '' : ' disabled') + '>' + L.map(([v, l]) => '<option value="' + v + '"' + (String(c[k]) === String(v) ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
++    const days = []; for (let i = 1; i <= 28; i++) days.push([i, '매월 ' + i + '일' + (i === 16 ? ' (15일 지나서)' : '')]);
++    const mon = (n) => n === 0 ? '이번 달까지' : n === 1 ? '다음 달까지' : n + '달 뒤까지';
++    return '<div class="cfg-box" id="cfgSchOp"><h4>🔒 기사앱 스케줄 공개 기간</h4><p class="sub">사무실이 몇 달 뒤 스케줄을 미리 짜 놔도, 기사앱에는 공개된 달까지만 보입니다. 그 뒤 달은 「' + esc(c.msg) + '」로 보이고, 칸 · 예정 · 지시사항 · 백업 명단도 서버에서 보내지 않습니다. 지난 달은 그대로(12개월), 내가 맡긴 · 뛰는 품앗이는 늘 보입니다.</p>' +
++      '<div class="cfg-g2 cfg-g2w">' +
++      '<div class="cfg-it"><div><b>공개 기간 제한</b><small>끄면 예전처럼 앞뒤 12개월 다 보임</small></div>' + cfgSw(!!c.on, 'data-schopsw="on"') + '</div>' +
++      '<div class="cfg-it"><div><b>다음 달 공개일</b><small>그날 0시(한국 시각)부터 다음 달이 보임</small></div>' + opt('day', days) + '</div>' +
++      '<div class="cfg-it"><div><b>공개일 전에 보이는 달</b></div>' + opt('before', [0, 1, 2].map((n) => [n, mon(n)])) + '</div>' +
++      '<div class="cfg-it"><div><b>공개일부터 보이는 달</b></div>' + opt('after', [0, 1, 2, 3].map((n) => [n, mon(n)])) + '</div>' +
++      '<div class="cfg-it"><div><b>직함자도 똑같이 제한</b><small>관리자 · 운영자 · 대표 (끄면 직함자는 다 보임)</small></div>' + cfgSw(!!c.staff, 'data-schopsw="staff"' + (c.on ? '' : ' disabled')) + '</div>' +
++      '<div class="cfg-it"><div><b style="white-space:nowrap">미정 문구</b><small>60자까지</small></div><input type="text" class="inp" id="cfgSchOpMsg" maxlength="60" value="' + esc(c.msg) + '"' + (c.on ? '' : ' disabled') + '></div></div>' +
++      '<div class="cpm-pv">' + (!c.on ? '지금은 제한 없음 · 기사앱에서 앞뒤 12개월이 다 보입니다.' : '오늘(' + esc(schAlMd(today)) + ') 기준: 기사에게 <b>' + esc(schOpYm(last)) + '</b>까지 보입니다' + (nx ? ' · <b>' + esc(schAlMd(nx.on)) + '</b>부터 ' + esc(schOpYm(nx.last)) + '까지' : '')) + '</div></div>';
++  }
++  function schOpSave(v) {
++    const r = CFGT.app, was = Object.assign({}, SCH_OP_DEF, r.schOpen || {});
++    if (v.after < v.before) { toast('공개일부터 보이는 달이 공개일 전보다 적을 수는 없습니다.'); cfgAppPaint(); return; }
++    r.schOpen = v; cfgAppPaint();
++    return cfgAppSave({ schOpen: v }, '', null, () => { r.schOpen = was; }, v.on ? '스케줄 공개 기간을 저장했습니다 · 기사앱을 다시 열면 적용' : '스케줄 공개 기간 제한을 껐습니다.');
++  }
+   /** 저장. pk 가 있으면 스위치(이미 화면에 반영함): 이 기기에 적어 두고 보냄 · 실패하면 undo 로 되돌림 */
+   function cfgAppSave(patch, pk, val, undo, okMsg) {
+     if (CFGT.busy) { if (undo) undo(); cfgAppPaint(); return; } CFGT.busy = true; /* (S458) 스위치가 아닌 저장(예외 기사 고르기)도 안 됐으면 다시 그림 — 고른 이름이 고르기 칸에 남던 것 */
+     const p = pk ? PQ.send('cfg:' + pk, 'adm_appCfgSet', [patch], val) : api('adm_appCfgSet', patch);
+-    return p.then((x) => { if (!x.ok) { if (undo) undo(); cfgAppPaint(); return toast(x.msg); } CFGT.app.menu = x.menu; CFGT.app.ex = x.ex; if (x.eodRemind) CFGT.app.eodRemind = x.eodRemind; if (x.schAlert) CFGT.app.schAlert = x.schAlert; try { eodNavLoad(); } catch (e) { /* (S663) */ } if (patch.appShow !== undefined) CFGT.app.appShow = !!patch.appShow; cfgAppPaint(); toast(okMsg || '저장했습니다 · 기사앱을 다시 열면 적용'); })
++    return p.then((x) => { if (!x.ok) { if (undo) undo(); cfgAppPaint(); return toast(x.msg); } CFGT.app.menu = x.menu; CFGT.app.ex = x.ex; if (x.eodRemind) CFGT.app.eodRemind = x.eodRemind; if (x.schAlert) CFGT.app.schAlert = x.schAlert; if (x.schOpen) CFGT.app.schOpen = x.schOpen; /* (S841) */ try { eodNavLoad(); } catch (e) { /* (S663) */ } if (patch.appShow !== undefined) CFGT.app.appShow = !!patch.appShow; cfgAppPaint(); toast(okMsg || '저장했습니다 · 기사앱을 다시 열면 적용'); })
+       .catch(() => { if (!pk) { if (undo) undo(); cfgAppPaint(); } }).finally(() => { CFGT.busy = false; }); /* (S752) 연결이 끊겨도 되돌림 */
+   }
+   $('#cfgApp').addEventListener('click', (e) => {
+@@ -24904,6 +24935,8 @@
+       return PQ.send('cfg:' + (offer ? 'offer' : 'post'), 'adm_pmPostSet', offer ? [on, 'offer'] : [on], on).then((x) => { if (!x.ok) { if (offer) r.offerOn = !on; else r.postOn = !on; cfgAppPaint(); return toast(x.msg); } r.postOn = x.postOn; r.offerOn = x.offerOn; cfgAppPaint(); toast((offer ? '일감 제안을 ' : '일감 올리기를 ') + (on ? '켰습니다.' : '껐습니다.')); }).catch(() => {});
+     }
+     if (st) { const was = r.appShow, on = !was; r.appShow = on; cfgAppPaint(); return cfgAppSave({ appShow: on }, 'show', on, () => { r.appShow = was; }, on ? '마감 전 달도 기사앱에 「확정 전」으로 보입니다.' : '마감한 달만 기사앱에 보입니다.'); }
++    const so = e.target.closest('[data-schopsw]'); /* (S841) */
++    if (so) { if (CFGT.busy || so.disabled) return; const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}), k = so.dataset.schopsw; c[k] = !c[k]; if (k === 'on' && !c.on && !confirm('끄면 기사앱에서 사무실이 미리 짜 둔 몇 달 뒤 스케줄까지 다 보입니다. 끌까요?')) return; return schOpSave(c); }
+     const sr = e.target.closest('[data-schrm]'); /* (S773) */
+     if (sr) { if (CFGT.busy) return; const c = Object.assign({}, SCH_AL_DEF, r.schAlert || {}); return schAlSave(Object.assign(c, { rmOn: !c.rmOn })); }
+     const er = e.target.closest('[data-eodrm]');
+@@ -24911,6 +24944,9 @@
+   });
+   $('#cfgApp').addEventListener('change', (e) => {
+     const r = CFGT.app; if (!r) return;
++    const so = e.target.closest ? e.target.closest('[data-schop]') : null; /* (S841) */
++    if (so) { if (CFGT.busy) { cfgAppPaint(); return; } const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}); c[so.dataset.schop] = Number(so.value); return schOpSave(c); }
++    if (e.target.id === 'cfgSchOpMsg') { const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}), v = e.target.value.replace(/\s+/g, ' ').trim() || SCH_OP_DEF.msg; if (v === c.msg || CFGT.busy) { e.target.value = c.msg; return; } return schOpSave(Object.assign(c, { msg: v.slice(0, 60) })); }
+     const sa = e.target.closest ? e.target.closest('[data-schal]') : null; /* (S773) */
+     if (sa) { if (CFGT.busy) { cfgAppPaint(); return; } const c = Object.assign({}, SCH_AL_DEF, r.schAlert || {}), k = sa.dataset.schal; c[k] = k === 'quiet' ? Number(sa.value) : sa.value; return schAlSave(c); }
+     if (e.target.id === 'cfgSchHm') {
+diff --git a/src/AppCfg.gs b/src/AppCfg.gs
+index 6742722..61ee22e 100644
+--- a/src/AppCfg.gs
++++ b/src/AppCfg.gs
+@@ -96,7 +96,8 @@ function adm_appCfg(token) {
+       postOn: pmPostOn_(), offerOn: pmOfferOn_(), extOn: pmExtOn_(), pmDone: pmDone,
+       appShow: !!cfg.appOpen, appRange: str_(cfg.appRange || '전부'), ranges: typeof STL_APP_RANGES !== 'undefined' ? STL_APP_RANGES : [],
+       eodRemind: eodRemindCfg_(), eodRemindDay: str_(PropertiesService.getScriptProperties().getProperty(EOD_REMIND_DAY)), today: today, // (S752)
+-      schAlert: schAlertCfg_(true), schAlertDay: str_(PropertiesService.getScriptProperties().getProperty(SCH_AL.DAY)), schPend: schPendDates_(today) // (S773)
++      schAlert: schAlertCfg_(true), schAlertDay: str_(PropertiesService.getScriptProperties().getProperty(SCH_AL.DAY)), schPend: schPendDates_(today), // (S773)
++      schOpen: schOpenCfg_(true), schOpenNow: schOpenView_(today) // (S841)
+     };
+   });
+ }
+@@ -112,6 +113,7 @@ function adm_appCfgSet(token, patch) {
+       if (!EOD_REMIND_RE.test(hm) || hm > EOD_REMIND_MAX) fail_('보낼 시각은 ' + EOD_REMIND_MAX + '까지, 5분 단위로 골라 주세요 (마감 20:00).');
+     }
+     const schAl = patch.schAlert !== undefined ? schAlertCheck_(patch.schAlert) : null; // (S773) 다른 설정을 쓰기 전에 검증
++    const schOp = patch.schOpen !== undefined ? schOpenCheck_(patch.schOpen) : null; // (S841) 다른 설정을 쓰기 전에 검증
+     if (patch.menu) {
+       const m = {};
+       APP_MENUS.forEach(function (x) { m[x[0]] = patch.menu[x[0]] === undefined ? (c.menu[x[0]] ? 1 : 0) : (patch.menu[x[0]] ? 1 : 0); });
+@@ -145,8 +147,13 @@ function adm_appCfgSet(token, patch) {
+       _schAl = null;
+       done.push('스케줄 변경 알림 ' + (schAl.win === 'week' ? '이번 주' : schAl.win + '일') + ' · 바로 ' + ({ off: '끔', '0': '오늘', '1': '내일까지', '2': '모레까지' })[schAl.push] + ' · ' + schAl.quiet + '분 · 다시 ' + (schAl.rmOn ? schAl.rmHm : '끔'));
+     }
++    if (schOp) { // (S841) 기사앱 스케줄 공개 기간 { on, day, before, after, staff, msg }
++      appSetPut_('schOpen', JSON.stringify(schOp), '기사앱 스케줄 공개 기간 (켜기 · 다음 달 공개일 · 공개 전/후 볼 수 있는 달 수 · 직함자도 제한 · 미정 문구) — 올인원 설정 › 기사앱');
++      _schOp = null;
++      done.push('스케줄 공개 ' + (schOp.on ? '매월 ' + schOp.day + '일 · 전 ' + schOp.before + '달 · 후 ' + schOp.after + '달' + (schOp.staff ? ' · 직함자도' : '') : '제한 끔'));
++    }
+     logAdmin_(a, '기사앱 메뉴 설정', done.join(', ').slice(0, 200), '');
+     const n = appMenuCfg_();
+-    return { ok: true, menu: n.menu, ex: n.ex, eodRemind: eodRemindCfg_(), schAlert: schAlertCfg_(true) };
++    return { ok: true, menu: n.menu, ex: n.ex, eodRemind: eodRemindCfg_(), schAlert: schAlertCfg_(true), schOpen: schOpenCfg_(true), schOpenNow: schOpenView_(todayText_()) };
+   });
+ }
+diff --git a/src/Code.gs b/src/Code.gs
+index 93f2b6a..f476297 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6555,7 +6555,7 @@ function api_mySchedule(token, month) {
+     // (S269) 주 6일을 넘어 서브아이디로 올라가는 품앗이 날 → 내 스케줄 달력에 「서브아이디 ○○ 로 출근」 (S268 은 캠프 스케줄 쪽에만 들어가 달력에 안 나왔음)
+     try { const upMe = wkObj || driverById_(String(s.d)); const up = schUpIdsOf_(upMe, out.pumasi); Object.keys(up).forEach(function (d) { (out.pumasi[d] || []).forEach(function (x) { if (x.role === '수행' && x.status === '확정') { x.upId = up[d]; x.text += ' · 서브아이디 ' + up[d] + '로 출근'; } }); }); out.upId = up; } catch (e) { softFail_('출근 아이디 표시', e); }
+     stg_('pm');
+-    const fsW = function (o) { splAttach_(o, wkObj, rowId, rowVals, hh); return o; }; // 빈칸 '예정' 표시 (SchPlan.gs)
++    const fsW = function (o) { splAttach_(o, wkObj, rowId, rowVals, hh); schOpenCut_(o, !!info.title); return o; }; // 빈칸 '예정' 표시 (SchPlan.gs) · (S841) 공개 전 날짜는 지움 (SchOpen.gs)
+     if (!props_().SCH_DB_ID || !schSS_().getSheetByName(SCH.SHEET)) return fsW(out);
+     const h = schHeader_(); hh = h;
+     const cols = dates.map(function (d) { return h.dates[d]; }).filter(function (c) { return c !== undefined; });
+@@ -6829,7 +6829,7 @@ function api_campSchedule(token, month, campId) {
+       hide(out.drivers);
+       if (out.multi) Object.keys(out.multi.camps).forEach(function (k) { hide(out.multi.camps[k].drivers); });
+     }
+-    return out;
++    return schOpenCut_(out, staff); // (S841) 공개 전 날짜는 지움 (SchOpen.gs)
+   });
+ }
+ /** (S118) 동료에게 보이는 칸 글자: 쉬는 날 종류는 '휴무' 하나로, [대괄호 메모] · (괄호 메모)는 지움 */
+diff --git a/src/Index.html b/src/Index.html
+index a2b56d7..2ac2ff6 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -657,6 +657,13 @@
+   .cpick select { flex: 1; min-width: 150px; height: 40px; font-size: 15px; font-weight: 700; color: var(--brand); }
+   .cpick small { flex-basis: 100%; font-size: 12px; color: var(--sub); }
+   .mnav { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 10px; }
++  /* (S841) 스케줄 공개 전 달 */
++  .schlock { text-align: center; padding: 34px 16px 30px; border: 1.5px dashed var(--line, #d9dee7); border-radius: 14px; background: #f6f7f9; color: #5b6472; }
++  .schlock .lk { font-size: 34px; margin-bottom: 8px; }
++  .schlock b { display: block; font-size: 16px; color: #3b4350; }
++  .schlock small { display: block; margin-top: 6px; font-size: 13px; color: #6b7480; }
++  .schlockpm { margin-top: 12px; } .schlockpm h3 { font-size: 14px; margin: 0 0 8px; }
++  .day.lockd .val.none { color: #8a93a0; font-weight: 600; }
+   .mnav b { font-size: 17px; }
+   .mnav button { border: 0; background: #f2f4f6; width: 38px; height: 34px; border-radius: 8px; font-size: 15px; }
+   .msum { text-align: center; font-size: 13px; color: var(--sub); margin: -4px 0 10px; }
+@@ -2751,6 +2758,7 @@
+     const picker = r.camps ? '<div class="card cpick"><label for="scCampSel">보는 캠프</label><select id="scCampSel" class="inp">' + (r.pick || !r.campId ? '<option value="">캠프를 골라 주세요</option>' : '') +
+       r.camps.map((c) => '<option value="' + escH(c.id) + '"' + (c.id === (scCampId || r.campId) ? ' selected' : '') + '>' + escH(c.name) + ' 캠프</option>').join('') + '</select><small>관리자·운영자·대표는 모든 캠프 스케줄을 볼 수 있습니다 (수정은 관리자 프로그램에서)</small></div>' : '';
+     if (r.noCamp) { $('#scBody').innerHTML = picker + '<div class="card" style="text-align:center;color:var(--sub)">' + (r.pick ? '위에서 캠프를 골라 주세요.' : '소속 캠프가 정해지지 않았습니다. 사무실에 문의해 주세요.') + '</div>'; return; }
++    if (schLockAll(r)) { $('#scBody').innerHTML = picker + schLockCard(r, true); return; } // (S841) 공개 전 달
+     // 한 달 달력: 날마다 근무 인원 · 백업 인원 · 내 칸
+     const [yy, mo] = (r.month || r.dates[0].slice(0, 7)).split('-').map(Number), lead = new Date(yy, mo - 1, 1).getDay();
+     const isWork = (v, x) => schWork(v, schIdsOf(x)); // 올인원과 같은 근무일 규칙 (용차 · 미입차 · 노쇼 · 업체 아이디만 쓴 날은 근무 아님)
+@@ -3013,7 +3021,22 @@
+     }
+   });
+   /** 하루 상세 줄 (2주 보기와 같은 모양) */
++  /** (S841) 스케줄 공개 전 달 (서버가 칸을 안 보냄 · r.lock) — 달 전체가 잠겼는지 / 그날이 잠겼는지 */
++  const schLockAll = (r) => !!(r && r.lock && r.dates && r.dates.length && r.lock.from <= r.dates[0]);
++  const schLockDay = (r, d) => !!(r && r.lock && d >= r.lock.from);
++  const schLockMsg = (r) => escH((r.lock && r.lock.msg) || '아직 스케줄 미정입니다.');
++  const schLockOpen = (r) => r.lock && r.lock.openOn ? '<small>' + (+r.lock.openOn.slice(5, 7)) + '월 ' + (+r.lock.openOn.slice(8, 10)) + '일부터 볼 수 있어요.</small>' : '';
++  /** 잠긴 달 화면: 달 이동 + 🔒 카드 + 그 달에 잡힌 내 품앗이 (본인이 한 약속이라 보임) */
++  function schLockCard(r, camp) {
++    const [y, m] = (r.month || r.dates[0].slice(0, 7)).split('-').map(Number), mv = camp ? 'data-cmv' : 'data-mv';
++    const pms = r.dates.map((d) => pmOfDay(r, d).map((x) => '<button type="button" class="pmx r-' + escH(x.role) + '" data-pm="' + escH(x.id) + '"><b>' + (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) + ' ' + PMI + ' 품앗이 ' + escH(x.role) + (x.status ? ' ' + escH(x.status) : '') + '</b>' + escH(x.text || '') + '</button>').join('')).join('');
++    return '<div class="mcal"><div class="mnav"><button type="button" ' + mv + '="-1" aria-label="이전 달">◀</button><b>' + y + '년 ' + m + '월</b><button type="button" ' + mv + '="1" aria-label="다음 달">▶</button></div>' +
++      '<div class="schlock"><div class="lk">🔒</div><b>' + schLockMsg(r) + '</b>' + schLockOpen(r) + '</div></div>' + (pms ? '<div class="card schlockpm"><h3>이 달에 잡힌 내 품앗이</h3>' + pms + '</div>' : '');
++  }
+   function dayRow(r, d) {
++    if (schLockDay(r, d)) { const p0 = d.split('-'), w0 = new Date(+p0[0], +p0[1] - 1, +p0[2]).getDay(); /* (S841) 공개 전 날: 미정 (내 품앗이만) */
++      const pm0 = pmOfDay(r, d).map((x) => '<button type="button" class="pmx r-' + escH(x.role) + '" data-pm="' + escH(x.id) + '"><b>' + PMI + ' 품앗이 ' + escH(x.role) + (x.status ? ' ' + escH(x.status) : '') + '</b>' + escH(x.text || '') + '</button>').join('');
++      return '<div class="day lockd' + (w0 === 0 || r.holidays[d] ? ' sun' : w0 === 6 ? ' sat' : '') + '"><div class="dt">' + (+p0[1]) + '/' + (+p0[2]) + ' (' + DOWK[w0] + ')</div><div class="vc"><div class="val none">🔒 ' + schLockMsg(r) + '</div>' + pm0 + '</div></div>'; }
+     const p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), v = r.cells[d] || '', pdd = pddOf(r.today);
+     const sub = d === pdd ? '<small class="pdd">PDD</small>' : d === r.today ? '<small>오늘</small>' : r.holidays[d] ? '<small>' + escH(r.holidays[d]) + '</small>' : '';
+     const peak = peakIn(d) ? '<small class="peak">🔥 피크데이</small>' : ''; /* (S653) 예전: 매달 1~7일이면 늘 「피크데이」 */
+@@ -3837,6 +3860,7 @@
+   }
+   function renderMonth(r) {
+     scLast = r;
++    if (schLockAll(r)) { $('#scBody').innerHTML = rcNote(r) + schLockCard(r, false); return; } // (S841)
+     const pdd = pddOf(r.today), [y, m] = r.month.split('-').map(Number);
+     if (!scSel || !r.dates.includes(scSel)) scSel = r.dates.includes(pdd) ? pdd : r.dates[0];
+     const lead = new Date(y, m - 1, 1).getDay();
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 3a0ca4b..fa3b9c7 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1000,7 +1000,7 @@ function pmUnits_(route) {
+  */
+ function api_pmQuick(token) {
+   return run_(function () {
+-    const u = pmUser_(token), me = driverById_(u.id) || {}, today = todayText_(), until = pmAvailUntil_(today), qNow = nowText_(); // (S792 검토) 한 시각으로 판정
++    const u = pmUser_(token), me = driverById_(u.id) || {}, today = todayText_(), until = schOpenUntil_(pmAvailUntil_(today), me, today), qNow = nowText_(); // (S841) 스케줄 공개 전 달은 맡길 날에 안 나옴 // (S792 검토) 한 시각으로 판정
+     const work = pmWorkDays_(me), m = master_(), d = pmData_(), camps = {};
+     m.camps.forEach(function (c) { camps[c.id] = c; });
+     const mine = d.jobs.filter(function (j) { return j.posterId === u.id && j.status !== PST.CANCEL; });
+@@ -1031,6 +1031,7 @@ function api_pmGive(token, g) {
+     const dt = pmDate_(g.date), today = todayText_();
+     if (!dt) fail_('날짜를 골라 주세요.');
+     if (pmPast_({ date: dt, kind: '야간' }, today)) fail_('지난 날짜로는 맡길 수 없습니다. (야간은 그날 아침 7시에 끝남)');
++    if (schOpenLocked_(dt, !!titleOf_(me), today)) fail_(schOpenCfg_().msg + ' 이 날은 아직 맡길 수 없습니다.'); // (S841)
+     const w0 = pmWorkDays_(me)[dt], w = w0 && w0.cell && !/노쇼|용차/.test(w0.cell) ? w0 : null; /* (S495) 용차 · 노쇼 날은 맡길 수 없음 */
+     const c = w ? master_().camps.filter(function (x) { return x.id === w.campId; })[0] : null;
+     if (!c) fail_('이 날은 기사스케줄에 내 캠프 · 노선이 없습니다. 사무실에 문의해 주세요.');
+diff --git b/src/SchOpen.gs b/src/SchOpen.gs
+new file mode 100644
+index 0000000..f754014
+--- /dev/null
++++ b/src/SchOpen.gs
+@@ -0,0 +1,120 @@
++/**
++ * (S841) 기사앱 스케줄 공개 기간 — 올인원 설정 › 기사앱 (appSet 'schOpen')
++ *  사무실이 몇 달 뒤 스케줄을 미리 짜 놔도, 기사앱에는 공개된 달까지만 보인다 (서버가 칸 글자를 아예 보내지 않음).
++ *  on     = 켜기 (기본 켬)
++ *  day    = 다음 달 공개일 (매월 day 일 0시 · 한국시간 · 기본 16 = 「15일 지나서」)
++ *  before = 공개일 전에 볼 수 있는 미래 달 수 (0 = 이번 달까지)
++ *  after  = 공개일부터 볼 수 있는 미래 달 수 (1 = 다음 달까지)
++ *  staff  = 직함자(관리자 · 운영자 · 대표)도 똑같이 제한 (기본 끔 = 직함자는 다 보임)
++ *  msg    = 잠긴 달에 보여 줄 문구
++ *  지난 달은 그대로 (앞뒤 12개월). 내가 맡긴 · 뛰는 품앗이는 잠긴 날에도 보인다 (본인이 한 약속).
++ */
++const SCH_OPEN = { DAY_MIN: 1, DAY_MAX: 28, BEFORE: [0, 1, 2], AFTER: [0, 1, 2, 3], MSG: '아직 스케줄 미정입니다.', MSG_MAX: 60 };
++let _schOp = null, _schOpAt = 0;
++function schOpenCfg_(fresh) {
++  if (!fresh && _schOp && Date.now() - _schOpAt < 5000) return _schOp;
++  let o = null; try { o = JSON.parse(appSet_().schOpen || 'null'); } catch (e) { o = null; }
++  if (!o || typeof o !== 'object') o = {};
++  const day = Number(o.day), before = Number(o.before), after = Number(o.after), msg = str_(o.msg).replace(/\s+/g, ' ').trim();
++  const c = {
++    on: o.on === false ? false : true,
++    day: day >= SCH_OPEN.DAY_MIN && day <= SCH_OPEN.DAY_MAX && Math.floor(day) === day ? day : 16,
++    before: SCH_OPEN.BEFORE.indexOf(before) >= 0 ? before : 0,
++    after: SCH_OPEN.AFTER.indexOf(after) >= 0 ? after : 1,
++    staff: o.staff === true,
++    msg: msg && msg.length <= SCH_OPEN.MSG_MAX ? msg : SCH_OPEN.MSG
++  };
++  if (c.after < c.before) c.after = c.before; // 공개일이 지났는데 더 적게 보이는 일은 없게
++  _schOp = c; _schOpAt = Date.now();
++  return c;
++}
++/** 저장 전 검증 — 이상하면 fail_ */
++function schOpenCheck_(v) {
++  if (!v || typeof v !== 'object') fail_('스케줄 공개 기간 값이 이상합니다. 화면을 새로 고쳐 주세요.');
++  if (typeof v.on !== 'boolean' || typeof v.staff !== 'boolean') fail_('스케줄 공개 기간 켜기 · 끄기 값이 이상합니다. 화면을 새로 고쳐 주세요.');
++  const day = Number(v.day), before = Number(v.before), after = Number(v.after);
++  if (!(day >= SCH_OPEN.DAY_MIN && day <= SCH_OPEN.DAY_MAX && Math.floor(day) === day)) fail_('다음 달 공개일은 ' + SCH_OPEN.DAY_MIN + '~' + SCH_OPEN.DAY_MAX + '일 중에서 골라 주세요.');
++  if (SCH_OPEN.BEFORE.indexOf(before) < 0 || SCH_OPEN.AFTER.indexOf(after) < 0) fail_('볼 수 있는 달 수를 골라 주세요.');
++  if (after < before) fail_('공개일부터 보이는 달이 공개일 전보다 적을 수는 없습니다.');
++  const msg = str_(v.msg).replace(/\s+/g, ' ').trim();
++  if (msg.length > SCH_OPEN.MSG_MAX) fail_('미정 문구는 ' + SCH_OPEN.MSG_MAX + '자까지 적어 주세요.');
++  return { on: v.on, day: day, before: before, after: after, staff: v.staff, msg: msg || SCH_OPEN.MSG };
++}
++/** 그 달의 말일 'yyyy-MM-dd' (y, m = 1~12, plus = 몇 달 뒤) */
++function schOpenMonthEnd_(y, m, plus) {
++  const d = new Date(y, m - 1 + plus + 1, 0);
++  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
++}
++/**
++ * 기사앱에 보여도 되는 마지막 날 'yyyy-MM-dd' · 제한 없음이면 ''
++ *  isStaff = 직함자 (설정에서 직함자도 제한을 켜지 않았으면 제한 없음)
++ */
++function schOpenLast_(isStaff, today) {
++  const c = schOpenCfg_();
++  if (!c.on || (isStaff && !c.staff)) return '';
++  const t = str_(today || todayText_()).slice(0, 10), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)), d = Number(t.slice(8, 10));
++  if (!y || !m || !d) return '';
++  return schOpenMonthEnd_(y, m, d >= c.day ? c.after : c.before);
++}
++/** 다음에 열리는 날 { on: 'yyyy-MM-dd', month: 'yyyy-MM' (그날 열리는 마지막 달) } — 더 열릴 게 없으면 null */
++function schOpenNext_(today) {
++  const c = schOpenCfg_(), t = str_(today || todayText_()).slice(0, 10), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)), d = Number(t.slice(8, 10));
++  if (!c.on || !y) return null;
++  const dd = ('0' + c.day).slice(-2);
++  if (d < c.day) {
++    if (c.after === c.before) return null; // 공개일에 더 열리는 달이 없음
++    return { on: t.slice(0, 8) + dd, month: schOpenMonthEnd_(y, m, c.after).slice(0, 7) };
++  }
++  const n = schOpenMonthEnd_(y, m, 1).slice(0, 7), ny = Number(n.slice(0, 4)), nm = Number(n.slice(5, 7)); // 다음 달 공개일
++  return { on: n + '-' + dd, month: schOpenMonthEnd_(ny, nm, c.after).slice(0, 7) };
++}
++/** 'yyyy-MM-dd' 모양 열쇠 중 lim 보다 뒤인 것을 지운다 (칸 · 예정 · 지시 · 백업 · 동료 · 날짜별 노선 등 · 깊이 8까지) */
++function schOpenPrune_(o, lim, depth) {
++  if (!o || typeof o !== 'object' || depth > 8) return;
++  if (Array.isArray(o)) { o.forEach(function (x) { schOpenPrune_(x, lim, depth + 1); }); return; }
++  Object.keys(o).forEach(function (k) {
++    if (/^\d{4}-\d{2}-\d{2}$/.test(k)) { if (k > lim) { delete o[k]; return; } }
++    schOpenPrune_(o[k], lim, depth + 1);
++  });
++}
++/** 날짜 열쇠가 아닌 '날짜|…' 글자 목록 (예: 확인한 지시 열쇠)도 잠긴 날 것은 뺀다 */
++function schOpenKeyOk_(k, lim) { const d = str_(k).slice(0, 10); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d <= lim; }
++/**
++ * api_mySchedule · api_campSchedule 응답에서 공개 전 날짜를 지운다.
++ *  남기는 것: dates(날짜 줄) · holidays · today · month · 내 품앗이(pumasi · pmDone)
++ *  붙이는 것: lock = { from: 첫 잠긴 날, last: 보이는 마지막 날, msg, openOn, openMonth }
++ */
++const SCH_OPEN_KEEP = { dates: 1, holidays: 1, today: 1, month: 1, pumasi: 1, pmDone: 1 };
++function schOpenCut_(out, isStaff) {
++  if (!out || out.ok === false || !Array.isArray(out.dates)) return out;
++  let lim = '';
++  try { lim = schOpenLast_(isStaff, out.today); } catch (e) { lim = ''; }
++  if (!lim) return out;
++  const locked = out.dates.filter(function (d) { return d > lim; });
++  if (!locked.length) return out;
++  Object.keys(out).forEach(function (k) {
++    if (SCH_OPEN_KEEP[k]) return;
++    if (k === 'routeChanges' && Array.isArray(out[k])) { out[k] = out[k].filter(function (c) { return !c || str_(c.date).slice(0, 10) <= lim; }); return; }
++    if ((k === 'instSeen' || k === 'pvInst') && Array.isArray(out[k])) { out[k] = out[k].filter(function (x) { return schOpenKeyOk_(x, lim); }); return; }
++    schOpenPrune_(out[k], lim, 0);
++  });
++  const c = schOpenCfg_(), nx = schOpenNext_(out.today);
++  out.lock = { from: locked[0], last: lim, msg: c.msg, openOn: nx && nx.month >= locked[0].slice(0, 7) ? nx.on : '', openMonth: nx ? nx.month : '' };
++  return out;
++}
++/** 품앗이 맡기기 등: 이 날짜가 기사에게 아직 공개 전인지 */
++function schOpenLocked_(date, isStaff, today) {
++  const lim = schOpenLast_(isStaff, today);
++  return !!lim && str_(date).slice(0, 10) > lim;
++}
++/** 품앗이 「맡길 수 있는 내 날」 끝 = 원래 끝과 공개 마지막 날 중 이른 날 */
++function schOpenUntil_(until, me, today) {
++  let lim = '';
++  try { lim = schOpenLast_(!!titleOf_(me || {}), today); } catch (e) { lim = ''; }
++  return lim && lim < until ? lim : until;
++}
++/** 설정 화면 미리 보기: 지금 기사에게 보이는 마지막 날 · 다음에 열리는 날 */
++function schOpenView_(today) {
++  const t = str_(today || todayText_()).slice(0, 10);
++  return { today: t, last: schOpenLast_(false, t), next: schOpenNext_(t) };
++}
+diff --git a/src/Seen.gs b/src/Seen.gs
+index f6de0f7..4d273b0 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -12,6 +12,7 @@ const SEEN_KIND = { NOTICE: 'notice', SLIP: 'slip', OPEN: 'open', SCH: 'sch', IN
+ function seenWeekOk_(date, madeDay) {
+   const d = str_(date).slice(0, 10), m = str_(madeDay).slice(0, 10) || todayText_(), p = parseYmd_(m);
+   if (!d || !p) return true;
++  try { if (schOpenLocked_(d, false)) return false; } catch (e) { /* 설정을 못 읽으면 예전처럼 */ } // (S841) 기사앱에 아직 공개 전인 날은 변경 알림도 안 띄움
+   const c = schAlertCfg_(); // (S773) 앱에 띄우는 날짜: 이번 주(기본) · 앞으로 7일 · 14일 (오늘 포함) — 내일은 늘 포함
+   if (c.win !== 'week') return d <= schAddDays_(m, Math.max(1, Number(c.win) - 1));
+   const sat = schAddDays_(m, 6 - p.getDay()), tom = schAddDays_(m, 1);

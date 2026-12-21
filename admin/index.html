@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-02a63478","vat":1797836575451,"upd":"S840 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-f4b4f067","vat":1797838124414,"upd":"S841 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -24822,7 +24822,7 @@
       '<div class="cfg-box"><h4>메뉴 켜기 · 끄기</h4><p class="sub">끈 메뉴는 기사앱에서 「준비 중입니다」로 보이고, 그 메뉴의 미리 받기 · 휴대폰 알림도 멈춥니다. 기사가 앱을 다시 열면 바로 적용됩니다.</p>' +
       '<div class="cfg-g2">' + menu + '</div>' + warn +
       '<div class="cfg-ex"><b>꺼도 그대로 쓰는 사람</b> <span class="sub">준비 중인 메뉴를 미리 써 볼 기사 · 직원</span><div class="cfg-chips">' + exs + '</div></div></div>' +
-      cfgEodRmHtml(r) + cfgSchAlHtml(r) +
+      cfgEodRmHtml(r) + cfgSchAlHtml(r) + cfgSchOpHtml(r) +
       '<div class="cfg-box"><h4>정산서 공개</h4><p class="sub">정산관리 › ⚙ 설정의 「기사 앱」 설정과 같습니다.</p><div class="cfg-g2">' +
       '<div class="cfg-it"><div><b>마감 전 달도 보이기</b><small>확정 전 · 세금계산서 발행 정보는 숨김</small></div>' + cfgSw(r.appShow, 'data-stlshow="1"') + '</div>' +
       '<div class="cfg-it"><div><b style="white-space:nowrap">보여 줄 기간</b></div><select class="inp" id="cfgRange">' + r.ranges.map((x) => '<option' + (x === r.appRange ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div></div></div>' +
@@ -24892,11 +24892,42 @@
     r.schAlert = v; cfgAppPaint();
     return cfgAppSave({ schAlert: v }, '', null, () => { r.schAlert = was; }, '스케줄 변경 알림 설정을 저장했습니다.');
   }
+  /** (S841) 기사앱 스케줄 공개 기간 (서버 schOpenCfg_ · schOpenLast_ 와 같은 규칙) */
+  const SCH_OP_DEF = { on: true, day: 16, before: 0, after: 1, staff: false, msg: '아직 스케줄 미정입니다.' };
+  const schOpEnd = (y, m, plus) => { const d = new Date(y, m - 1 + plus + 1, 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function schOpLast(c, today) { if (!c.on) return ''; const y = +today.slice(0, 4), m = +today.slice(5, 7), d = +today.slice(8, 10); return schOpEnd(y, m, d >= c.day ? c.after : c.before); }
+  function schOpNext(c, today) {
+    if (!c.on) return null; const y = +today.slice(0, 4), m = +today.slice(5, 7), d = +today.slice(8, 10), dd = String(c.day).padStart(2, '0');
+    if (d < c.day) return c.after === c.before ? null : { on: today.slice(0, 8) + dd, last: schOpEnd(y, m, c.after) };
+    const n = schOpEnd(y, m, 1); return { on: n.slice(0, 8) + dd, last: schOpEnd(+n.slice(0, 4), +n.slice(5, 7), c.after) };
+  }
+  const schOpYm = (d) => d.slice(0, 4) + '년 ' + +d.slice(5, 7) + '월';
+  function cfgSchOpHtml(r) {
+    const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}), today = r.today, last = schOpLast(c, today), nx = schOpNext(c, today);
+    const opt = (k, L) => '<select class="inp" data-schop="' + k + '"' + (c.on ? '' : ' disabled') + '>' + L.map(([v, l]) => '<option value="' + v + '"' + (String(c[k]) === String(v) ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+    const days = []; for (let i = 1; i <= 28; i++) days.push([i, '매월 ' + i + '일' + (i === 16 ? ' (15일 지나서)' : '')]);
+    const mon = (n) => n === 0 ? '이번 달까지' : n === 1 ? '다음 달까지' : n + '달 뒤까지';
+    return '<div class="cfg-box" id="cfgSchOp"><h4>🔒 기사앱 스케줄 공개 기간</h4><p class="sub">사무실이 몇 달 뒤 스케줄을 미리 짜 놔도, 기사앱에는 공개된 달까지만 보입니다. 그 뒤 달은 「' + esc(c.msg) + '」로 보이고, 칸 · 예정 · 지시사항 · 백업 명단도 서버에서 보내지 않습니다. 지난 달은 그대로(12개월), 내가 맡긴 · 뛰는 품앗이는 늘 보입니다.</p>' +
+      '<div class="cfg-g2 cfg-g2w">' +
+      '<div class="cfg-it"><div><b>공개 기간 제한</b><small>끄면 예전처럼 앞뒤 12개월 다 보임</small></div>' + cfgSw(!!c.on, 'data-schopsw="on"') + '</div>' +
+      '<div class="cfg-it"><div><b>다음 달 공개일</b><small>그날 0시(한국 시각)부터 다음 달이 보임</small></div>' + opt('day', days) + '</div>' +
+      '<div class="cfg-it"><div><b>공개일 전에 보이는 달</b></div>' + opt('before', [0, 1, 2].map((n) => [n, mon(n)])) + '</div>' +
+      '<div class="cfg-it"><div><b>공개일부터 보이는 달</b></div>' + opt('after', [0, 1, 2, 3].map((n) => [n, mon(n)])) + '</div>' +
+      '<div class="cfg-it"><div><b>직함자도 똑같이 제한</b><small>관리자 · 운영자 · 대표 (끄면 직함자는 다 보임)</small></div>' + cfgSw(!!c.staff, 'data-schopsw="staff"' + (c.on ? '' : ' disabled')) + '</div>' +
+      '<div class="cfg-it"><div><b style="white-space:nowrap">미정 문구</b><small>60자까지</small></div><input type="text" class="inp" id="cfgSchOpMsg" maxlength="60" value="' + esc(c.msg) + '"' + (c.on ? '' : ' disabled') + '></div></div>' +
+      '<div class="cpm-pv">' + (!c.on ? '지금은 제한 없음 · 기사앱에서 앞뒤 12개월이 다 보입니다.' : '오늘(' + esc(schAlMd(today)) + ') 기준: 기사에게 <b>' + esc(schOpYm(last)) + '</b>까지 보입니다' + (nx ? ' · <b>' + esc(schAlMd(nx.on)) + '</b>부터 ' + esc(schOpYm(nx.last)) + '까지' : '')) + '</div></div>';
+  }
+  function schOpSave(v) {
+    const r = CFGT.app, was = Object.assign({}, SCH_OP_DEF, r.schOpen || {});
+    if (v.after < v.before) { toast('공개일부터 보이는 달이 공개일 전보다 적을 수는 없습니다.'); cfgAppPaint(); return; }
+    r.schOpen = v; cfgAppPaint();
+    return cfgAppSave({ schOpen: v }, '', null, () => { r.schOpen = was; }, v.on ? '스케줄 공개 기간을 저장했습니다 · 기사앱을 다시 열면 적용' : '스케줄 공개 기간 제한을 껐습니다.');
+  }
   /** 저장. pk 가 있으면 스위치(이미 화면에 반영함): 이 기기에 적어 두고 보냄 · 실패하면 undo 로 되돌림 */
   function cfgAppSave(patch, pk, val, undo, okMsg) {
     if (CFGT.busy) { if (undo) undo(); cfgAppPaint(); return; } CFGT.busy = true; /* (S458) 스위치가 아닌 저장(예외 기사 고르기)도 안 됐으면 다시 그림 — 고른 이름이 고르기 칸에 남던 것 */
     const p = pk ? PQ.send('cfg:' + pk, 'adm_appCfgSet', [patch], val) : api('adm_appCfgSet', patch);
-    return p.then((x) => { if (!x.ok) { if (undo) undo(); cfgAppPaint(); return toast(x.msg); } CFGT.app.menu = x.menu; CFGT.app.ex = x.ex; if (x.eodRemind) CFGT.app.eodRemind = x.eodRemind; if (x.schAlert) CFGT.app.schAlert = x.schAlert; try { eodNavLoad(); } catch (e) { /* (S663) */ } if (patch.appShow !== undefined) CFGT.app.appShow = !!patch.appShow; cfgAppPaint(); toast(okMsg || '저장했습니다 · 기사앱을 다시 열면 적용'); })
+    return p.then((x) => { if (!x.ok) { if (undo) undo(); cfgAppPaint(); return toast(x.msg); } CFGT.app.menu = x.menu; CFGT.app.ex = x.ex; if (x.eodRemind) CFGT.app.eodRemind = x.eodRemind; if (x.schAlert) CFGT.app.schAlert = x.schAlert; if (x.schOpen) CFGT.app.schOpen = x.schOpen; /* (S841) */ try { eodNavLoad(); } catch (e) { /* (S663) */ } if (patch.appShow !== undefined) CFGT.app.appShow = !!patch.appShow; cfgAppPaint(); toast(okMsg || '저장했습니다 · 기사앱을 다시 열면 적용'); })
       .catch(() => { if (!pk) { if (undo) undo(); cfgAppPaint(); } }).finally(() => { CFGT.busy = false; }); /* (S752) 연결이 끊겨도 되돌림 */
   }
   $('#cfgApp').addEventListener('click', (e) => {
@@ -24916,6 +24947,8 @@
       return PQ.send('cfg:' + (offer ? 'offer' : 'post'), 'adm_pmPostSet', offer ? [on, 'offer'] : [on], on).then((x) => { if (!x.ok) { if (offer) r.offerOn = !on; else r.postOn = !on; cfgAppPaint(); return toast(x.msg); } r.postOn = x.postOn; r.offerOn = x.offerOn; cfgAppPaint(); toast((offer ? '일감 제안을 ' : '일감 올리기를 ') + (on ? '켰습니다.' : '껐습니다.')); }).catch(() => {});
     }
     if (st) { const was = r.appShow, on = !was; r.appShow = on; cfgAppPaint(); return cfgAppSave({ appShow: on }, 'show', on, () => { r.appShow = was; }, on ? '마감 전 달도 기사앱에 「확정 전」으로 보입니다.' : '마감한 달만 기사앱에 보입니다.'); }
+    const so = e.target.closest('[data-schopsw]'); /* (S841) */
+    if (so) { if (CFGT.busy || so.disabled) return; const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}), k = so.dataset.schopsw; c[k] = !c[k]; if (k === 'on' && !c.on && !confirm('끄면 기사앱에서 사무실이 미리 짜 둔 몇 달 뒤 스케줄까지 다 보입니다. 끌까요?')) return; return schOpSave(c); }
     const sr = e.target.closest('[data-schrm]'); /* (S773) */
     if (sr) { if (CFGT.busy) return; const c = Object.assign({}, SCH_AL_DEF, r.schAlert || {}); return schAlSave(Object.assign(c, { rmOn: !c.rmOn })); }
     const er = e.target.closest('[data-eodrm]');
@@ -24923,6 +24956,9 @@
   });
   $('#cfgApp').addEventListener('change', (e) => {
     const r = CFGT.app; if (!r) return;
+    const so = e.target.closest ? e.target.closest('[data-schop]') : null; /* (S841) */
+    if (so) { if (CFGT.busy) { cfgAppPaint(); return; } const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}); c[so.dataset.schop] = Number(so.value); return schOpSave(c); }
+    if (e.target.id === 'cfgSchOpMsg') { const c = Object.assign({}, SCH_OP_DEF, r.schOpen || {}), v = e.target.value.replace(/\s+/g, ' ').trim() || SCH_OP_DEF.msg; if (v === c.msg || CFGT.busy) { e.target.value = c.msg; return; } return schOpSave(Object.assign(c, { msg: v.slice(0, 60) })); }
     const sa = e.target.closest ? e.target.closest('[data-schal]') : null; /* (S773) */
     if (sa) { if (CFGT.busy) { cfgAppPaint(); return; } const c = Object.assign({}, SCH_AL_DEF, r.schAlert || {}), k = sa.dataset.schal; c[k] = k === 'quiet' ? Number(sa.value) : sa.value; return schAlSave(c); }
     if (e.target.id === 'cfgSchHm') {

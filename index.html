@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-02a63478","vat":1797836575451,"upd":"S840 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-f4b4f067","vat":1797838124414,"upd":"S841 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -673,6 +673,13 @@
   .cpick select { flex: 1; min-width: 150px; height: 40px; font-size: 15px; font-weight: 700; color: var(--brand); }
   .cpick small { flex-basis: 100%; font-size: 12px; color: var(--sub); }
   .mnav { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 10px; }
+  /* (S841) 스케줄 공개 전 달 */
+  .schlock { text-align: center; padding: 34px 16px 30px; border: 1.5px dashed var(--line, #d9dee7); border-radius: 14px; background: #f6f7f9; color: #5b6472; }
+  .schlock .lk { font-size: 34px; margin-bottom: 8px; }
+  .schlock b { display: block; font-size: 16px; color: #3b4350; }
+  .schlock small { display: block; margin-top: 6px; font-size: 13px; color: #6b7480; }
+  .schlockpm { margin-top: 12px; } .schlockpm h3 { font-size: 14px; margin: 0 0 8px; }
+  .day.lockd .val.none { color: #8a93a0; font-weight: 600; }
   .mnav b { font-size: 17px; }
   .mnav button { border: 0; background: #f2f4f6; width: 38px; height: 34px; border-radius: 8px; font-size: 15px; }
   .msum { text-align: center; font-size: 13px; color: var(--sub); margin: -4px 0 10px; }
@@ -2767,6 +2774,7 @@
     const picker = r.camps ? '<div class="card cpick"><label for="scCampSel">보는 캠프</label><select id="scCampSel" class="inp">' + (r.pick || !r.campId ? '<option value="">캠프를 골라 주세요</option>' : '') +
       r.camps.map((c) => '<option value="' + escH(c.id) + '"' + (c.id === (scCampId || r.campId) ? ' selected' : '') + '>' + escH(c.name) + ' 캠프</option>').join('') + '</select><small>관리자·운영자·대표는 모든 캠프 스케줄을 볼 수 있습니다 (수정은 관리자 프로그램에서)</small></div>' : '';
     if (r.noCamp) { $('#scBody').innerHTML = picker + '<div class="card" style="text-align:center;color:var(--sub)">' + (r.pick ? '위에서 캠프를 골라 주세요.' : '소속 캠프가 정해지지 않았습니다. 사무실에 문의해 주세요.') + '</div>'; return; }
+    if (schLockAll(r)) { $('#scBody').innerHTML = picker + schLockCard(r, true); return; } // (S841) 공개 전 달
     // 한 달 달력: 날마다 근무 인원 · 백업 인원 · 내 칸
     const [yy, mo] = (r.month || r.dates[0].slice(0, 7)).split('-').map(Number), lead = new Date(yy, mo - 1, 1).getDay();
     const isWork = (v, x) => schWork(v, schIdsOf(x)); // 올인원과 같은 근무일 규칙 (용차 · 미입차 · 노쇼 · 업체 아이디만 쓴 날은 근무 아님)
@@ -3029,7 +3037,22 @@
     }
   });
   /** 하루 상세 줄 (2주 보기와 같은 모양) */
+  /** (S841) 스케줄 공개 전 달 (서버가 칸을 안 보냄 · r.lock) — 달 전체가 잠겼는지 / 그날이 잠겼는지 */
+  const schLockAll = (r) => !!(r && r.lock && r.dates && r.dates.length && r.lock.from <= r.dates[0]);
+  const schLockDay = (r, d) => !!(r && r.lock && d >= r.lock.from);
+  const schLockMsg = (r) => escH((r.lock && r.lock.msg) || '아직 스케줄 미정입니다.');
+  const schLockOpen = (r) => r.lock && r.lock.openOn ? '<small>' + (+r.lock.openOn.slice(5, 7)) + '월 ' + (+r.lock.openOn.slice(8, 10)) + '일부터 볼 수 있어요.</small>' : '';
+  /** 잠긴 달 화면: 달 이동 + 🔒 카드 + 그 달에 잡힌 내 품앗이 (본인이 한 약속이라 보임) */
+  function schLockCard(r, camp) {
+    const [y, m] = (r.month || r.dates[0].slice(0, 7)).split('-').map(Number), mv = camp ? 'data-cmv' : 'data-mv';
+    const pms = r.dates.map((d) => pmOfDay(r, d).map((x) => '<button type="button" class="pmx r-' + escH(x.role) + '" data-pm="' + escH(x.id) + '"><b>' + (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) + ' ' + PMI + ' 품앗이 ' + escH(x.role) + (x.status ? ' ' + escH(x.status) : '') + '</b>' + escH(x.text || '') + '</button>').join('')).join('');
+    return '<div class="mcal"><div class="mnav"><button type="button" ' + mv + '="-1" aria-label="이전 달">◀</button><b>' + y + '년 ' + m + '월</b><button type="button" ' + mv + '="1" aria-label="다음 달">▶</button></div>' +
+      '<div class="schlock"><div class="lk">🔒</div><b>' + schLockMsg(r) + '</b>' + schLockOpen(r) + '</div></div>' + (pms ? '<div class="card schlockpm"><h3>이 달에 잡힌 내 품앗이</h3>' + pms + '</div>' : '');
+  }
   function dayRow(r, d) {
+    if (schLockDay(r, d)) { const p0 = d.split('-'), w0 = new Date(+p0[0], +p0[1] - 1, +p0[2]).getDay(); /* (S841) 공개 전 날: 미정 (내 품앗이만) */
+      const pm0 = pmOfDay(r, d).map((x) => '<button type="button" class="pmx r-' + escH(x.role) + '" data-pm="' + escH(x.id) + '"><b>' + PMI + ' 품앗이 ' + escH(x.role) + (x.status ? ' ' + escH(x.status) : '') + '</b>' + escH(x.text || '') + '</button>').join('');
+      return '<div class="day lockd' + (w0 === 0 || r.holidays[d] ? ' sun' : w0 === 6 ? ' sat' : '') + '"><div class="dt">' + (+p0[1]) + '/' + (+p0[2]) + ' (' + DOWK[w0] + ')</div><div class="vc"><div class="val none">🔒 ' + schLockMsg(r) + '</div>' + pm0 + '</div></div>'; }
     const p = d.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), v = r.cells[d] || '', pdd = pddOf(r.today);
     const sub = d === pdd ? '<small class="pdd">PDD</small>' : d === r.today ? '<small>오늘</small>' : r.holidays[d] ? '<small>' + escH(r.holidays[d]) + '</small>' : '';
     const peak = peakIn(d) ? '<small class="peak">🔥 피크데이</small>' : ''; /* (S653) 예전: 매달 1~7일이면 늘 「피크데이」 */
@@ -3853,6 +3876,7 @@
   }
   function renderMonth(r) {
     scLast = r;
+    if (schLockAll(r)) { $('#scBody').innerHTML = rcNote(r) + schLockCard(r, false); return; } // (S841)
     const pdd = pddOf(r.today), [y, m] = r.month.split('-').map(Number);
     if (!scSel || !r.dates.includes(scSel)) scSel = r.dates.includes(pdd) ? pdd : r.dates[0];
     const lead = new Date(y, m - 1, 1).getDay();
