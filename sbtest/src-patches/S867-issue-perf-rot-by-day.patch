@@ -1,0 +1,41 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 44dbce3..b6ee4c7 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8022,6 +8022,7 @@
+    * 뺀 회전 = 미입차·노쇼(전부) · 물량조율(뺀 회전) · 품앗이로 우리 인원이 대신 뛴 건 '품앗이 대체'로 따로 (수행으로 봄)
+    */
+   function renderIssuePerf() {
++    const isRotN = (uu, dr) => Object.keys(uu).reduce((a, rt) => a + uu[rt].filter((q) => dr.includes(q)).length, 0); /* (S867) 그날 도는 회전만 셈 */
+     const from = [IS.from || $('#isFrom').value, IS.ruleFrom].sort()[1], to = [IS.to || $('#isTo').value, IS.today || isYmd(new Date())].sort()[0];
+     if (!from || !to || from > to) { $('#isPerf').innerHTML = ''; return; }
+     const ds = isDays(from, to);
+@@ -8029,21 +8030,21 @@
+     IS.drivers.forEach((d) => {
+       if (!isFixedBase(d.baseRoute)) return;
+       const rots = isCampRots(d.campId), u = isUnits(d.baseRoute, rots); if (!u) return;
+-      const per = Object.keys(u).reduce((a, rt) => a + u[rt].length, 0);
+-      rows.push({ d, u, rots, plan: per * ds.length, lost: 0, pm: 0, rs: {} });
++      const plan = ds.reduce((a, dt) => a + isRotN(u, isCampRots(d.campId, dt)), 0); /* (S867) 계획 회전은 날짜마다 그날 도는 회전으로 셈 — 예전: 「회전 바뀌는 날」을 넣은 캠프는 바뀌기 전 날짜도 앞으로 도는 회전 모두(예: 2회전 → 3회전)로 세어 계획 · 수행률이 틀림 */
++      rows.push({ d, u, rots, plan: plan, lost: 0, pm: 0, rs: {} });
+     });
+     const byId = new Map(rows.map((r) => [r.d.id, r]));
+     IS.list.forEach((x) => {
+       if (x.pm && !x.pm.p) return; // (S791-2) 사무실(러너) 품앗이는 맡긴 기사가 없어 수행률에 안 셈
+       const r = byId.get(x.pm ? x.pm.p : x.driverId); if (!r || !x.result) return; // (S791) 품앗이 노선 이슈는 맡긴 기사 노선에서
+       const pmU = x.pm ? (isUnits(x.pm.r, r.rots) || {}) : null, uu = pmU ? Object.keys(r.u).reduce((o, rt) => { if (pmU[rt]) { const k = Array.isArray(pmU[rt]) ? r.u[rt].filter((q) => pmU[rt].includes(q)) : r.u[rt]; if (k.length) o[rt] = k; } return o; }, {}) : r.u; // (S791-2) 나눈 조각은 그 회전만
+-      isDays(x.date, x.end || x.date).filter((d) => d >= from && d <= to).forEach(() => {
+-        let n = 0;
++      isDays(x.date, x.end || x.date).filter((d) => d >= from && d <= to).forEach((dd) => {
++        let n = 0; const dr = isCampRots(r.d.campId, dd); /* (S867) 뺀 회전도 그날 도는 회전만 */
+         if (x.result === '물량조율') {
+           const ro = /\d{3}/.test(x.cut || '') ? [] : isNormRot(x.cut);
+-          if (ro.length) Object.keys(uu).forEach((rt) => { n += uu[rt].filter((q) => ro.includes(q)).length; });
+-          else { const cu = isUnits(x.cut, r.rots) || {}; Object.keys(cu).forEach((rt) => { if (uu[rt]) n += uu[rt].filter((q) => cu[rt].includes(q)).length; }); }
+-        } else n = Object.keys(uu).reduce((a, rt) => a + uu[rt].length, 0);
++          if (ro.length) Object.keys(uu).forEach((rt) => { n += uu[rt].filter((q) => ro.includes(q) && dr.includes(q)).length; });
++          else { const cu = isUnits(x.cut, r.rots) || {}; Object.keys(cu).forEach((rt) => { if (uu[rt]) n += uu[rt].filter((q) => cu[rt].includes(q) && dr.includes(q)).length; }); }
++        } else n = isRotN(uu, dr);
+         if (IS_KEEP(x.sub)) r.pm += n; else r.lost += n;
+         const rk = x.kind || x.result; r.rs[rk] = (r.rs[rk] || 0) + 1;
+       });

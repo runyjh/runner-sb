@@ -1,0 +1,45 @@
+diff --git a/src/Index.html b/src/Index.html
+index 2b90feb..8bb3ee2 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -6319,6 +6319,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+   // ───── 품앗이 알림: ① 앱을 켜 둔 동안 30초마다 확인해 화면 위에 띄움 ② 휴대폰 푸시(앱을 닫아도) ─────
+   const PM_SEEN = 'runner.pmSeen', PUSH_TOK = 'runner.fcmTok', PUSH_AT = 'runner.fcmAt', PUSH_CFG = 'runner.pushCfg';
+   let paVer = '', paList = [], paUnread = 0, paTimer = 0, paBusy = false, paTok = '', paFirst = true;
++  let paMut = 0; /* (S864) 읽음 · 지우기를 누른 횟수 — 그 전에 떠난 알림 확인의 답(지우기 전 목록)은 버림 */
+   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+   const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
+   const seenGet = () => { try { return JSON.parse(lsGet(PM_SEEN) || '[]'); } catch (e) { return []; } };
+@@ -6431,7 +6432,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+     if (!token || paBusy) return;
+     if (token !== paTok) { paTok = token; paVer = ''; paList = []; paUnread = 0; paFirst = true; }
+     if (!force && document.hidden) return;
+-    paBusy = true;
++    paBusy = true; const mut0 = paMut;
+     api('api_pmAlerts', token, paVer, lsGet(PUSH_TOK) || '').then((r) => {
+       if (store.get(TOKEN) !== token) return; /* (S803) 앞 기사의 늦은 알림 답 */
+       if (!r || !r.ok) { if (r && r.code === 'EXPIRED') pmAlertStop(); if (r && r.code === 'EXPIRED' && !PVT) { clearSession(); goLogin(); toast('다시 로그인해 주세요.'); } /* (S820) 다른 기기에서 비밀번호를 바꾸는 등 로그인이 끊겼는데 홈에 멈춰 있던 것 → 다른 화면처럼 로그인 화면으로 */ return; }
+@@ -6441,6 +6442,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+       if (r.pa && !pushBusy) { let old = ''; try { old = ((JSON.parse(lsGet(PUSH_CFG) || 'null') || {}).web || {}).appId || ''; } catch (e) { old = ''; } if (old && old !== r.pa) { lsSet(PUSH_CFG, null); lsSet(PUSH_AT, null); pushCfg = null; fbMsg = null; pushDone = false; pushShown = false; setTimeout(pushAuto, 500); } }
+       if (r.ptGone && !pushBusy && !pushApp) { // (S760-4) 러너 앱과 짝이라 등록을 안 받는 브라우저는 다시 등록하지 않음
+         lsSet(PUSH_AT, null); pushDone = false; pushShown = false; setTimeout(pushAuto, 500); } // (S110) 서버에서 이 폰 등록이 없어짐 → 바로 다시 등록 (예전엔 3일 기다림)
++      if (mut0 !== paMut) { paVer = ''; return; } /* (S864) 받는 사이 읽음 · 지우기를 눌렀으면 이 답은 옛 목록 — 지운 알림이 되살아나 보이던 것 · 다음 확인 때 새로 받음 */
+       paVer = r.ver;
+       if (r.same) { if (!paFirst) liveHome([]); return; } // (S709-2) 지난번에 실패한 홈 다시 받기가 남아 있으면 다시
+       paList = r.alerts || []; paUnread = r.unread || 0; paintAlertBadges();
+@@ -6538,6 +6540,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+   window.__paList = () => paList;
+   function markAlerts(ids) {
+     const token = store.get(TOKEN); if (!token) return Promise.resolve();
++    paMut++;
+     paList.forEach((a) => { if (ids === 'all' || ids.includes(a.id) || ids.includes('job:' + a.jobId)) { if (!a.read) paUnread = Math.max(0, paUnread - 1); a.read = true; } });
+     paintAlertBadges(); clearShownNotifications();
+     return api('api_pmAlertsRead', token, ids).then((r) => { if (r && r.ok) { paVer = ''; } }).catch(() => {});
+@@ -6560,6 +6563,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+   /** 알림 지우기 (ids 배열 또는 'all'): 화면에서 바로 빼고 서버에서 지움 */
+   function delAlerts(ids) {
+     const token = store.get(TOKEN); if (!token) return Promise.resolve();
++    paMut++;
+     paList = paList.filter((a) => { const del = ids === 'all' || ids.includes(a.id); if (del && !a.read) paUnread = Math.max(0, paUnread - 1); return !del; });
+     paintAlertBadges(); renderPmAlerts(); clearShownNotifications();
+     return api('api_pmAlertsDel', token, ids).then((r) => { if (r && r.ok) paVer = ''; else { toast((r && r.msg) || '지우지 못했습니다.'); paVer = ''; pollAlerts(true); } }).catch(() => { netErr(); paVer = ''; pollAlerts(true); });

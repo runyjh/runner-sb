@@ -1,0 +1,68 @@
+// (S861) 선착순 · 둘 다 일감 [확정 풀기]: 맡긴 기사가 직접 미선정한 지원은 되돌아오지 않음 (예전: 지원으로 돌아와 자동 확정) · 확정 때 밀려난 지원은 그대로 되돌아옴
+//  사용: node sbtest/ts861.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+const clock = (t) => KDate.__setClock(() => Date.parse(t + '+09:00'));
+clock('2026-11-20T10:00:00');
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2,F3' }]);
+const C1 = call('adm_routeAll', [tok]).camps.find((x) => /군포/.test(x.name)).id;
+['527A', '527B', '530A'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+const NM = { P: '기사P', X: '기사X', Y: '기사Y', Z: '기사Z', W: '기사W' };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'drv01', driverType: i === 0 || i === 4 ? '고정' : '백업', phone: '010-4000-30' + (10 + i), schCampId: C1, baseRoute: i === 0 ? '527AB' : i === 4 ? '530A' : '' }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
+const T = {}; Object.keys(D).forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); });
+const R = []; const rep = (good, id, m) => { R.push(good); console.log((good ? '정상 ' : '문제 ') + id + ' ' + m); };
+const DAYS = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30'];
+const cells = [];
+DAYS.forEach((dt) => { cells.push({ row: D.P, date: dt, value: '527AB', old: '' }); ['X', 'Y', 'Z'].forEach((k) => cells.push({ row: D[k], date: dt, value: '휴무', old: '' })); cells.push({ row: D.W, date: dt, value: '530A', old: '' }); });
+rep(call('adm_schSave', [tok, cells]).ok !== false, '0', '스케줄 준비');
+const job = (id) => J("(function(){ var j = readAll_(SH.PJOB).filter(function (x) { return x.id === '" + id + "'; })[0]; return j ? { id: j.id, status: j.status, acceptedId: j.acceptedId, pick: j.pick, date: j.date } : null; })()");
+const apps = (id) => J("readAll_(SH.PAPP).filter(function (a) { return a.jobId === '" + id + "'; }).map(function (a) { return { d: a.driverId, s: a.status }; })");
+const alerts = (k, kind) => J("readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + D[k] + "' && a.kind === '" + kind + "'; }).length");
+const give = (dt, pick) => { const r = call('api_pmGive', [T.P, { date: dt, codes: ['527A', '527B'], price: 1100, pick }]); if (!r.ok) console.log('  give', dt, JSON.stringify(r)); return r.ids && r.ids[0]; };
+const appId = (id, k) => J("(readAll_(SH.PAPP).filter(function (a) { return a.jobId === '" + id + "' && a.driverId === '" + D[k] + "'; })[0] || {}).id || ''");
+const st = (id, k) => (apps(id).find((a) => a.d === D[k]) || {}).s || '';
+clock('2026-11-20T11:00:00'); const j1 = give(DAYS[2], '둘 다'); const j2 = give(DAYS[4], '둘 다');
+// 2 (먼저 돌림) 둘 다: 확정 때 함께 밀려난 지원은 예전처럼 되돌아와 순서대로 확정 (S852 그대로)
+clock('2026-11-22T10:00:00'); call('api_pmApply', [T.Z, j2, '']);
+clock('2026-11-22T11:00:00'); call('api_pmApply', [T.X, j2, '']);
+clock('2026-11-22T12:00:00'); let r = call('api_pmDecide', [T.P, j2, appId(j2, 'Z'), 'accept']);
+rep(r.ok && st(j2, 'X') === '미선정', '2a', 'Z 확정 → 함께 지원한 X 는 미선정');
+clock('2026-11-22T13:00:00'); r = call('api_pmDecide', [T.P, j2, appId(j2, 'Z'), 'back']);
+rep(r.ok && st(j2, 'X') === '지원' && st(j2, 'Z') === '미선정', '2b', '[확정 풀기] → 밀려났던 X 는 지원으로 되돌아옴 (' + st(j2, 'X') + ')');
+// 1 둘 다: Z · Y 지원 → 맡긴 기사가 Y 를 직접 미선정 → Z 확정 → Z 확정 풀기 → Y 는 미선정 그대로 · 마감이 지나도 Y 로 자동 확정되지 않음
+clock('2026-11-23T09:00:00'); call('api_pmApply', [T.Z, j1, '']);
+clock('2026-11-23T10:00:00'); call('api_pmApply', [T.Y, j1, '']);
+clock('2026-11-23T11:00:00'); r = call('api_pmDecide', [T.P, j1, appId(j1, 'Y'), 'reject']);
+rep(r.ok && st(j1, 'Y') === '미선정', '1a', '맡긴 기사가 Y 를 직접 미선정');
+clock('2026-11-23T12:00:00'); r = call('api_pmDecide', [T.P, j1, appId(j1, 'Z'), 'accept']);
+rep(r.ok && job(j1).acceptedId === D.Z, '1b', 'Z 로 배차 확정');
+clock('2026-11-23T13:00:00'); r = call('api_pmDecide', [T.P, j1, appId(j1, 'Z'), 'back']);
+rep(r.ok && job(j1).status === '모집 중' && st(j1, 'Z') === '미선정', '1c', '[확정 풀기] → 모집 중 · 푼 지원은 미선정');
+rep(st(j1, 'Y') === '미선정', '1d', '직접 미선정했던 Y 는 미선정 그대로 (' + st(j1, 'Y') + ')');
+clock('2026-11-24T18:05:00'); ev('pmPickTick_(); pmPickDue_(); 1'); call('api_pmList', [T.P, {}]);
+rep(job(j1).status === '모집 중' && !job(j1).acceptedId, '1e', '마감이 지나도 거절했던 기사로 자동 확정되지 않음 (' + job(j1).status + ')');
+r = call('api_pmDecide', [T.P, j1, appId(j1, 'Y'), 'back']); ev('pmPickDue_(); 1'); call('api_pmList', [T.P, {}]);
+rep(r.ok && job(j1).acceptedId === D.Y, '1f', '맡긴 기사가 [미선정 되돌리기] 하면 그때 순서대로 확정 (' + st(j1, 'Y') + ')');
+// 3 내가 골라서: 예전 그대로 (직접 미선정한 지원도 지원으로 되돌아옴 — 자동 확정이 없어 맡긴 기사가 다시 고름)
+clock('2026-11-22T14:00:00'); const j3 = give(DAYS[6], '내가 골라서');
+call('api_pmApply', [T.Z, j3, '']); clock('2026-11-22T14:10:00'); call('api_pmApply', [T.X, j3, '']);
+clock('2026-11-22T14:20:00'); call('api_pmDecide', [T.P, j3, appId(j3, 'X'), 'reject']);
+clock('2026-11-22T14:30:00'); call('api_pmDecide', [T.P, j3, appId(j3, 'Z'), 'accept']);
+clock('2026-11-22T14:40:00'); r = call('api_pmDecide', [T.P, j3, appId(j3, 'Z'), 'back']);
+rep(r.ok && st(j3, 'X') === '지원' && st(j3, 'Z') === '지원' && job(j3).status === '모집 중', '3', '「내가 골라서」 일감은 예전 그대로 (X ' + st(j3, 'X') + ' · Z ' + st(j3, 'Z') + ')');
+const bad = R.filter((x) => !x).length; console.log(bad ? '문제 ' + bad + '건' : '모두 정상'); process.exit(bad ? 1 : 0);
