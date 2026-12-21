@@ -1,0 +1,79 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 2869d87..d5d51ab 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11965,7 +11965,7 @@
+     gdEndLine(); GD.tool = GD.tool === t ? null : t;
+     $$('#gdTools [data-tool]').forEach((b) => { const on = b.dataset.tool === GD.tool; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); });
+     rzHint(GD.tool === 'line' ? (GD.lsel >= 0 ? '고른 선의 끝에서 이어서 그려요. ' : '지도를 차례로 눌러 선을 그리세요. ') + (GD.touch ? '끝내려면 [선 끝내기] 또는 마지막 점을 두 번 톡.' : '끝내려면 더블클릭 · Esc · Enter.') : GD.tool === 'erase' ? '지울 핀 · 선 · 선의 점을 누르세요.' : GD.tool === 'cut' ? '자를 자리(선 위나 선의 가운데 점)를 누르세요.' : GD.tool ? '지도를 누르면 ' + GD_KIND[GD.tool][0] + ' 핀이 놓여요.' : '');
+-    gdPreview(null); try { if (RPL.map && RPL.map.setOptions) RPL.map.setOptions('disableDoubleClickZoom', GD.tool === 'line'); } catch (e) { /* 없어도 됨 */ }
++    gdPreview(null); try { if (RPL.map && RPL.map.setOptions) RPL.map.setOptions('disableDoubleClickZoom', GD.tool === 'line'); RPL.map.setOptions('disableDoubleTapZoom', GD.tool === 'line'); } catch (e) { /* 없어도 됨 */ }
+     gdPaint();
+   }
+   // (S837) 선의 끝점 잇기: 찍거나 끌어 놓은 자리가 다른 선의 끝점(또는 제 선의 반대쪽 끝)에 가까우면 그 점에 딱 붙임 · 다른 선이면 한 선으로 합침
+@@ -12049,6 +12049,15 @@
+     }
+     gdTouch(); gdPaint();
+   }
++  // (S856) 휴대폰: 네이버 지도는 손가락 톡에 'click' 을 안 보내고 'tap' 을 보냄 → 둘 다 받고 겹치면 한 번만 (휴대폰에서 점 · 선 · 핀이 안 찍히던 까닭)
++  //  지도 위 선 · 핀을 톡하면 바로 뒤에 지도 톡도 오는 기기가 있어, 선 · 핀을 누른 직후 0.4초 동안 오는 지도 누름은 버림 (골라진 것이 바로 풀리던 까닭)
++  function gdOn(obj, fn, isMap) {
++    const nm = naver.maps; let t = 0;
++    const run = (e) => { if (isMap) { if (Date.now() - (GD.ovT || 0) < 400) { GD.ovT = 0; return; } } else GD.ovT = Date.now(); fn(e); };
++    nm.Event.addListener(obj, 'tap', (e) => { t = Date.now(); run(e); });
++    nm.Event.addListener(obj, 'click', (e) => { if (Date.now() - t < 700) return; run(e); });
++  }
++  const gdXY = (z) => z ? { lat: typeof z.lat === 'function' ? z.lat() : z.y, lng: typeof z.lng === 'function' ? z.lng() : z.x } : null;
+   function gdClearMap() { GD.objs.forEach((o) => o.setMap(null)); GD.objs = []; }
+   function gdPaint() {
+     const c = GD.cur; if (!c) return;
+@@ -12078,7 +12087,8 @@
+     $('#gdPins').innerHTML = c.pins.map((x, i) => '<div class="gd-row' + (i === GD.sel ? ' on' : '') + '" data-i="' + i + '" draggable="true" title="끌어서 순서 바꾸기">' + GRIP + '<span class="rp-n" style="background:' + GD_KIND[x.k][1] + '">' + esc(gdLabel(c.pins, i)) + '</span><span><b>' + (esc(x.title) || GD_KIND[x.k][0]) + '</b>' + (x.tip ? '<small>' + esc(x.tip.slice(0, 40)) + (x.tip.length > 40 ? '…' : '') + '</small>' : '') + '</span><span><button type="button" class="gd-mv" data-up="' + i + '" aria-label="위로"' + (i ? '' : ' disabled') + '>' + UP + '</button><button type="button" class="gd-mv" data-dn="' + i + '" aria-label="아래로"' + (i < c.pins.length - 1 ? '' : ' disabled') + '>' + DN + '</button></span></div>').join('');
+     // 지도
+     const nm = rzMap(); if (!nm) return;
+-    if (!RPL.gdev) { RPL.gdev = true; nm.Event.addListener(RPL.map, 'click', (e) => { const q = e.coord || e.latlng; if (!q) return; gdClick({ lat: typeof q.lat === 'function' ? q.lat() : q.y, lng: typeof q.lng === 'function' ? q.lng() : q.x }); });
++    if (!RPL.gdev) { RPL.gdev = true; gdOn(RPL.map, (e) => { const q = gdXY(e && (e.coord || e.latlng)); if (q) gdClick(q); }, true);
++      nm.Event.addListener(RPL.map, 'doubletap', () => { if (GD.tool === 'line' && GD.drawing >= 0) gdFinish(); }); // 휴대폰 두 번 톡
+       nm.Event.addListener(RPL.map, 'mousemove', (e) => { if (GD.tool !== 'line' || GD.drawing < 0) return; const q = e.coord || e.latlng; if (q) gdPreview({ lat: typeof q.lat === 'function' ? q.lat() : q.y, lng: typeof q.lng === 'function' ? q.lng() : q.x }); });
+       nm.Event.addListener(RPL.map, 'dblclick', () => { if (GD.tool !== 'line' || GD.drawing < 0) return; const l = GD.cur.lines[GD.drawing], n = l.pts.length; if (n >= 2 && gdNear2(l.pts[n - 1], l.pts[n - 2])) { l.pts.pop(); gdTouch(); } gdFinish(); }); }
+     gdClearMap();
+@@ -12086,8 +12096,8 @@
+       const on = li === GD.lsel;
+       if (l.pts.length >= 2) {
+         const pl = new nm.Polyline(Object.assign({ map: RPL.map }, gdLineOpt(nm, l, on)));
+-        nm.Event.addListener(pl, 'click', (e) => {
+-          const z = e && (e.coord || e.latlng), q = z ? { lat: typeof z.lat === 'function' ? z.lat() : z.y, lng: typeof z.lng === 'function' ? z.lng() : z.x } : null;
++        gdOn(pl, (e) => {
++          const q = gdXY(e && (e.coord || e.latlng));
+           if (GD.tool === 'erase') { gdEndLine(); c.lines.splice(li, 1); GD.lsel = -1; gdTouch(); }
+           else if (GD.tool === 'cut') { if (!q) return; gdEndLine(); const at = gdSegAt(l, q); l.pts.splice(at, 0, q); if (gdCut(li, at)) gdTouch(); else l.pts.splice(at, 1); }
+           else if (GD.tool === 'line' && GD.drawing >= 0) { if (q) gdClick(q); return; }
+@@ -12103,13 +12113,13 @@
+       l.pts.forEach((q, qi) => {
+         const mk = new nm.Marker({ map: RPL.map, position: rzLL(q), draggable: true, title: '선 ' + (li + 1) + ' 점 ' + (qi + 1), zIndex: 150, icon: { content: '<div class="rp-dot" style="border-color:' + l.c + '"></div>', anchor: new nm.Point(0, 0) } });
+         nm.Event.addListener(mk, 'dragend', () => { const z = mk.getPosition(); q.lat = z.lat(); q.lng = z.lng(); const isEnd = qi === 0 || qi === l.pts.length - 1, hit = isEnd && l.pts.length >= 2 ? gdNear(q, li, qi) : null; if (hit) { q.lat = hit.pt.lat; q.lng = hit.pt.lng; if (hit.li !== li) { gdEndLine(); GD.lsel = gdJoin(li, qi === 0 ? 'first' : 'last', hit.li, hit.end); rzHint('두 선을 이었어요.'); } else rzHint('선의 처음과 끝을 이었어요.'); } gdTouch(); gdPaint(); });
+-        nm.Event.addListener(mk, 'click', () => { if (GD.tool === 'line' && GD.drawing >= 0) return gdClick({ lat: q.lat, lng: q.lng }); if (GD.tool === 'cut') { gdEndLine(); if (gdCut(li, qi)) gdTouch(); gdPaint(); return; } if (GD.tool !== 'erase') return; gdEndLine(); l.pts.splice(qi, 1); if (l.pts.length < 2) { c.lines.splice(li, 1); GD.lsel = -1; } gdTouch(); gdPaint(); });
++        gdOn(mk, () => { if (GD.tool === 'line' && GD.drawing >= 0) return gdClick({ lat: q.lat, lng: q.lng }); if (GD.tool === 'cut') { gdEndLine(); if (gdCut(li, qi)) gdTouch(); gdPaint(); return; } if (GD.tool !== 'erase') return; gdEndLine(); l.pts.splice(qi, 1); if (l.pts.length < 2) { c.lines.splice(li, 1); GD.lsel = -1; } gdTouch(); gdPaint(); });
+         GD.objs.push(mk);
+       });
+     });
+     c.pins.forEach((x, i) => {
+       const mk = new nm.Marker({ map: RPL.map, position: rzLL(x), draggable: true, title: x.title || GD_KIND[x.k][0], zIndex: i === GD.sel ? 300 : 200, icon: { content: '<div class="gd-pin' + (i === GD.sel ? ' on' : '') + '" style="background:' + GD_KIND[x.k][1] + '">' + esc(gdLabel(c.pins, i)) + '</div>', anchor: new nm.Point(0, 0) } });
+-      nm.Event.addListener(mk, 'click', () => { if (GD.tool === 'line' && GD.drawing >= 0) return gdClick({ lat: x.lat, lng: x.lng }); if (GD.tool === 'erase') { c.pins.splice(i, 1); GD.sel = -1; gdTouch(); } else { GD.sel = i; GD.lsel = -1; } gdPaint(); }); // (S855) 선을 그리는 중에 핀을 누르면 그 자리에 점 (예전에는 핀이 골라져 선 설정이 사라졌음)
++      gdOn(mk, () => { if (GD.tool === 'line' && GD.drawing >= 0) return gdClick({ lat: x.lat, lng: x.lng }); if (GD.tool === 'erase') { c.pins.splice(i, 1); GD.sel = -1; gdTouch(); } else { GD.sel = i; GD.lsel = -1; } gdPaint(); }); // (S855) 선을 그리는 중에 핀을 누르면 그 자리에 점 (예전에는 핀이 골라져 선 설정이 사라졌음)
+       nm.Event.addListener(mk, 'dragend', () => { const q = mk.getPosition(); x.lat = q.lat(); x.lng = q.lng(); gdTouch(); });
+       GD.objs.push(mk);
+     });
+diff --git a/src/Index.html b/src/Index.html
+index e94fe4c..89dbb1e 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3714,7 +3714,7 @@
+     });
+     g.pins.forEach((x, i) => {
+       const mk = new nm.Marker({ map: GDV.map, position: LL(x), zIndex: i === GDV.pi ? 200 : 100, icon: { content: '<div class="dg-pin' + (i === GDV.pi ? ' on' : '') + '" style="background:' + GDV_KIND[x.k][1] + '">' + escH(gdvLabel(g.pins, i)) + '</div>', anchor: new nm.Point(0, 0) } });
+-      nm.Event.addListener(mk, 'click', () => gdvPick(i, false, true));
++      let t = 0; nm.Event.addListener(mk, 'tap', () => { t = Date.now(); gdvPick(i, false, true); }); nm.Event.addListener(mk, 'click', () => { if (Date.now() - t > 700) gdvPick(i, false, true); }); // (S856) 휴대폰은 'tap' 으로 옴
+       GDV.objs.push(mk);
+     });
+     if (fit && all.length) { const b = new nm.LatLngBounds(LL(all[0]), LL(all[0])); all.forEach((q) => b.extend(LL(q))); GDV.map.fitBounds(b, { top: 30, right: 30, bottom: 30, left: 30 }); }

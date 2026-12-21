@@ -10,7 +10,7 @@ const STUB = () => {
   class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
   window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { extend() {} }, Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Marker: class Marker extends Ov {},
     Event: { addListener(obj, name, fn) { const L = (obj.__ls = obj.__ls || {}); (L[name] = L[name] || []).push(fn); (obj.__l = obj.__l || {})[name] = (e) => L[name].forEach((f) => f(e)); } } } };
-  window.__click = (lat, lng) => window.__map.__l.click({ coord: new LL(lat, lng) });
+  window.__click = (lat, lng) => { if (window.GD) GD.ovT = 0; window.__map.__l.click({ coord: new LL(lat, lng) }); }; // 사람이 따로 누르는 톡은 0.4초 넘게 떨어져 있음 (S856 겹침 막기는 16-18 에서 따로 봄)
   window.__on = (kind) => all.filter((o) => o.on && o.kind === kind);
 };
 (async () => {
@@ -96,7 +96,7 @@ const STUB = () => {
   const jn = await p.evaluate(([a, c]) => {
     const snap = JSON.stringify({ lines: GD.cur.lines, pins: GD.cur.pins }), R = {};
     GD.cur.lines = [{ pts: [{ lat: a, lng: c }, { lat: a, lng: c + 0.001 }], w: 8, c: '#0b7a45' }, { pts: [{ lat: a + 0.002, lng: c + 0.001 }, { lat: a + 0.002, lng: c + 0.002 }], w: 4, c: '#1b64da' }];
-    GD.sel = -1; GD.lsel = 0; if (GD.tool !== 'line') document.querySelector('#gdTools [data-tool="line"]').click();   // 선 1 을 고른 채 이어 그리기
+    GD.ovT = 0; GD.sel = -1; GD.lsel = 0; if (GD.tool !== 'line') document.querySelector('#gdTools [data-tool="line"]').click();   // 선 1 을 고른 채 이어 그리기
     window.__click(a + 0.001, c + 0.001); window.__click(a + 0.00203, c + 0.00101);                                    // 선 2 의 첫 점에서 3m 쯤 떨어진 곳을 누름
     R.merged = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 5 && GD.cur.lines[0].pts[3].lat === a + 0.002 && GD.cur.lines[0].pts[4].lng === c + 0.002 && GD.cur.lines[0].w === 8 && GD.drawing === -1;
     R.hint = document.querySelector('#rzHint').textContent;
@@ -203,6 +203,27 @@ const STUB = () => {
   ok(fx.pinPt, '16-14 (S855) 그리는 중에 핀을 누르면 그 자리에 점이 찍힘 (핀이 골라져 선 설정이 사라지지 않음)');
   ok(fx.route, '16-15 (S855) 뒤로 가기에 [노선에서 고르기] 칸도 따라감');
   await p.evaluate(() => { document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); });
+  // (S856) 휴대폰: 네이버 지도는 톡을 'tap' 으로만 보냄 · 선 · 핀을 톡하면 지도 톡도 따라옴
+  const tp = await p.evaluate(([a, c]) => {
+    const R = {}, T = (t) => document.querySelector('#gdTools [data-tool="' + t + '"]').click(), LLc = (x, y) => ({ coord: new naver.maps.LatLng(x, y) }), M = window.__map.__l;
+    const snap = JSON.stringify({ lines: GD.cur.lines, pins: GD.cur.pins });
+    GD.cur.lines = []; GD.cur.pins = []; GD.sel = -1; GD.lsel = -1; if (GD.tool) T(GD.tool);
+    T('line'); R.dtz = window.__map.opt.disableDoubleTapZoom === true;
+    M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.0005)); R.tapPts = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 2 && !document.querySelector('#gdFin').hidden;
+    M.click(LLc(a, c + 0.0005)); R.noDup = GD.cur.lines[0].pts.length === 2;                       // 톡 뒤에 따라오는 click 은 한 번만
+    M.tap(LLc(a + 0.0005, c + 0.0005)); M.doubletap(LLc(a + 0.0005, c + 0.0005)); R.dtap = GD.drawing === -1 && GD.cur.lines[0].pts.length >= 3;
+    T('line'); R.dtzOff = window.__map.opt.disableDoubleTapZoom === false;
+    const solid = () => window.__on('Polyline').filter((x) => x.o.clickable !== false);
+    solid()[0].__l.tap(LLc(a, c + 0.0002)); M.tap(LLc(a, c + 0.0002)); R.lineSel = GD.lsel === 0 && !document.querySelector('#gdLn').classList.contains('hidden');  // 선 톡 → 바로 뒤 지도 톡에 안 풀림
+    T('park'); M.tap(LLc(a + 0.001, c)); T('park');
+    const pin = () => window.__on('Marker').filter((m) => /gd-pin/.test(m.o.icon.content))[0];
+    pin().__l.tap(); M.tap(LLc(a + 0.001, c)); R.pinSel = GD.sel === 0 && !document.querySelector('#gdEd').classList.contains('hidden');
+    return Object.assign(R, { snap });
+  }, A);
+  ok(tp.tapPts && tp.noDup, '16-16 (S856) 휴대폰 톡으로 점이 찍힘 (네이버가 click 대신 tap 을 보냄) · 톡 뒤 따라오는 click 으로 두 번 찍히지 않음');
+  ok(tp.dtap && tp.dtz && tp.dtzOff, '16-17 (S856) 휴대폰 두 번 톡(doubletap) = 선 끝내기 · 그리는 동안은 두 번 톡 확대를 끔');
+  ok(tp.lineSel && tp.pinSel, '16-18 (S856) 선 · 핀을 톡하면 골라지고, 바로 뒤에 오는 지도 톡에 풀리지 않음');
+  await p.evaluate((snap) => { const o = JSON.parse(snap); GD.cur.lines = o.lines; GD.cur.pins = o.pins; GD.lsel = -1; GD.sel = -1; document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); }, tp.snap);
   const R = pen.R;
   ok(R.preview && R.noZoom && R.zoomBack, '16-4 선을 그리는 동안 마지막 점에서 마우스까지 미리보기 점선 (그리는 중에는 더블클릭 확대를 끔)');
   ok(R.dbl && R.esc && R.enterOne, '16-5 더블클릭 · Esc · Enter 로 선 그리기를 끝냄 (도구는 그대로 → 바로 새 선 · 점 하나짜리는 안 남음)');
@@ -254,6 +275,8 @@ const STUB = () => {
   ok(await q.evaluate(() => { const r = document.getElementById('dgMap').getBoundingClientRect(); return r.top >= 0 && r.top < 140; }), '28 아래로 넘겨도 지도는 화면 위에 그대로');
   await q.evaluate(() => window.__on('Marker')[0].__l.click()); await q.waitForTimeout(200);
   ok(await q.evaluate(() => document.querySelector('#dgList .dg-row.on .dg-n').textContent === '1'), '29 지도에서 핀을 누르면 목록이 그 핀으로');
+  await q.evaluate(() => window.__on('Marker')[2].__l.tap()); await q.waitForTimeout(200);
+  ok(await q.evaluate(() => document.querySelector('#dgList .dg-row.on .dg-n').textContent === '2'), '29-0 (S856) 기사앱 휴대폰: 지도에서 핀을 톡해도 목록이 그 핀으로');
   if (process.env.SHOT) await q.screenshot({ path: process.env.SHOT + '-driver.png' });
   // (S855) 배송 가이드를 보던 중 새로 고침 → 첫 화면이 가이드 목록을 받는 동안 가이드 화면이 열려도 목록이 나옴 (예전에는 「불러오는 중…」에 멈춤)
   await q.evaluate(() => sessionStorage.setItem('runner.view', 'guide'));
