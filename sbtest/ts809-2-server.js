@@ -52,7 +52,7 @@ JSON.stringify(out);`);
   ok(a.paste[0], '4 붙여 넣은 껍데기 링크도 읽음');
   ok(a.evil[0] === false && a.evil[1], '5 구글 폼이 아닌 곳으로 넘기면 막음');
   ok(a.notForm[0] === false, '6 구글 폼 링크가 아니면 안 받음');
-  ok(a.sv[0] && a.sv[1] && a.sv[2] === '러너' && a.sv[3] === '010-1234-5678' && /^WAVE [12]$/.test(a.sv[4]) && a.sv[5] && a.sv[6] && a.sv[7] && a.sv[8] && a.sv[9] === '확인' && a.sv[10] === false, '7 미리 채운 주소: 업체 · 연락처 · 주야 · 날짜 · 캠프 · 노선 · 소명 내용 · 확인 ' + JSON.stringify(a.sv));
+  ok(a.sv[0] && a.sv[1] && a.sv[2] === '러너' && a.sv[3] === '010-1234-5678' && a.sv[4] === 'WAVE 1' && a.sv[5] && a.sv[6] && a.sv[7] && a.sv[8] && a.sv[9] === '확인' && a.sv[10] === false, '7 미리 채운 주소: 업체 · 연락처 · 주야 · 날짜 · 캠프 · 노선 · 소명 내용 · 확인 ' + JSON.stringify(a.sv));
   ok(a.notOk[0] === false, '8 인정 안 된 건은 서베이를 못 엶');
   ok(a.mark[0] && a.mark[1] && a.mark[2] && a.unmark[0] && a.unmark[1] === '', '9 서베이 냄 표시 · 목록에 보임 · 지우기');
 })();

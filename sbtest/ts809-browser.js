@@ -53,7 +53,7 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   await q.evaluate(() => { const bt = document.getElementById('myFbBtn'); if (bt.getAttribute('aria-expanded') !== 'true') bt.click(); });
   await q.waitForSelector('#fbpBox .fbp-rt', { timeout: 20000 });
   const mine = await q.$$eval('#fbpBox .fbp-rt', (L) => L.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
-  ok(mine.length === 1 && /인천7 703A 내 노선/.test(mine[0]) && /📷 9건 · 최근 12\/1\d/.test(mine[0]), '6 내 노선 탭: ' + mine.join(' / '));
+  ok(mine.length === 1 && /인천7 703A 내 노선/.test(mine[0]) && /📷 9건 · 최근 12\/1\d/.test(mine[0]), '6 내 노선 (탭 없이 바로): ' + (await q.$$eval('.fbp-tabs', (L) => L.length)) + ' ' + mine.join(' / '));
   if (shots) { await q.evaluate(() => document.getElementById('fbpBox').scrollIntoView({ block: 'start' })); await q.evaluate(() => window.scrollBy(0, -60)); await q.waitForTimeout(300); await q.screenshot({ path: shots + '/S809_1_기사앱_내노선.png' }); }
   await q.click('[data-fbpt="camp"]');
   const camp = await q.$$eval('#fbpBox .fbp-rt b', (L) => L.map((x) => x.textContent));
@@ -85,6 +85,7 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   await q.click('#fbpSend');
   ok(await q.evaluate(() => !!document.getElementById('fbpNote')), '14 내용 없으면 안 보냄');
   await q.fill('#fbpNote', '그날 문 앞에서 프레시백을 회수했습니다. 회수한 사진을 함께 올립니다.');
+  await q.click('#fbpWhy [data-fbpwhy="프레시백 회수 완료"]'); // (S840) 사유 단추
   const jpg = '/tmp/ts809_claim.jpg';
   if (!fs.existsSync(jpg)) fs.writeFileSync(jpg, Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64'));
   await q.setInputFiles('#fbpFile', jpg);
@@ -115,7 +116,7 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   const [pop] = await Promise.all([p.waitForEvent('popup', { timeout: 15000 }), p.click('#dqVSv')]);
   let pu = ''; for (let i = 0; i < 20 && !/entry\./.test(pu); i++) { await p.waitForTimeout(500); pu = pop.url(); }
   const PU = decodeURIComponent(pu);
-  ok(/^https:\/\/docs\.google\.com\/forms\/d\/e\/1FAIp.*\/viewform\?usp=pp_url/.test(pu) && /entry\.1535116500=WAVE 2/.test(PU.replace(/\+/g, ' ')) && /entry\.1538485245=인천7/.test(PU) && /entry\.1739537601=703A/.test(PU) && /entry\.782545880=그날 문 앞에서/.test(PU), '19 인정 → 쿠팡 서베이가 칸이 채워진 채 열림: ' + PU.slice(0, 60) + '…');
+  ok(/^https:\/\/docs\.google\.com\/forms\/d\/e\/1FAIp.*\/viewform\?usp=pp_url/.test(pu) && /entry\.1535116500=WAVE 1/.test(PU.replace(/\+/g, " ")) && /entry\.1538485245=인천7/.test(PU) && /entry\.1739537601=703A/.test(PU) && /entry\.782545880=프레시백 회수 완료(&|$)/.test(PU.replace(/\+/g, " ")) && !/그날 문 앞에서/.test(PU), '19 인정 → 쿠팡 서베이가 칸이 채워진 채 열림: ' + PU.slice(0, 60) + '…');
   await pop.close().catch(() => {});
   await p.click('#dqVSvM'); await p.waitForFunction(() => /냄 ·/.test((document.getElementById('dqVSide') || {}).textContent || ''), null, { timeout: 10000 });
   const sv = await asAdm('var it = adm_docList("x").items.filter(function (x) { return x.typeId === "fbp"; })[0]; return { sv: it.svAt };');

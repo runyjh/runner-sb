@@ -1,0 +1,107 @@
+diff --git a/src/FbPhoto.gs b/src/FbPhoto.gs
+index 20fc1e2..f5113f5 100644
+--- a/src/FbPhoto.gs
++++ b/src/FbPhoto.gs
+@@ -256,6 +256,11 @@ function fbpBlob_(o, which, small) {
+ // ───────────── 기사앱 ─────────────
+ /** 이 기사가 볼 수 있는 줄 → { set, rows(보이는 기간 · 범위 안), mine(내 노선 키 목록), camps, scope } */
+ function fbpScopeOf_(u) {
++  // (S839) 읽기 묶음(api_batch · 작은 사진 12장) 안에서는 같은 기사의 범위 계산을 한 번만
++  const mk = 'fbp:' + String(u && u.id); if (_batchMemo && _batchMemo[mk]) return _batchMemo[mk];
++  const S = fbpScopeOf0_(u); if (_batchMemo) _batchMemo[mk] = S; return S;
++}
++function fbpScopeOf0_(u) {
+   const set = fbpSettings_(), fs = fbSettings_();
+   if (!set.on || !fs.drvOn) return { on: false };
+   const o = driverById_(u.id) || {}, me = String(u.id);
+diff --git a/src/Index.html b/src/Index.html
+index 29e7bd6..ba217a9 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -5457,11 +5457,56 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
+     const tok = FBP.tok;
+     return api('api_fbpPhoto', tok, key, which, !!small).then((r) => { if (!r || !r.ok || !r.data || !/^image\/(jpeg|png)$/.test(r.mime || '') || !/^[A-Za-z0-9+/=]+$/.test(r.data)) throw new Error('사진을 불러오지 못했어요.'); const u = 'data:' + r.mime + ';base64,' + r.data; if (FBP.tok === tok) FBP.img[k] = u; else throw new Error('다른 기사'); return u; }); // (S809-3) 기사가 바뀐 뒤 늦게 온 사진은 버림
+   }
+-  function fbpThumbs() { // 작은 사진을 3장씩 차례로
+-    const q = $$('#fbpSheetB img[data-fbpi]').filter((im) => !im.src);
+-    let i = 0;
+-    const next = () => { const im = q[i++]; if (!im) return; const p = im.dataset.fbpi.split('|'); fbpImg(p.slice(0, -1).join('|'), p[p.length - 1], true).then((u) => { if (im.isConnected) im.src = u; }).catch(() => { if (im.isConnected) im.alt = '불러오지 못함'; }).then(next); };
+-    next(); next(); next();
++  // (S839) 작은 사진을 빨리: ① 폰에 기억(IndexedDB · 기사마다 · 30일 · 800장)해 다시 열면 바로 ② 화면에 보이는 줄부터 ③ 한꺼번에 요청 → 읽기 묶음(api_batch)이 12장씩 한 번에 받음 (예전: 3장씩 차례로 = 장마다 왕복)
++  const FBPC = { p: null, pruned: 0, DAYS: 30, MAX: 800 };
++  function fbpWho() { try { const u = JSON.parse(store.get(USER) || '{}') || {}; return String(u.id || u.loginId || '').toLowerCase(); } catch (e) { return ''; } }
++  function fbpDb() { // 열지 못하면 null (기억 없이 그대로 동작)
++    if (FBPC.p) return FBPC.p;
++    FBPC.p = new Promise((res) => {
++      try {
++        if (!window.indexedDB) { res(null); return; }
++        const rq = indexedDB.open('runner-fbp', 1);
++        rq.onupgradeneeded = () => { try { rq.result.createObjectStore('t', { keyPath: 'k' }).createIndex('t', 't'); } catch (e) { /* 무시 */ } };
++        rq.onsuccess = () => { const db = rq.result; db.onversionchange = () => { try { db.close(); } catch (e) { /* 무시 */ } FBPC.p = null; }; res(db); };
++        rq.onerror = () => res(null); rq.onblocked = () => res(null);
++      } catch (e) { res(null); }
++    });
++    return FBPC.p;
++  }
++  function fbpDbClear() { return fbpDb().then((db) => new Promise((res) => { if (!db) { res(); return; } try { const tx = db.transaction('t', 'readwrite'); tx.objectStore('t').clear(); tx.oncomplete = tx.onerror = tx.onabort = () => res(); } catch (e) { res(); } })); }
++  function fbpDbReady() { // 기사가 바뀌면 먼저 비움 (다른 기사의 사진이 남지 않게) · 기사를 모르면 기억을 쓰지 않음
++    const who = fbpWho(); if (!who) return Promise.resolve(null);
++    let was = ''; try { was = localStorage.getItem('runner.fbpWho') || ''; } catch (e) { return Promise.resolve(null); }
++    const go = was === who ? Promise.resolve() : fbpDbClear().then(() => { try { localStorage.setItem('runner.fbpWho', who); } catch (e) { /* 무시 */ } });
++    return go.then(() => { if (fbpWho() !== who) return null; fbpDbPrune(); return fbpDb(); });
++  }
++  function fbpDbPrune() { // 하루 한 번: 30일 안 본 것 · 800장 넘는 오래된 것 지움
++    if (Date.now() - FBPC.pruned < 864e5) return; FBPC.pruned = Date.now();
++    fbpDb().then((db) => { if (!db) return; try {
++      const tx = db.transaction('t', 'readwrite'), ix = tx.objectStore('t').index('t'), cut = Date.now() - FBPC.DAYS * 864e5;
++      const cq = ix.count(); cq.onsuccess = () => { let over = cq.result - FBPC.MAX; ix.openCursor().onsuccess = (e) => { const c = e.target.result; if (!c) return; if (c.value.t < cut || over > 0) { c.delete(); over--; c.continue(); } }; };
++    } catch (e) { /* 무시 */ } });
++  }
++  function fbpDbGet(k) { return fbpDbReady().then((db) => new Promise((res) => { if (!db) { res(''); return; } try { const rq = db.transaction('t').objectStore('t').get(k); rq.onsuccess = () => { const v = rq.result; res(v && typeof v.u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v.u) ? v.u : ''); }; rq.onerror = () => res(''); } catch (e) { res(''); } })).catch(() => ''); }
++  function fbpDbPut(k, u) { fbpDbReady().then((db) => { if (!db) return; try { db.transaction('t', 'readwrite').objectStore('t').put({ k, u, t: Date.now() }); } catch (e) { /* 무시 (꽉 참 등) */ } }).catch(() => {}); }
++  function fbpThumbOne(im) {
++    if (im.dataset.fbpGo) return; im.dataset.fbpGo = '1';
++    const p = im.dataset.fbpi.split('|'), key = p.slice(0, -1).join('|'), w = p[p.length - 1], k = key + '|' + w + 's', tok = FBP.tok;
++    const show = (u) => { if (im.isConnected) im.src = u; };
++    if (FBP.img[k]) { show(FBP.img[k]); return; }
++    fbpDbGet(k).then((u) => {
++      if (FBP.tok !== tok) return;
++      if (u) { FBP.img[k] = u; show(u); fbpDbPut(k, u); return; } // 본 시각 갱신 (자주 보는 사진은 남게)
++      return fbpImg(key, w, true).then((u2) => { show(u2); fbpDbPut(k, u2); });
++    }).catch(() => { if (im.isConnected) { im.alt = '불러오지 못함'; delete im.dataset.fbpGo; } });
++  }
++  function fbpThumbs() { // 보이는 줄(과 바로 아래 몇 줄)부터 · 한꺼번에 요청하면 읽기 묶음이 12장씩 한 번에 받음
++    const ims = $$('#fbpSheetB img[data-fbpi]').filter((im) => !im.src);
++    if (FBP.io) { try { FBP.io.disconnect(); } catch (e) { /* 무시 */ } FBP.io = null; }
++    if (!('IntersectionObserver' in window)) { ims.forEach(fbpThumbOne); return; }
++    const io = FBP.io = new IntersectionObserver((es) => { es.forEach((e) => { if (!e.isIntersecting) return; io.unobserve(e.target); Array.from(e.target.querySelectorAll('img[data-fbpi]')).forEach(fbpThumbOne); }); }, { root: (() => { const el = $('#fbpSheet .pmsheet'); return el && el.scrollHeight > el.clientHeight + 4 ? el : null; })(), rootMargin: '600px 0px' });
++    const rows = new Set(); ims.forEach((im) => { const r = im.closest('.fbp-row'); if (r) rows.add(r); else fbpThumbOne(im); });
++    rows.forEach((r) => io.observe(r));
+   }
+   function fbpViewOpen(key) {
+     const x = ((FBP.list && FBP.list.rows) || []).filter((y) => y.key === key)[0]; if (!x) return;
+diff --git a/src/Later.gs b/src/Later.gs
+index 27f6fb7..2b74998 100644
+--- a/src/Later.gs
++++ b/src/Later.gs
+@@ -97,16 +97,18 @@ function adm_batch(token, calls) {
+  */
+ const API_BATCH_OK = ['api_checkSession', 'api_pmAlerts', 'api_notices', 'api_mySchedule', 'api_campSchedule', 'api_myInfo', 'api_myPeak', 'api_myVol', 'api_pmList', 'api_pmMine',
+   'api_uiText', 'api_bdRecent', 'api_myPerf', 'api_myFb', 'api_myFake', 'api_fbpRoutes', 'api_fbpPhoto'];
++var _batchMemo = null;
+ function api_batch(token, calls) {
+   const t0 = Date.now();
+   calls = Array.isArray(calls) ? calls.slice(0, BATCH_MAX) : [];
+-  const res = calls.map(function (c) {
++  _batchMemo = {}; // (S839) 이 묶음 안에서만 쓰는 기억 (같은 계산을 요청마다 다시 하지 않게 · 묶음이 끝나면 비움)
++  let res; try { res = calls.map(function (c) {
+     const fn = String(c && c.fn || '');
+     if (API_BATCH_OK.indexOf(fn) < 0 || typeof GLOBAL_[fn] !== 'function') return { ok: false, code: 'NOBATCH', msg: '묶어 보낼 수 없는 요청' };
+     _curFn = fn;
+     try { const r = GLOBAL_[fn].apply(null, Array.isArray(c.args) ? c.args : [token]); return r === undefined ? null : r; }
+     catch (e) { try { errLog_('서버 오류', fn, '묶음: ' + String(e && e.message || e)); } catch (x) { /* 무시 */ } return { ok: false, msg: '처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' }; }
+-  });
++  }); } finally { _batchMemo = null; }
+   _curFn = 'api_batch';
+   return { ok: true, res: res, _ms: Date.now() - t0 };
+ }

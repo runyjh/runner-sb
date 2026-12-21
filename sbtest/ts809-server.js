@@ -64,7 +64,7 @@ try {
   var l1 = api_fbpList('x', '시험캠프1', '701A'); var cl = l1.rows.filter(function (x) { return x.key === key; })[0].claim; out.seeRej = [cl.status, cl.reMsg];
   var c2 = api_fbpClaim('x', key, '다시 보냅니다: 그 집 문 앞 사진입니다', []); out.claim2 = [c2.ok, docRows_().filter(function (o) { return o.typeId === 'fbp'; }).length, docById_(it.id).status, Number(docById_(it.id).ver)];
   alerts = [];
-  var ok2 = adm_docCheck('x', it.id, true, '', Number(docById_(it.id).ver)); out.okd = [ok2.ok, ok2.item.status, alerts.length && /인정됐어요/.test(alerts[0].title)];
+  var ok2 = adm_docCheck('x', it.id, true, '', Number(docById_(it.id).ver)); out.okd = [ok2.ok, ok2.item.status, alerts.length && /접수 되었습니다/.test(alerts[0].title)];
   out.cAfter = [api_fbpClaim('x', key, '인정된 뒤 또 보냅니다', []).ok];
   out.seeOk = [api_fbpList('x', '시험캠프1', '701A').rows.filter(function (x) { return x.key === key; })[0].claim.status];
   // 파일 지우기 → 기사에게 안 보임 · 소명 걸린 사진은 남음
