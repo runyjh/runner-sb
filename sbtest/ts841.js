@@ -100,7 +100,26 @@ ok(s2.ok === false, '19 잘못된 값은 저장 안 됨');
 // 20 이상한 값이 저장돼 있으면 기본값
 ev("appSetPut_('schOpen', '깨진'); _schOp = null; 1");
 const C2 = J('schOpenCfg_(true)');
-ok(C2.on && C2.day === 16 && C2.after === 1, '20 깨진 값 → 기본값');
+ok(C2.on && C2.after === 0 && C2.before === 0, '20 깨진 값 → 가장 좁게 (이번 달까지) (S841-2) ' + JSON.stringify(C2));
+ev("appSetPut_('schOpen', ''); _schOp = null; 1");
+ok(J('schOpenCfg_(true)').after === 1, '20b 값이 없으면 기본값');
+ev("appSetPut_('schOpen', JSON.stringify({ day: 99 })); _schOp = null; 1");
+const C3 = J('schOpenCfg_(true)');
+ok(C3.after === 0 && C3.staff === true, '20c (S841-3) 검증에 안 맞는 저장 값 → 가장 좁게 · 직함자도 ' + JSON.stringify(C3));
+ev("appSetPut_('schOpen', ''); _schOp = null; 1");
+// (S841-2) Codex 검토 고침
+const X = J(`(function(){ var r = {};
+  var o = { ok: true, today: '이상한날', dates: ['2099-01-01'], cells: { '2099-01-01': '출근' } }; schOpenCut_(o, false); r.c1 = [Object.keys(o.cells).length, !!o.lock];
+  var oa = schOpenLast_; schOpenLast_ = function () { throw new Error('x'); }; var o2 = { ok: true, today: todayText_(), dates: ['2099-01-01'], cells: { '2099-01-01': '출근' } }; schOpenCut_(o2, false); r.c1b = Object.keys(o2.cells).length; r.lk = schOpenLocked_('2099-01-01', false); schOpenLast_ = oa;
+  var t = function (v) { try { schOpenCheck_(v); return 'p'; } catch (e) { return 'f'; } }; r.m2 = [t({ on: true, day: 16, before: 0, after: 2, staff: false, msg: '' }), t({ on: true, day: 1, before: 0, after: 2, staff: false, msg: '' }), t({ on: true, day: 16, before: 1, after: 2, staff: false, msg: '' })].join('');
+  var o3 = { ok: true, today: '2026-12-10', dates: ['2026-12-10'], cells: {}, list: [{ date: '2027-01-05', v: 'x' }, { date: '2026-12-11', v: 'y' }], routeChanges: [{ date: '2027-01-05' }] }; schOpenCut_(o3, false); r.m3 = [o3.list.length, o3.routeChanges.length, !!o3.lock];
+  appSetPut_('schOpen', JSON.stringify({ on: true, day: 16, before: 0, after: 0, staff: false, msg: '' })); _schOp = null; r.m6 = [schOpenNext_('2026-12-15'), schOpenNext_('2026-12-20')];
+  appSetPut_('schOpen', JSON.stringify({ on: true, day: 16, before: 1, after: 2, staff: false, msg: '' })); _schOp = null; r.m6b = [schOpenNext_('2026-12-15'), schOpenNext_('2026-12-20')];
+  appSetPut_('schOpen', ''); _schOp = null; return r; })()`);
+ok(X.c1[0] === 0 && X.c1b === 0 && X.lk === true, '23 계산이 안 되면 다 보내지 않음 · 잠긴 쪽 (' + JSON.stringify([X.c1, X.c1b, X.lk]) + ')');
+ok(X.m2 === 'fpp', '24 다음 달 1일에 다시 잠기는 설정은 저장 안 됨 (' + X.m2 + ')');
+ok(X.m3[0] === 1 && X.m3[1] === 0 && X.m3[2] === false, '25 배열 { date } 항목 · 잠긴 날 없는 달의 노선 변경 예약도 지움 (' + JSON.stringify(X.m3) + ')');
+ok(X.m6[0].on === '2027-01-01' && X.m6[1].on === '2027-01-01' && X.m6b[0].on === '2026-12-16' && X.m6b[0].month === '2027-02' && X.m6b[1].on === '2027-01-16', '26 다음 공개일 (전후 같아도 1일) ' + JSON.stringify([X.m6, X.m6b]));
 // 21 화면: 기사앱 · 관리자
 const I = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8'), AD = fs.readFileSync(path.join(SRC, 'Admin.html'), 'utf8');
 ok(/function schLockCard\(/.test(I) && /schLockAll\(r\)\) \{ \$\('#scBody'\)\.innerHTML = rcNote\(r\) \+ schLockCard\(r, false\)/.test(I) && /schLockCard\(r, true\)/.test(I) && /if \(schLockDay\(r, d\)\)/.test(I), '21 기사앱: 달력 · 캠프 전체 · 2주 보기 잠김 표시');
