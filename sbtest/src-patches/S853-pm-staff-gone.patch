@@ -1,0 +1,30 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index d6d9c39..065c6d5 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1700,6 +1700,7 @@ function pmAvailAlerts_(meId, meName, dates) {
+   readAll_(SH.DRIVERS).forEach(function (x) {
+     if (!x.id || String(x.id) === String(meId) || x.status !== ST.ACTIVE) return;
+     const staff = isStaff_(x);
++    if (staff && seenGone_(x)) return; /* (S853) 퇴사일 지난 직함자는 「일할 수 있는 기사」 알림을 안 받음 */
+     let wd = {};
+     if (!staff) { try { wd = pmWorkDays_(x) || {}; } catch (e) { wd = {}; } }
+     const hit = staff ? dates.slice() : dates.filter(function (d) { return wd[d] && wd[d].cell; });
+@@ -2598,7 +2599,7 @@ function cpFixNote_(ops) {
+   if (!add.length) return [];
+   appendObjs_(SH.CPFIX, add);
+   // 관리자(직함 · 승인) 전원 휴대폰 알림
+-  const staff = readAll_(SH.DRIVERS).filter(function (x) { return x.id && x.status === ST.ACTIVE && isStaff_(x); });
++  const staff = readAll_(SH.DRIVERS).filter(function (x) { return x.id && x.status === ST.ACTIVE && isStaff_(x) && !seenGone_(x); }); /* (S853) 퇴사일 지난 직함자는 빼고 (S627 피크 알림과 같은 규칙) */
+   // (S199) 한 번에 여러 코드(212A · 212B · 212C)를 같은 사람이 맡으면 알림도 한 건 「212ABC」
+   const grp = [], gk = {};
+   add.forEach(function (r) { const k = [r.date, r.camp, r.op, r.outLogin, r.innLogin].join('|'); if (gk[k]) { gk[k].rs.push(r.route); return; } gk[k] = { r: r, rs: [r.route] }; grp.push(gk[k]); });
+@@ -3612,7 +3613,7 @@ function pmRemind_(when) {
+   });
+   const nk = Object.keys(none);
+   if (nk.length) {
+-    const staff = readAll_(SH.DRIVERS).filter(function (x) { return x.id && x.status === ST.ACTIVE && isStaff_(x); });
++    const staff = readAll_(SH.DRIVERS).filter(function (x) { return x.id && x.status === ST.ACTIVE && isStaff_(x) && !seenGone_(x); }); /* (S853) */
+     nk.forEach(function (k) {
+       const g = none[k], j0 = Object.assign({}, g[0], { route: pmCodesLabel_(g) });
+       if (j0.posterId) out.push(pmA_(j0.posterId, j0.poster, j0, 'nobody', when));

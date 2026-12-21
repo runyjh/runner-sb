@@ -1,0 +1,64 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index fa3b9c7..35909a7 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -571,7 +571,7 @@ function api_pmForm(token) {
+     const urgSt = {}; // (S792) 날짜별 단계 이름 (화면 띠용)
+     return {
+       ok: true, camps: camps, myCampId: myCamp && !campEnded_(myCamp) ? myCamp.id : '', // (S775) 소속 캠프가 끝났으면 기본값 없음
+-      work: isStaff_(me) ? null : pmWorkDays_(me), // 내 캠프: 배차일자에 출근하는 캠프만 (직함자는 전체)
++      work: isStaff_(me) ? null : schOpenDays_(pmWorkDays_(me), me, todayText_()), /* (S851) 공개 전 날은 안 보냄 */ // 내 캠프: 배차일자에 출근하는 캠프만 (직함자는 전체)
+       myRoute: String(me.baseRoute || '').replace(/\(.*?\)|\[.*?\]/g, '').trim().split(/[\s,]+/)[0] || '', // (S243) 주석 줄에 붙어 있어 안 보내지던 것
+       kinds: PM_KINDS, tops: PM_TOPS, pays: PM_PAYS, paysOff: PM_PAYS_OFF, payDef: PM_PAY_DEF, defPrice: pmBase_(), urgMap: pmUrgMap_(undefined, urgSt), urgSt: urgSt, tiers: pmTierTable_(), priceUp: pmCfg_().priceUp, urgBy: pmCfg_().urgBy, useIds: PM_USE_IDS, descTemplate: PM_DESC_TEMPLATE, secretTemplate: PM_SECRET_TEMPLATE, today: todayText_(), ext: pmExtOn_(), postOn: pmPostOn_(), offerOn: pmOfferOn_(),
+       pickOn: !pmExtOn_() && pmPickOn_(), pickCut: pmPickCut_() // (S777) 일감 주기 「확정 방법」 체크 (끄면 숨김 · 마감 = 배차일 전날 이 시각)
+@@ -678,7 +678,7 @@ function api_pmOffDay(token, date) {
+   return run_(function () {
+     const u = pmUser_(token);
+     const today = todayText_(), dt = pmDate_(date);
+-    if (!dt || dt < today || dt > pmAvailUntil_(today)) return { ok: true, date: dt, drivers: [] };
++    if (!dt || dt < today || dt > pmAvailUntil_(today) || schOpenLocked_(dt, !!titleOf_(driverById_(u.id) || {}), today)) return { ok: true, date: dt, drivers: [] }; /* (S851) 공개 전 날의 동료 휴무는 안 보냄 */
+     return { ok: true, date: dt, drivers: pmOffDrivers_(dt, u.id) };
+   });
+ }
+@@ -1625,9 +1625,9 @@ function api_pmAvailMine(token) {
+     const myCamp = master_().camps.filter(function (c) { return (me.schCampId && c.id === me.schCampId) || (!me.schCampId && me.schCamp && c.name === me.schCamp); })[0];
+     if (!mine.length) { const mc = myCamp && !campEnded_(myCamp) ? myCamp : null; /* (S775) */ info.campId = mc ? mc.id : ''; info.camp = mc ? mc.name : ''; info.crew = '1인'; info.price = String(PM_GIVE_PRICE); info.pay = PM_PAY_DEF; info.useId = '받는 기사 아이디'; }
+     const camps = campsLive_(master_().camps).map(function (c) { return { id: c.id, name: c.name }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+-    const until0 = pmAvailUntil_(today);
++    const until0 = pmExtOn_() ? pmAvailUntil_(today) : schOpenUntil_(pmAvailUntil_(today), me, today); /* (S851) 내부용: 스케줄 공개 전 달의 쉬는 날은 고르는 목록에 안 나옴 (예전: 다음 달 휴무 · 근무일이 이 화면에서 먼저 보임) */
+     let busy = [];
+-    try { busy = schWorkDates_(u.id, today, until0); } catch (e) { busy = []; }
++    try { busy = schWorkDates_(u.id, today, schOpenUntil_(until0, me, today)); } catch (e) { busy = []; }
+     // (S176) 내부용: 고를 수 있는 내 쉬는 날 (스케줄 근무일 · 품앗이 확정일 · 끝난 야간 빼고) + 그날 칸 글자
+     let offDays = [];
+     if (!pmExtOn_()) {
+@@ -1646,7 +1646,7 @@ function api_pmAvailSave(token, list, memo, info) {
+     const u = pmUser_(token);
+     const me = driverById_(u.id) || {};
+     if (!pmQualOk_(me)) fail_('화물운송 종사자격증 번호를 등록한 기사만 품앗이를 받을 수 있습니다. 마이페이지 › 내 정보 수정에서 자격증 번호를 넣어 주세요.');
+-    const today = todayText_(), until = pmAvailUntil_(today), ext = pmExtOn_();
++    const today = todayText_(), ext = pmExtOn_(), until = ext ? pmAvailUntil_(today) : schOpenUntil_(pmAvailUntil_(today), me, today); /* (S851) 화면(api_pmAvailMine)과 같은 끝 날 */
+     if (!Array.isArray(list) || list.length > 100) fail_('날짜를 확인해 주세요.');
+     const seen = {}, rows = [], now = nowText_(), m = str_(memo).slice(0, 100);
+     // 기본 정보 (원하는 지역 · 캠프 · 배송 인원 · 원하는 수량 · 탑 종류 · 희망 단가 · 지급방법)
+diff --git a/src/SchOpen.gs b/src/SchOpen.gs
+index 72f10ad..d435ecd 100644
+--- a/src/SchOpen.gs
++++ b/src/SchOpen.gs
+@@ -133,6 +133,16 @@ function schOpenUntil_(until, me, today) {
+   try { lim = schOpenLast_(!!titleOf_(me || {}), today); } catch (e) { lim = schOpenSafe_(); } // (S841-2)
+   return lim && lim < until ? lim : until;
+ }
++/** (S851) 날짜 열쇠 표(내 근무일 등)의 복사본에서 공개 전 날을 뺌 — 원래 표는 안 건드림 */
++function schOpenDays_(o, me, today) {
++  if (!o || typeof o !== 'object') return o;
++  let lim = '';
++  try { lim = schOpenLast_(!!titleOf_(me || {}), today); } catch (e) { lim = schOpenSafe_(); }
++  if (!lim) return o;
++  const out = {};
++  Object.keys(o).forEach(function (k) { if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k <= lim) out[k] = o[k]; });
++  return out;
++}
+ /** 설정 화면 미리 보기: 지금 기사에게 보이는 마지막 날 · 다음에 열리는 날 */
+ function schOpenView_(today) {
+   const t = str_(today || todayText_()).slice(0, 10);

@@ -9,5 +9,5 @@ ok(/여러 명은 콤마 \(예: 유가온\)"/.test(A), '3 조기 지급 칸 보�
 ok(/\(예: 산재, 보류금, ㅅㅈ, 배가나\)"/.test(A), '4 정산 찾기 칸 보기 글 = 지어낸 이름');
 ok(/기사 칸도 배가나,임가온,강가람 처럼 쉼표로 여러 명/.test(A), '5 일시단가 안내 글 = 지어낸 이름');
 const line = (S.split('\n').filter((l) => /^const HOLDER_FIX_S96 = /.test(l))[0] || '') + '\n';
-ok(crypto.createHash('sha256').update(line).digest('hex').slice(0, 16) === '498a8e05cd924534', '6 정산 「명의자 바로잡기」 고정 표는 그대로 (계산 자료 · 바꾸지 않음)');
+ok(/^const HOLDER_FIX_S96 = \[\];/.test(line), '6 정산 「명의자 바로잡기」 고정 표는 비어 있음 (S854 · 기사 이름 없음)');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과 (' + pass + ')'); process.exit(bad ? 1 : 0);
