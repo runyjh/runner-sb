@@ -25,17 +25,17 @@ call('adm_routeSave', [tok, { campId: CAMP, code: '212A' }]);
 call('adm_createDriver', [tok, { name: '기사갑', loginId: 'drva01', driverType: '고정', phone: '010-4000-2003', schCampId: CAMP, baseRoute: '212A' }]);
 const A = J("readAll_(SH.DRIVERS).filter(function(d){return d.name==='기사갑';})[0].id");
 const tk = () => ev("createSession_('" + A + "', true).token");
-const TW = '2026-12-24', NW = '2026-12-30', FAR = '2027-01-06';
+const TW = '2026-12-24', NW = '2026-12-30', FAR = '2027-01-06', FAR2 = '2027-01-13';
 // 처음 칸 채우기 (12/14 · 빈칸에 처음 넣은 건 변경 기록 아님)
 clock('2026-12-14');
-call('adm_schSave', [tok, [TW, NW, FAR].map((d) => ({ row: A, date: d, value: '출근', old: '' }))]);
+call('adm_schSave', [tok, [TW, NW, FAR, FAR2].map((d) => ({ row: A, date: d, value: '출근', old: '' }))]);
 // 12/21(월) 세 칸을 바꿈
 clock('2026-12-21');
 tok = fresh().__sbLogin('boss', true).token;
-const sv = call('adm_schSave', [tok, [TW, NW, FAR].map((d) => ({ row: A, date: d, value: '휴무', old: '출근' }))]);
+const sv = call('adm_schSave', [tok, [TW, NW, FAR, FAR2].map((d) => ({ row: A, date: d, value: '휴무', old: '출근' }))]);
 ok(sv && sv.ok !== false, '0 바꾸기 저장 (' + (sv && sv.msg || 'ok') + ')');
 const recs = J("readAll_(SH.SEEN).filter(function(o){return o.kind===SEEN_KIND.SCH;}).map(function(o){return o.key;}).sort()");
-ok(JSON.stringify(recs) === JSON.stringify([TW, NW, FAR]), '1 세 칸 모두 기록은 남음 (' + recs + ')');
+ok(JSON.stringify(recs) === JSON.stringify([TW, NW, FAR, FAR2]), '1 네 칸 모두 기록은 남음 (' + recs + ')');
 ok(J('schAlertCfg_(true).ahead') === '2', '2 기본 = 다음 주까지');
 const dates = (r) => (r.changes || []).map((c) => c.date).join(',');
 clock('2026-12-21', '11:00');
@@ -44,6 +44,8 @@ ok(dates(r) === TW, '3 12/21: 이번 주 변경만 앱에 뜸 (' + dates(r) + ')
 let L = call('adm_seenList', [tok]).rows.filter((x) => x.k === 'sch');
 const by = (k) => L.filter((x) => x.key === k)[0] || {};
 ok(!by(TW).skip && by(NW).skip === 1 && !by(NW).never && by(NW).from === '2026-12-27' && by(FAR).skip === 1 && by(FAR).never === 1, '4 관리자 목록: 다음 주 = 아직 안 보냄(12/27부터) · 먼 날짜 = 알림 안 함 (' + JSON.stringify([by(NW), by(FAR)].map((x) => [x.skip, x.never, x.from])) + ')');
+const ak = call('api_seenAck', [tk(), []]);
+ok(ak.ok && ak.n === 1, '4-2 날짜 없이 「전부 확인」은 앱에 뜬 이번 주 것만 (n=' + ak.n + ')');
 // 다음 주가 옴
 clock('2026-12-28');
 r = call('api_seen', [tk(), []]);
@@ -61,6 +63,20 @@ call('adm_schSave', [tok, [{ row: A, date: FAR, value: '출근(오후)', old: '�
 clock('2027-01-04', '11:00');
 r = call('api_seen', [tk(), []]);
 ok(dates(r).indexOf(FAR) >= 0, '9 1/4 에 1/6 칸을 다시 바꾸면 뜸 (' + dates(r) + ')');
+// 먼 날짜를 미리 바꿨다가 그 주에 원래 값으로 되돌림 → 되돌림으로 닫지 않고 새 변경으로 알림
+clock('2027-01-11');
+tok = fresh().__sbLogin('boss', true).token;
+call('adm_schSave', [tok, [{ row: A, date: FAR2, value: '출근', old: '휴무' }]]);
+clock('2027-01-11', '11:00');
+r = call('api_seen', [tk(), []]);
+const c2 = (r.changes || []).filter((c) => c.date === FAR2)[0];
+ok(c2 && c2.old === '휴무' && c2.value === '출근', '9-2 먼 날짜 변경을 그 주에 되돌리면 「휴무 → 출근」으로 뜸 (' + JSON.stringify(c2) + ')');
+// 1분 작업이 늦게 돌아도 고친 시각 기준
+clock('2027-01-17', '00:05');
+ev("seenSchChanges_({ name: '시험' }, [{ row: '" + A + "', date: '2027-01-30', value: '휴무', old: '출근' }], '2027-01-16 23:59:00'); 1");
+const at3 = J("readAll_(SH.SEEN).filter(function(o){return o.kind===SEEN_KIND.SCH && o.key==='2027-01-30';}).map(function(o){return o.at;})");
+ok(at3.length === 1 && at3[0] === '2027-01-16 23:59:00', '9-3 미뤄 둔 기록은 고친 시각으로 (' + at3 + ')');
+ok(J("seenMadeOk_({ key: '2027-01-30', at: '2027-01-16 23:59:00' })") === false, '9-4 토요일 밤에 고친 2주 뒤 날짜 = 알림 안 함');
 // 규칙 단위
 const U = J("[seenMadeOk_({key:'2026-12-26',at:'2026-12-21 10:00:00'}), seenMadeOk_({key:'2027-01-02',at:'2026-12-21 10:00:00'}), seenMadeOk_({key:'2027-01-03',at:'2026-12-21 10:00:00'}), seenMadeOk_({key:'2027-01-03',at:'2026-12-26 10:00:00'}), seenMadeOk_({key:'2027-01-10',at:'2026-12-26 10:00:00'}), seenMadeOk_({key:'2027-03-01',at:''})]");
 ok(JSON.stringify(U) === JSON.stringify([true, true, false, false, false, true]), '10 다음 주 토요일까지 · 그 다음 일요일부터 안 됨 · 토요일(12/26)에 고치면 다음 주 = 12/27~1/2 · 고친 시각 없으면 알림 (' + U + ')');
