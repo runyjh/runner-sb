@@ -1,0 +1,74 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 704f39b..1eb1d16 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11473,7 +11473,7 @@
+     clearTimeout(rpQT);
+     rpQT = setTimeout(() => { if (id === 'rpQ') { RP.f.q = v; rpRenderRows(); } else if (id === 'slQ') { SL.f.q = v; slaRenderRows(); } else { FW.f.q = v; fbRenderRows(); } }, 120);
+   }));
+-  $$('.rp-box').forEach((bx) => bx.addEventListener('change', (e) => { if (e.target.dataset.slsel) { /* (S727-2) 고른 캠프 기억 · 라우트 맞은 수도 그 캠프로 */ const code = e.target.dataset.slsel, u = (SL.unmapped || []).find((x) => x.code === code); (SL.pick = SL.pick || {})[code] = e.target.value; const h = $('[data-slhit="' + CSS.escape(code) + '"]'), c = u && (u.cands || []).find((x) => x.id === e.target.value); if (h && u) h.textContent = '라우트 ' + (e.target.value ? (c ? c.hit : 0) + '/' : '') + u.routes.length; return; } const m = { rpCamp: 'camp', rpMode: 'mode' }[e.target.id]; if (m) { RP.f[m] = e.target.value; rpRenderRows(); } const m3 = { fbCamp: 'camp', fbMode: 'mode' }[e.target.id]; if (m3) { FW.f[m3] = e.target.value; fbRenderRows(); } const m2 = { slCamp: 'camp', slMode: 'mode' }[e.target.id]; if (m2) { SL.f[m2] = e.target.value; slaRenderRows(); } if (e.target.dataset.lns !== undefined && lnSug) { lnSug[+e.target.dataset.lns].on = e.target.checked; e.target.closest('tr').classList.toggle('off', !e.target.checked); } if (e.target.id === 'rpEnded') { RP.f.ended = e.target.checked; rpRenderRows(); } if (e.target.id === 'slEnded') { SL.f.ended = e.target.checked; slaRenderRows(); } }));
++  $$('.rp-box').forEach((bx) => bx.addEventListener('change', (e) => { if (e.target.dataset.slsel) { /* (S727-2) 고른 캠프 기억 · 라우트 맞은 수도 그 캠프로 */ const code = e.target.dataset.slsel, u = (SL.unmapped || []).find((x) => x.code === code); (SL.pick = SL.pick || {})[code] = e.target.value; const h = $('[data-slhit="' + CSS.escape(code) + '"]'), c = u && (u.cands || []).find((x) => x.id === e.target.value); if (h && u) h.textContent = '라우트 ' + (e.target.value ? (c ? c.hit : 0) + '/' : '') + u.routes.length; return; } const m = { rpCamp: 'camp', rpMode: 'mode' }[e.target.id]; if (m) { RP.f[m] = e.target.value; rpRenderRows(); } const m3 = { fbCamp: 'camp', fbMode: 'mode' }[e.target.id]; if (m3) { FW.f[m3] = e.target.value; fbRenderRows(); } const m2 = { slCamp: 'camp', slMode: 'mode' }[e.target.id]; if (m2) { SL.f[m2] = e.target.value; slaRenderRows(); } if (e.target.id === 'slYear') { SL.f.yr = e.target.value; rpRender(); } /* (S844) 연도: 머리줄 · 요약도 바뀌어 다시 그림 */ if (e.target.dataset.lns !== undefined && lnSug) { lnSug[+e.target.dataset.lns].on = e.target.checked; e.target.closest('tr').classList.toggle('off', !e.target.checked); } if (e.target.id === 'rpEnded') { RP.f.ended = e.target.checked; rpRenderRows(); } if (e.target.id === 'slEnded') { SL.f.ended = e.target.checked; slaRenderRows(); } }));
+   /** 라우트 변경이력 패널 클릭 (수행률 화면 · 노선관리 변경이력 탭 공용) */
+   function lnClick(e) {
+     if (e.target.id === 'lnSugBtn') {
+@@ -13433,7 +13433,7 @@
+   function loadSla(force) {
+     if (SL.loading) return SL.loading;
+     if (SL.loaded && !force) return Promise.resolve(SL);
+-    SL.loading = api('adm_slaList', 24).then((r) => {
++    SL.loading = api('adm_slaList', 36) /* (S844) 연도별 보기 — 서버 최대 36개(3년) */.then((r) => {
+       if (!r.ok) { toast(r.msg); return SL; }
+       campEndedSet(r.campEnded); SL.rows = r.rows || []; SL.periods = r.periods || []; SL.th = r.th || SL.th; SL.campMap = r.campMap || {}; SL.unmapped = r.unmapped || []; SL.linkCamps = r.linkCamps || []; SL.loaded = true;
+       if (r.lineage) { lnSet(r.lineage); if (RP.loaded) rpIndex(); }
+@@ -13448,14 +13448,23 @@
+     SL.rows.forEach((r) => { const k0 = rpKey(r.camp, r.code), k = r.code === '영업점' ? k0 : lnHead(k0); r._k = k0; if (!m.has(k)) m.set(k, { camp: lnCampOf(k), code: lnCodeOf(k), by: {} }); const e = m.get(k); if (!e.by[r.period] || k0 === k) e.by[r.period] = r; });
+     return m;
+   }
+-  /** 표에 보여 줄 기간 열: 최신 기간이 속한 해의 1월부터 (올해 누적 · 최소 6개) */
++  /** (S844) 올린 SLA 자료의 연도들 (최신 해가 앞) · 고른 해 (SL.f.yr 비면 최신 해) */
++  const slaYears = () => [...new Set(SL.periods.map((p) => p.slice(0, 4)))].sort().reverse();
++  const slaYr = () => { const ys = slaYears(); return SL.f.yr && ys.includes(SL.f.yr) ? SL.f.yr : (ys[0] || ''); };
++  /** (S844) 기준 기간 = 고른 해의 마지막 기간 (최신 해면 최신 기간) · 그 앞 기간 (전 해 12월일 수도) */
++  function slaEnd() {
++    const ps = SL.periods, y = slaYr(), w = ps.filter((p) => p.slice(0, 4) === y), lp = w[w.length - 1] || ps[ps.length - 1] || '';
++    const i = ps.indexOf(lp); return { lp, pp: i > 0 ? ps[i - 1] : '' };
++  }
++  /** 표에 보여 줄 기간 열: 고른 해(기본 최신 해)의 1월부터 — 최신 해는 자료가 6개보다 적으면 앞 기간을 채워 최소 6개 */
+   function slaShow() {
+     const ps = SL.periods, lp = ps[ps.length - 1]; if (!lp) return [];
+-    const w = ps.filter((p) => p.slice(0, 4) === lp.slice(0, 4));
++    const y = slaYr(), w = ps.filter((p) => p.slice(0, 4) === y);
++    if (y !== lp.slice(0, 4)) return w.slice().reverse(); // (S844) 지난 해: 그 해 열만
+     return (w.length >= 6 ? w : ps.slice(-6)).slice().reverse(); // 최신 기간이 앞
+   }
+   function slaList() {
+-    const f = SL.f, q = normCode(f.q), ps = SL.periods, lp = ps[ps.length - 1], pp = ps[ps.length - 2], fp = ps[0];
++    const f = SL.f, q = normCode(f.q), ps = SL.periods, { lp, pp } = slaEnd(), fp = ps[0]; // (S844) 고른 해의 마지막 기간 기준
+     return Array.from(slaMap().values()).filter((e) => e.code !== '영업점').map((e) => {
+       const l = e.by[lp] || null, p = pp ? e.by[pp] : null;
+       // 최초 = 지금 누적 집계가 시작된 뒤(같은 시작일) 가장 오래된 기간 (지표개선표 셈법) · 없으면 전체에서 가장 오래된 기간
+@@ -13482,7 +13491,7 @@
+   }
+   function slaRender(box) {
+     if (!SL.loaded) { box.insertAdjacentHTML('beforeend', '<div class="sec"><div class="spin"></div></div>'); loadSla(); return; }
+-    const ps = SL.periods, lp = ps[ps.length - 1], pp = ps[ps.length - 2], lrows = SL.rows.filter((r) => r.period === lp), show = slaShow();
++    const ps = SL.periods, { lp, pp } = slaEnd(), lrows = SL.rows.filter((r) => r.period === lp), show = slaShow(), ys = slaYears(), yr = slaYr(), past = !!lp && lp !== ps[ps.length - 1]; // (S844)
+     const vendor = lrows.find((r) => r.code === '영업점'), vPrev = pp ? SL.rows.find((r) => r.period === pp && r.code === '영업점') : null;
+     const routes = lrows.filter((r) => r.code !== '영업점' && r.total != null);
+     const camps = campOptsLive([...new Set(SL.rows.map((r) => r.camp).filter((c) => c))].sort(koSort), SL.f.camp); // (S775)
+@@ -13495,12 +13504,13 @@
+         '<span>라우트<b>' + routes.length + '</b></span><span>우수 ' + SL.th.good + '↑<b>' + n((r) => r.total >= SL.th.good) + '</b></span><span class="w">주의<b>' + n((r) => r.total >= SL.th.warn && r.total < SL.th.good) + '</b></span><span class="' + (n((r) => r.total < SL.th.warn) ? 'bad' : '') + '">위험 ' + SL.th.warn + '↓<b>' + n((r) => r.total < SL.th.warn) + '</b></span>' +
+         '<span>업로드<b>' + esc(String(lrows[0].uploadedAt || '').slice(0, 16)) + '</b></span></div>' + slaUnkHtml() : '<div class="empty">아직 올린 SLA 자료가 없습니다. 「자료 올리기」에 쿠팡 SLA 파일(xlsx)을 올려 주세요.</div>') +
+       '<div class="ptools">' +
++        (ys.length ? '<select class="inp" id="slYear" aria-label="연도" title="연도를 고르면 그 해 1월~12월 점수 열과, 그 해 마지막 기간 기준 총점 · 비교를 보여 줍니다">' + ys.map((y, i) => opt(y, y + '년' + (i === 0 ? ' (최신)' : ''), yr)).join('') + '</select>' : '') +
+         '<select class="inp" id="slCamp" aria-label="캠프">' + opt('', '캠프 전체', SL.f.camp) + camps.map((c) => opt(c, c, SL.f.camp)).join('') + '</select>' +
+         '<select class="inp" id="slMode" aria-label="보기">' + opt('', '전체', SL.f.mode) + opt('bad', '위험만 (' + SL.th.warn + '점 미만)', SL.f.mode) + opt('warn', '주의 이상 (' + SL.th.good + '점 미만)', SL.f.mode) + opt('down', '전 기간보다 1점↑ 하락', SL.f.mode) + opt('cs', '고객만족 40점 미만', SL.f.mode) + '</select>' +
+         '<input class="inp" id="slQ" placeholder="캠프·라우트 검색" value="' + esc(SL.f.q) + '" autocomplete="off" style="width:150px">' + '<label class="check" style="align-self:center"><input type="checkbox" id="slEnded"' + (SL.f.ended ? ' checked' : '') + '> 종료 포함</label>' +
+         '</div>' +
+-      '<div class="table-wrap rt-table rp-table sla-table"><table><thead><tr><th>캠프</th><th>라우트</th><th>총점 (최신)</th><th title="미수행률 15 · 반품 미회수 15 · 고객만족 50 · 고객불만 20 (만점 대비 높이)">항목</th><th>고객만족<br><small>/50</small></th><th>고객불만<br><small>/20</small></th><th title="직전 집계기간 대비">전 기간 대비</th><th title="이 라우트의 가장 오래된 기록 대비 (지표개선표)">최초 대비</th>' +
+-        show.map((p, i) => '<th title="' + esc(p) + (i === 0 ? ' · 최신 기간 (올해 1월부터 누적 이력)' : '') + '"' + (i === 0 ? ' class="wk2"' : '') + '>~' + slaPd(p) + '</th>').join('') + '</tr></thead><tbody id="slRows"></tbody></table><div class="empty hidden" id="slEmpty"></div></div>' +
++      '<div class="table-wrap rt-table rp-table sla-table"><table><thead><tr><th>캠프</th><th>라우트</th><th>총점 (' + (past ? esc(yr) + '년 마지막 ~' + slaPd(lp) : '최신') + ')</th><th title="미수행률 15 · 반품 미회수 15 · 고객만족 50 · 고객불만 20 (만점 대비 높이)">항목</th><th>고객만족<br><small>/50</small></th><th>고객불만<br><small>/20</small></th><th title="직전 집계기간 대비">전 기간 대비</th><th title="이 라우트의 가장 오래된 기록 대비 (지표개선표)">최초 대비</th>' +
++        show.map((p, i) => '<th title="' + esc(p) + (i === 0 ? (past ? ' · ' + esc(yr) + '년 마지막 기간' : ' · 최신 기간 (올해 1월부터 누적 이력)') : '') + '"' + (i === 0 ? ' class="wk2"' : '') + '>' + (p.slice(0, 4) !== yr ? '<small>' + p.slice(2, 4) + '.</small>' : '') + '~' + slaPd(p) + '</th>').join('') + '</tr></thead><tbody id="slRows"></tbody></table><div class="empty hidden" id="slEmpty"></div></div>' +
+       '<p style="margin:8px 0 0;color:var(--sub);font-size:12px">총점 100 = 미수행률 15 + 반품 미회수율 15 + 고객만족 50 + 고객불만 20. 색: <span class="sla ok">' + SL.th.good + '↑</span> 우수 · <span class="sla warn">' + SL.th.warn + '~</span> 주의 · <span class="sla bad">' + SL.th.warn + '↓</span> 위험. 쿠팡 집계기간은 누적(예 6/1~9/25)이라 열은 기간 끝 날짜입니다. 라우트를 누르면 주간 등급과 월별 점수를 함께 봅니다.</p></div>');
+     slaRenderRows();
+   }
