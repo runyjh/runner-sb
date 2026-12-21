@@ -66,3 +66,5 @@ ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpLi
   r = call('api_gdList', 'drv'); ok(r.ok && Array.isArray(r.list[0].lstyle) && r.list[0].lstyle.length === 0, '21 예전에 저장한 가이드(두께 · 색 없음)도 그대로 읽힘'); }
 { const adm = fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8');
   ok(/maps\.js\?ncpKeyId=' \+ encodeURIComponent\(id\) \+ '&submodules=gl'/.test(adm) && /catch \(e\) \{ \$\('#rpMap'\)\.innerHTML = ''; RPL\.map = new nm\.Map\(\$\('#rpMap'\), o\); RPL\.gl = false; \}/.test(adm), '22 (S835) 관리자 지도: gl 묶음을 같이 불러옴 · gl 이 안 되는 기기는 기본 지도로'); }
+{ const app = fs.readFileSync(path.join(W, 'src/Index.html'), 'utf8');
+  ok(/encodeURIComponent\(GDV\.mapId\) \+ '&submodules=gl'/.test(app) && /catch \(e\) \{ box\.innerHTML = ''; GDV\.map = new nm\.Map\(box, o\); GDV\.gl = false; \}/.test(app), '23 (S836) 기사앱 지도: gl 묶음을 같이 불러옴 · gl 이 안 되는 폰은 기본 지도로'); }

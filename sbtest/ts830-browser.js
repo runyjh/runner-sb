@@ -35,15 +35,12 @@ const STUB = () => {
   const A = [37.4790, 127.0500];
   const mk = (re) => p.evaluate((re) => window.__on('Marker').filter((m) => new RegExp(re).test(m.o.icon.content)).length, re);
   const fire = (kind, idx, ev) => p.evaluate(([kind, idx, ev]) => window.__on(kind)[idx].__l[ev](), [kind, idx, ev]);
-  // 지도 확대 · 축소: 0.1 단계
-  ok(await p.evaluate(() => window.__map.o.gl === true && window.__map.o.zoomControl === false) && await p.isVisible('#gdZoom') && await p.textContent('#gdZv') === '12.0', '3-1 지도는 소수점 확대가 되는 벡터 지도(gl)로 · 네이버 기본 확대 단추 대신 우리 막대');
-  await p.evaluate(() => { const el = document.querySelector('#gdZ'); el.value = 16.4; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  const z1 = await p.evaluate(() => [window.__map.zoom, document.querySelector('#gdZv').textContent]);
-  await p.click('#gdZIn'); await p.click('#gdZIn'); await p.click('#gdZOut');
-  const z2 = await p.evaluate(() => [window.__map.zoom, document.querySelector('#gdZv').textContent, document.querySelector('#gdZ').value]);
-  ok(z1[0] === 16.4 && z1[1] === '16.4' && Math.abs(z2[0] - 16.6) < 1e-9 && z2[1] === '16.6' && z2[2] === '16.6', '3-2 막대로 16.4 · ＋ ＋ － 로 0.2 씩 → 16.6 (' + z1[0] + ' → ' + z2[0] + ')');
-  await p.evaluate(() => window.__map.setZoom(14.3));
-  ok(await p.textContent('#gdZv') === '14.3' && await p.inputValue('#gdZ') === '14.3', '3-3 마우스 휠 등으로 지도가 바뀌면 막대 · 숫자도 따라감');
+  // (S836) 확대 막대 없음 · 벡터 지도(gl) · 지도 종류 표시
+  ok(await p.evaluate(() => window.__map.o.gl === true && window.__map.o.zoomControl === false) && await p.$('#gdZoom') === null && await p.$('#gdZ') === null, '3-1 지도는 벡터 지도(gl)로 · 확대 막대 · 네이버 확대 단추 없음 (두 손가락 · 휠로 조절)');
+  await p.waitForFunction(() => /그림 지도|벡터 지도/.test(document.querySelector('#rpKey').textContent), null, { timeout: 9000 }).catch(() => {});
+  const k1 = await p.textContent('#rpKey');
+  await p.evaluate(() => { document.querySelector('#rpMap').appendChild(document.createElement('canvas')); }); await p.waitForTimeout(5000);
+  ok(/그림 지도 \(이 기기는 그래픽 가속이 꺼져/.test(k1) && /벡터 지도$/.test(await p.textContent('#rpKey')), '3-2 지금 뜬 지도가 벡터인지 그림인지 오른쪽 위에 알려 줌 (그림 지도면 까닭도)');
   // 7 새 가이드: 노선관리의 노선에서 고름
   await p.waitForFunction(() => document.querySelectorAll('#gdRoute option').length > 1, null, { timeout: 15000 }).catch(() => {});
   const ro = await p.$$eval('#gdRoute option', (o) => o.map((x) => [x.value, x.textContent]));
@@ -130,6 +127,7 @@ const STUB = () => {
   ok(d1.view && d1.rows === '1,P,2' && d1.mk === 3 && d1.pl === '11#d93025,11#d93025' && d1.map, '25 가이드 화면: 지도에 선 2개(관리자가 정한 두께 · 색) · 핀 3개 · 아래 목록 1 · P · 2 ' + JSON.stringify(d1).slice(0, 160));
   const st = await q.evaluate(() => { const t = document.querySelector('#v-guide .dg-top'), cs = getComputedStyle(t); return { pos: cs.position, top: cs.top, inTop: t.contains(document.getElementById('dgMap')) && !t.contains(document.getElementById('dgList')) }; });
   ok(st.pos === 'sticky' && st.top === '0px' && st.inTop, '26 지도는 위에 붙박이 · 아래 핀 목록만 넘어감');
+  ok(await q.evaluate(() => window.__map.o.gl === true && GDV.gl === true), '26-1 (S836) 기사앱 지도도 벡터 지도(gl) — 두 손가락으로 조절한 크기가 그대로 남음');
   await q.evaluate(() => document.querySelectorAll('#dgList .dg-row')[2].click()); await q.waitForTimeout(200);
   const d2 = await q.evaluate(() => { const r = document.querySelector('#dgList .dg-row.on'); return { t: r.innerText, n: r.querySelector('.dg-n').textContent, pan: !!window.__map.pan, open: document.querySelectorAll('#dgList .dg-more').length, y0: document.getElementById('dgMap').getBoundingClientRect().top }; });
   ok(/영동빌라 앞 골목/.test(d2.t) && /공터에 세우고 3동까지 걸어서 배송\.\n안쪽 골목/.test(d2.t) && d2.n === '2' && d2.pan && d2.open === 1, '27 목록에서 핀을 누르면 그 자리에서 펼쳐짐(제목 · 팁 줄바꿈 그대로) · 지도가 그 핀으로');

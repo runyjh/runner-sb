@@ -1,0 +1,74 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index c91c498..40fbfd1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2869,10 +2869,8 @@
+       #view-rtplan .rp-pin.sm{min-width:20px;height:20px;padding:0 4px;font-size:10px;border-width:1.5px}
+       #view-rtplan .rp-pin{display:grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;color:#fff;font:800 12px/1 sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transform:translate(-50%,-50%)}
+       #rpIn{width:100%;min-height:170px;font-size:15px;line-height:1.5}
+-          /* (S835) 지도 확대 · 축소를 0.1 단계로 (네이버 기본 단추 대신) */
++          /* (S836) 확대 막대는 없앰 — 두 손가락 · 마우스 휠로 조절한 크기가 그대로 남는 벡터 지도(gl) */
+       #view-rtplan .gd-mapwrap{position:relative}
+-      #gdZoom{position:absolute;top:10px;right:10px;z-index:120;display:flex;align-items:center;gap:6px;background:#fff;border-radius:12px;padding:6px 10px;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+-      #gdZoom input{width:150px} #gdZoom b{min-width:38px;text-align:right;font-size:14px} #gdZoom .btn{min-width:40px;min-height:40px;font-size:18px;padding:0}
+       /* (S830) 배송 가이드 편집 */
+       #gdTools .btn[aria-pressed="true"]{background:var(--text,#191f28);color:#fff}
+       #view-rtplan .gd-f{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+@@ -2916,7 +2914,6 @@
+         <div class="sub" id="rzHint" aria-live="polite" style="min-height:1.4em;font-weight:700;color:var(--primary,#1b64da)"></div>
+         <div class="gd-mapwrap">
+           <div id="rpMap"></div>
+-          <div id="gdZoom" class="hidden"><button class="btn ghost sm" id="gdZOut" aria-label="축소">－</button><input type="range" id="gdZ" min="6" max="21" step="0.1" value="12" aria-label="지도 확대 정도"><button class="btn ghost sm" id="gdZIn" aria-label="확대">＋</button><b id="gdZv">12.0</b></div>
+         </div>
+         <p class="sub" id="rpNote" style="margin:6px 0 0">지도에 선과 핀을 놓고 [저장]하세요. 「기사앱에 보이기」를 켠 가이드만 기사앱에 나와요.</p>
+       </div>
+@@ -11871,16 +11868,16 @@
+       $('#rpMap').innerHTML = ''; const o = { zoom: 12, center: new nm.LatLng(37.5665, 126.978), zoomControl: false };
+       // (S835) 벡터 지도(gl)면 확대 정도가 소수점까지 됨 · 이 기기에서 안 되면 기본 지도로 (그때는 정수 단계로만 움직임)
+       try { RPL.map = new nm.Map($('#rpMap'), Object.assign({ gl: true }, o)); RPL.gl = true; } catch (e) { $('#rpMap').innerHTML = ''; RPL.map = new nm.Map($('#rpMap'), o); RPL.gl = false; }
+-      $('#gdZoom').classList.remove('hidden'); if (!RPL.gl) $('#gdZ').step = '1';
+-      nm.Event.addListener(RPL.map, 'zoom_changed', rzZoomSync); rzZoomSync(); rpFit();
++      rpFit(); setTimeout(rzKind, 2500); setTimeout(rzKind, 7000);
+     }
+     return nm;
+   }
+-  function rzZoomSync() { const z = RPL.map && RPL.map.getZoom ? +RPL.map.getZoom() : NaN; if (!isFinite(z)) return; if (document.activeElement !== $('#gdZ')) $('#gdZ').value = z; $('#gdZv').textContent = z.toFixed(1); }
+-  function rzZoom(z) { if (!RPL.map) return; z = Math.max(6, Math.min(21, Math.round(z * 10) / 10)); if (!RPL.gl) z = Math.round(z); RPL.map.setZoom(z); $('#gdZv').textContent = z.toFixed(1); if (document.activeElement !== $('#gdZ')) $('#gdZ').value = z; }
+-  $('#gdZ').addEventListener('input', () => rzZoom(+$('#gdZ').value));
+-  $('#gdZIn').addEventListener('click', () => rzZoom((+RPL.map.getZoom() || 12) + (RPL.gl ? 0.2 : 1)));
+-  $('#gdZOut').addEventListener('click', () => rzZoom((+RPL.map.getZoom() || 12) - (RPL.gl ? 0.2 : 1)));
++  // (S836) 지금 뜬 지도가 벡터 지도인지 알려 줌 — 그래픽 가속이 꺼진 기기에서는 네이버가 말없이 그림 지도로 바꿔 띄움 (그러면 두 손가락으로 조절해도 손을 떼면 정수 단계로 튐)
++  function rzKind() {
++    if (!RPL.map || !RPL.cfg) return; const v = RPL.gl && !!$('#rpMap canvas');
++    $('#rpKey').textContent = '네이버 지도 연결됨 · ' + (v ? '벡터 지도' : '그림 지도 (이 기기는 그래픽 가속이 꺼져 있어 확대가 한 단계씩만 됩니다)');
++  }
++  function rzZoom(z) { if (RPL.map && RPL.map.setZoom) RPL.map.setZoom(z); }
+   // (S827) 지도 크기를 창 크기에 맞춤: 지도 위쪽부터 창 아래 끝까지 · 창 · 해상도가 바뀌면 다시
+   function rpFit() {
+     const box = $('#rpMap'); if (!box || $('#view-rtplan').classList.contains('hidden')) return;
+diff --git a/src/Index.html b/src/Index.html
+index 883c642..5c53d0b 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3650,7 +3650,7 @@
+     if (GDV.mapTry || !GDV.mapId) return; GDV.mapTry = true;
+     if (window.naver && window.naver.maps) return gdvDraw(true);
+     const sc = document.createElement('script');
+-    sc.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' + encodeURIComponent(GDV.mapId);
++    sc.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' + encodeURIComponent(GDV.mapId) + '&submodules=gl'; // (S836) gl = 두 손가락으로 벌린 만큼 그대로 멈춤 (기본 지도는 손을 떼면 정수 단계로 튐)
+     sc.onload = () => gdvDraw(true);
+     document.head.appendChild(sc);
+   }
+@@ -3660,7 +3660,11 @@
+     box.classList.remove('hidden');
+     const LL = (q) => new nm.LatLng(q.lat !== undefined ? q.lat : q[0], q.lng !== undefined ? q.lng : q[1]);
+     const all = g.pins.concat(g.lines.reduce((a, l) => a.concat(l), []));
+-    if (!GDV.map) GDV.map = new nm.Map(box, { zoom: 16, center: all.length ? LL(all[0]) : new nm.LatLng(37.5665, 126.978), zoomControl: false });
++    if (!GDV.map) {
++      const o = { zoom: 16, center: all.length ? LL(all[0]) : new nm.LatLng(37.5665, 126.978), zoomControl: false };
++      // (S836) 벡터 지도(gl): 확대 정도가 소수점까지 → 두 손가락으로 조절한 크기가 손을 떼도 그대로 · 이 폰에서 안 되면 기본 지도로
++      try { GDV.map = new nm.Map(box, Object.assign({ gl: true }, o)); GDV.gl = true; } catch (e) { box.innerHTML = ''; GDV.map = new nm.Map(box, o); GDV.gl = false; }
++    }
+     GDV.objs.forEach((o) => o.setMap(null)); GDV.objs = [];
+     g.lines.forEach((l, i) => { const st = (g.lstyle || [])[i] || {}; GDV.objs.push(new nm.Polyline({ map: GDV.map, path: l.map(LL), strokeColor: st.c || '#1b64da', strokeWeight: st.w || 6, strokeOpacity: 0.85, strokeLineJoin: 'round', strokeLineCap: 'round' })); }); // (S835) 선마다 두께 · 색
+     g.pins.forEach((x, i) => {
