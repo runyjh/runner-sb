@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c7c80b74","vat":1797850890634,"upd":"S857 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-8da7257e","vat":1797851516717,"upd":"S858 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -11991,7 +11991,8 @@
   }
   // a 선의 aEnd 끝과 b 선의 bEnd 끝을 이어 한 선으로 (두께 · 색은 a 것) → 합친 선의 번호
   // 더블클릭의 두 번째 누름이 찍은 같은 자리 점인지 (3m 안)
-  const gdNear2 = (a, b) => Math.hypot((a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180), (a.lat - b.lat) * 110540) < 3;
+  //  (S858) 화면 20px 안 (지도 좌표를 못 구하면 3m) — 예전 3m 는 확대하면 손가락 떨림보다 작아 두 번 톡이 잘 안 잡혔음
+  const gdNear2 = (a, b) => { try { const pr = RPL.map && RPL.map.getProjection && RPL.map.getProjection(), nm = naver.maps; if (pr && pr.fromCoordToOffset) { const A = pr.fromCoordToOffset(new nm.LatLng(a.lat, a.lng)), B = pr.fromCoordToOffset(new nm.LatLng(b.lat, b.lng)); return Math.hypot(A.x - B.x, A.y - B.y) <= 20; } } catch (e) { /* 아래로 */ } return Math.hypot((a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180), (a.lat - b.lat) * 110540) < 3; };
   function gdJoin(a, aEnd, b, bEnd) {
     const c = GD.cur, A = c.lines[a], B = c.lines[b]; if (!A || !B || a === b) return a;
     if (A.pts.length + B.pts.length - 1 > 400) { rzHint('두 선을 합치면 점이 400개를 넘어 잇지 못했어요.'); return a; }
@@ -12100,9 +12101,10 @@
     // 지도
     const nm = rzMap(); if (!nm) return;
     if (!RPL.gdev) { RPL.gdev = true; gdOn(RPL.map, (e) => { const q = gdXY(e && (e.coord || e.latlng)); if (q) gdClick(q); }, true);
-      nm.Event.addListener(RPL.map, 'doubletap', () => { if (GD.tool === 'line' && GD.drawing >= 0) gdFinish(); }); // 휴대폰 두 번 톡
+      // (S858) 네이버는 다른 자리를 빠르게 두 번 눌러도 doubletap / dblclick 을 보냄 → 마지막 점과 같은 자리일 때만 끝냄 (짧게 연달아 누르면 선이 끊기던 까닭)
+      nm.Event.addListener(RPL.map, 'doubletap', (e) => { if (GD.tool !== 'line' || GD.drawing < 0) return; if (Date.now() - (GD.tapT || 0) < 80) return; /* 두 번째 톡이 tap 으로도 왔으면 gdClick 이 이미 판단함 */ const q = gdXY(e && (e.coord || e.latlng)), L = GD.cur.lines[GD.drawing].pts, z = L[L.length - 1]; if (q && z && gdNear2(q, z)) gdFinish(); });
       nm.Event.addListener(RPL.map, 'mousemove', (e) => { if (GD.tool !== 'line' || GD.drawing < 0) return; const q = e.coord || e.latlng; if (q) gdPreview({ lat: typeof q.lat === 'function' ? q.lat() : q.y, lng: typeof q.lng === 'function' ? q.lng() : q.x }); });
-      nm.Event.addListener(RPL.map, 'dblclick', () => { if (GD.tool !== 'line' || GD.drawing < 0) return; const l = GD.cur.lines[GD.drawing], n = l.pts.length; if (n >= 2 && gdNear2(l.pts[n - 1], l.pts[n - 2])) { l.pts.pop(); gdTouch(); } gdFinish(); }); }
+      nm.Event.addListener(RPL.map, 'dblclick', () => { if (GD.tool !== 'line' || GD.drawing < 0) return; const l = GD.cur.lines[GD.drawing], n = l.pts.length; if (n < 2) return gdFinish(); if (gdNear2(l.pts[n - 1], l.pts[n - 2])) { l.pts.pop(); gdTouch(); gdFinish(); } }); }
     gdClearMap();
     c.lines.forEach((l, li) => {
       const on = li === GD.lsel;

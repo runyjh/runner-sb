@@ -211,7 +211,7 @@ const STUB = () => {
     T('line'); R.dtz = window.__map.opt.disableDoubleTapZoom === true;
     M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.0005)); R.tapPts = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 2 && !document.querySelector('#gdFin').hidden;
     M.click(LLc(a, c + 0.0005)); R.noDup = GD.cur.lines[0].pts.length === 2;                       // 톡 뒤에 따라오는 click 은 한 번만
-    M.tap(LLc(a + 0.0005, c + 0.0005)); M.doubletap(LLc(a + 0.0005, c + 0.0005)); R.dtap = GD.drawing === -1 && GD.cur.lines[0].pts.length >= 3;
+    M.tap(LLc(a + 0.0005, c + 0.0005)); GD.tapT -= 300; /* 두 번째 톡은 0.3초쯤 뒤 */ M.doubletap(LLc(a + 0.0005, c + 0.0005)); R.dtap = GD.drawing === -1 && GD.cur.lines[0].pts.length >= 3;
     T('line'); R.dtzOff = window.__map.opt.disableDoubleTapZoom === false;
     const solid = () => window.__on('Polyline').filter((x) => x.o.clickable !== false);
     solid()[0].__l.tap(LLc(a, c + 0.0002)); M.tap(LLc(a, c + 0.0002)); R.lineSel = GD.lsel === 0 && !document.querySelector('#gdLn').classList.contains('hidden');  // 선 톡 → 바로 뒤 지도 톡에 안 풀림
@@ -230,8 +230,15 @@ const STUB = () => {
     pk.__l.tap(); M.tap(LLc(a + 0.002, c)); M.tap(LLc(a + 0.002, c + 0.001));
     R.fromPin = GD.cur.lines.length === 3 && GD.cur.lines[2].pts.length === 2 && GD.sel === -1;
     document.querySelector('#gdFin').click(); T('line');
+    // (S858) 다른 자리를 짧게 연달아 누름: 네이버가 doubletap · dblclick 을 같이 보내도 선이 끊기지 않음
+    GD.cur.lines = []; T('line');
+    M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.0006)); M.doubletap(LLc(a, c + 0.0006)); M.tap(LLc(a + 0.0006, c + 0.0006)); M.doubletap(LLc(a + 0.0006, c + 0.0006)); M.dblclick(LLc(a + 0.0006, c + 0.0006));
+    R.quick = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 3 && GD.drawing === 0;
+    GD.tapT = 0; M.doubletap(LLc(a + 0.0006, c + 0.0006 + 0.000005)); R.sameEnd = GD.drawing === -1 && GD.cur.lines[0].pts.length === 3;   // 마지막 점 그 자리 두 번 톡 = 끝
+    T('line');
     return Object.assign(R, { snap });
   }, A);
+  ok(tp.quick && tp.sameEnd, '16-21 (S858) 다른 자리를 짧게 연달아 눌러도 선이 끊기지 않음 · 마지막 점 그 자리를 두 번 톡해야 끝남');
   ok(tp.next, '16-19 (S857) 선을 끝낸 뒤 다음 선을 옛 선 위에서 시작해도 새 선이 그려짐 (옛 선에 붙거나 첫 톡이 사라지지 않음)');
   ok(tp.fromPin, '16-20 (S857) 선 도구로 핀 위에서 시작해도 새 선이 그려짐 (핀이 골라지지 않음)');
   ok(tp.tapPts && tp.noDup, '16-16 (S856) 휴대폰 톡으로 점이 찍힘 (네이버가 click 대신 tap 을 보냄) · 톡 뒤 따라오는 click 으로 두 번 찍히지 않음');
