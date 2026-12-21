@@ -1,0 +1,65 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 038880c..e5f017c 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2568,6 +2568,7 @@
+   .dq-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .dq-pick button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 11px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; } .dq-pick button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+   .mhint { font-size: 12.5px; color: var(--sub); background: #f7f8fa; border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+   .dq-vw { flex: 1; display: flex; min-height: 0; } .dq-vw .m-view { flex: 1; }
++  .dq-pair { display: flex; gap: 8px; width: 100%; height: 100%; align-items: stretch; justify-content: center; box-sizing: border-box; padding: 8px; } .dq-pf { flex: 1 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .dq-pf img { max-width: 100%; max-height: calc(100% - 30px); object-fit: contain; min-height: 0; } .dq-pf figcaption { color: #fff; font-size: 13px; font-weight: 700; } .dq-pe { color: #fff; padding: 20px; font-size: 13px; } @media (max-width: 700px) { .dq-pair { flex-direction: column; } .dq-pf img { max-height: 40vh; } } /* (S846) 프레시백 소명: 두 사진 나란히 */
+   .dq-side { width: 290px; flex: none; padding: 16px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; font-size: 13.5px; overflow: auto; }
+   .dq-r { display: flex; justify-content: space-between; gap: 8px; } .dq-r > span:first-child { color: var(--sub); }
+   .dq-note { font-size: 12px; color: var(--sub); background: #f7f8fa; border-radius: 8px; padding: 8px; }
+@@ -24686,6 +24687,30 @@
+     const box = $('#dqVImg'); box.innerHTML = '<div style="color:#fff">불러오는 중…</div>';
+     if (DQ.url) { URL.revokeObjectURL(DQ.url); DQ.url = ''; }
+     const want = x.id + '|' + DQ.idx;
++    if (x.fbp && DQ.idx < 2) { // (S846) 프레시백 소명: 쿠팡 미회수 사진 · 배송완료 사진을 나란히 (한 장씩 넘겨 보면 견줄 수 없음)
++      DQ.idx = 0; const want2 = x.id + '|pair';
++      DQ.pairWant = want2;
++      Promise.all([api('adm_docFile', x.id, 0), api('adm_docFile', x.id, 1)]).then((R) => {
++        if (!DQ.cur || DQ.cur.id !== x.id || DQ.idx !== 0 || DQ.pairWant !== want2) return;
++        const bad = R.filter((r) => !r || !r.ok)[0];
++        if (R.every((r) => !r || !r.ok)) { box.innerHTML = '<div style="color:#fff;padding:20px">' + esc((bad && bad.msg) || '불러오지 못했습니다.') + '</div>'; return; }
++        (DQ.urls || []).forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) { /* 무시 */ } }); DQ.urls = [];
++        const fig = (r, cap) => {
++          if (!r || !r.ok || ['image/jpeg', 'image/png'].indexOf(r.mime) < 0) return '<figure class="dq-pf"><div class="dq-pe">' + esc((r && r.msg) || '사진을 불러오지 못했습니다.') + '</div><figcaption>' + cap + '</figcaption></figure>';
++          const bin = atob(r.data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
++          const url = URL.createObjectURL(new Blob([u], { type: r.mime })); DQ.urls.push(url);
++          return '<figure class="dq-pf"><img alt="' + cap + '" src="' + url + '"><figcaption>' + cap + '</figcaption></figure>';
++        };
++        const ok0 = R.filter((r) => r && r.ok)[0]; DQ.name = ok0.name; DQ.n = ok0.n; DQ.url = '';
++        R.forEach((r) => { if (!r || !r.ok) return; if (DQ.ver == null) DQ.ver = r.ver; else if (DQ.ver !== r.ver) { DQ.ver = -1; toast('기사가 보는 사이에 서류를 다시 올렸습니다. 창을 닫고 다시 열어 주세요.'); } });
++        box.innerHTML = '<div class="dq-pair">' + fig(R[0], '미회수 사진') + fig(R[1], '배송완료 사진') + '</div>';
++        $('#dqVT').textContent = x.name + ' · ' + (x.icon ? x.icon + ' ' : '') + x.type + ' · 미회수 · 배송완료 사진' + (ok0.n > 2 ? ' (1~2/' + ok0.n + '장)' : '');
++        $('#dqVPrev').classList.toggle('hidden', ok0.n < 3); $('#dqVNext').classList.toggle('hidden', ok0.n < 3);
++        $('#dqVDl').classList.add('hidden');
++      }).catch(() => { if (DQ.pairWant === want2) box.innerHTML = '<div style="color:#fff">불러오지 못했습니다.</div>'; });
++      return;
++    }
++    DQ.pairWant = ''; (DQ.urls || []).forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) { /* 무시 */ } }); DQ.urls = []; if ($('#dqVDl')) $('#dqVDl').classList.remove('hidden');
+     api('adm_docFile', x.id, DQ.idx).then((r) => {
+       if (!DQ.cur || DQ.cur.id + '|' + DQ.idx !== want) return;
+       if (!r || !r.ok) { box.innerHTML = '<div style="color:#fff;padding:20px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; }
+@@ -24705,7 +24730,7 @@
+     const F = !!x.fbp; // (S809) 프레시백 소명: 인정 / 불인정
+     const sv0 = String(x.svNote || String(x.note || '').split(/[\n.!?。]/).map((s) => s.trim()).filter(Boolean)[0] || '').slice(0, 100); DQ.sv0 = { id: x.id, v: sv0 }; // (S840) 서베이 한 줄 기본값
+     $('#dqVSide').innerHTML = '<div class="dq-r"><span>상태</span><span class="dq-st dq-' + k + '">' + esc(dqLbl(x, k)) + '</span></div>' +
+-      (F ? '<div class="dq-note" style="white-space:pre-wrap"><b>기사 소명</b><br>' + esc(x.note || '—') + '</div><div class="dq-note">1장 = 쿠팡 미회수 사진 · 2장 = 쿠팡 배송완료 사진' + (x.n > 2 ? ' · 3장~ = 기사가 올린 사진' : '') + '<br>미회수 사진도 배송완료 사진과 같은 곳(그 집 문 앞)이어야 합니다. 다른 사진은 해당되지 않습니다.</div>' : '') +
++      (F ? '<div class="dq-note" style="white-space:pre-wrap"><b>기사 소명</b><br>' + esc(x.note || '—') + '</div><div class="dq-note">왼쪽 = 쿠팡 미회수 사진 · 오른쪽 = 쿠팡 배송완료 사진' + (x.n > 2 ? ' · 다음 장부터 = 기사가 올린 사진' : '') + '<br>미회수 사진도 배송완료 사진과 같은 곳(그 집 문 앞)이어야 합니다. 다른 사진은 해당되지 않습니다.</div>' : '') +
+       row('이유', esc([x.date ? dqWd(x.date) : '', x.reason].filter(Boolean).join(' · ') || '—')) + (x.status === '다시 요청' && x.reMsg ? row(F ? '불인정 이유' : '다시 요청 사유', esc(x.reMsg)) : '') + row('요청 / 기한', esc(dqMd(x.reqAt) + ' / ' + (x.due ? dqMd(x.due) : '—'))) +
+       row('제출', esc(x.subAt ? dqWd(x.subAt) + ' ' + String(x.subAt).slice(11, 16) : '—')) + (x.sens ? row('동의', x.consentAt ? '<span style="color:#17803d">✓ 동의함</span>' : '—') : '') +
+       (x.sens ? '<div class="dq-note">🔒 민감 서류 · 열 때마다 관리자 기록에 남습니다. 확인 완료 뒤 보관 기간이 지나면 파일이 지워집니다.</div>' : '') +
+@@ -24716,9 +24741,9 @@
+   }
+   $('#dqVM').addEventListener('click', (e) => {
+     const x = DQ.cur; if (!x) return;
+-    if (e.target.id === 'dqVM' || e.target.closest('#dqVX')) { $('#dqVM').classList.add('hidden'); if (DQ.url) { URL.revokeObjectURL(DQ.url); DQ.url = ''; } DQ.cur = null; return; }
+-    if (e.target.closest('#dqVPrev')) { DQ.idx = (DQ.idx - 1 + (DQ.n || 1)) % (DQ.n || 1); return dqViewFile(); }
+-    if (e.target.closest('#dqVNext')) { DQ.idx = (DQ.idx + 1) % (DQ.n || 1); return dqViewFile(); }
++    if (e.target.id === 'dqVM' || e.target.closest('#dqVX')) { $('#dqVM').classList.add('hidden'); if (DQ.url) { URL.revokeObjectURL(DQ.url); DQ.url = ''; } (DQ.urls || []).forEach((u) => { try { URL.revokeObjectURL(u); } catch (e2) { /* 무시 */ } }); DQ.urls = []; DQ.pairWant = ''; DQ.cur = null; return; }
++    if (e.target.closest('#dqVPrev')) { DQ.idx = (DQ.idx - 1 + (DQ.n || 1)) % (DQ.n || 1); if (x.fbp && DQ.idx === 1) DQ.idx = 0; return dqViewFile(); } // (S846) 프레시백 소명: 1 · 2장은 한 화면
++    if (e.target.closest('#dqVNext')) { DQ.idx = x.fbp && DQ.idx < 2 ? ((DQ.n || 1) > 2 ? 2 : 0) : (DQ.idx + 1) % (DQ.n || 1); return dqViewFile(); }
+     if (e.target.closest('#dqVDl') && DQ.url) { const l = document.createElement('a'); l.href = DQ.url; l.download = DQ.name || 'file'; document.body.appendChild(l); l.click(); l.remove(); return; }
+     if (e.target.closest('#dqVSv')) { // (S809-2) 인정한 소명 → 칸이 채워진 쿠팡 서베이 (새 창은 누른 즉시 열어 둠 · 팝업 막힘 방지)
+       const sl = (($('#dqVSvL') || {}).value || '').replace(/\s+/g, ' ').trim(); if (!sl) { toast('서베이 「소명 내용」에 넣을 한 줄을 적어 주세요.'); const el = $('#dqVSvL'); if (el) el.focus(); return; } // (S840) 핵심 문구 한 줄만

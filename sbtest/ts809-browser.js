@@ -101,6 +101,8 @@ const asAdm = (body) => evq('var oa = requireAdmin_; requireAdmin_ = function ()
   await p.waitForTimeout(2500);
   const side = await p.evaluate(() => document.body.innerText);
   ok(/쿠팡 미회수 사진/.test(side) && /인정/.test(side) && /불인정/.test(side), '17 자료 제출 보기 창: 쿠팡 사진 · 인정/불인정');
+  const pair = await p.evaluate(() => { const L = Array.from(document.querySelectorAll('#dqVImg .dq-pf')); return [L.length, L.filter((f) => { const im = f.querySelector('img'); return im && im.naturalWidth > 0; }).length, L.map((f) => f.querySelector('figcaption').textContent).join('|'), document.getElementById('dqVNext').classList.contains('hidden')]; });
+  ok(pair[0] === 2 && pair[1] === 2 && pair[2] === '미회수 사진|배송완료 사진' && pair[3] === true, '17-2 (S846) 소명 보기: 미회수 · 배송완료 사진 2장이 나란히 ' + JSON.stringify(pair));
   if (shots) await p.screenshot({ path: shots + '/S809_8_관리자_소명보기.png' });
   // (S809-2) 인정 → 쿠팡 서베이 열기 (칸 미리 채움) · 서베이 냄 표시
   await evq('var P = PropertiesService.getScriptProperties(); P.setProperty("FBP_FORM", JSON.stringify({ link: "https://forms.gle/rwur9XQ5ecep16Wt8", url: "https://docs.google.com/forms/d/e/1FAIpQLSdXIS84stD8yEKt9ZpklKZndaz0G-jAsDljFIaHzNSYtwUw6w/viewform", title: "[CLS] 프레시백 인센티브 소명 접수(12월)", due: "2026-12-31", map: { co: "160551998", tel: "623961048", wave: "1535116500", date: "78170444", camp: "1538485245", route: "1739537601", note: "782545880", ok: "1292713886", okv: "확인" }, waves: ["WAVE 1", "WAVE 2"], readAt: nowText_() })); P.setProperty("FBP_TEL", "010-0000-0000"); JSON.stringify(1);');
