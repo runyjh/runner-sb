@@ -1,0 +1,36 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 8cbe55f..77fc409 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13118,6 +13118,13 @@
+     if (HQ.q) { const q = HQ.q.toLowerCase(); if ((m.title + ' ' + m.snip + ' ' + m.sender).toLowerCase().indexOf(q) < 0) return false; }
+     return true;
+   }
++  /** (S869) 본사 메일의 Gmail 원본은 크롬으로 엶 — 안드로이드(러너 관리자 앱 · 삼성인터넷 등)는 크롬을 직접 부름(크롬이 없으면 폰의 기본 브라우저) ·
++   *  PC 는 웹 화면이 브라우저를 고를 수 없어 이 화면을 연 브라우저의 새 탭 (크롬이면 「크롬으로 열기」 · 엣지 등이면 예전 이름 그대로) */
++  function hqGm() {
++    const ua = navigator.userAgent || '', and = /Android/i.test(ua), chrome = /Chrome\//.test(ua) && !/Edg\/|OPR\/|Whale\/|SamsungBrowser\//.test(ua);
++    return { and: and, t: and || chrome ? '크롬으로 열기' : 'Gmail 원본 열기',
++      href: (u) => (and ? 'intent://' + String(u).replace(/^https:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end' : u) };
++  }
+   function hqRender() {
+     const D = HQ.d; if (!D) return;
+     const L = D.rows, soon = D.soon;
+@@ -13127,7 +13134,7 @@
+     $('#hqBar').innerHTML = '📬 쿠팡LS 메일 자동 수집 ' + (!D.hasKey ? '<b class="bad">설정 전</b>' : !D.on ? '<b class="bad">꺼짐</b>' : ok ? '<b class="ok">● 정상</b>' : '<b class="bad">● 멈춤?</b>') +
+       (D.hasKey ? ' · 수집기 마지막 확인 <b class="' + (ok ? 'ok' : 'bad') + '">' + (g == null ? '아직 없음' : ago(g)) + '</b>' : '') +
+       (D.last ? ' · 마지막으로 들어온 메일 ' + esc(ago(gap(D.last))) : '') +
+-      '<span class="sp"></span>' + (!D.last ? '<span>메일이 아직 안 들어왔다면 수집기 코드를 새로 붙여 넣어 주세요 </span><button class="btn sm ghost" id="hqSetup">수집기 설정 열기</button>' : '<span>첨부는 <b>Gmail 원본 열기</b>로 받아요</span>');
++      '<span class="sp"></span>' + (!D.last ? '<span>메일이 아직 안 들어왔다면 수집기 코드를 새로 붙여 넣어 주세요 </span><button class="btn sm ghost" id="hqSetup">수집기 설정 열기</button>' : '<span>첨부는 <b>' + hqGm().t + '</b>로 받아요</span>');
+     const cnt = { all: L.length, todo: 0, w: 0, o: 0, c: 0, m: 0, mine: 0, due: 0 };
+     L.forEach((m) => { if (m.status !== '처리 끝') cnt.todo++; cnt[m.grp]++; if (m.mine) cnt.mine++; if (m.due && m.status !== '처리 끝' && hqDays(m.due) != null && hqDays(m.due) <= soon) cnt.due++; });
+     const T = [['all', '전체'], ['todo', '처리 전', 1], ['w', HQ_G.w[1]], ['o', HQ_G.o[1]], ['c', HQ_G.c[1]], ['m', HQ_G.m[1]], ['mine', '우리 전용'], ['due', '기한 임박', 1]];
+@@ -13166,7 +13173,7 @@
+     $('#hqBody').textContent = m._loading ? '불러오는 중…' : m._err ? '본문을 불러오지 못했습니다. 창을 닫고 다시 열어 주세요.' : (m.body || '(본문 글자가 없습니다 · Gmail 원본을 열어 주세요)');
+     $('#hqToNt').disabled = !!(m._loading || m._err);
+     $('#hqAtt').innerHTML = (m.files.length ? '<span class="sub">첨부</span>' + m.files.map((f) => '<span class="f">📎 ' + esc(f) + '</span>').join('') : '<span class="sub">첨부 없음</span>') + '<span style="flex:1"></span>' +
+-      (/^https:\/\/mail\.google\.com\//.test(m.link || '') ? '<a class="btn ghost sm" href="' + esc(m.link) + '" target="_blank" rel="noopener noreferrer">Gmail 원본 열기 ↗</a>' : '');
++      (/^https:\/\/mail\.google\.com\//.test(m.link || '') ? '<a class="btn ghost sm" href="' + esc(hqGm().href(m.link)) + '"' + (hqGm().and ? '' : ' target="_blank"') + ' rel="noopener noreferrer">' + hqGm().t + ' ↗</a>' : '');
+     $('#hqDone').classList.toggle('hidden', m.status === '처리 끝');
+     const nt = m.grp === 'w';
+     $('#hqToNt').classList.toggle('hidden', !nt);
