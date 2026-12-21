@@ -92,6 +92,34 @@ const STUB = () => {
   await p.evaluate(() => window.__on('Marker').filter((m) => /rp-dot/.test(m.o.icon.content))[3].__l.click());
   ok(await p.evaluate(() => GD.cur.lines[0].pts.length === 3 && GD.cur.lines.length === 2), '16 [지우기]를 켜고 선의 점을 누르면 그 점만 지워짐');
   await p.click('#gdTools [data-tool="erase"]');
+  // (S837) 선의 끝점 잇기
+  const jn = await p.evaluate(([a, c]) => {
+    const snap = JSON.stringify({ lines: GD.cur.lines, pins: GD.cur.pins }), R = {};
+    GD.cur.lines = [{ pts: [{ lat: a, lng: c }, { lat: a, lng: c + 0.001 }], w: 8, c: '#0b7a45' }, { pts: [{ lat: a + 0.002, lng: c + 0.001 }, { lat: a + 0.002, lng: c + 0.002 }], w: 4, c: '#1b64da' }];
+    GD.sel = -1; GD.lsel = 0; if (GD.tool !== 'line') document.querySelector('#gdTools [data-tool="line"]').click();   // 선 1 을 고른 채 이어 그리기
+    window.__click(a + 0.001, c + 0.001); window.__click(a + 0.00203, c + 0.00101);                                    // 선 2 의 첫 점에서 3m 쯤 떨어진 곳을 누름
+    R.merged = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 5 && GD.cur.lines[0].pts[3].lat === a + 0.002 && GD.cur.lines[0].pts[4].lng === c + 0.002 && GD.cur.lines[0].w === 8 && GD.drawing === -1;
+    R.hint = document.querySelector('#rzHint').textContent;
+    window.__click(a + 0.004, c + 0.004); R.far = GD.cur.lines[0].pts.length === 6;                                     // 멀리 누르면 그냥 점이 붙음
+    window.__click(a + 0.00002, c - 0.00002); R.loop = GD.cur.lines[0].pts.length === 7 && GD.cur.lines[0].pts[6].lat === a && GD.cur.lines[0].pts[6].lng === c && GD.drawing === -1; // 제 선의 첫 점 근처 → 닫힌 선
+    document.querySelector('#gdTools [data-tool="line"]').click();
+    // 끝점을 끌어 다른 선의 끝점에 놓기 (선 2 의 끝 → 선 1 의 첫 점 · 방향이 반대여도 이어짐)
+    GD.cur.lines = [{ pts: [{ lat: a, lng: c }, { lat: a, lng: c + 0.001 }], w: 8, c: '#0b7a45' }, { pts: [{ lat: a + 0.002, lng: c }, { lat: a + 0.001, lng: c }], w: 4, c: '#1b64da' }];
+    GD.lsel = 1; GD.cur.pins = []; GD.sel = -1; document.querySelector('#gdUndo'); window.GD.drawing = -1;
+    const repaint = () => { document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); }; repaint();
+    const paintNow = () => window.__on('Marker').filter((m) => /rp-dot/.test(m.o.icon.content));
+    return { R, snap };
+  }, A);
+  await p.evaluate(() => { document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); }); // 다시 그림
+  const jn2 = await p.evaluate(([a, c]) => {
+    const d = window.__on('Marker').filter((m) => /rp-dot/.test(m.o.icon.content)); const end = d[d.length - 1];
+    end.o.position = new naver.maps.LatLng(a + 0.00003, c + 0.00002); end.__l.dragend();
+    const L = GD.cur.lines; return { n: L.length, pts: L[0] ? L[0].pts.map((q) => [Math.round((q.lat - a) * 1e5), Math.round((q.lng - c) * 1e5)].join(':')).join(' ') : '', w: L[0] && L[0].w, hint: document.querySelector('#rzHint').textContent };
+  }, A);
+  ok(jn.R.merged && /두 선을 이었/.test(jn.R.hint), '16-1 그리던 선의 끝을 다른 선의 끝점 가까이에 찍으면 딱 붙어 한 선이 됨 (두께 · 색은 그리던 선 것)');
+  ok(jn.R.far && jn.R.loop, '16-2 먼 곳은 그냥 점 · 제 선의 첫 점 가까이에 찍으면 처음과 끝이 이어짐');
+  ok(jn2.n === 1 && jn2.pts === '200:0 0:0 0:100' && jn2.w === 4 && /두 선을 이었/.test(jn2.hint), '16-3 끝점을 끌어 다른 선의 끝점에 놓아도 이어짐 (방향이 달라도 · ' + jn2.pts + ')');
+  await p.evaluate((snap) => { const o = JSON.parse(snap); GD.cur.lines = o.lines; GD.cur.pins = o.pins; GD.lsel = -1; GD.sel = -1; document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); }, jn.snap);
   // 핀 목록: ▲ · 끌어서 옮기기
   await p.evaluate(() => document.querySelector('#gdPins [data-up="2"]').click());
   ok(await p.evaluate(() => [...document.querySelectorAll('#gdPins .rp-n')].map((x) => x.textContent).join()) === '1,P,2', '17 ▲ 로 순서 바꾸기 (번호는 다시 매김)');
