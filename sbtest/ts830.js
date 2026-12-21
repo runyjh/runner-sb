@@ -68,3 +68,7 @@ ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpLi
   ok(/maps\.js\?ncpKeyId=' \+ encodeURIComponent\(id\) \+ '&submodules=gl'/.test(adm) && /catch \(e\) \{ \$\('#rpMap'\)\.innerHTML = ''; RPL\.map = new nm\.Map\(\$\('#rpMap'\), o\); RPL\.gl = false; \}/.test(adm), '22 (S835) 관리자 지도: gl 묶음을 같이 불러옴 · gl 이 안 되는 기기는 기본 지도로'); }
 { const app = fs.readFileSync(path.join(W, 'src/Index.html'), 'utf8');
   ok(/encodeURIComponent\(GDV\.mapId\) \+ '&submodules=gl'/.test(app) && /catch \(e\) \{ box\.innerHTML = ''; GDV\.map = new nm\.Map\(box, o\); GDV\.gl = false; \}/.test(app), '23 (S836) 기사앱 지도: gl 묶음을 같이 불러옴 · gl 이 안 되는 폰은 기본 지도로'); }
+// (S838) 선 모양: 곡선 · 화살표 · 점선 · 진하기
+{ P.GD_LIST = '[]';
+  const r = call('adm_gdSave', 'adm', { name: '모양', lines: [[[37.48, 127.045], [37.481, 127.05]], [[37.47, 127.04], [37.471, 127.041]]], lstyle: [{ w: 8, c: '#0b7a45', sm: 1, ar: 2, ds: 1, op: 0.4 }, { w: 8, c: '#0b7a45', sm: 'x', ar: 9, ds: 0, op: 7 }], pins: [] }), a = r.list[0].lstyle;
+  ok(r.ok && a[0].sm === 1 && a[0].ar === 2 && a[0].ds === 1 && a[0].op === 0.4 && a[1].sm === 0 && a[1].ar === 0 && a[1].ds === 0 && a[1].op === 0.85, '24 선 모양 저장: 곡선 · 화살표(끝 / 양쪽) · 점선 · 진하기 (이상한 값은 기본으로)'); }

@@ -6,8 +6,8 @@ const evq = async (src) => { let d = await (await fetch('http://127.0.0.1:8765/_
 const STUB = () => {
   const all = []; window.__nv = all;
   class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
-  class Ov { constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
-  class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
+  class Ov { setPath(x) { this.o.path = x; } constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
+  class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
   window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { extend() {} }, Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Marker: class Marker extends Ov {},
     Event: { addListener(obj, name, fn) { const L = (obj.__ls = obj.__ls || {}); (L[name] = L[name] || []).push(fn); (obj.__l = obj.__l || {})[name] = (e) => L[name].forEach((f) => f(e)); } } } };
   window.__click = (lat, lng) => window.__map.__l.click({ coord: new LL(lat, lng) });
@@ -120,6 +120,56 @@ const STUB = () => {
   ok(jn.R.far && jn.R.loop, '16-2 먼 곳은 그냥 점 · 제 선의 첫 점 가까이에 찍으면 처음과 끝이 이어짐');
   ok(jn2.n === 1 && jn2.pts === '200:0 0:0 0:100' && jn2.w === 4 && /두 선을 이었/.test(jn2.hint), '16-3 끝점을 끌어 다른 선의 끝점에 놓아도 이어짐 (방향이 달라도 · ' + jn2.pts + ')');
   await p.evaluate((snap) => { const o = JSON.parse(snap); GD.cur.lines = o.lines; GD.cur.pins = o.pins; GD.lsel = -1; GD.sel = -1; document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); }, jn.snap);
+  // (S838) 일러스트레이터 펜 도구에서 가져온 것
+  const pen = await p.evaluate(([a, c]) => {
+    const snap = JSON.stringify({ lines: GD.cur.lines, pins: GD.cur.pins }), R = {}, T = (t) => document.querySelector('#gdTools [data-tool="' + t + '"]').click(), LLc = (x, y) => ({ coord: new naver.maps.LatLng(x, y) });
+    const solid = () => window.__on('Polyline').filter((x) => x.o.clickable !== false);
+    GD.cur.lines = []; GD.cur.pins = []; GD.sel = -1; GD.lsel = -1; if (GD.tool) T(GD.tool);
+    // 미리보기 선 · 더블클릭 / Esc / Enter 로 끝내기
+    T('line'); R.noZoom = window.__map.opt && window.__map.opt.disableDoubleClickZoom === true;
+    window.__click(a, c); window.__map.__l.mousemove(LLc(a + 0.0004, c + 0.0004));
+    const pv = window.__on('Polyline').filter((x) => x.o.clickable === false);
+    R.preview = pv.length === 1 && pv[0].o.strokeStyle === 'shortdash' && pv[0].o.path.length === 2 && Math.abs(pv[0].o.path[1].lat() - (a + 0.0004)) < 1e-9;
+    window.__click(a, c + 0.001); window.__click(a + 0.001, c + 0.001); window.__click(a + 0.001, c + 0.001); window.__map.__l.dblclick(LLc(a + 0.001, c + 0.001));
+    R.dbl = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 3 && GD.drawing === -1 && GD.tool === 'line' && window.__on('Polyline').filter((x) => x.o.clickable === false).length === 0;
+    window.__click(a + 0.003, c); window.__click(a + 0.003, c + 0.001);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    R.esc = GD.cur.lines.length === 2 && GD.cur.lines[1].pts.length === 2 && GD.drawing === -1;
+    window.__click(a + 0.005, c); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    R.enterOne = GD.cur.lines.length === 2; // 점 하나만 찍고 끝내면 선이 안 남음
+    T('line'); R.zoomBack = window.__map.opt.disableDoubleClickZoom === false;
+    // 선 중간에 점 추가: 고른 선 위를 누름
+    solid()[0].__l.click(LLc(a, c + 0.0005)); R.sel = GD.lsel === 0 && GD.cur.lines[0].pts.length === 3;
+    solid()[0].__l.click(LLc(a + 0.00001, c + 0.0005));
+    R.add = GD.cur.lines[0].pts.length === 4 && Math.abs(GD.cur.lines[0].pts[1].lng - (c + 0.0005)) < 1e-9 && window.__on('Marker').filter((m) => /rp-dot/.test(m.o.icon.content)).length === 4;
+    // 모양: 곡선 · 점선 · 화살표 · 진하기
+    document.querySelector('#gdLS [data-sm="1"]').click(); document.querySelector('#gdLD [data-ds="1"]').click(); document.querySelector('#gdLA [data-ar="2"]').click();
+    const o = document.querySelector('#gdLO'); o.value = 40; o.dispatchEvent(new Event('input', { bubbles: true })); o.dispatchEvent(new Event('change', { bubbles: true }));
+    const po = solid()[0].o, L = GD.cur.lines[0];
+    R.style = L.sm === 1 && L.ds === 1 && L.ar === 2 && L.op === 0.4 && po.strokeStyle === 'shortdash' && po.strokeOpacity === 0.4 && po.endIcon === 2 && po.startIcon === 2 && po.path.length === 3 * 8 + 1 && document.querySelector('#gdLS [data-sm="1"]').classList.contains('on') && document.querySelector('#gdLOv').textContent === '40%';
+    // 곡선은 찍은 점을 모두 지남
+    R.through = L.pts.every((q) => po.path.some((z) => Math.abs(z.lat() - q.lat) < 1e-9 && Math.abs(z.lng() - q.lng) < 1e-9));
+    document.querySelector('#gdLS [data-sm="0"]').click(); R.straight = solid()[0].o.path.length === 4;
+    // 자르기: 선 위를 누르면 그 자리에서 둘로 · 가운데 점을 눌러도 · 끝점은 안 됨
+    T('cut'); solid()[1].__l.click(LLc(a + 0.003, c + 0.0005));
+    R.cut = GD.cur.lines.length === 3 && GD.cur.lines[1].pts.length === 2 && GD.cur.lines[2].pts.length === 2 && Math.abs(GD.cur.lines[1].pts[1].lng - (c + 0.0005)) < 1e-9 && GD.cur.lines[2].pts[0].lng === GD.cur.lines[1].pts[1].lng;
+    T('cut'); solid()[0].__l.click(); T('cut');
+    const dots = () => window.__on('Marker').filter((m) => /rp-dot/.test(m.o.icon.content));
+    dots()[0].__l.click(); R.cutEnd = GD.cur.lines.length === 3 && /끝점에서는/.test(document.querySelector('#rzHint').textContent);
+    dots()[2].__l.click(); R.cutMid = GD.cur.lines.length === 4 && GD.cur.lines[0].pts.length === 3 && GD.cur.lines[1].pts.length === 2 && GD.cur.lines[1].ds === 1;
+    T('cut');
+    // 핀 도구로 선 위를 눌러도 핀이 놓임
+    T('park'); solid()[0].__l.click(LLc(a, c + 0.0002)); R.pinOnLine = GD.cur.pins.length === 1 && GD.cur.pins[0].k === 'park'; T('park');
+    return { R, snap };
+  }, A);
+  const R = pen.R;
+  ok(R.preview && R.noZoom && R.zoomBack, '16-4 선을 그리는 동안 마지막 점에서 마우스까지 미리보기 점선 (그리는 중에는 더블클릭 확대를 끔)');
+  ok(R.dbl && R.esc && R.enterOne, '16-5 더블클릭 · Esc · Enter 로 선 그리기를 끝냄 (도구는 그대로 → 바로 새 선 · 점 하나짜리는 안 남음)');
+  ok(R.sel && R.add, '16-6 고른 선 위를 누르면 그 자리에 점이 생김 (선 중간에 점 추가)');
+  ok(R.style && R.through && R.straight, '16-7 선 모양: 곡선(찍은 점을 모두 지남) · 점선 · 화살표 양쪽 · 진하기 40% · 꺾은선으로 되돌리기');
+  ok(R.cut && R.cutEnd && R.cutMid, '16-8 자르기: 선 위나 가운데 점을 누르면 둘로 (모양 그대로) · 끝점에서는 안내만');
+  ok(R.pinOnLine, '16-9 핀 도구로 선 위를 눌러도 핀이 놓임');
+  await p.evaluate((snap) => { const o = JSON.parse(snap); GD.cur.lines = o.lines; GD.cur.pins = o.pins; GD.lsel = -1; GD.sel = -1; document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#gdTools [data-tool="erase"]').click(); document.querySelector('#gdTools [data-tool="erase"]').click(); }, pen.snap);
   // 핀 목록: ▲ · 끌어서 옮기기
   await p.evaluate(() => document.querySelector('#gdPins [data-up="2"]').click());
   ok(await p.evaluate(() => [...document.querySelectorAll('#gdPins .rp-n')].map((x) => x.textContent).join()) === '1,P,2', '17 ▲ 로 순서 바꾸기 (번호는 다시 매김)');

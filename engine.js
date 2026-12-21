@@ -15852,7 +15852,8 @@ function gdClean_(g) {
     if (!Array.isArray(l) || l.length < 2) return;
     if (l.length > GD_PT_MAX) fail_('선 하나는 점 ' + GD_PT_MAX + '개까지입니다.');
     const x = st[i] || {}, w = Math.round(Number(x.w)), c = str_(x.c).toLowerCase();
-    lines.push(l.map(rtLL_)); lstyle.push({ w: w >= 2 && w <= 14 ? w : 6, c: GD_COL.test(c) ? c : '#1b64da' });
+    const op = Math.round(Number(x.op) * 100) / 100, ar = Math.round(Number(x.ar));
+    lines.push(l.map(rtLL_)); lstyle.push({ w: w >= 2 && w <= 14 ? w : 6, c: GD_COL.test(c) ? c : '#1b64da', sm: x.sm === true || x.sm === 1 ? 1 : 0, ar: ar === 1 || ar === 2 ? ar : 0, ds: x.ds === true || x.ds === 1 ? 1 : 0, op: op >= 0.2 && op <= 1 ? op : 0.85 }); // (S838) sm 곡선 · ar 화살표(1 끝 · 2 양쪽) · ds 점선 · op 투명도
   });
   if (lines.length > GD_LINE_MAX) fail_('선은 ' + GD_LINE_MAX + '개까지 그릴 수 있습니다.');
   const pins = Array.isArray(g.pins) ? g.pins : [];

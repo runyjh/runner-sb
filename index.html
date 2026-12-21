@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-9b043a1f","vat":1797815355653,"upd":"S837 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-3467662a","vat":1797820246746,"upd":"S838 수파베이스"};</script>
 <script src="app.js?v=2028d68d"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3656,6 +3656,16 @@
   const GDV = { list: null, busy: false, gi: 0, pi: 0, map: null, objs: [], mapId: '', mapTry: false };
   const GDV_KIND = { num: ['번호', '#1b64da'], park: ['주차', '#0b7a45'], warn: ['주의', '#d93025'], memo: ['메모', '#b25400'] };
   const gdvLabel = (pins, i) => { const p = pins[i]; return p.k === 'num' ? (p.n || String(pins.slice(0, i + 1).filter((x) => x.k === 'num').length)) : p.k === 'park' ? 'P' : p.k === 'warn' ? '!' : 'M'; };
+  // 곡선: 찍은 점들을 지나는 부드러운 선 (관리자 화면의 gdSmooth 와 같은 계산)
+  function gdvSmooth(P) {
+    const n = P.length; if (n < 3) return P;
+    const closed = Math.abs(P[0].lat - P[n - 1].lat) < 1e-9 && Math.abs(P[0].lng - P[n - 1].lng) < 1e-9, at = (i) => closed ? P[((i % (n - 1)) + (n - 1)) % (n - 1)] : P[Math.max(0, Math.min(n - 1, i))], out = [];
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+      for (let t = 0; t < 8; t++) { const u = t / 8, u2 = u * u, u3 = u2 * u, f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (3 * b - a - 3 * c + d) * u3); out.push({ lat: f(p0.lat, p1.lat, p2.lat, p3.lat), lng: f(p0.lng, p1.lng, p2.lng, p3.lng) }); }
+    }
+    out.push(P[n - 1]); return out;
+  }
   function gdvPeek(force) {
     const token = store.get(TOKEN); if (!token || GDV.busy || (GDV.list && !force)) return Promise.resolve();
     GDV.busy = true;
@@ -3685,7 +3695,14 @@
       try { GDV.map = new nm.Map(box, Object.assign({ gl: true }, o)); GDV.gl = true; } catch (e) { box.innerHTML = ''; GDV.map = new nm.Map(box, o); GDV.gl = false; }
     }
     GDV.objs.forEach((o) => o.setMap(null)); GDV.objs = [];
-    g.lines.forEach((l, i) => { const st = (g.lstyle || [])[i] || {}; GDV.objs.push(new nm.Polyline({ map: GDV.map, path: l.map(LL), strokeColor: st.c || '#1b64da', strokeWeight: st.w || 6, strokeOpacity: 0.85, strokeLineJoin: 'round', strokeLineCap: 'round' })); }); // (S835) 선마다 두께 · 색
+    // (S835 · S838) 선마다 두께 · 색 · 곡선 · 점선 · 화살표 · 진하기 (관리자가 정한 대로)
+    const AR = (nm.PointingIcon && nm.PointingIcon.BLOCK_ARROW) || 2;
+    g.lines.forEach((l, i) => {
+      const st = (g.lstyle || [])[i] || {}, w = st.w || 6, pts = l.map((q) => ({ lat: q[0], lng: q[1] }));
+      const o = { map: GDV.map, path: (st.sm ? gdvSmooth(pts) : pts).map(LL), strokeColor: st.c || '#1b64da', strokeWeight: w, strokeOpacity: st.op || 0.85, strokeStyle: st.ds ? 'shortdash' : 'solid', strokeLineJoin: 'round', strokeLineCap: st.ds ? 'butt' : 'round' };
+      if (st.ar >= 1) { o.endIcon = AR; o.endIconSize = Math.max(14, w * 3); } if (st.ar === 2) { o.startIcon = AR; o.startIconSize = Math.max(14, w * 3); }
+      GDV.objs.push(new nm.Polyline(o));
+    });
     g.pins.forEach((x, i) => {
       const mk = new nm.Marker({ map: GDV.map, position: LL(x), zIndex: i === GDV.pi ? 200 : 100, icon: { content: '<div class="dg-pin' + (i === GDV.pi ? ' on' : '') + '" style="background:' + GDV_KIND[x.k][1] + '">' + escH(gdvLabel(g.pins, i)) + '</div>', anchor: new nm.Point(0, 0) } });
       nm.Event.addListener(mk, 'click', () => gdvPick(i, false, true));
