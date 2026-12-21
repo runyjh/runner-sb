@@ -8,7 +8,7 @@ const STUB = () => {
   class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
   class Ov { setPath(x) { this.o.path = x; } constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
   class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
-  window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { extend() {} }, Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Marker: class Marker extends Ov {},
+  window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { extend() {} }, Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Circle: class Circle extends Ov {}, Marker: class Marker extends Ov {},
     Event: { addListener(obj, name, fn) { const L = (obj.__ls = obj.__ls || {}); (L[name] = L[name] || []).push(fn); (obj.__l = obj.__l || {})[name] = (e) => L[name].forEach((f) => f(e)); } } } };
   window.__click = (lat, lng) => { if (window.GD) GD.ovT = 0; window.__map.__l.click({ coord: new LL(lat, lng) }); }; // 사람이 따로 누르는 톡은 0.4초 넘게 떨어져 있음 (S856 겹침 막기는 16-18 에서 따로 봄)
   window.__on = (kind) => all.filter((o) => o.on && o.kind === kind);
@@ -96,10 +96,11 @@ const STUB = () => {
   const jn = await p.evaluate(([a, c]) => {
     const snap = JSON.stringify({ lines: GD.cur.lines, pins: GD.cur.pins }), R = {};
     GD.cur.lines = [{ pts: [{ lat: a, lng: c }, { lat: a, lng: c + 0.001 }], w: 8, c: '#0b7a45' }, { pts: [{ lat: a + 0.002, lng: c + 0.001 }, { lat: a + 0.002, lng: c + 0.002 }], w: 4, c: '#1b64da' }];
-    GD.ovT = 0; GD.sel = -1; GD.lsel = 0; if (GD.tool !== 'line') document.querySelector('#gdTools [data-tool="line"]').click();   // 선 1 을 고른 채 이어 그리기
+    GD.ovT = 0; GD.sel = -1; GD.lsel = 0; if (GD.tool !== 'line') document.querySelector('#gdTools [data-tool="line"]').click(); window.__on('Marker').filter((m) => m.o.map && m.o.title === '선 1 점 2 — 눌러서 이어 그리기')[0].__l.tap(); GD.ovT = 0;   // 선 1 의 끝점을 눌러 이어 그리기 (S859)
     window.__click(a + 0.001, c + 0.001); window.__click(a + 0.00203, c + 0.00101);                                    // 선 2 의 첫 점에서 3m 쯤 떨어진 곳을 누름
     R.merged = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 5 && GD.cur.lines[0].pts[3].lat === a + 0.002 && GD.cur.lines[0].pts[4].lng === c + 0.002 && GD.cur.lines[0].w === 8 && GD.drawing === -1;
     R.hint = document.querySelector('#rzHint').textContent;
+    window.__on('Marker').filter((m) => m.o.map && m.o.title === '선 1 점 5 — 눌러서 이어 그리기')[0].__l.tap();   // (S859) 이은 뒤 이어 그리려면 끝점을 누름
     window.__click(a + 0.004, c + 0.004); R.far = GD.cur.lines[0].pts.length === 6;                                     // 멀리 누르면 그냥 점이 붙음
     window.__click(a + 0.00002, c - 0.00002); R.loop = GD.cur.lines[0].pts.length === 7 && GD.cur.lines[0].pts[6].lat === a && GD.cur.lines[0].pts[6].lng === c && GD.drawing === -1; // 제 선의 첫 점 근처 → 닫힌 선
     document.querySelector('#gdTools [data-tool="line"]').click();
@@ -222,16 +223,36 @@ const STUB = () => {
     GD.cur.lines = []; GD.cur.pins = []; GD.lsel = -1; GD.sel = -1; if (GD.tool) T(GD.tool); T('line');
     M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.001)); document.querySelector('#gdFin').click();
     const pl0 = window.__on('Polyline').filter((x) => x.o.clickable !== false).slice(-1)[0];
-    pl0.__l.tap(LLc(a, c + 0.0009)); M.tap(LLc(a, c + 0.0009)); M.tap(LLc(a + 0.001, c + 0.0009));
-    R.next = GD.cur.lines.length === 2 && GD.cur.lines[0].pts.length === 2 && GD.cur.lines[1].pts.length === 2 && GD.drawing === 1;
+    pl0.__l.tap(LLc(a, c + 0.0009)); M.tap(LLc(a, c + 0.0009));   // (S859) 선 도구로 옛 선을 누르면 그 선이 골라짐 (고치기) · 점은 안 찍힘
+    R.selOld = GD.lsel === 0 && GD.drawing === -1 && GD.cur.lines.length === 1 && !document.querySelector('#gdLn').classList.contains('hidden');
+    GD.ovT = 0; M.tap(LLc(a + 0.0005, c + 0.0009)); M.tap(LLc(a + 0.001, c + 0.0009));             // 빈 곳을 누르면 옛 선에 붙지 않고 새 선
+    R.next = R.selOld && GD.cur.lines.length === 2 && GD.cur.lines[0].pts.length === 2 && GD.cur.lines[1].pts.length === 2 && GD.drawing === 1;
     document.querySelector('#gdFin').click();
     T('park'); M.tap(LLc(a + 0.002, c)); T('park'); T('line');
     const pk = window.__on('Marker').filter((m) => /gd-pin/.test(m.o.icon.content)).slice(-1)[0];
     pk.__l.tap(); M.tap(LLc(a + 0.002, c)); M.tap(LLc(a + 0.002, c + 0.001));
     R.fromPin = GD.cur.lines.length === 3 && GD.cur.lines[2].pts.length === 2 && GD.sel === -1;
     document.querySelector('#gdFin').click(); T('line');
+    // (S859) 끝점에서 이어 그리기: 선 도구일 때 모든 선의 두 끝에 큰 점 · 누르면 그 끝에서 이어 그림 (첫 점 쪽이면 앞에 붙음)
+    GD.ovT = 0; document.querySelector('#gdFin').click(); if (GD.tool) T(GD.tool);
+    GD.cur.lines = [{ pts: [{ lat: a, lng: c }, { lat: a, lng: c + 0.001 }], w: 6, c: '#1b64da', ar: 1 }]; GD.lsel = -1; GD.sel = -1; T('line');
+    const ends = () => window.__on('Marker').filter((m) => m.o.map && /rp-dot end/.test(m.o.icon.content));
+    R.endDots = ends().length === 2;
+    ends()[1].__l.tap(); GD.ovT = 0; M.tap(LLc(a + 0.0005, c + 0.0015)); M.tap(LLc(a + 0.001, c + 0.0015));
+    const L0 = GD.cur.lines[0];
+    R.contLast = GD.cur.lines.length === 1 && L0.pts.length === 4 && L0.pts[3].lat === a + 0.001 && GD.drawing === 0;
+    document.querySelector('#gdFin').click();
+    ends()[0].__l.tap(); GD.ovT = 0; M.tap(LLc(a - 0.0005, c - 0.0005));
+    R.contFirst = GD.cur.lines.length === 1 && L0 === GD.cur.lines[0] && GD.cur.lines[0].pts.length === 5 && GD.cur.lines[0].pts[0].lat === a - 0.0005 && GD.cur.lines[0].pts[1].lat === a && GD.cur.lines[0].ar === 1;
+    document.querySelector('#gdFin').click(); T('line');
+    // 도구 없이 선을 고르면 끝점이 큰 점 → 누르면 선 도구가 켜지고 이어 그림
+    window.__on('Polyline').filter((x) => x.o.clickable !== false && x.o.map).slice(-1)[0].__l.tap(LLc(a, c + 0.0005)); GD.ovT = 0;
+    R.noToolSel = GD.lsel === 0 && !document.querySelector('#gdLn').classList.contains('hidden') && ends().length === 2;
+    ends()[1].__l.tap(); R.noToolCont = GD.tool === 'line' && GD.drawing === 0;
+    document.querySelector('#gdFin').click(); T('line');
+    GD.cur.lines = [];
     // (S858) 다른 자리를 짧게 연달아 누름: 네이버가 doubletap · dblclick 을 같이 보내도 선이 끊기지 않음
-    GD.cur.lines = []; T('line');
+    GD.cur.lines = []; GD.ovT = 0; T('line');
     M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.0006)); M.doubletap(LLc(a, c + 0.0006)); M.tap(LLc(a + 0.0006, c + 0.0006)); M.doubletap(LLc(a + 0.0006, c + 0.0006)); M.dblclick(LLc(a + 0.0006, c + 0.0006));
     R.quick = GD.cur.lines.length === 1 && GD.cur.lines[0].pts.length === 3 && GD.drawing === 0;
     GD.tapT = 0; M.doubletap(LLc(a + 0.0006, c + 0.0006 + 0.000005)); R.sameEnd = GD.drawing === -1 && GD.cur.lines[0].pts.length === 3;   // 마지막 점 그 자리 두 번 톡 = 끝
@@ -239,7 +260,9 @@ const STUB = () => {
     return Object.assign(R, { snap });
   }, A);
   ok(tp.quick && tp.sameEnd, '16-21 (S858) 다른 자리를 짧게 연달아 눌러도 선이 끊기지 않음 · 마지막 점 그 자리를 두 번 톡해야 끝남');
-  ok(tp.next, '16-19 (S857) 선을 끝낸 뒤 다음 선을 옛 선 위에서 시작해도 새 선이 그려짐 (옛 선에 붙거나 첫 톡이 사라지지 않음)');
+  ok(tp.endDots && tp.contLast && tp.contFirst, '16-22 (S859) 선 도구일 때 선의 두 끝에 큰 점 · 누르면 그 끝에서 이어 그림 (첫 점 쪽은 앞에 붙고 화살표 방향은 그대로)');
+  ok(tp.noToolSel && tp.noToolCont, '16-23 (S859) 선을 고르면 고치기 칸이 열리고, 끝점을 누르면 선 도구가 켜져 이어 그림');
+  ok(tp.next, '16-19 (S857 · S859) 선 도구로 옛 선을 누르면 그 선이 골라져 고칠 수 있고, 빈 곳을 누르면 옛 선에 붙지 않고 새 선');
   ok(tp.fromPin, '16-20 (S857) 선 도구로 핀 위에서 시작해도 새 선이 그려짐 (핀이 골라지지 않음)');
   ok(tp.tapPts && tp.noDup, '16-16 (S856) 휴대폰 톡으로 점이 찍힘 (네이버가 click 대신 tap 을 보냄) · 톡 뒤 따라오는 click 으로 두 번 찍히지 않음');
   ok(tp.dtap && tp.dtz && tp.dtzOff, '16-17 (S856) 휴대폰 두 번 톡(doubletap) = 선 끝내기 · 그리는 동안은 두 번 톡 확대를 끔');
@@ -262,6 +285,41 @@ const STUB = () => {
   await p.evaluate(() => document.querySelector('#gdPins [data-up="2"]').click());
   ok(/저장 \*/.test(await p.textContent('#gdSave')) && await p.evaluate(() => [...document.querySelectorAll('#gdPins .rp-n')].map((x) => x.textContent).join()) === '1,2,P', '19 안 저장한 변경은 「저장 *」');
   await p.evaluate(() => document.querySelector('#gdPins [data-up="2"]').click());
+  // (S868) 도형: 동그라미 · 사각형 · 다각형
+  const sh = await p.evaluate(([a, c]) => {
+    const R = {}, T = (t) => document.querySelector('#gdTools [data-tool="' + t + '"]').click(), M = window.__map.__l, LLc = (x, y) => ({ coord: new naver.maps.LatLng(x, y) }), live = (k) => window.__on(k).filter((x) => x.on && x.o.clickable !== false);
+    GD.ovT = 0; if (GD.tool) T(GD.tool); const n0 = (GD.cur.shapes || []).length;
+    T('circ'); M.tap(LLc(a + 0.003, c)); R.circHalf = GD.cur.shapes.length === n0; M.tap(LLc(a + 0.004, c));
+    const C = GD.cur.shapes[n0]; R.circ = C && C.t === 'circ' && Math.abs(C.r - 111) <= 1 && live('Circle').length === 1 && live('Circle')[0].o.radius === C.r;
+    T('rect'); M.tap(LLc(a + 0.003, c + 0.003)); M.tap(LLc(a + 0.004, c + 0.004));
+    const Q = GD.cur.shapes[n0 + 1]; R.rect = Q && Q.t === 'rect' && Q.pts.length === 2 && live('Polygon').some((x) => x.o.paths[0].length === 4);
+    T('poly'); M.tap(LLc(a + 0.005, c)); M.tap(LLc(a + 0.006, c)); R.finShown = !document.querySelector('#gdFin').hidden && /도형 끝내기/.test(document.querySelector('#gdFin').textContent);
+    M.tap(LLc(a + 0.006, c + 0.001)); M.tap(LLc(a + 0.005, c + 0.000002));
+    const PG = GD.cur.shapes[n0 + 2]; R.poly = PG && PG.t === 'poly' && PG.pts.length === 3 && !GD.sdraw && document.querySelector('#gdFin').hidden;
+    M.tap(LLc(a + 0.007, c)); M.tap(LLc(a + 0.008, c)); document.querySelector('#gdFin').click(); R.polyShort = GD.cur.shapes.length === n0 + 3 && !GD.sdraw;   // 꼭짓점 2개로 끝내면 안 남음
+    T('poly');
+    // 도구 없이 도형을 누르면 골라져 색 · 진하기를 바꿈
+    live('Circle')[0].__l.tap(LLc(a + 0.003, c)); GD.ovT = 0;
+    R.sel = GD.ssel === n0 && !document.querySelector('#gdSh').classList.contains('hidden') && document.querySelector('#gdST').textContent === '동그라미' && window.__on('Marker').filter((m) => m.on && /동그라미 점/.test(m.o.title)).length === 2;
+    document.querySelector('#gdSC [data-c="#d93025"]').click(); const so = document.querySelector('#gdSO'); so.value = 50; so.dispatchEvent(new Event('input')); so.dispatchEvent(new Event('change'));
+    R.style = C.c === '#d93025' && C.op === 0.5 && live('Circle')[0].o.fillColor === '#d93025' && live('Circle')[0].o.fillOpacity === 0.5;
+    // 손잡이를 끌면 크기가 바뀜
+    const eh = window.__on('Marker').filter((m) => m.on && m.o.title === '동그라미 점 2')[0]; eh.o.position = new naver.maps.LatLng(a + 0.003, c + 0.00226); eh.__l.dragend();
+    R.resize = Math.abs(GD.cur.shapes[n0].r - 200) <= 2;
+    // 선 도구로 도형 안을 누르면 선이 그려짐 (도형이 골라지지 않음)
+    // 지우기 · 뒤로
+    T('erase'); live('Polygon')[0].__l.tap(); GD.ovT = 0; R.erase = GD.cur.shapes.length === n0 + 2; T('erase');
+    document.querySelector('#gdUndo').click(); R.undo = GD.cur.shapes.length === n0 + 3;
+    R.cnt = /도형 3개/.test(document.querySelector('#gdCnt').textContent);
+    const nl = GD.cur.lines.length;
+    T('line'); live('Polygon')[0].__l.tap(LLc(a + 0.0035, c + 0.0035)); GD.ovT = 0; M.tap(LLc(a + 0.0036, c + 0.0036)); R.lineIn = GD.drawing === nl && GD.cur.lines[nl].pts.length === 2; document.querySelector('#gdFin').click(); T('line');
+    T('erase'); window.__on('Polyline').filter((x) => x.on && x.o.clickable !== false).slice(-1)[0].__l.tap(); GD.ovT = 0; T('erase'); R.lineGone = GD.cur.lines.length === nl;
+    return R;
+  }, A);
+  ok(sh.circHalf && sh.circ, '30 (S868) 동그라미: 가운데 → 테두리를 누르면 그 거리를 반지름으로 그림');
+  ok(sh.rect && sh.poly && sh.finShown && sh.polyShort, '31 (S868) 사각형(맞은편 두 꼭짓점) · 다각형(첫 점을 다시 누르면 닫힘 · [도형 끝내기] · 꼭짓점 2개면 안 남음)');
+  ok(sh.sel && sh.style && sh.resize, '32 (S868) 도형을 누르면 골라져 색 · 채우기 진하기를 바꾸고 손잡이를 끌면 크기가 바뀜');
+  ok(sh.lineIn && sh.lineGone && sh.erase && sh.undo && sh.cnt, '33 (S868) 선 도구로 도형 안에도 선을 그림 · [지우기] · 뒤로 가기 · 개수 표시 ' + JSON.stringify(sh));
   await p.check('#gdPub'); await p.click('#gdSave'); await p.waitForFunction(() => document.querySelector('#gdSave').textContent === '저장', null, { timeout: 10000 });
   let sv = await evq("JSON.stringify(gdAll_())"); if (typeof sv === 'string') sv = JSON.parse(sv);
   ok(sv.length === 1 && sv[0].name === NAME && sv[0].rk === ro[1][0] && sv[0].pub === true && sv[0].pins.map((x) => x.k).join() === 'num,park,num' && sv[0].pins[2].title === '영동빌라 앞 골목' && /\n/.test(sv[0].pins[2].tip) && sv[0].lines.length === 2 && sv[0].lines[0].length === 3 && sv[0].lstyle[0].w === 11 && sv[0].lstyle[0].c === '#d93025', '20 저장: 서버에 이름 · 노선 · 보이기 · 핀 3개(순서 · 제목 · 팁) · 선 2개(두께 · 색)');
@@ -285,6 +343,8 @@ const STUB = () => {
   await q.evaluate(() => document.getElementById('mGuide').click());
   await q.waitForFunction(() => document.querySelectorAll('#dgList .dg-row').length === 3 && window.__on('Marker').length === 3, null, { timeout: 15000 }).catch(() => {});
   const d1 = await q.evaluate(() => ({ view: document.getElementById('v-guide').classList.contains('on'), rows: [...document.querySelectorAll('#dgList .dg-n')].map((x) => x.textContent).join(), mk: window.__on('Marker').length, pl: window.__on('Polyline').map((x) => x.o.strokeWeight + x.o.strokeColor).join(), map: !document.getElementById('dgMap').classList.contains('hidden') }));
+  const d1s = await q.evaluate(() => ({ c: window.__on('Circle').filter((x) => x.on).length, g: window.__on('Polygon').filter((x) => x.on).length }));
+  ok(d1s.c === 1 && d1s.g === 2, '34 (S868) 기사앱 지도에도 도형(동그라미 1 · 사각형 · 다각형) ' + JSON.stringify(d1s));
   ok(d1.view && d1.rows === '1,P,2' && d1.mk === 3 && d1.pl === '11#d93025,11#d93025' && d1.map, '25 가이드 화면: 지도에 선 2개(관리자가 정한 두께 · 색) · 핀 3개 · 아래 목록 1 · P · 2 ' + JSON.stringify(d1).slice(0, 160));
   const st = await q.evaluate(() => { const t = document.querySelector('#v-guide .dg-top'), cs = getComputedStyle(t); return { pos: cs.position, top: cs.top, inTop: t.contains(document.getElementById('dgMap')) && !t.contains(document.getElementById('dgList')) }; });
   ok(st.pos === 'sticky' && st.top === '0px' && st.inTop, '26 지도는 위에 붙박이 · 아래 핀 목록만 넘어감');

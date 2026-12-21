@@ -15901,7 +15901,7 @@ function frMemo_(date, list) {
  *  - 핀 사진: 공개 저장소(cafeimg 버킷 · cafe/gd…) — 길 · 주차 자리 사진이라 주소를 아는 사람은 볼 수 있음
  *  - 기사앱에는 「기사앱에 보이기」를 켠 가이드만 감
  */
-const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_LINE_MAX = 10, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'];
+const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_LINE_MAX = 10, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'], GD_SH_MAX = 20, GD_SH_PT_MAX = 100;
 const GD_IMG = /^https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/public\/cafeimg\/cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/;
 function gdAll_() { try { const a = JSON.parse(props_()[GD_LIST] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function gdPut_(L) {
@@ -15923,10 +15923,21 @@ function gdClean_(g) {
     lines.push(l.map(rtLL_)); lstyle.push({ w: w >= 2 && w <= 14 ? w : 6, c: GD_COL.test(c) ? c : '#1b64da', sm: x.sm === true || x.sm === 1 ? 1 : 0, ar: ar === 1 || ar === 2 ? ar : 0, ds: x.ds === true || x.ds === 1 ? 1 : 0, op: op >= 0.2 && op <= 1 ? op : 0.85 }); // (S838) sm 곡선 · ar 화살표(1 끝 · 2 양쪽) · ds 점선 · op 투명도
   });
   if (lines.length > GD_LINE_MAX) fail_('선은 ' + GD_LINE_MAX + '개까지 그릴 수 있습니다.');
+  // (S868) 도형: 동그라미(circ · 가운데 점 + 반지름 r m) · 사각형(rect · 맞은편 두 꼭짓점) · 다각형(poly · 꼭짓점 3~100개) · 색 c · 채우기 진하기 op
+  const shapes = [];
+  (Array.isArray(g.shapes) ? g.shapes : []).forEach(function (x) {
+    const t = str_(x && x.t), P = Array.isArray(x && x.pts) ? x.pts : [], c = str_(x && x.c).toLowerCase(), op = Math.round(Number(x && x.op) * 100) / 100;
+    if (['circ', 'rect', 'poly'].indexOf(t) < 0) fail_('도형 종류가 이상합니다.');
+    if (t === 'circ' && P.length !== 1 || t === 'rect' && P.length !== 2 || t === 'poly' && (P.length < 3 || P.length > GD_SH_PT_MAX)) fail_(t === 'poly' ? '다각형은 꼭짓점 3~' + GD_SH_PT_MAX + '개입니다.' : '도형 점이 이상합니다.');
+    const o = { t: t, pts: P.map(rtLL_), c: GD_COL.test(c) ? c : '#1b64da', op: op >= 0.05 && op <= 0.8 ? op : 0.25 };
+    if (t === 'circ') { const r = Math.round(Number(x.r)); if (!(r >= 3 && r <= 3000)) fail_('동그라미 크기는 반지름 3m~3km 입니다.'); o.r = r; }
+    shapes.push(o);
+  });
+  if (shapes.length > GD_SH_MAX) fail_('도형은 ' + GD_SH_MAX + '개까지 그릴 수 있습니다.');
   const pins = Array.isArray(g.pins) ? g.pins : [];
   if (pins.length > GD_PIN_MAX) fail_('핀은 ' + GD_PIN_MAX + '개까지 놓을 수 있습니다.');
   return {
-    name: name, pub: g.pub === true, rk: str_(g.rk).slice(0, 40), lines: lines, lstyle: lstyle,
+    name: name, pub: g.pub === true, rk: str_(g.rk).slice(0, 40), lines: lines, lstyle: lstyle, shapes: shapes,
     pins: pins.map(function (p) {
       const k = str_(p && p.k), ll = rtLL_([p && p.lat, p && p.lng]), img = str_(p && p.img);
       if (GD_KINDS.indexOf(k) < 0) fail_('핀 종류가 이상합니다.');
@@ -15978,7 +15989,7 @@ function adm_gdImgStart(token, f) {
 function api_gdList(token) {
   return run_(function () {
     pmUser_(token);
-    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, lines: g.lines, lstyle: g.lstyle || [], pins: g.pins }; }) };
+    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, lines: g.lines, lstyle: g.lstyle || [], shapes: g.shapes || [], pins: g.pins }; }) };
   });
 }
 

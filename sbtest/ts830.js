@@ -72,3 +72,16 @@ ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpLi
 { P.GD_LIST = '[]';
   const r = call('adm_gdSave', 'adm', { name: '모양', lines: [[[37.48, 127.045], [37.481, 127.05]], [[37.47, 127.04], [37.471, 127.041]]], lstyle: [{ w: 8, c: '#0b7a45', sm: 1, ar: 2, ds: 1, op: 0.4 }, { w: 8, c: '#0b7a45', sm: 'x', ar: 9, ds: 0, op: 7 }], pins: [] }), a = r.list[0].lstyle;
   ok(r.ok && a[0].sm === 1 && a[0].ar === 2 && a[0].ds === 1 && a[0].op === 0.4 && a[1].sm === 0 && a[1].ar === 0 && a[1].ds === 0 && a[1].op === 0.85, '24 선 모양 저장: 곡선 · 화살표(끝 / 양쪽) · 점선 · 진하기 (이상한 값은 기본으로)'); }
+// (S868) 도형: 동그라미 · 사각형 · 다각형 저장 · 기사앱에 감 · 이상한 값은 막음
+{ P.GD_LIST = '[]';
+  const S = [{ t: 'circ', pts: [[37.48, 127.045]], r: 80, c: '#D93025', op: 0.3 }, { t: 'rect', pts: [[37.48, 127.04], [37.481, 127.041]], c: 'red', op: 5 }, { t: 'poly', pts: [[37.48, 127.04], [37.481, 127.041], [37.482, 127.04]] }];
+  const r = call('adm_gdSave', 'adm', { name: '도형', pub: true, lines: [], pins: [], shapes: S }), g = r.list && r.list[0], x = g && g.shapes;
+  ok(r.ok && x.length === 3 && x[0].t === 'circ' && x[0].r === 80 && x[0].c === '#d93025' && x[0].op === 0.3 && x[1].c === '#1b64da' && x[1].op === 0.25 && x[2].pts.length === 3, '26 (S868) 도형 저장: 동그라미(반지름) · 사각형 · 다각형 · 이상한 색 · 진하기는 기본값');
+  const d = call('api_gdList', 'drv'); ok(d.ok && d.list[0].shapes.length === 3 && d.list[0].shapes[0].r === 80, '27 (S868) 기사앱에도 도형이 감');
+  const b1 = call('adm_gdSave', 'adm', { name: 'x', lines: [], pins: [], shapes: [{ t: 'poly', pts: [[37.48, 127.04], [37.481, 127.041]] }] });
+  const b2 = call('adm_gdSave', 'adm', { name: 'x', lines: [], pins: [], shapes: [{ t: 'circ', pts: [[37.48, 127.04]], r: 99999 }] });
+  const b3 = call('adm_gdSave', 'adm', { name: 'x', lines: [], pins: [], shapes: [{ t: 'star', pts: [[37.48, 127.04]] }] });
+  const b4 = call('adm_gdSave', 'adm', { name: 'x', lines: [], pins: [], shapes: Array.from({ length: 21 }, () => ({ t: 'circ', pts: [[37.48, 127.04]], r: 10 })) });
+  ok(!b1.ok && !b2.ok && !b3.ok && !b4.ok, '28 (S868) 꼭짓점 2개 다각형 · 너무 큰 동그라미 · 모르는 도형 · 21개는 저장 안 됨');
+  P.GD_LIST = JSON.stringify([{ id: 'Gold', name: '예전', pub: true, lines: [], pins: [] }]);
+  const o = call('api_gdList', 'drv'); ok(o.ok && Array.isArray(o.list[0].shapes) && o.list[0].shapes.length === 0, '29 (S868) 도형 없던 예전 가이드도 그대로 읽힘'); }
