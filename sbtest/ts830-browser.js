@@ -218,8 +218,22 @@ const STUB = () => {
     T('park'); M.tap(LLc(a + 0.001, c)); T('park');
     const pin = () => window.__on('Marker').filter((m) => /gd-pin/.test(m.o.icon.content))[0];
     pin().__l.tap(); M.tap(LLc(a + 0.001, c)); R.pinSel = GD.sel === 0 && !document.querySelector('#gdEd').classList.contains('hidden');
+    // (S857) 다음 선: 선 하나를 끝낸 뒤 옛 선 위(끝 쪽)에서 새 선을 시작해도 새 선이 그려짐
+    GD.cur.lines = []; GD.cur.pins = []; GD.lsel = -1; GD.sel = -1; if (GD.tool) T(GD.tool); T('line');
+    M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.001)); document.querySelector('#gdFin').click();
+    const pl0 = window.__on('Polyline').filter((x) => x.o.clickable !== false).slice(-1)[0];
+    pl0.__l.tap(LLc(a, c + 0.0009)); M.tap(LLc(a, c + 0.0009)); M.tap(LLc(a + 0.001, c + 0.0009));
+    R.next = GD.cur.lines.length === 2 && GD.cur.lines[0].pts.length === 2 && GD.cur.lines[1].pts.length === 2 && GD.drawing === 1;
+    document.querySelector('#gdFin').click();
+    T('park'); M.tap(LLc(a + 0.002, c)); T('park'); T('line');
+    const pk = window.__on('Marker').filter((m) => /gd-pin/.test(m.o.icon.content)).slice(-1)[0];
+    pk.__l.tap(); M.tap(LLc(a + 0.002, c)); M.tap(LLc(a + 0.002, c + 0.001));
+    R.fromPin = GD.cur.lines.length === 3 && GD.cur.lines[2].pts.length === 2 && GD.sel === -1;
+    document.querySelector('#gdFin').click(); T('line');
     return Object.assign(R, { snap });
   }, A);
+  ok(tp.next, '16-19 (S857) 선을 끝낸 뒤 다음 선을 옛 선 위에서 시작해도 새 선이 그려짐 (옛 선에 붙거나 첫 톡이 사라지지 않음)');
+  ok(tp.fromPin, '16-20 (S857) 선 도구로 핀 위에서 시작해도 새 선이 그려짐 (핀이 골라지지 않음)');
   ok(tp.tapPts && tp.noDup, '16-16 (S856) 휴대폰 톡으로 점이 찍힘 (네이버가 click 대신 tap 을 보냄) · 톡 뒤 따라오는 click 으로 두 번 찍히지 않음');
   ok(tp.dtap && tp.dtz && tp.dtzOff, '16-17 (S856) 휴대폰 두 번 톡(doubletap) = 선 끝내기 · 그리는 동안은 두 번 톡 확대를 끔');
   ok(tp.lineSel && tp.pinSel, '16-18 (S856) 선 · 핀을 톡하면 골라지고, 바로 뒤에 오는 지도 톡에 풀리지 않음');
