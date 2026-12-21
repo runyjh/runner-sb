@@ -90,5 +90,14 @@ m = cmp([row('a', '410AB (D1,D2)', ['출근', '출근'])]);
 t(!JSON.stringify(m.missing[0] || []).includes('410') && /410.*F3/.test(JSON.stringify(m.missing[1] || [])), '23 스케줄 미입차: 410AB (D1,D2) 만 있으면 1/1에만 F3 미입차 ' + JSON.stringify(m.missing));
 m = cmp([row('a', '410AB (D1,D2)', ['출근', '출근']), row('b', '410AB (F3)', ['휴무', '출근'])]);
 t(!JSON.stringify(m.missing).includes('410') && !(m.dups[0] || []).length && !(m.dups[1] || []).length, '24 F3 기사를 1/1부터 넣으면 미입차 · 중복 없음 ' + JSON.stringify([m.missing, m.dups]));
+// (S845-2 검토) 그날 안 도는 회전은 빼고 견줌 · 날짜 글자 꼴
+m = cmp([row('a', '410AB (D1,D2)', ['출근', '출근']), row('b', '410AB (D1,D2,F3)', ['410A (D2,F3)', '휴무'])]);
+t(!(m.dups[0] || []).length, '26 화면: 12/31 「410A (D2,F3)」 는 D2 하나(일부)라 전체 회전 기사와 중복 아님 ' + JSON.stringify(m.dups));
+r = up('410AB (D1,D2)', "data.drivers.push({ id: 'D2', name: '기사나', loginId: 'main02', subIds: [], status: ST.ACTIVE, campId: 'C1', camp: '서초1캠프', baseRoute: '410AB', type: '고정', title: '' }); data.cells.D2 = { '2026-12-31': '410A (D2,F3)' };");
+const b31 = r.rows.filter((x) => x[4] === 'main02' && x[0] === '2026-12-31')[0] || [];
+t(b31[6] === 'D2', '27 업로드: 12/31 「410A (D2,F3)」 는 D2 로만 올라감 (그날 없는 F3 빠짐) ' + JSON.stringify(b31));
+t(HP.rotOnC(c1, '2027. 1. 1').join() === 'D1,D2,F3' && HP.rotOnC(c1, new Date(2027, 0, 1)).join() === 'D1,D2,F3' && HP.rotOnC(c1, '2026. 12. 31').join() === 'D1,D2', '28 화면 rotOnC: Date · 「2027. 1. 1」 도 바르게');
+t(J("campRotPlan_({ rotPlan: '2027. 1. 1 D1,D2,F3' })").from === '2027-01-01' &&J("campRotPlanText_({ rotPlan: '2027/1/1 f3' })") === '2027-01-01 F3', '29 시트에 「2027. 1. 1 D1,D2,F3」 처럼 적어도 읽음');
+t(/회전 바뀌는 날 날짜를 넣어 주세요/.test(H) && !/const defRotArr = \(camp\) => defRotAt\(camp, 0\)/.test(H), '30 회전만 고르고 날짜 비우면 막음 · compute 바깥 0칸 고정 함수 없음');
 t(/id="cmRpDate"/.test(H) && /data-cmrp="F3"/.test(H) && /f\.rotPlan = rd \?/.test(H) && /rotPlanOf\(c\)\.from\) \+ '부터/.test(H), '25 캠프 정보 수정 창에 「회전 바뀌는 날」 · 노선관리 캠프 정보에 「…부터」 표시');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
