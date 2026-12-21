@@ -54,3 +54,15 @@ if (out) {
 ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpList\b/g) || []).length === 1, '16 수행률 리포트의 rpList 는 하나뿐 (배송순서 쪽은 rpOutList)');
 { const adm = fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8'), gs = fs.readFileSync(path.join(W, 'src/RoutePlan.gs'), 'utf8');
   ok(!/구역 노선|rzRun|rpRun|adm_rtRoads|adm_rtDrive|adm_rtZone|id="gdTabs"|id="rpIn"/.test(adm) && !/function adm_rt(Roads|Drive|Zone)/.test(gs) && /function adm_rtGeocode/.test(gs) && /function rtLL_/.test(gs), '17 (S831) 「구역 노선 자동」 · 주소 순서 기능은 화면 · 서버에서 모두 없앰 (지도 열쇠 · 주소 찾기 · 좌표 확인은 남김)'); }
+// (S835) 선 두께 · 색 · 번호 직접 넣기 · 노선
+{ P.GD_LIST = '[]';
+  let r = call('adm_gdSave', 'adm', { name: '서초1 204A', rk: 'R12', pub: true, lines: [[[37.48, 127.045], [37.481, 127.05]], [[37.48, 127.045]], [[37.47, 127.04], [37.471, 127.041]]], lstyle: [{ w: 10, c: '#D93025' }, { w: 3, c: '#0b7a45' }, { w: 99, c: 'red' }], pins: [{ k: 'num', lat: 37.48, lng: 127.045, n: ' 3-1 ' }, { k: 'park', lat: 37.48, lng: 127.045, n: '9' }, { k: 'num', lat: 37.48, lng: 127.045, n: '123456' }] });
+  const g = r.list[0];
+  ok(r.ok && g.lines.length === 2 && g.lstyle.length === 2 && g.lstyle[0].w === 10 && g.lstyle[0].c === '#d93025' && g.lstyle[1].w === 6 && g.lstyle[1].c === '#1b64da', '18 선마다 두께 · 색 저장 (점 하나짜리 선을 버려도 짝이 안 어긋남 · 이상한 값은 기본 6 · 파랑)');
+  ok(g.pins[0].n === '3-1' && g.pins[1].n === '' && g.pins[2].n === '1234' && g.rk === 'R12', '19 번호 핀에 직접 넣은 번호(4자까지 · 번호 핀만) · 노선 id');
+  r = call('api_gdList', 'drv');
+  ok(r.list[0].lstyle.length === 2 && r.list[0].lines[0].length === 2 && r.list[0].pins[0].n === '3-1', '20 기사앱에도 두께 · 색 · 번호가 감 (선 자리는 예전 모양 그대로)');
+  P.GD_LIST = JSON.stringify([{ id: 'Gold', name: '예전', pub: true, lines: [[[37.48, 127.045], [37.481, 127.05]]], pins: [{ k: 'num', lat: 37.48, lng: 127.045, title: '', tip: '', img: '' }] }]);
+  r = call('api_gdList', 'drv'); ok(r.ok && Array.isArray(r.list[0].lstyle) && r.list[0].lstyle.length === 0, '21 예전에 저장한 가이드(두께 · 색 없음)도 그대로 읽힘'); }
+{ const adm = fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8');
+  ok(/maps\.js\?ncpKeyId=' \+ encodeURIComponent\(id\) \+ '&submodules=gl'/.test(adm) && /catch \(e\) \{ \$\('#rpMap'\)\.innerHTML = ''; RPL\.map = new nm\.Map\(\$\('#rpMap'\), o\); RPL\.gl = false; \}/.test(adm), '22 (S835) 관리자 지도: gl 묶음을 같이 불러옴 · gl 이 안 되는 기기는 기본 지도로'); }

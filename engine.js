@@ -15842,21 +15842,28 @@ function gdPut_(L) {
   if (t.length > 400000) fail_('가이드 자료가 너무 큽니다. 안 쓰는 가이드를 지워 주세요.');
   PropertiesService.getScriptProperties().setProperty(GD_LIST, t); _props = null;
 }
+// (S835) 선마다 두께 · 색 (lstyle — lines 와 같은 순서 · 예전 화면도 lines 는 그대로 읽음) · 번호 핀에 직접 넣은 번호(n) · 노선(rk = 노선관리의 노선 id)
+const GD_COL = /^#[0-9a-f]{6}$/;
 function gdClean_(g) {
   const name = str_(g && g.name).slice(0, 40);
   if (!name) fail_('가이드 이름을 넣어 주세요.');
-  const lines = (Array.isArray(g.lines) ? g.lines : []).filter(function (l) { return Array.isArray(l) && l.length >= 2; });
+  const st = Array.isArray(g.lstyle) ? g.lstyle : [], lines = [], lstyle = [];
+  (Array.isArray(g.lines) ? g.lines : []).forEach(function (l, i) {
+    if (!Array.isArray(l) || l.length < 2) return;
+    if (l.length > GD_PT_MAX) fail_('선 하나는 점 ' + GD_PT_MAX + '개까지입니다.');
+    const x = st[i] || {}, w = Math.round(Number(x.w)), c = str_(x.c).toLowerCase();
+    lines.push(l.map(rtLL_)); lstyle.push({ w: w >= 2 && w <= 14 ? w : 6, c: GD_COL.test(c) ? c : '#1b64da' });
+  });
   if (lines.length > GD_LINE_MAX) fail_('선은 ' + GD_LINE_MAX + '개까지 그릴 수 있습니다.');
   const pins = Array.isArray(g.pins) ? g.pins : [];
   if (pins.length > GD_PIN_MAX) fail_('핀은 ' + GD_PIN_MAX + '개까지 놓을 수 있습니다.');
   return {
-    name: name, pub: g.pub === true,
-    lines: lines.map(function (l) { if (l.length > GD_PT_MAX) fail_('선 하나는 점 ' + GD_PT_MAX + '개까지입니다.'); return l.map(rtLL_); }),
+    name: name, pub: g.pub === true, rk: str_(g.rk).slice(0, 40), lines: lines, lstyle: lstyle,
     pins: pins.map(function (p) {
       const k = str_(p && p.k), ll = rtLL_([p && p.lat, p && p.lng]), img = str_(p && p.img);
       if (GD_KINDS.indexOf(k) < 0) fail_('핀 종류가 이상합니다.');
       if (img && !GD_IMG.test(img)) fail_('핀 사진 주소가 이상합니다. 사진을 다시 올려 주세요.');
-      return { k: k, lat: ll[0], lng: ll[1], title: str_(p.title).slice(0, 40), tip: str_(p.tip).slice(0, 400), img: img };
+      return { k: k, lat: ll[0], lng: ll[1], title: str_(p.title).slice(0, 40), tip: str_(p.tip).slice(0, 400), img: img, n: k === 'num' ? str_(p.n).slice(0, 4) : '' };
     })
   };
 }
@@ -15903,7 +15910,7 @@ function adm_gdImgStart(token, f) {
 function api_gdList(token) {
   return run_(function () {
     pmUser_(token);
-    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, lines: g.lines, pins: g.pins }; }) };
+    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, lines: g.lines, lstyle: g.lstyle || [], pins: g.pins }; }) };
   });
 }
 
