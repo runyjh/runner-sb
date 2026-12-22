@@ -363,6 +363,19 @@ const STUB = () => {
     M.panTo = o; return { r, pan: pan.length === 3 && pan[2] === GD.cur.pins[0].lat, on: document.querySelector('#gdPins .gd-row.on') === document.querySelectorAll('#gdPins .gd-row')[0] };
   });
   ok(nx.r[0] === 1 && /핀/.test(nx.r[1]) && nx.r[2] === 2 && nx.r[3] === 0 && nx.pan && nx.on, '38 (S871) [다음 핀]: 목록 순서대로 다음 핀을 고르고 지도가 그 핀으로 · 마지막 다음은 첫 핀 ' + JSON.stringify(nx));
+  // (S872) 이전 핀
+  const pv = await p.evaluate(() => { const b = document.querySelector('#gdPinPrev'), r = []; document.querySelectorAll('#gdPins .gd-row')[1].click(); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); return r; });
+  ok(pv.join() === '0,2,1', '39 (S872) [‹ 이전 핀]: 목록 순서대로 이전 핀 · 첫 핀 앞은 마지막 핀 ' + pv.join());
+  // (S872) 핀 목록에서 제목 바로 고치기
+  await p.click('#gdPins [data-ti="2"]');
+  const t1 = await p.evaluate(() => ({ sel: GD.sel, focus: document.activeElement === document.querySelector('#gdPins [data-ti="2"]') }));
+  await p.fill('#gdPins [data-ti="2"]', '510동 앞');
+  const t2 = await p.evaluate(() => ({ t: GD.cur.pins[2].title, panel: document.querySelector('#gdTitle').value, still: document.activeElement === document.querySelector('#gdPins [data-ti="2"]'), dirty: /저장 \*/.test(document.querySelector('#gdSave').textContent) }));
+  await p.press('#gdPins [data-ti="2"]', 'Enter'); await p.waitForTimeout(50);
+  const t3 = await p.evaluate(() => ({ v: document.querySelector('#gdPins [data-ti="2"]').value, mk: window.__on('Marker').some((m) => m.on && /gd-pin/.test(m.o.icon.content) && m.o.title === '510동 앞'), out: !document.querySelector('#gdPins').contains(document.activeElement) }));
+  await p.fill('#gdTitle', '510동 정문'); const t4 = await p.inputValue('#gdPins [data-ti="2"]');
+  ok(t1.sel === 2 && t1.focus && t2.t === '510동 앞' && t2.panel === '510동 앞' && t2.still && t2.dirty && t3.v === '510동 앞' && t3.mk && t3.out && t4 === '510동 정문', '40 (S872) 핀 목록에서 제목을 바로 고침: 누르면 그 핀이 골라지고 치는 동안 칸이 안 사라짐 · 고치기 칸 · 지도와 같이 바뀜 · Enter 로 끝 ' + JSON.stringify([t1, t2, t3, t4]));
+  await p.evaluate(() => { document.querySelector('#gdUndo').click(); document.querySelector('#gdUndo').click(); });
   if (process.env.SHOT) await (await p.$('#view-rtplan')).screenshot({ path: process.env.SHOT + '-admin.png' });
   // ── 기사앱
   const q = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await q.addInitScript(STUB);
