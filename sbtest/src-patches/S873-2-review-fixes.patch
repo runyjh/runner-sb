@@ -31,10 +31,10 @@ index 49f4334..e390798 100644
      return { ok: true };
    });
 diff --git a/src/Admin.html b/src/Admin.html
-index f1627ec..076df2b 100644
+index f1627ec..5ff9681 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
-@@ -2262,9 +2262,9 @@
+@@ -2262,11 +2262,11 @@
    .ab-it small { display: block; color: var(--sub); font-size: 12.5px; line-height: 1.45; margin-top: 2px; word-break: keep-all; overflow-wrap: anywhere; }
    .ab-it time { flex: none; color: var(--sub); font-size: 11.5px; white-space: nowrap; }
    .ab-empty { padding: 34px 8px; text-align: center; color: var(--sub); }
@@ -44,8 +44,11 @@ index f1627ec..076df2b 100644
 -  .ab-pop > span { flex: 1; min-width: 0; }
 +  .ab-pop > span:not(.ic) { flex: 1; min-width: 0; } .ab-pop > .ic { flex: none; }
    @keyframes abIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
-   html.m .side .abell { position: static; margin-left: 2px; order: 0; }
+-  html.m .side .abell { position: static; margin-left: 2px; order: 0; }
++  html.m .side .abell { position: relative; top: auto; right: auto; margin-left: 2px; order: 0; }
    /* (S873) 휴대폰에서 깨지던 곳: 설정 줄(설명 + 고르기)은 고르기를 아래 줄로 · 한 줄 표의 긴 이름은 … · 오늘 현황 주간 칸 · 신규입차 탭 */
+   html.m .cfg-it:has(> select.inp) { flex-wrap: wrap; } html.m .cfg-it > select.inp { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
+   html.m .cfg-it > div:first-child { min-width: 0; }
 @@ -4833,7 +4833,7 @@
      try { closeBib(true); } catch (e) {}
      $$('.modal').forEach((m) => m.classList.add('hidden')); // 로그인 만료 때 열려 있던 창이 로그인 화면 위에 남지 않게
@@ -69,16 +72,18 @@ index f1627ec..076df2b 100644
    // ───── (S873) 🔔 알림 목록: 「러너 올인원」 옆 종 · 안 읽은 수 · 새 알림 팝업 · 목록 지우기 ─────
    //  폰 푸시와 같은 알림(품앗이 · 마감보고 · 자료 제출 · 배번호 · 가입 신청)을 서버가 최근 40개까지 남김 → 화면이 열려 있는 동안 40초마다 새 것만 물어봄
 -  const AB = { last: null, items: [], unread: 0, busy: false, t: 0, popT: 0, open: false };
-+  const AB = { last: null, items: [], unread: 0, busy: false, t: 0, popT: 0, open: false, gen: 0 }; // gen = 지우기 · 읽음 · 로그인 바뀜마다 +1 → 그 전에 떠난 물음의 답은 버림
++  const AB = { last: null, items: [], unread: 0, busy: -1, t: 0, popT: 0, open: false, gen: 0, clearing: false }; // gen = 지우기 · 읽음 · 로그인 바뀜마다 +1 → 그 전에 떠난 물음의 답은 버림
    const AB_IC = { pm: '🤝', eod: '📋', doc: '📄', bib: '🔢', join: '🙋' };
    const abAgo = (at) => {
      const d = new Date(String(at || '').replace(' ', 'T')); if (isNaN(d)) return '';
-@@ -5011,10 +5011,10 @@
+@@ -5010,11 +5010,11 @@
+     const bell = $('#abBtn'); bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring');
    }
    async function abLoad(full) {
-     if (AB.busy || !me || $('#app').classList.contains('hidden')) return;
+-    if (AB.busy || !me || $('#app').classList.contains('hidden')) return;
 -    AB.busy = true; AB.t = Date.now();
-+    AB.busy = true; AB.t = Date.now(); const g = AB.gen;
++    if (AB.busy === AB.gen || AB.clearing || !me || $('#app').classList.contains('hidden')) return; // 같은 로그인 · 같은 차례의 물음이 돌고 있으면 기다림 (지난 차례 것은 답이 버려지므로 새로 물음)
++    const g = AB.gen; AB.busy = g; AB.t = Date.now();
      try {
        const r = await api('adm_feed', full || AB.last == null ? '' : AB.last).catch(() => null);
 -      if (!r || !r.ok) return;
@@ -86,13 +91,19 @@ index f1627ec..076df2b 100644
        AB.unread = Number(r.unread) || 0;
        if (!r.same) {
          const prev = AB.last, rd = Number(r.read) || 0;
-@@ -5030,8 +5030,9 @@
+@@ -5025,13 +5025,14 @@
+         if (AB.open) abPaint();
+       } else AB.last = Number(r.last) || 0;
+       abBadge();
+-    } finally { AB.busy = false; }
++    } finally { if (AB.busy === g) AB.busy = -1; }
+   }
    async function abOpen() {
      AB.open = true; $('#abPop').classList.add('hidden');
      $('#abModal').classList.remove('hidden'); abPaint();
 -    await abLoad(true); abPaint();
 -    if (AB.unread && AB.last) { AB.unread = 0; abBadge(); api('adm_feedRead', AB.last).catch(() => {}); }
-+    for (let i = 0; AB.busy && i < 50; i++) await new Promise((ok) => setTimeout(ok, 100)); // 돌던 물음이 끝나길 기다렸다가 전체를 다시 받음
++    for (let i = 0; AB.busy === AB.gen && i < 80; i++) await new Promise((ok) => setTimeout(ok, 100)); // 돌던 물음이 끝나길 기다렸다가 전체를 다시 받음
 +    await abLoad(true); if (!AB.open) return; abPaint();
 +    if (AB.unread && AB.last) { const upTo = AB.last; AB.gen++; AB.unread = 0; abBadge(); api('adm_feedRead', upTo).then((r) => { if (!r || !r.ok) AB.t = 0; }).catch(() => { AB.t = 0; }); } // 목록을 실제로 본 것만 읽음 · 실패하면 곧 다시 받음
    }
@@ -104,8 +115,8 @@ index f1627ec..076df2b 100644
      if (!AB.items.length) return;
 -    const upTo = AB.last; $('#abClr').disabled = true;
 -    api('adm_feedClear', upTo).then((r) => { if (!r || !r.ok) { $('#abClr').disabled = false; return toast((r && r.msg) || '지우지 못했습니다.'); } AB.items = AB.items.filter((x) => Number(x.id) > upTo); AB.unread = 0; abBadge(); abPaint(); toast('알림 목록을 지웠습니다.'); }).catch(() => { $('#abClr').disabled = false; });
-+    const upTo = AB.last; $('#abClr').disabled = true; AB.gen++;
-+    api('adm_feedClear', upTo).then((r) => { if (!r || !r.ok) { $('#abClr').disabled = false; return toast((r && r.msg) || '지우지 못했습니다.'); } AB.items = AB.items.filter((x) => Number(x.id) > upTo); AB.unread = AB.items.length; abBadge(); abPaint(); toast('알림 목록을 지웠습니다.'); }).catch(() => { $('#abClr').disabled = false; });
++    const upTo = AB.last; $('#abClr').disabled = true; const g = ++AB.gen; AB.clearing = true;
++    api('adm_feedClear', upTo).finally(() => { AB.clearing = false; }).then((r) => { if (g !== AB.gen) return; /* 그사이 로그인이 바뀜 */ if (!r || !r.ok) { $('#abClr').disabled = false; return toast((r && r.msg) || '지우지 못했습니다.'); } AB.items = AB.items.filter((x) => Number(x.id) > upTo); AB.unread = AB.items.length; abBadge(); abPaint(); toast('알림 목록을 지웠습니다.'); }).catch(() => { $('#abClr').disabled = false; });
    });
    $('#abList').addEventListener('click', (e) => { const b = e.target.closest('[data-abv]'); if (!b) return; const v = b.dataset.abv; abClose(); if (v) { try { mMoreShow(false); schMy(false); } catch (x) { /* PC 화면 */ } navGo(v); window.scrollTo(0, 0); } });
    setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - AB.t > 38000) abLoad(); }, 10000);

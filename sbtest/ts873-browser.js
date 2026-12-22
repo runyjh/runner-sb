@@ -24,6 +24,8 @@ const login = async (q) => {
   await q.waitForTimeout(9000); await q.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await q.waitForTimeout(3000); // 화면으로 돌아오면(또는 40초마다) 새 것을 물어봄
   const s2 = await q.evaluate(() => ({ n: document.querySelector('#abN').textContent, pop: !document.querySelector('#abPop').classList.contains('hidden'), txt: document.querySelector('#abPop').textContent }));
   ok(s2.n === '2', '새 알림 2개 → 종 숫자 2 (' + s2.n + ')');
+  const bp = await q.evaluate(() => { const e = document.querySelector('#abN').getBoundingClientRect(), b = document.querySelector('#abBtn').getBoundingClientRect(); return e.left >= b.left - 2 && e.right <= b.right + 14 && e.top >= b.top - 10; });
+  ok(bp, '숫자 배지가 종 위에 붙음');
   ok(s2.pop && /마감보고/.test(s2.txt) && /외 1개/.test(s2.txt), '새 알림 팝업 (가장 새 것 + 외 1개) 「' + s2.txt + '」');
   // 3) 팝업 누르면 목록 · 읽음
   await q.click('#abPop'); await q.waitForTimeout(1500);
