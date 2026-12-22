@@ -95,5 +95,18 @@ const plan1 = ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', rout
 t(/하나뿐/.test(plan1), '17b 품앗이 회전이 하나뿐 → 확인 필요 ' + plan1);
 const plan2 = ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '', campId: '" + C1 + "', nopay: { st: '정함' } }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
 t(/이미 정해져/.test(plan2), '18 미수행 금액을 이미 정한 품앗이 → 확인 필요 ' + plan2);
+
+// 저장 도중 예외(사용자 안내가 아닌 오류) → 「저장 도중 멈춤」으로 남김 · 다음 줄은 계속
+call('adm_schSave', [tok, [{ row: D['정바다'], date: '2026-12-15', value: '407AB', old: '' }]]);
+clock('2026-12-15T08:00:00');
+t(call('api_eodSave', [TK['정바다'], { date: '2026-12-15', qty: 200, items: [{ kind: '물량조율', route: '407A' }] }]).ok, '19 정바다 12/15 보고');
+clock('2026-12-15T21:00:00');
+const r19 = JSON.parse(ev("(function(){ schIssueSave_ = function(){ throw new Error('DB 끊김'); }; return JSON.stringify(eodAdjAutoTick_()); })()"));
+const J = it('정바다', '2026-12-15');
+t(r19.need === 1 && J.status === '대기' && /^확인 필요: 저장 도중 멈춤/.test(J.auto), '20 저장 도중 예외 → 확인 필요 · 저장 도중 멈춤 ' + J.auto);
+// 승인까지 됐는데 표식이 빈 줄 → 다음 예약 작업이 표식만 채움
+ev("(function(){ const x = readAll_(SH.EODI).filter(function (o) { return o.date === '2026-12-15'; })[0]; writeFields_(SH.EODI, x._row, { status: EOD_ST.OK, doneBy: '자동(마감보고)', auto: '' }); return 1; })()");
+tick();
+t(it('정바다', '2026-12-15').auto === '자동 등록', '21 승인 + 표식 없음 → 표식 채움');
 console.log(bad ? '문제 ' + bad + '개' : '모두 통과');
 process.exit(bad ? 1 : 0);
