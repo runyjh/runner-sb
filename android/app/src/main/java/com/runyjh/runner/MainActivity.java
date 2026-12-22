@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setSupportMultipleWindows(false);
         if (!BuildConfig.ADMIN) { s.setSupportZoom(true); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); } // (S760-15) 기사앱: 두 손가락으로 화면 확대 (글씨가 작게 보이는 분)
-        if (!BuildConfig.ADMIN) s.setTextZoom(100); // (S760-15) 기사앱: 폰의 글씨 크기 설정을 따르지 않음 (폰마다 화면이 넘치던 것)
+        s.setTextZoom(100); // (S760-15) 기사앱 · (S877) 관리자 앱도: 폰의 글씨 크기 설정을 따르지 않음 (폰마다 글자가 칸 밖으로 넘치던 것 · 크게 보려면 올인원 설정 › 화면 글자 크기)
         s.setUserAgentString(s.getUserAgentString() + (BuildConfig.ADMIN ? " RunnerAdmin/" : " RunnerApp/") + BuildConfig.VERSION_NAME); // (S765) 관리자 앱은 RunnerAdmin
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "RunnerApp", Collections.singleton("https://" + BuildConfig.appHost), (v, msg, origin, main, proxy) -> onPage(v, msg, main, proxy));
