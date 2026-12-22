@@ -7,7 +7,7 @@ const STUB = () => {
   const all = []; window.__nv = all;
   class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
   class Ov { setPath(x) { this.o.path = x; } constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
-  class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); el.style.position = 'relative'; el.style.overflow = 'hidden'; /* 진짜 네이버 지도처럼 */ this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
+  class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); el.style.position = 'relative'; el.style.overflow = 'hidden'; /* 진짜 네이버 지도처럼 */ this.el = el; this.sz = { width: 0, height: 0 }; /* 진짜 지도처럼 처음 크기를 잘못 알 수 있음 */ this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } getSize() { return this.sz; } autoResize() { this.sz = { width: this.el.clientWidth, height: this.el.clientHeight }; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } }
   window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { extend() {} }, Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Circle: class Circle extends Ov {}, Marker: class Marker extends Ov {},
     Event: { addListener(obj, name, fn) { const L = (obj.__ls = obj.__ls || {}); (L[name] = L[name] || []).push(fn); (obj.__l = obj.__l || {})[name] = (e) => L[name].forEach((f) => f(e)); } } } };
   window.__click = (lat, lng) => { if (window.GD) GD.ovT = 0; window.__map.__l.click({ coord: new LL(lat, lng) }); }; // 사람이 따로 누르는 톡은 0.4초 넘게 떨어져 있음 (S856 겹침 막기는 16-18 에서 따로 봄)
@@ -378,6 +378,16 @@ const STUB = () => {
     return { vis, order, labels, sel, hid, back };
   });
   ok(fr.vis && fr.order === 'M,4동,5동,P,1동,2동,3동' && fr.labels === 'M,1,2,P,3,4,5' && fr.sel === '4동' && fr.hid && fr.back === 'M,1동,2동,P,3동,4동,5동', '38-1 (S875) [이 핀을 1번으로]: 고른 번호 핀이 1번, 뒤는 도는 순서 그대로 (예전 앞 번호는 맨 뒤) · 주차 · 메모 핀 자리는 그대로 · 뒤로 가기 ' + JSON.stringify(fr));
+  // (S876) 고치기 칸 접기
+  const fd = await p.evaluate(() => {
+    document.querySelectorAll('#gdPins .gd-row')[0].click(); const ed = document.querySelector('#gdEd'), b = ed.querySelector('.gd-fold'), vis = (el) => !!el && el.getClientRects().length > 0;
+    const h0 = ed.offsetHeight; b.click(); const r = { folded: ed.classList.contains('gd-folded'), small: ed.offsetHeight < h0 / 2, title: vis(document.querySelector('#gdPT')), next: vis(document.querySelector('#gdPinNext')), field: vis(document.querySelector('#gdTitle')), txt: b.textContent, mem: localStorage.getItem('gdFold') };
+    document.querySelector('#gdPinNext').click(); r.stay = document.querySelector('#gdEd').classList.contains('gd-folded');
+    r.line = document.querySelector('#gdLn').classList.contains('gd-folded');
+    ed.querySelector('.gd-fold').click(); r.open = !ed.classList.contains('gd-folded') && vis(document.querySelector('#gdTitle')) && ed.querySelector('.gd-fold').textContent === '접기';
+    r.img = document.querySelector('#gdImgBox').getBoundingClientRect().height <= 241; return r;
+  });
+  ok(fd.folded && fd.small && fd.title && fd.next && !fd.field && fd.txt === '펼치기' && fd.mem === '1' && fd.stay && fd.line && fd.open && fd.img, '38-2 (S876) [접기]: 고치기 칸이 제목 줄(이전 · 다음 · 지우기)만 남고 접힘 · 다음 핀으로 가도 접힌 채 · 선 · 도형 칸도 같이 · [펼치기] · 사진 칸은 240px 까지 ' + JSON.stringify(fd));
   // (S872) 이전 핀
   const pv = await p.evaluate(() => { const b = document.querySelector('#gdPinPrev'), r = []; document.querySelectorAll('#gdPins .gd-row')[1].click(); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); return r; });
   ok(pv.join() === '0,2,1', '39 (S872) [‹ 이전 핀]: 목록 순서대로 이전 핀 · 첫 핀 앞은 마지막 핀 ' + pv.join());
@@ -408,6 +418,7 @@ const STUB = () => {
   ok(d1.view && d1.rows === '1,P,2' && d1.mk === 3 && d1.pl === '11#d93025,11#d93025' && d1.map, '25 가이드 화면: 지도에 선 2개(관리자가 정한 두께 · 색) · 핀 3개 · 아래 목록 1 · P · 2 ' + JSON.stringify(d1).slice(0, 160));
   // (S874) 시안 A: 지도가 화면 가득 · ← · 가이드 이름이 지도 위에 떠 있음 · 아래 핀 목록은 끌어 올리는 시트
   const st = await q.evaluate(() => { const v = document.getElementById('v-guide'), m = document.getElementById('dgMap').getBoundingClientRect(), sh = document.getElementById('dgSheet').getBoundingClientRect(), b = document.getElementById('dgBack').getBoundingClientRect(); return { fixed: getComputedStyle(v).position === 'fixed', full: m.top === 0 && m.left === 0 && Math.round(m.width) === innerWidth && Math.round(m.height) === innerHeight, back: b.top > 0 && b.top < 40, sheetLow: Math.round(sh.bottom) === innerHeight && sh.height > 150 && sh.height <= 240, snap: GDV.snap, listIn: document.getElementById('dgSheet').contains(document.getElementById('dgList')) }; });
+  ok(await q.evaluate(() => { const b = document.getElementById('dgMap'), z = window.__map.getSize(); return z.width === b.clientWidth && z.height === b.clientHeight && z.height > 600; }), '26-2 (S876) 지도가 아는 크기 = 지도 칸 크기 (안 맞으면 핀만 반 화면쯤 밀려 보였음)');
   ok(st.fixed && st.full && st.back && st.sheetLow && st.snap === 'low' && st.listIn, '26 (S874) 지도가 화면 가득 · ← 가 지도 위에 떠 있음 · 핀 목록은 아래 시트(낮게) ' + JSON.stringify(st));
   const sn = await q.evaluate(async () => {
     const g = document.getElementById('dgGrab'), sh = document.getElementById('dgSheet'), H = () => Math.round(sh.getBoundingClientRect().height), wait = () => new Promise((r) => setTimeout(r, 320)), tap = () => { g.dispatchEvent(new PointerEvent('pointerdown', { clientY: 500, bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent('pointerup', { clientY: 500, bubbles: true, pointerId: 1 })); };
