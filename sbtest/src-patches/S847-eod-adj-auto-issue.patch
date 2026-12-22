@@ -1,8 +1,8 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index fa0c1fe..b25a7b8 100644
+index c38ff46..64545fd 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
-@@ -7850,11 +7850,12 @@
+@@ -7854,11 +7854,12 @@
        const b = (act, t, cls) => '<button type="button" class="btn sm ' + (cls || 'ghost') + ' eo-ab" data-eoa="' + act + '" data-eoi="' + esc(x.id) + '">' + t + '</button>';
        const who = x.doneBy ? ' <small class="sub">' + esc(x.doneBy) + ' ' + esc(String(x.doneAt || '').slice(5, 16).replace('-', '/')) + '</small>' : '';
        if (x.status === '승인') return x.issueGone ? '<span class="eo-bd no" title="이슈 관리에서 지워졌습니다">이슈 지워짐</span>' + b('ok', '다시 이슈 만들기', 'pri') + b('undo', '되돌리기')
@@ -53,7 +53,7 @@ index 60665cc..94dd4c0 100644
  /**
   * 이슈 관리 목록. f = { from, to } (없으면 이번 달)
 diff --git a/src/Eod.gs b/src/Eod.gs
-index e161ea4..73003bc 100644
+index e161ea4..cec6a32 100644
 --- a/src/Eod.gs
 +++ b/src/Eod.gs
 @@ -310,7 +310,7 @@ function eodDays_(dates) {
@@ -65,7 +65,7 @@ index e161ea4..73003bc 100644
      // 그날 근무자: 스케줄 칸이 근무인 사람 전부
      const rows = [], seen = {}, col = h ? h.dates[d] : undefined;
      if (ids && col !== undefined) {
-@@ -441,10 +441,104 @@ function adm_eodAdjSet(token, itemId, act) {
+@@ -441,10 +441,107 @@ function adm_eodAdjSet(token, itemId, act) {
          writeFields_(SH.EODI, x._row, { status: EOD_ST.NO, issueId: '', doneBy: str_(a.name), doneAt: nowText_() });
        } else {
          if (x.status !== EOD_ST.OK && x.status !== EOD_ST.NO) fail_('승인 · 제외한 줄만 되돌릴 수 있습니다. 새로고침해 주세요.');
@@ -128,7 +128,8 @@ index e161ea4..73003bc 100644
 +  const from = eodAutoFrom_(), lim = addDaysText_(todayText_(), -(EOD_AUTO.DAYS - 1)), lo = from > lim ? from : lim;
 +  const all = readAll_(SH.EODI);
 +  // (S847 2차 검토) 승인까지 됐는데 표식을 못 쓴 줄(그 뒤 예외)은 표식만 채움
-+  try { all.forEach(function (o) { if (o.kind === EOD_KIND.ADJ && o.status === EOD_ST.OK && o.doneBy === EOD_AUTO.BY && !str_(o.auto) && o.date >= lo) writeFields_(SH.EODI, o._row, { auto: EOD_AUTO.DONE }); }); } catch (e) { softFail_('마감보고 자동 등록 표식', e); }
++  //   (3차) 줄마다 따로 · 날짜 제한 없음. 읽은 뒤 사람이 되돌린 경우는 커밋 버전 확인이 호출 전체를 다시 돌려 새 값으로 다시 봄
++  all.forEach(function (o) { if (o.kind === EOD_KIND.ADJ && o.status === EOD_ST.OK && o.doneBy === EOD_AUTO.BY && !str_(o.auto)) { try { writeFields_(SH.EODI, o._row, { auto: EOD_AUTO.DONE }); } catch (e) { softFail_('마감보고 자동 등록 표식', e); } } });
 +  const L = all.filter(function (x) { return x.kind === EOD_KIND.ADJ && x.status === EOD_ST.WAIT && !str_(x.auto) && x.date >= lo && eodClosed_(x.date); })
 +    .sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : p._row - q._row; }).slice(0, EOD_AUTO.MAX);
 +  if (!L.length) return { n: 0 };
@@ -145,6 +146,8 @@ index e161ea4..73003bc 100644
 +        if (ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || (ov.mi ? '미입차' : '기록')) + (ov.cut ? ' ' + ov.cut : '') + ')');
 +      } catch (e) { msg = (e && e.message) ? String(e.message) : String(e); }
 +      if (!msg) {
++        // (S847 3차 검토) 저장 전에 「처리 중」 표식부터: 저장 · 다시 읽기 · 표식 쓰기 중 어디서 멈춰도 이 표식이 남아 다시 자동으로 하지 않고 화면에 경고가 보임
++        writeFields_(SH.EODI, x._row, { auto: EOD_AUTO.NEED + '처리 중 멈춤 · 이슈 관리에 자동 이슈가 생겼는지 먼저 확인' });
 +        try {
 +          const r = schIssueSave_(a, { driverId: String(drv.id), date: x.date, end: x.date, result: '물량조율', cut: plan.cut, kind: '물량조율', qty: str_(x.qty),
 +            reason: '마감보고 물량조율 (기사 보고 · 자동 등록)', eodItem: x.id, pmJob: plan.pmJob, pmNopay: plan.pmJob ? 'mark' : '' });
@@ -159,7 +162,7 @@ index e161ea4..73003bc 100644
 +      const now = readAll_(SH.EODI).filter(function (o) { return o.id === x.id; })[0];
 +      if (!now) return;
 +      if (now.status === EOD_ST.OK && now.doneBy === EOD_AUTO.BY) { writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.DONE }); ok++; who.push(str_(x.name)); return; } // 승인까지 됐으면 (그 뒤 예외여도) 자동 등록
-+      if (now.status !== EOD_ST.WAIT || str_(now.auto)) return;
++      if (now.status !== EOD_ST.WAIT || (str_(now.auto) && str_(now.auto).indexOf(EOD_AUTO.NEED + '처리 중') !== 0)) return;
 +      writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.NEED + (msg || '저장되지 않음').slice(0, 160) });
 +      need++;
 +    } catch (e) { softFail_('마감보고 물량조율 자동 등록 (' + str_(x.name) + ' ' + x.date + ')', e); } // 한 줄이 멈춰도 다음 줄 · 알림은 그대로

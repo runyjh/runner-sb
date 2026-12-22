@@ -14431,7 +14431,8 @@ function eodAdjAutoTick_() {
   const from = eodAutoFrom_(), lim = addDaysText_(todayText_(), -(EOD_AUTO.DAYS - 1)), lo = from > lim ? from : lim;
   const all = readAll_(SH.EODI);
   // (S847 2차 검토) 승인까지 됐는데 표식을 못 쓴 줄(그 뒤 예외)은 표식만 채움
-  try { all.forEach(function (o) { if (o.kind === EOD_KIND.ADJ && o.status === EOD_ST.OK && o.doneBy === EOD_AUTO.BY && !str_(o.auto) && o.date >= lo) writeFields_(SH.EODI, o._row, { auto: EOD_AUTO.DONE }); }); } catch (e) { softFail_('마감보고 자동 등록 표식', e); }
+  //   (3차) 줄마다 따로 · 날짜 제한 없음. 읽은 뒤 사람이 되돌린 경우는 커밋 버전 확인이 호출 전체를 다시 돌려 새 값으로 다시 봄
+  all.forEach(function (o) { if (o.kind === EOD_KIND.ADJ && o.status === EOD_ST.OK && o.doneBy === EOD_AUTO.BY && !str_(o.auto)) { try { writeFields_(SH.EODI, o._row, { auto: EOD_AUTO.DONE }); } catch (e) { softFail_('마감보고 자동 등록 표식', e); } } });
   const L = all.filter(function (x) { return x.kind === EOD_KIND.ADJ && x.status === EOD_ST.WAIT && !str_(x.auto) && x.date >= lo && eodClosed_(x.date); })
     .sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : p._row - q._row; }).slice(0, EOD_AUTO.MAX);
   if (!L.length) return { n: 0 };
@@ -14448,6 +14449,8 @@ function eodAdjAutoTick_() {
         if (ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || (ov.mi ? '미입차' : '기록')) + (ov.cut ? ' ' + ov.cut : '') + ')');
       } catch (e) { msg = (e && e.message) ? String(e.message) : String(e); }
       if (!msg) {
+        // (S847 3차 검토) 저장 전에 「처리 중」 표식부터: 저장 · 다시 읽기 · 표식 쓰기 중 어디서 멈춰도 이 표식이 남아 다시 자동으로 하지 않고 화면에 경고가 보임
+        writeFields_(SH.EODI, x._row, { auto: EOD_AUTO.NEED + '처리 중 멈춤 · 이슈 관리에 자동 이슈가 생겼는지 먼저 확인' });
         try {
           const r = schIssueSave_(a, { driverId: String(drv.id), date: x.date, end: x.date, result: '물량조율', cut: plan.cut, kind: '물량조율', qty: str_(x.qty),
             reason: '마감보고 물량조율 (기사 보고 · 자동 등록)', eodItem: x.id, pmJob: plan.pmJob, pmNopay: plan.pmJob ? 'mark' : '' });
@@ -14462,7 +14465,7 @@ function eodAdjAutoTick_() {
       const now = readAll_(SH.EODI).filter(function (o) { return o.id === x.id; })[0];
       if (!now) return;
       if (now.status === EOD_ST.OK && now.doneBy === EOD_AUTO.BY) { writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.DONE }); ok++; who.push(str_(x.name)); return; } // 승인까지 됐으면 (그 뒤 예외여도) 자동 등록
-      if (now.status !== EOD_ST.WAIT || str_(now.auto)) return;
+      if (now.status !== EOD_ST.WAIT || (str_(now.auto) && str_(now.auto).indexOf(EOD_AUTO.NEED + '처리 중') !== 0)) return;
       writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.NEED + (msg || '저장되지 않음').slice(0, 160) });
       need++;
     } catch (e) { softFail_('마감보고 물량조율 자동 등록 (' + str_(x.name) + ' ' + x.date + ')', e); } // 한 줄이 멈춰도 다음 줄 · 알림은 그대로
