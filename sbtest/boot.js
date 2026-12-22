@@ -85,11 +85,21 @@
       var rt = performance.now() - t0, T = (j && j.T) || {};
       ST.last = fn; ST.lastMs = rt; ST.srv = T; ST.err = ''; paint();
       LOG.push({ fn: fn, ms: rt, eng: T.eng, db: T.db, runs: T.runs, ok: !(j && j.out && j.out.ok === false), msg: j && j.out && j.out.ok === false ? String(j.out.msg || '') : '' }); if (LOG.length > 500) LOG.shift();
-      PQ.push({ sess: SESS, fn: fn, ms: Math.round(rt), save_ms: Math.round((T.db || 0) * 10) / 10, n: T.saved || null, note: 'eng ' + (Math.round((T.eng || 0) * 10) / 10) + ' · runs ' + (T.runs || 0) + (T.conflicts ? ' · retry ' + T.conflicts : '') + (T.load && T.load.length ? ' · load ' + T.load.join(',').slice(0, 300) : '') });
+      PQ.push({ sess: SESS, fn: fn, ms: Math.round(rt), save_ms: Math.round((T.db || 0) * 10) / 10, n: T.saved || null, note: 'eng ' + (Math.round((T.eng || 0) * 10) / 10) + ' · runs ' + (T.runs || 0) + (T.conflicts ? ' · retry ' + T.conflicts : '') + devTag() + (T.load && T.load.length ? ' · load ' + T.load.join(',').slice(0, 300) : '') });
       return j ? j.out : null;
     }, function (e) { ST.err = String(e && e.message || e); paint(); throw e; });
   }
   var SESS = Math.random().toString(36).slice(2, 10);
+  // (S899) 속도 기록에 기기 표시: 폰앱(관리자 앱 버전) · 폰웹 · 폰홈(홈 화면에 깐 것) · PC + 통신(4g · wifi 등, 브라우저가 알려 줄 때만) — 실제 폰 속도를 따로 볼 수 있게. 개인 정보 없음
+  function devTag() {
+    try {
+      var ua = navigator.userAgent || '', app = (ua.match(/RunnerAdmin\/([\d.]+)/) || [])[1];
+      var ph = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (document.documentElement.classList && document.documentElement.classList.contains('m'));
+      var pwa = false; try { pwa = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { pwa = false; }
+      var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection, net = c ? String(c.type && c.type !== 'unknown' ? c.type : (c.effectiveType || '')).replace(/[^\w]/g, '').slice(0, 10) : '';
+      return ' · dev ' + (app ? '폰앱' + app : ph ? (pwa ? '폰홈' : '폰웹') : (pwa ? 'PC앱' : 'PC')) + (net ? '/' + net : '');
+    } catch (e) { return ''; }
+  }
   function perfFlush() { if (!PQ.length || !auth) return; var rows = PQ.splice(0, 300); op('perf', rows).catch(function () { /* 기록 실패는 무시 */ }); }
   setInterval(perfFlush, 30000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') perfFlush(); });
