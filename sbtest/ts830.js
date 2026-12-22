@@ -92,3 +92,10 @@ ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpLi
   ok(a.ok && b.ok && b.list.find((g) => g.name === '선많음2').lines.length === 120, '30 (S870) 선 개수 한도 없음 (11개 · 120개 모두 저장)');
   const big = call('adm_gdSave', 'adm', { name: '너무큼', lines: Array.from({ length: 60 }, () => Array.from({ length: 400 }, (_, k) => [37.48 + k * 0.00001, 127.04 + k * 0.00001])), pins: [] });
   ok(!big.ok && /너무 큽니다/.test(big.msg || big.error || JSON.stringify(big)), '31 (S870) 전체 크기가 너무 크면 저장할 때 알려 줌'); }
+// (S882) 노선 · 캠프 공통 · 구역 · 회전
+{ P.GD_LIST = '[]';
+  const a = call('adm_gdSave', 'adm', { name: '공통', camp: 'CAMP1', zone: 'A', rot: 2, pub: true, lines: [], pins: [] }), g1 = a.list[0];
+  const b = call('adm_gdSave', 'adm', { name: '노선', rk: 'R12', camp: 'CAMP1', zone: 'b', rot: 3, pub: true, lines: [], pins: [] }), g2 = b.list[1];
+  const c = call('adm_gdSave', 'adm', { name: '이상', rk: 'R12', zone: 'A1', rot: 9, lines: [], pins: [] }), g3 = c.list[2];
+  ok(g1.camp === 'CAMP1' && g1.rk === '' && g1.rot === 2 && g2.camp === '' && g2.rk === 'R12' && g2.zone === 'B' && g2.rot === 3 && g3.zone === '' && g3.rot === 0, '32 (S882) 캠프 공통(camp) · 노선(rk) · 구역(A · B) · 회전(1~5) 저장 · 이상한 값은 비움');
+  const d = call('api_gdList', 'drv'); ok(d.ok && d.list.find((x) => x.name === '노선').zone === 'B' && d.list.find((x) => x.name === '노선').rot === 3 && d.list.find((x) => x.name === '공통').camp === 'CAMP1', '33 (S882) 기사앱에도 노선 · 구역 · 회전이 감 (나중에 오늘 배차에 맞는 가이드를 먼저 열 수 있게)'); }

@@ -16099,7 +16099,8 @@ function gdClean_(g) {
   const pins = Array.isArray(g.pins) ? g.pins : [];
   if (pins.length > GD_PIN_MAX) fail_('핀은 ' + GD_PIN_MAX + '개까지 놓을 수 있습니다.');
   return {
-    name: name, pub: g.pub === true, rk: str_(g.rk).slice(0, 40), lines: lines, lstyle: lstyle, shapes: shapes,
+    name: name, pub: g.pub === true, rk: str_(g.rk).slice(0, 40), camp: str_(g.rk) ? '' : str_(g.camp).slice(0, 40), zone: /^[A-Z]{1,2}$/.test(str_(g.zone).toUpperCase()) ? str_(g.zone).toUpperCase() : '', rot: [1, 2, 3, 4, 5].indexOf(Math.round(Number(g.rot))) >= 0 ? Math.round(Number(g.rot)) : 0, lines: lines, // (S882) camp = 캠프 공통 가이드(노선 없음) · zone = 구역(A · B) · rot = 회전(1~5)
+    lstyle: lstyle, shapes: shapes,
     pins: pins.map(function (p) {
       const k = str_(p && p.k), ll = rtLL_([p && p.lat, p && p.lng]), img = str_(p && p.img);
       if (GD_KINDS.indexOf(k) < 0) fail_('핀 종류가 이상합니다.');
@@ -16151,7 +16152,7 @@ function adm_gdImgStart(token, f) {
 function api_gdList(token) {
   return run_(function () {
     pmUser_(token);
-    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, lines: g.lines, lstyle: g.lstyle || [], shapes: g.shapes || [], pins: g.pins }; }) };
+    return { ok: true, mapId: rtKeys_().id, list: gdAll_().filter(function (g) { return g.pub === true; }).map(function (g) { return { id: g.id, name: g.name, rk: g.rk || '', camp: g.camp || '', zone: g.zone || '', rot: g.rot || 0, lines: g.lines, lstyle: g.lstyle || [], shapes: g.shapes || [], pins: g.pins }; }) };
   });
 }
 

@@ -1,8 +1,8 @@
-// (S882) 휴대폰 관리자 화면 전체 점검기: 전 메뉴 → 메뉴 안 탭 전부 → 줄을 눌러 나오는 펼침 · 창까지 열어 ① 화면 밀림 ② 「…」/숨김 잘림 ③ 칸 밖으로 나간 글 ④ 한 줄 표 숫자가 다음 줄로 넘어감 을 찾는다
+// (S883) 휴대폰 관리자 화면 전체 점검기: 전 메뉴 → 메뉴 안 탭 전부 → 줄을 눌러 나오는 펼침 · 창까지 열어 ① 화면 밀림 ② 「…」/숨김 잘림 ③ 칸 밖으로 나간 글 ④ 한 줄 표 숫자가 다음 줄로 넘어감 을 찾는다
 //  본사 메일 · 계산서는 시험 자료가 비어 있어 긴 제목 · 큰 금액 가짜 자료를 끼워 넣음 (자료가 있어야 깨지는 화면)
-//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: [W=360] [ONLY=정규식] node sbtest/ts882-browser.js [캡처 폴더] · 「자료 없음」으로 나온 화면은 점검이 안 된 것 (가짜 자료를 끼워 넣거나 직접 확인)
+//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: [W=360] [ONLY=정규식] node sbtest/ts883-browser.js [캡처 폴더] · 「자료 없음」으로 나온 화면은 점검이 안 된 것 (가짜 자료를 끼워 넣거나 직접 확인)
 const { chromium } = require('playwright'); const fs = require('fs');
-const OUT = process.argv[2] || require('os').tmpdir() + '/ts882'; let BAD = 0; fs.mkdirSync(OUT, { recursive: true });
+const OUT = process.argv[2] || require('os').tmpdir() + '/ts883'; let BAD = 0; fs.mkdirSync(OUT, { recursive: true });
 const mk = (i, st, g, title, snip, sender, files, due) => ({ id: 'm' + i, status: st, grp: g, title, snip, sender, from: sender + ' <cls-notice-partner@coupangls.example.com>', mailAt: '2026-12-2' + (i % 3) + ' 14:3' + i, due: due || '', dueAuto: due || '', files: files || [], mine: i % 2 === 0, noticeId: i === 2 ? 'n1' : '', doneBy: '유정훈', doneAt: '2026-12-21 18:20:11', seenBy: '유정훈', seenAt: '2026-12-21 10:00:00', memo: '' });
 const FAKE = { ok: true, hasKey: true, on: true, now: '2026-12-22 11:30:00', ping: '2026-12-22 11:20:00', last: '2026-12-22 09:10:00', soon: 2, fresh: 2, rows: [
   mk(1, '새 메일', 'w', '[쿠팡로지스틱스서비스] 12월 4주차 프레시백 비정상 회수 건 소명 요청 드립니다 (회신 필수)', '안녕하세요. 쿠팡로지스틱스서비스 운영팀입니다. 아래 건에 대하여 12/24(목) 18시까지 소명 자료를 회신하여 주시기 바랍니다.', '쿠팡로지스틱스서비스 운영지원팀 영업점 담당자', ['12월4주차_프레시백_비정상회수_러너.pdf', '소명양식.xlsx'], '2026-12-24'),
