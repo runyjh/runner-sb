@@ -7,6 +7,7 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.waitForSelector('#sbEm', { state: 'visible' }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
   await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
   await p.waitForTimeout(6000);
+  await p.evaluate(() => document.querySelector('#mTab [data-mt="mng"]').click()); await p.waitForTimeout(1500); // (S772 뒤) 첫 화면은 오늘 → 스케줄 탭
   await p.evaluate(() => document.querySelector('#smbMode [data-smb="drv"]').click()); await p.waitForTimeout(2500);
   const opts = await p.$$eval('#smbDrv option', (L) => L.map((o) => o.value));
   let hit = null, pm = null;

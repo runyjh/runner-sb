@@ -107,7 +107,7 @@
     '#sbPill i{width:8px;height:8px;border-radius:50%;background:#12b886;flex:none}#sbPill.wait i{background:#f59f00}#sbPill.bad i{background:#f03e3e}#sbPill span{color:#6b7684;font-weight:500}' +
     // (S52) PC: 왼쪽 메뉴 맨 아래(이름 위)에 끼워 넣는다 → 화면 오른쪽 아래의 저장 · 닫기 버튼을 가리지 않음
     '#sbPill.dock{position:static;align-self:flex-start;height:26px;margin:8px 0 0 6px;box-shadow:none;max-width:calc(100% - 12px);overflow:hidden;white-space:nowrap;flex:none}#sbPill.dock span{overflow:hidden;text-overflow:ellipsis}' +
-    'html.m #sbPill{right:auto;bottom:auto;top:8px;left:50%;transform:translateX(-50%);height:26px}' +
+    'html.m #sbPill{right:58px;bottom:auto;top:8px;left:auto;transform:none;height:26px}' + // (S873) 가운데 → 🔍 왼쪽 (「러너 올인원」 옆 🔔 종 자리를 비움)
     '@media (max-width:420px){html.m #sbPill span{display:none}}' + // (S196) 좁은 폰에서 속도 글자가 「러너 올인원」 제목을 가리던 것 → 점과 이름만
     '#sbOv{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;background:rgba(25,31,40,.45);padding:16px}' +
     '#sbBox{width:100%;max-width:440px;max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:24px;color:#191f28;font:400 14px/1.55 Pretendard,-apple-system,"Malgun Gothic",sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.2)}' +

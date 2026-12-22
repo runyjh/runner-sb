@@ -1,0 +1,384 @@
+diff --git a/src/AdmPush.gs b/src/AdmPush.gs
+index ec46716..49f4334 100644
+--- a/src/AdmPush.gs
++++ b/src/AdmPush.gs
+@@ -212,6 +212,7 @@ function admPushNight_() {
+  *  (S765-2) 「10분 안에 한 번」 기억을 없앰: 알림은 저장이 끝난 뒤에 나가는데 기억은 먼저 남아, 저장이 실패 · 다시 돌면 알림이 통째로 빠질 수 있었음
+  */
+ function admPush_(kind, title, body, urgent) {
++  try { admFeedAdd_(kind, title, body, urgent); } catch (e) { softFail_('관리자 알림 목록 기록 실패', e); } // (S873) 화면 🔔 목록 — 폰이 없어도 남김
+   try {
+     const K = admPushKind_(kind); if (!K) return 0;
+     const o = admPushRead_(); if (!o.d.length) return 0;
+@@ -277,3 +278,60 @@ function admPushDoc_(o, name) {
+ function admPushJoin_(name) {
+   admPush_('join', '🙋 새 기사 가입 신청', str_(name) + ' 님이 가입을 신청했습니다. 기사 명단에서 승인해 주세요.', false);
+ }
++
++// ───── (S873) 관리자 화면 🔔 알림 목록 (휴대폰 · PC 화면 위 「러너 올인원」 옆 종) ─────
++//  폰 푸시와 같은 알림을 최근 ADMF.MAX 개까지 속성 ADM_FEED 한 칸에 남김 · 관리자마다 「읽은 곳」 · 「지운 곳」 번호만 따로
++//  목록 지우기 = 내 화면에서만 안 보이게 (다른 관리자 목록 · 원래 업무는 그대로)
++const ADMF = { PROP: 'ADM_FEED', MAX: 40 };
++/** { n 마지막 번호, i: [{ id, k 종류, t 제목, b 내용, v 갈 화면, u 급함, at }], r: { 관리자ID: 읽은 번호 }, c: { 관리자ID: 지운 번호 } } */
++function admFeedRead_() {
++  let o = null;
++  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(ADMF.PROP) || '{}'); } catch (e) { o = null; }
++  if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
++  if (!Array.isArray(o.i)) o.i = [];
++  if (!o.r || typeof o.r !== 'object' || Array.isArray(o.r)) o.r = {};
++  if (!o.c || typeof o.c !== 'object' || Array.isArray(o.c)) o.c = {};
++  o.n = Number(o.n) || o.i.reduce(function (m, x) { return Math.max(m, Number(x && x.id) || 0); }, 0);
++  return o;
++}
++function admFeedWrite_(o) {
++  if (o.i.length > ADMF.MAX) o.i = o.i.slice(o.i.length - ADMF.MAX);
++  PropertiesService.getScriptProperties().setProperty(ADMF.PROP, JSON.stringify(o));
++}
++function admFeedAdd_(kind, title, body, urgent) {
++  const K = admPushKind_(kind); if (!K) return;
++  const o = admFeedRead_();
++  o.n += 1;
++  o.i.push({ id: o.n, k: kind, t: str_(title).slice(0, 60), b: str_(body).slice(0, 140), v: K.view || '', u: urgent ? 1 : 0, at: nowText_() });
++  admFeedWrite_(o);
++}
++/** 관리자 화면: 내 알림 목록 (지운 뒤 것만) · 안 읽은 수 · after 보다 새 것만 달라면 그것만 (가볍게 자주 부름) */
++function adm_feed(token, after) {
++  return run_(function () {
++    const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
++    const clr = Number(o.c[id]) || 0, rd = Math.max(Number(o.r[id]) || 0, clr);
++    const mine = o.i.filter(function (x) { return x && Number(x.id) > clr; });
++    const unread = mine.filter(function (x) { return Number(x.id) > rd; }).length;
++    const aft = Number(after);
++    if (after != null && after !== '' && isFinite(aft) && aft >= o.n) return { ok: true, last: o.n, unread: unread, same: true };
++    return { ok: true, last: o.n, unread: unread, read: rd, items: mine.slice().reverse() };
++  });
++}
++/** 관리자 화면: 다 읽음 (종을 눌러 목록을 열었을 때) */
++function adm_feedRead(token, upTo) {
++  return run_(function () {
++    const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
++    const n = Math.min(Number(upTo) || o.n, o.n);
++    if (n > (Number(o.r[id]) || 0)) { o.r[id] = n; admFeedWrite_(o); }
++    return { ok: true };
++  });
++}
++/** 관리자 화면: 목록 지우기 (내 목록만 · upTo 번호까지 — 그사이 새로 온 것은 남음) */
++function adm_feedClear(token, upTo) {
++  return run_(function () {
++    const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
++    const n = Math.min(Number(upTo) || o.n, o.n);
++    if (n > (Number(o.c[id]) || 0)) { o.c[id] = n; if (n > (Number(o.r[id]) || 0)) o.r[id] = n; admFeedWrite_(o); }
++    return { ok: true };
++  });
++}
+diff --git a/src/Admin.html b/src/Admin.html
+index 64545fd..f1627ec 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -122,7 +122,7 @@
+   .ds-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+   .ds-side .ds-memo-card { position: static; }
+   /* 휴대폰 홈: 러너 업무스케줄을 맨 위에 (검색은 그 아래) */
+-  html.m .ds-wrap { display: flex; flex-direction: column; align-items: stretch; } html.m .ds-side { display: contents; } html.m .ds-memo-card { order: -1; }
++  html.m .ds-wrap { display: flex; flex-direction: column; align-items: stretch; } html.m .ds-side { display: contents; } html.m .ds-memo-card { order: 2; } /* (S873) 휴대폰 「확인」 탭: 확인할 것이 먼저 (업무스케줄은 「오늘」 탭 맨 위에도 있음) */
+   .ds-mnav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .ds-mnav b { font-size: 15px; min-width: 96px; text-align: center; }
+   .ds-memo li { align-items: flex-start; } .ds-memo .tm { min-width: 40px; color: var(--brand); font-weight: 700; font-size: 12.5px; } .ds-memo .t { white-space: normal !important; overflow: visible !important; }
+   .ds-memo li.note .tm { color: var(--sub); } .ds-memo .ok { color: var(--ok); font-size: 12px; font-weight: 700; white-space: nowrap; }
+@@ -2172,6 +2172,18 @@
+   .mmore .mm-card p { margin: 10px 0 2px; font-size: 12px; font-weight: 800; color: var(--sub); } .mmore .mm-card p small { font-weight: 500; }
+   .mmore .mm-card button { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-top: 1px solid #f1f2f4; background: none; font: inherit; font-size: 15px; font-weight: 700; text-align: left; padding: 14px 2px; cursor: pointer; color: var(--ink); }
+   .mmore .mm-card button:first-of-type, .mmore .mm-card p + button { border-top: 0; } .mmore .mm-card button small { margin-left: auto; color: var(--sub); font-size: 12px; font-weight: 500; }
++  /* (S873) 더보기 = 묶음마다 아이콘 칸 4줄 (글자가 길면 두 줄) · 새 건수 빨간 점 · 아래 탭 숫자 */
++  .mmore .mm-g { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 8px 6px; margin-bottom: 10px; }
++  .mmore .mm-g > p { margin: 0 6px 6px; font-size: 12.5px; font-weight: 800; color: var(--sub); }
++  .mmore .mm-gr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
++  .mmore .mm-gr button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; border: 0; background: none; border-radius: 12px; padding: 9px 2px 8px; font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.25; color: var(--ink); cursor: pointer; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
++  .mmore .mm-gr button:active, .mmore .mm-gr button.on { background: #eef4ff; } .mmore .mm-gr button.on { color: var(--brand); }
++  .mmore .mm-gr button i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #f2f4f7; font-style: normal; font-size: 20px; }
++  .mmore .mm-gr button em { position: absolute; top: 4px; left: calc(50% + 10px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger, #e5484d); color: #fff; font: 700 10.5px/17px system-ui, sans-serif; font-style: normal; box-sizing: border-box; }
++  .mmore .mm-tools button i { font-style: normal; width: 22px; text-align: center; }
++  html.m .mtab button { position: relative; min-width: 0; }
++  html.m .mtab .mt-n { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger, #e5484d); color: #fff; font: 700 10.5px/17px system-ui, sans-serif; font-style: normal; box-sizing: border-box; }
++  html.m .mtab .mt-n.hidden { display: none; }
+   .mmore .mm-card.pc { background: #fafafa; } .mmore .mm-card.pc button { color: #6b7280; font-weight: 600; }
+   .mmore .mm-me { text-align: center; color: var(--sub); font-size: 12px; margin-top: 4px; }
+   /* ── 휴대폰 공통 틀: 보기 기본 — 설명 · 표 도구 · PC 전용 버튼은 숨기고, 칩은 한 줄(옆으로 밀기) ── */
+@@ -2197,7 +2209,7 @@
+   html.m #rFilters select, html.m #rFilters [data-rf="reset"], html.m #rFilters .btn, html.m #rBulk, html.m #view-route td.ck, html.m [data-ract="img-add"], html.m [data-ract="img-sel"] { display: none !important; }
+   /* 정산 · 매입매출: 휴대폰은 확인용 (요약 숫자 + 기사별 한 줄) */
+   .st-mob { display: none; }
+-  html.m #view-settle > *:not(.head):not(#stMob) { display: none !important; } html.m #stMob { display: block; }
++  html.m #view-settle:not(.st-setm) > *:not(.head):not(#stMob) { display: none !important; } html.m #view-settle:not(.st-setm) #stMob { display: block; } /* (S873) 정산 설정 · 매입·매출 설정은 휴대폰에서도 그 설정 칸을 보임 (예전: 빈 화면) */
+   .st-mob .mk { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .st-mob .mk div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--sub); min-width: 0; }
+   .st-mob .mk b { display: block; font-size: 17px; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere; } .st-mob .mk em { display: block; font-style: normal; font-size: 11px; margin-top: 2px; } .st-mob .mk .w { grid-column: 1 / -1; }
+   .st-mob .ml { display: flex; align-items: center; gap: 10px; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; margin-bottom: 7px; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+@@ -2234,6 +2246,33 @@
+   .td-ok { color: #15803d; font-size: 13.5px; font-weight: 700; padding: 6px 0 2px; }
+   #view-sched.my .pg-help { display: none !important; }
+   #view-sched.my .smb-top, #view-sched.my .smb-pick, #view-sched.my #sCount { display: none !important; }
++  /* (S873) 🔔 알림 종 · 목록 · 새 알림 팝업 */
++  .abell { position: relative; border: 0; background: transparent; cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 6px; margin: 0 0 0 auto; border-radius: 10px; }
++  .side > .logo + .abell { position: absolute; top: 18px; right: 12px; }
++  .abell:hover { background: #eef2f8; }
++  .abell em { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger, #e5484d); color: #fff; font: 700 11px/18px system-ui, sans-serif; font-style: normal; text-align: center; box-sizing: border-box; }
++  .abell.ring span { display: inline-block; animation: abRing 1s ease 2; }
++  @keyframes abRing { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(18deg); } 40% { transform: rotate(-16deg); } 60% { transform: rotate(10deg); } 80% { transform: rotate(-6deg); } }
++  .ab-box { width: min(460px, 100%); }
++  .ab-list { max-height: min(62vh, 520px); overflow-y: auto; margin: 4px -4px 0; }
++  .ab-it { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: #fff; padding: 11px 6px; cursor: pointer; font: inherit; color: inherit; }
++  .ab-it:hover { background: #f6f8fc; } .ab-it.new { background: #f0f6ff; }
++  .ab-it .ic { flex: none; width: 34px; height: 34px; border-radius: 10px; background: #eef2f8; display: grid; place-items: center; font-size: 17px; }
++  .ab-it .tx { flex: 1; min-width: 0; } .ab-it b { display: block; font-size: 14px; } .ab-it b i { font-style: normal; color: var(--danger, #e5484d); font-size: 11px; margin-left: 4px; }
++  .ab-it small { display: block; color: var(--sub); font-size: 12.5px; line-height: 1.45; margin-top: 2px; word-break: keep-all; overflow-wrap: anywhere; }
++  .ab-it time { flex: none; color: var(--sub); font-size: 11.5px; white-space: nowrap; }
++  .ab-empty { padding: 34px 8px; text-align: center; color: var(--sub); }
++  .ab-pop { position: fixed; z-index: 120; left: 50%; top: 12px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 14px; background: #fff; box-shadow: 0 10px 30px rgba(20,30,50,.18); padding: 11px 14px; cursor: pointer; font: inherit; color: inherit; animation: abIn .25s ease; }
++  .ab-pop .ic { font-size: 20px; } .ab-pop b { display: block; font-size: 14px; } .ab-pop small { display: block; color: var(--sub); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++  .ab-pop > span { flex: 1; min-width: 0; }
++  @keyframes abIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
++  html.m .side .abell { position: static; margin-left: 2px; order: 0; }
++  /* (S873) 휴대폰에서 깨지던 곳: 설정 줄(설명 + 고르기)은 고르기를 아래 줄로 · 한 줄 표의 긴 이름은 … · 오늘 현황 주간 칸 · 신규입차 탭 */
++  html.m .cfg-it:has(> select.inp) { flex-wrap: wrap; } html.m .cfg-it > select.inp { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
++  html.m .cfg-it > div:first-child { min-width: 0; }
++  html.m table.tk-card.tk-ol > tbody > tr:not(.ol-open) > td.ol-n { overflow: hidden !important; text-overflow: ellipsis; } html.m table.tk-card.tk-ol > tbody > tr:not(.ol-open) > td.ol-n > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++  html.m .hm-week { gap: 3px; } html.m .hm-week div { padding: 6px 1px; min-width: 0; } html.m .hm-week b { font-size: 15px; } html.m .hm-week em { display: block; font-size: 9.5px; line-height: 1.25; letter-spacing: -.2px; word-break: keep-all; }
++  html.m #cmTabs button { white-space: nowrap; font-size: 12.5px; padding-left: 4px; padding-right: 4px; }
+   html.m .side .navbtn { display: none !important; } /* ☰ 메뉴는 아래 탭 · 더보기로 대신함 */
+   html.m .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+   html.m .side { overflow: visible; }
+@@ -2639,6 +2678,7 @@
+ <div id="app" class="hidden">
+   <aside class="side">
+     <div class="logo"><svg class="rlogo" viewBox="30 24 740 588" aria-hidden="true" focusable="false"><path fill="currentColor" d="M541.1 447.8 C628.1 428.7 683.2 395.1 671.3 339 C659.1 281.2 586.5 237.9 501.9 206.5 C440.8 183.8 373.3 167.3 317.7 156 C293.5 150.1 271.9 144.8 268.7 144 L230.8 39.7 L227.7 31.1 L224.5 39.7 L192.9 124.4 C159.4 116.5 51.5 91.3 37.3 87.9 L58.8 106.1 C58.8 106.1 168.3 198.4 172.6 202.1 L122.3 335.8 L104.1 384.1 C128.2 362.4 206.1 292.2 237.5 263.9 C259.7 282.9 321.6 336.1 332.8 345.8 L324.9 320.6 C324.9 320.6 295.7 228.2 292.4 217.8 L336.5 190.5 L336.1 189.6 L279.8 207.3 L273.2 209.3 L275.6 216.8 L302.1 299 C279.5 279 242.9 246.6 242.9 246.6 L237.7 242.1 L232.1 246.5 L155.8 306.6 L181.8 202.1 L182.5 199.3 L180.6 197.5 L88.6 114.6 C123.1 123.7 196.3 143 196.3 143 L204.6 145.2 L206.6 137.2 C206.6 137.2 223.1 72.1 227.8 53.7 C233 72.8 255.2 153 255.2 153 L256.4 157.1 L260.8 158.3 C260.8 158.3 311.7 171.3 344.2 179.7 C355.9 182.6 366.2 189.5 373.4 199.1 C378 205.2 381.8 211.8 384.5 218.9 C388.8 230.4 389.8 246.2 387.9 264.7 C385.2 290.6 376.9 322.1 364 355.7 C361.6 361.7 359.2 367.8 356.5 374 C348.5 392.9 339.1 412.3 328.6 431.6 C321.6 444.4 314.1 457.2 306.2 469.8 C272.5 522.9 230.9 571.9 185.5 604 C228.3 598.6 279 593.8 337.2 590.7 C370.1 549.7 396.7 507.5 418.3 465.9 C417.6 465.6 416.9 465.2 416.1 464.9 C417.1 464.8 418 464.8 418.9 464.7 C418.7 465.1 418.5 465.5 418.3 465.9 C480.1 494.4 540.6 534.2 583.9 589.2 C621.4 590.6 720.9 598.3 762 601.3 C723 537.5 604.7 483.9 541.1 447.8 Z M485 289.8 C522.1 302.8 551.1 319.5 553.9 340 C556.2 357.4 518.2 362.8 463.2 361.9 C472 336.8 479.2 312.6 485 289.8 Z"/></svg><b>러너 <span>올인원</span></b></div>
++    <button type="button" class="abell" id="abBtn" aria-label="알림 목록" title="알림"><span aria-hidden="true">🔔</span><em class="hidden" id="abN"></em></button>
+     <button type="button" class="gsbtn" id="gsBtn" title="메뉴 · 탭 · 기사 바로 찾기 (Ctrl+K)"><span class="gsi">🔍</span><span class="gst">찾기 · 목차</span><kbd>Ctrl K</kbd></button>
+     <button type="button" class="navbtn" id="navBtn" aria-label="메뉴 열기" aria-expanded="false"><span id="navCur">기사명단</span><i>☰</i></button>
+     <nav class="nav">
+@@ -3515,48 +3555,24 @@
+     </div>
+    </section>
+   </main>
+-  <!-- 휴대폰 화면: 아래 탭 4개 (오늘 · 스케줄 · 기사 · 더보기) (PC 화면에서는 안 보임) -->
++  <!-- 휴대폰 화면: 아래 탭 5개 (오늘 · 스케줄 · 기사 · 확인 · 더보기) (PC 화면에서는 안 보임) -->
+   <nav class="mtab" id="mTab" aria-label="주 메뉴">
+     <button type="button" data-mt="dash"><i>🏠</i>오늘</button>
+     <button type="button" data-mt="mng"><i>▦</i>스케줄</button>
+     <button type="button" data-mt="drivers"><i>👤</i>기사</button>
+-    <button type="button" data-mt="more"><i>≡</i>더보기</button>
++    <button type="button" data-mt="chk"><i>✅</i><em class="mt-n hidden" id="mtChkN"></em>확인</button>
++    <button type="button" data-mt="more"><i>≡</i><em class="mt-n hidden" id="mtMoreN"></em>더보기</button>
+   </nav>
++  <!-- (S873) 더보기 = PC 왼쪽 메뉴 전부를 그대로 (열 때마다 .nav 에서 만듦 → 메뉴가 늘어도 빠지지 않음) -->
+   <div class="mmore hidden" id="mMore">
+     <div class="mm-top"><b>더보기</b><button type="button" class="btn ghost sm" data-mmx>닫기</button></div>
+-    <div class="mm-card"><p>기사관리</p>
+-      <button type="button" data-mmv="bib">배번호</button>
+-      <button type="button" data-mmc="#cmOpen">신규입차</button>
+-    </div>
+-    <div class="mm-card"><p>운영관리</p>
+-      <button type="button" data-mmv="route">노선</button>
+-      <button type="button" data-mmv="rtplan">배송순서</button>
+-      <button type="button" data-mmv="memo">업무달력</button>
+-    </div>
+-    <div class="mm-card"><p>정산관리</p>
+-      <button type="button" data-mmv="settle">정산서</button>
+-      <button type="button" data-mmv="settle" data-mmgo="pnl">매입·매출</button>
+-      <button type="button" data-mmv="payroll">직원급여</button>
+-      <button type="button" data-mmv="taxinv">계산서</button>
+-      <button type="button" data-mmv="insrep">산재·고용</button>
+-    </div>
+-    <div class="mm-card"><p>게시판관리</p>
+-      <button type="button" data-mmv="notice">공지</button>
+-      <button type="button" data-mmv="clsmail">본사 메일</button>
+-      <button type="button" data-mmv="board">게시판</button>
+-      <button type="button" data-mmv="applog">앱확인</button>
+-      <button type="button" data-mmv="cafead">모집광고</button>
+-    </div>
+-    <div class="mm-card"><p>설정</p>
+-      <button type="button" data-mmv="acc">계정</button>
+-      <button type="button" data-mmv="uiset">올인원 설정</button>
+-    </div>
+-    <div class="mm-card">
+-      <button type="button" data-mmc="#uiSw">🖥 PC 화면으로 보기</button>
+-      <button type="button" data-mmc="#apOpen">🔑 비밀번호 변경</button>
+-      <button type="button" data-mmc="#pfOpen">⏱ 속도 측정</button>
+-      <button type="button" data-mmc="#anOpen" id="anMm" class="hidden">🔔 휴대폰 알림</button>
+-      <button type="button" data-mmc="#logoutBtn">🚪 로그아웃</button>
++    <div id="mmGroups"></div>
++    <div class="mm-card mm-tools">
++      <button type="button" data-mmc="#anOpen" id="anMm" class="hidden"><i>🔔</i>휴대폰 알림 설정</button>
++      <button type="button" data-mmc="#apOpen"><i>🔑</i>비밀번호 변경</button>
++      <button type="button" data-mmc="#pfOpen"><i>⏱</i>속도 측정</button>
++      <button type="button" data-mmc="#uiSw"><i>🖥</i>PC 화면으로 보기</button>
++      <button type="button" data-mmc="#logoutBtn"><i>🚪</i>로그아웃</button>
+     </div>
+     <div class="mm-me" id="mmMe"></div>
+   </div>
+@@ -3892,6 +3908,15 @@
+   </form>
+ </div>
+ 
++<!-- ───────────── (S873) 🔔 알림 목록 ───────────── -->
++<div class="modal hidden" id="abModal">
++  <div class="m-box ab-box">
++    <h3>🔔 알림 <small class="sub" id="abSub"></small></h3>
++    <div id="abList" class="ab-list"></div>
++    <div class="m-actions"><button type="button" class="btn ghost" id="abSet">설정</button><button type="button" class="btn ghost" id="abClr">목록 지우기</button><button type="button" class="btn" id="abClose">닫기</button></div>
++  </div>
++</div>
++<button type="button" class="ab-pop hidden" id="abPop"></button>
+ <!-- ───────────── (S765) 러너 관리자 앱: 휴대폰 알림 ───────────── -->
+ <div class="modal hidden" id="anModal">
+   <div class="m-box" style="width:min(460px,100%)">
+@@ -4808,6 +4833,7 @@
+     try { closeBib(true); } catch (e) {}
+     $$('.modal').forEach((m) => m.classList.add('hidden')); // 로그인 만료 때 열려 있던 창이 로그인 화면 위에 남지 않게
+     admKeep.clear();
++    try { AB.last = null; AB.items = []; AB.unread = 0; abBadge(); $('#abPop').classList.add('hidden'); } catch (e) { /* (S873) 시작 전 */ }
+     try { viewHist.length = 0; } catch (e) { /* 시작 전 */ } // (S261) 로그인 화면에서 [뒤로]가 앞서 보던 화면들을 하나씩 다시 열려 하지 않게
+     try { if (AN.nat) { natA('reg', null); AN.reged = ''; AN.unreged = ''; } } catch (e) { /* 시작 전 */ } // (S765-2) 로그인이 끝났으면(만료 포함) 앱이 기억한 로그인도 지움
+     $('#login').classList.remove('hidden'); $('#lgId').focus();
+@@ -4824,6 +4850,8 @@
+     uiLoad();
+     setTimeout(() => { try { eodNavLoad(); } catch (e) { /* (S663) 일일 마감보고 메뉴는 켜졌을 때만 */ } }, 1500);
+     setTimeout(() => { try { clsBadgeLoad(); } catch (e) { /* (S720) 본사 메일 새 메일 수 */ } }, 2500);
++    setTimeout(() => { try { AB.last = null; AB.items = []; abLoad(); } catch (e) { /* (S873) 🔔 알림 목록 */ } }, 2000);
++    setTimeout(() => { try { if (document.documentElement.classList.contains('m') && currentView !== 'dash') dhLoad(false); } catch (e) { /* (S873) 휴대폰 아래 「확인」 숫자 */ } }, 5000);
+     setTimeout(() => { try { fbmStart(); } catch (e) { /* (S812) 메일로 온 프레시백 PDF 자동 올리기 */ } }, 9000);
+     try { if (document.documentElement.classList.contains('m')) $('#q').placeholder = '이름 · 아이디 · 연락처 · 차량'; } catch (e) { /* 무시 */ }
+     setTimeout(() => { try { liveStart(); } catch (e) {} }, 3000); // 실시간 갱신 구독 (Firestore pub/meta)
+@@ -4958,6 +4986,66 @@
+     anLoad();
+   });
+   $('#anClose').addEventListener('click', () => $('#anModal').classList.add('hidden'));
++  // ───── (S873) 🔔 알림 목록: 「러너 올인원」 옆 종 · 안 읽은 수 · 새 알림 팝업 · 목록 지우기 ─────
++  //  폰 푸시와 같은 알림(품앗이 · 마감보고 · 자료 제출 · 배번호 · 가입 신청)을 서버가 최근 40개까지 남김 → 화면이 열려 있는 동안 40초마다 새 것만 물어봄
++  const AB = { last: null, items: [], unread: 0, busy: false, t: 0, popT: 0, open: false };
++  const AB_IC = { pm: '🤝', eod: '📋', doc: '📄', bib: '🔢', join: '🙋' };
++  const abAgo = (at) => {
++    const d = new Date(String(at || '').replace(' ', 'T')); if (isNaN(d)) return '';
++    const m = Math.floor((Date.now() - d.getTime()) / 60000);
++    if (m < 1) return '방금'; if (m < 60) return m + '분 전'; if (m < 60 * 24 && d.getDate() === new Date().getDate()) return Math.floor(m / 60) + '시간 전';
++    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
++  };
++  function abBadge() { const b = $('#abN'), n = AB.unread; b.textContent = n > 99 ? '99+' : String(n || ''); b.classList.toggle('hidden', !n); $('#abBtn').setAttribute('aria-label', n ? '알림 목록 · 안 읽은 알림 ' + n + '개' : '알림 목록'); }
++  function abPaint() {
++    $('#abSub').textContent = AB.items.length ? AB.items.length + '개' : '';
++    $('#abClr').disabled = !AB.items.length;
++    $('#abSet').classList.toggle('hidden', $('#anOpen').classList.contains('hidden'));
++    $('#abList').innerHTML = AB.items.length ? AB.items.map((x) => '<button type="button" class="ab-it' + (x.isNew ? ' new' : '') + '" data-abv="' + esc(x.v || '') + '"><span class="ic">' + (AB_IC[x.k] || '🔔') + '</span><span class="tx"><b>' + esc(x.t) + (x.u ? '<i>급함</i>' : '') + '</b><small>' + esc(x.b) + '</small></span><time>' + esc(abAgo(x.at)) + '</time></button>').join('') : '<div class="ab-empty">새 알림이 없습니다.</div>';
++  }
++  function abPop(x, more) {
++    const p = $('#abPop');
++    p.innerHTML = '<span class="ic">' + (AB_IC[x.k] || '🔔') + '</span><span><b>' + esc(x.t) + (more ? ' 외 ' + more + '개' : '') + '</b><small>' + esc(x.b) + '</small></span>';
++    p.classList.remove('hidden'); clearTimeout(AB.popT); AB.popT = setTimeout(() => p.classList.add('hidden'), 7000);
++    const bell = $('#abBtn'); bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring');
++  }
++  async function abLoad(full) {
++    if (AB.busy || !me || $('#app').classList.contains('hidden')) return;
++    AB.busy = true; AB.t = Date.now();
++    try {
++      const r = await api('adm_feed', full || AB.last == null ? '' : AB.last).catch(() => null);
++      if (!r || !r.ok) return;
++      AB.unread = Number(r.unread) || 0;
++      if (!r.same) {
++        const prev = AB.last, rd = Number(r.read) || 0;
++        AB.items = (r.items || []).map((x) => Object.assign({}, x, { isNew: Number(x.id) > rd }));
++        const fresh = prev == null ? [] : AB.items.filter((x) => Number(x.id) > prev);
++        AB.last = Number(r.last) || 0;
++        if (fresh.length && !AB.open) abPop(fresh[0], fresh.length - 1);
++        if (AB.open) abPaint();
++      } else AB.last = Number(r.last) || 0;
++      abBadge();
++    } finally { AB.busy = false; }
++  }
++  async function abOpen() {
++    AB.open = true; $('#abPop').classList.add('hidden');
++    $('#abModal').classList.remove('hidden'); abPaint();
++    await abLoad(true); abPaint();
++    if (AB.unread && AB.last) { AB.unread = 0; abBadge(); api('adm_feedRead', AB.last).catch(() => {}); }
++  }
++  function abClose() { AB.open = false; $('#abModal').classList.add('hidden'); AB.items.forEach((x) => { x.isNew = false; }); }
++  $('#abBtn').addEventListener('click', (e) => { e.stopPropagation(); abOpen(); });
++  $('#abPop').addEventListener('click', () => abOpen());
++  $('#abClose').addEventListener('click', abClose);
++  $('#abSet').addEventListener('click', () => { abClose(); $('#anOpen').click(); });
++  $('#abClr').addEventListener('click', () => {
++    if (!AB.items.length) return;
++    const upTo = AB.last; $('#abClr').disabled = true;
++    api('adm_feedClear', upTo).then((r) => { if (!r || !r.ok) { $('#abClr').disabled = false; return toast((r && r.msg) || '지우지 못했습니다.'); } AB.items = AB.items.filter((x) => Number(x.id) > upTo); AB.unread = 0; abBadge(); abPaint(); toast('알림 목록을 지웠습니다.'); }).catch(() => { $('#abClr').disabled = false; });
++  });
++  $('#abList').addEventListener('click', (e) => { const b = e.target.closest('[data-abv]'); if (!b) return; const v = b.dataset.abv; abClose(); if (v) { try { mMoreShow(false); schMy(false); } catch (x) { /* PC 화면 */ } navGo(v); window.scrollTo(0, 0); } });
++  setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - AB.t > 38000) abLoad(); }, 10000);
++  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - AB.t > 8000) abLoad(); });
+   $('#anModal').addEventListener('click', (e) => { if (e.target.id === 'anAsk') natA('askNotify'); });
+   $('#anModal').addEventListener('change', (e) => {
+     if (e.target.id === 'anLock') { // 앱 잠금 (이 폰만 · 앱이 기억)
+@@ -6327,15 +6415,39 @@
+   const MT_MNG = ['sched', 'pumasi', 'issue'];
+   let mMng = 'sched';
+   try { const v = localStorage.getItem('runner.m.mng'); if (MT_MNG.includes(v)) mMng = v; } catch (e) { /* 기본값 */ }
+-  const mTabOf = () => (currentView === 'sched' && sMy ? 'my' : (currentView === 'sched' && sTd) || currentView === 'dash' ? 'dash' : MT_MNG.includes(currentView) ? 'mng' : currentView === 'drivers' ? 'drivers' : 'more');
++  const mTabOf = () => (currentView === 'sched' && sMy ? 'my' : currentView === 'sched' && sTd ? 'dash' : currentView === 'dash' ? 'chk' : MT_MNG.includes(currentView) ? 'mng' : currentView === 'drivers' ? 'drivers' : 'more'); // (S873) 대시보드(오늘 현황) = 「확인」 탭
+   function mTabSync() {
+     const more = !$('#mMore').classList.contains('hidden'), cur = more ? 'more' : mTabOf();
+     $$('#mTab button').forEach((b) => b.classList.toggle('on', b.dataset.mt === cur));
+     $('#mSeg').classList.toggle('hidden', mTabOf() !== 'mng');
+     $$('#mSeg button').forEach((b) => b.classList.toggle('on', b.dataset.ms === currentView));
++    try { mTabBadges(); } catch (e) { /* (S873) */ }
+     if (mTabOf() === 'mng' && mMng !== currentView) { mMng = currentView; try { localStorage.setItem('runner.m.mng', mMng); } catch (e) { /* 무시 */ } }
+   }
+-  function mMoreShow(on) { $('#mMore').classList.toggle('hidden', !on); if (on) { $('#mMore').scrollTop = 0; $('#mmMe').textContent = ($('#meName').textContent || '') + ($('#updNo').textContent || ''); } mTabSync(); }
++  // (S873) 더보기 아이콘 (PC 메뉴 이름 그대로 · 없는 것은 📄)
++  const MM_IC = { dash: '📊', fhNav: '⬆️', drivers: '👤', sched: '🗓️', pumasi: '🤝', issue: '⚠️', eod: '📋', bib: '🔢', docs: '📄', route: '🛣️', rtplan: '🗺️', memo: '📅', settle: '🧾', 'settle/pnl': '💹', payroll: '💵', taxinv: '🧮', insrep: '🛡️', notice: '📢', clsmail: '✉️', board: '💬', applog: '📱', cafead: '📣', acc: '🔐', uiset: '⚙️', 'settle/cfg': '🛠️', 'settle/pnlcfg': '🛠️', cm: '🚚' };
++  function mmBuild() {
++    const box = $('#mmGroups'); if (!box) return;
++    const curK = currentView + '/' + (currentView === 'settle' ? (() => { try { return stMode() || ''; } catch (e) { return ''; } })() : '');
++    const tile = (a, key, ic, label, attrs) => { const bd = a ? a.querySelector('.nbdg:not(.hidden)') : null, n = bd ? bd.textContent.trim() : ''; return '<button type="button" ' + attrs + (key === curK ? ' class="on"' : '') + '><i aria-hidden="true">' + ic + '</i>' + esc(label) + (n ? '<em>' + esc(n) + '</em>' : '') + '</button>'; };
++    const lab = (a) => { const c = a.cloneNode(true); c.querySelectorAll('em, i').forEach((x) => x.remove()); return c.textContent.trim(); };
++    const one = (a) => { if (a.classList.contains('hidden')) return ''; if (a.id === 'fhNav') return tile(a, '', MM_IC.fhNav, lab(a), 'data-mmc="#fhNav"'); const v = a.dataset.view, g = a.dataset.stGo || ''; if (!v) return ''; const k = v + (g ? '/' + g : ''); return tile(a, v + '/' + g, MM_IC[k] || MM_IC[v] || '📄', v === 'dash' ? '오늘 현황' : lab(a), 'data-mmv="' + esc(v) + '"' + (g ? ' data-mmgo="' + esc(g) + '"' : '')); };
++    let html = '<div class="mm-g"><div class="mm-gr">' + $$('.nav > a.dashnav').map(one).join('') + '</div></div>';
++    $$('.nav .ng').forEach((g) => {
++      const t = $('.ngt', g), L = $$('.ngb > a', g).map(one).filter(Boolean);
++      if (g.classList.contains('g-drv') && $('#cmOpen')) L.push(tile(null, '', MM_IC.cm, '신규입차', 'data-mmc="#cmOpen"'));
++      if (L.length) html += '<div class="mm-g"><p>' + esc(t ? t.textContent.trim() : '') + '</p><div class="mm-gr">' + L.join('') + '</div></div>';
++    });
++    if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
++  }
++  /** (S873) 아래 탭 숫자: 확인 = 급한 「확인할 것」 수 · 더보기 = 더보기 안 메뉴의 새 건수 합 */
++  function mTabBadges() {
++    const set = (id, n) => { const e = $(id); if (!e) return; e.textContent = n > 99 ? '99+' : String(n || ''); e.classList.toggle('hidden', !n); };
++    let c = 0; try { c = dhTodo().filter((x) => x.lv === 'r').length; } catch (e) { c = 0; }
++    set('#mtChkN', c);
++    set('#mtMoreN', $$('.nav .nbdg:not(.hidden)').filter((x) => !x.closest('.hidden')).reduce((n, x) => n + (Number(x.textContent) || 0), 0));
++  }
++  function mMoreShow(on) { $('#mMore').classList.toggle('hidden', !on); if (on) { mmBuild(); $('#mMore').scrollTop = 0; $('#mmMe').textContent = ($('#meName').textContent || '') + ($('#updNo').textContent || ''); } mTabSync(); }
+   const navGo = (v, stGo) => { if (v === 'drvpf') return pfList(); /* (S737) 대시보드 → 명단 🔕 알림 탭 */ if (v === 'perf' || v === 'sla') return switchView(v); /* 수행률 · SLA = 노선관리 안의 탭 */ const a = $$('.nav a[data-view="' + v + '"]').find((x) => (x.dataset.stGo || '') === (stGo || '')); if (a) return a.click();
+     // (S152) 메뉴 줄을 합친 화면 (발행 체크 = 세금계산서 안 탭 · 매입·매출 = 정산관리 안 탭): 줄이 없어도 그 화면으로
+     if (v === 'settle' && stGo) { if (currentView !== 'settle') switchView('settle'); try { if ((STX.tab === 'pnl') !== (stGo === 'pnl')) stShowTab(stGo); } catch (e) { /* 아직 준비 전 */ } return; }
+@@ -6355,6 +6467,7 @@
+     mMoreShow(false);
+     if (t === 'my') mSchedGo(true);
+     else if (t === 'dash') mSchedGo('today'); // 휴대폰의 오늘 = PDD 한눈에 (대시보드는 PC 에서)
++    else if (t === 'chk') { schMy(false); navGo('dash'); try { dhLoad(true); } catch (x) { /* 무시 */ } } // (S873) 확인 = 오늘 현황 (확인할 것 · 다가오는 변경)
+     else if (t === 'mng') { if (mMng === 'sched') mSchedGo(false); else { schMy(false); navGo(mMng); } }
+     else { schMy(false); navGo(t); }
+     window.scrollTo(0, 0);
+@@ -6673,7 +6786,7 @@
+     api('adm_home', !!fresh).then((r) => { if (r && r.ok) { DHD.fail = false; DHD.a = r; dhPaint(); keepP.set('home', '', r); } else if (!DHD.a) { DHD.fail = true; dhPaint(); } }).catch(() => { if (!DHD.a) { DHD.fail = true; dhPaint(); } }); /* (S583) 못 받았으면 「불러오는 중…」으로 남기지 않음 */
+     setTimeout(() => api('adm_homeStl', !!fresh).then((r) => { if (r && r.ok) { DHD.s = r; dhPaint(); keepP.set('homeStl', '', r); } }).catch(() => {}), fresh ? 0 : 1200); // 정산 계산이 들어가 조금 뒤에
+   }
+-  function dhPaint() { if (currentView !== 'dash') return; if (!dsTerms().length) $('#dsRes').innerHTML = dhHtml(); $('#hmSide').innerHTML = dhSideHtml(); }
++  function dhPaint() { try { mTabBadges(); } catch (e) { /* (S873) 아래 「확인」 숫자 */ } if (currentView !== 'dash') return; if (!dsTerms().length) $('#dsRes').innerHTML = dhHtml(); $('#hmSide').innerHTML = dhSideHtml(); }
+   function dhTodo() { const A = DHD.a, S = DHD.s; return ((A && A.todo) || []).concat((S && S.todo) || []).sort((x, y) => (x.lv === y.lv ? 0 : x.lv === 'r' ? -1 : 1)); }
+   function dhHtml() {
+     const A = DHD.a;
+@@ -18056,7 +18169,7 @@
+     if (myNone) { box.innerHTML = '<div class="smb-card"><div class="smb-dh">내 스케줄</div><p class="smb-hint" style="margin:6px 0 10px">이 관리자 계정과 아이디 · 이름이 같은 기사 줄을 찾지 못했습니다. 아래에서 본인 이름을 한 번 골라 두면 이 휴대폰에서는 계속 그 줄이 내 스케줄로 보입니다.</p>' + myPick('') + '<button type="button" class="btn ghost" data-smbmng style="width:100%;margin-top:10px">기사 스케줄 관리로 가기</button></div>'; return; }
+     if (sMob === 'camp' && !camps.length) { box.innerHTML = top + '<div class="smb-card"><p class="smb-hint">캠프가 없습니다.</p></div>'; return; } // (S679) 캠프 0개면 다시 그리기 반복 없이
+     if (sMob === 'camp') {
+-      if (!sf.camp || !camps.some((c) => c.id === sf.camp)) { const M0 = myDrv(), mc = M0 && !isStaffRow(M0) ? camps.find((c) => shortCamp(c.name) === shortCamp(M0.camp || '')) : null; /* (S676) 직함자(대표 등)는 관리자 묶음 대신 첫 캠프부터 */ sf.camp = sCampKeep && camps.some((c) => c.id === sCampKeep) ? sCampKeep : mc ? mc.id : camps.length ? camps[0].id : ''; $('#sCamp').value = sf.camp; return renderSched(); }
++      if (!sf.camp || !camps.some((c) => c.id === sf.camp)) { const M0 = myDrv(), mc = M0 && !isStaffRow(M0) ? camps.find((c) => shortCamp(c.name) === shortCamp(M0.camp || '')) : camps.find((c) => c.id === '__staff'); /* (S873) 로그인한 계정에 맞춰: 관리자 계정 = 「관리자·운영자·대표」 묶음 (기사 줄이 직함자이거나 못 찾았을 때) · 기사 줄과 이어진 계정 = 그 캠프 (예전 S676: 직함자는 첫 캠프부터) */ sf.camp = sCampKeep && camps.some((c) => c.id === sCampKeep) ? sCampKeep : mc ? mc.id : camps.length ? camps[0].id : ''; $('#sCamp').value = sf.camp; return renderSched(); }
+       const C = camps.find((c) => c.id === sf.camp), cs = shortCamp(C.name);
+       const rows = sf.camp === '__staff' ? srows.filter((r) => r.kind === 'd' && r.staff) : srows.filter((r) => r.kind === 'd' && !r.staff && shortCamp(r.camp) === cs);
+       const miOf = (i) => (SCHK ? SCHK.mi.filter((x) => x.i === i && String(x.t).split(' ')[0] === cs) : []);

@@ -10,11 +10,11 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await p.evaluate(() => document.querySelector('#mTab [data-mt="mng"]').click()); await p.waitForTimeout(1500); // (S772) 첫 화면은 오늘 → 스케줄 탭으로 가서 확인
   ok(!/칸:/.test(await p.$eval('.smb-sum', (x) => x.textContent)), '1 캠프 달력 위 설명 줄 없음');
   await p.tap('#mTab [data-mt="more"]'); await p.waitForTimeout(800);
-  const mm = await p.evaluate(() => ({ g: [...document.querySelectorAll('#mMore .mm-card > p')].map((x) => x.textContent), small: document.querySelectorAll('#mMore .mm-card button small').length, b: [...document.querySelectorAll('#mMore [data-mmv]')].map((x) => x.textContent.trim()) }));
+  const mm = await p.evaluate(() => ({ g: [...document.querySelectorAll('#mMore .mm-g > p')].map((x) => x.textContent), small: document.querySelectorAll('#mMore .mm-card button small').length, b: [...document.querySelectorAll('#mMore [data-mmv]')].map((x) => [...x.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()) }));
   ok(mm.g.join(',') === '기사관리,운영관리,정산관리,게시판관리,설정' && mm.small === 0, '2 더보기 = PC 5묶음 · 설명 글 없음 (' + mm.g.join(',') + ')');
-  const pcNames = await p.$$eval('.nav a[data-view]', (L) => L.map((a) => a.textContent.trim()));
+  const pcNames = await p.$$eval('.nav a[data-view]', (L) => L.map((a) => { const c = a.cloneNode(true); c.querySelectorAll('em, i').forEach((x) => x.remove()); return c.textContent.trim(); }).concat(['오늘 현황']));
   ok(mm.b.every((t) => pcNames.includes(t)), '3 더보기 이름 = PC 메뉴 이름 (' + mm.b.join(',') + ')');
-  await p.evaluate(() => [...document.querySelectorAll('#mMore [data-mmv]')].find((x) => x.textContent.trim() === '매입·매출').click()); await p.waitForTimeout(3000);
+  await p.evaluate(() => [...document.querySelectorAll('#mMore [data-mmv]')].find((x) => [...x.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() === '매입·매출').click()); await p.waitForTimeout(3000);
   ok(await p.$eval('#view-settle h2', (x) => x.textContent.trim().startsWith('매입·매출')), '4 더보기 매입·매출 → 매입·매출 화면');
   await p.tap('#mTab [data-mt="mng"]'); await p.waitForTimeout(1500); await p.evaluate(() => document.querySelector('#mSeg [data-ms="pumasi"]').click()); await p.waitForTimeout(2500);
   ok(await p.$eval('#paTabs', (x) => x.scrollWidth <= x.clientWidth + 2), '5 품앗이 탭이 옆으로 숨지 않고 줄바꿈');

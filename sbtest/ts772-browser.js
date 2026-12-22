@@ -24,8 +24,8 @@ const st = (p) => p.evaluate(() => ({
   const b = await chromium.launch();
   const p = await login(b, { width: 390, height: 800 }, true);
   let s = await st(p);
-  ok(s.order.join() === 'dash,mng,drivers,more', '탭 순서 dash,mng,drivers,more: ' + s.order.join());
-  ok(s.labels.join() === '오늘,스케줄,기사,더보기', '탭 글자: ' + s.labels.join());
+  ok(s.order.join() === 'dash,mng,drivers,chk,more', '탭 순서 dash,mng,drivers,chk,more (S873 확인 탭): ' + s.order.join());
+  ok(s.labels.join() === '오늘,스케줄,기사,확인,더보기', '탭 글자: ' + s.labels.join());
   ok(s.xs[0] < s.xs[1] && s.xs[1] < s.xs[2] && s.xs[2] < s.xs[3], '화면에서도 왼쪽부터 그 순서');
   ok(s.tabShown, '휴대폰에서 아래 탭 보임');
   ok(s.on.join() === 'dash', '첫 화면에서 켜진 탭 = 오늘: ' + s.on.join());
