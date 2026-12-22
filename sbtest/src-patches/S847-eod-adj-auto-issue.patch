@@ -53,7 +53,7 @@ index 60665cc..94dd4c0 100644
  /**
   * 이슈 관리 목록. f = { from, to } (없으면 이번 달)
 diff --git a/src/Eod.gs b/src/Eod.gs
-index e161ea4..520fde3 100644
+index e161ea4..4163d5a 100644
 --- a/src/Eod.gs
 +++ b/src/Eod.gs
 @@ -310,7 +310,7 @@ function eodDays_(dates) {
@@ -65,12 +65,12 @@ index e161ea4..520fde3 100644
      // 그날 근무자: 스케줄 칸이 근무인 사람 전부
      const rows = [], seen = {}, col = h ? h.dates[d] : undefined;
      if (ids && col !== undefined) {
-@@ -441,10 +441,90 @@ function adm_eodAdjSet(token, itemId, act) {
+@@ -441,10 +441,95 @@ function adm_eodAdjSet(token, itemId, act) {
          writeFields_(SH.EODI, x._row, { status: EOD_ST.NO, issueId: '', doneBy: str_(a.name), doneAt: nowText_() });
        } else {
          if (x.status !== EOD_ST.OK && x.status !== EOD_ST.NO) fail_('승인 · 제외한 줄만 되돌릴 수 있습니다. 새로고침해 주세요.');
 -        writeFields_(SH.EODI, x._row, { status: EOD_ST.WAIT, issueId: '', doneBy: '', doneAt: '' });
-+        writeFields_(SH.EODI, x._row, Object.assign({ status: EOD_ST.WAIT, issueId: '', doneBy: '', doneAt: '' }, str_(x.auto) ? { auto: EOD_AUTO.UNDO } : {})); // (S847) 자동 등록을 되돌린 줄은 다시 자동으로 만들지 않음
++        writeFields_(SH.EODI, x._row, { status: EOD_ST.WAIT, issueId: '', doneBy: '', doneAt: '', auto: EOD_AUTO.UNDO }); // (S847) 되돌린 줄(자동 · 사람 처리 모두)은 다시 자동으로 만들지 않음
        }
        logAdmin_(a, act === 'no' ? '마감보고 물량조율 제외' : '마감보고 물량조율 되돌림', x.name + ' ' + x.date, x.route + (x.issueId && act === 'undo' ? ' · 이슈 ' + x.issueId + ' 는 그대로' : ''));
      } finally { lock.releaseLock(); }
@@ -83,7 +83,7 @@ index e161ea4..520fde3 100644
 + *  - 뺀 물량 = 그 노선의 첫 회전 (러너 결정 12-22: 어느 회전인지 몰라도 됨 · 조율만 한 것)
 + *  - 품앗이로 받은 노선이면 그 품앗이 이슈 + 「미수행 표시」(금액 미정 · 정산 보류 → 품앗이 일감 창에서 건당)
 + *  - 스케줄 칸에 특별한 값이 있어 덮어쓰기 확인이 필요하거나 · 그날 다른 이슈가 있거나 · 회전이 하나뿐인 노선 하나(빼면 미입차)면 자동으로 하지 않고 「확인 필요」로 남김
-+ *  - 켠 날(EOD_AUTO_FROM, 처음 돈 날) 이후 · 최근 7일 근무일만 · 한 번에 30줄까지 · 한 번 본 줄(auto 칸)은 다시 하지 않음 ([되돌리기] 한 줄 포함)
++ *  - 켠 날(EOD_AUTO_FROM, 처음 돈 날 = 올린 뒤 5분 안) 이후 · 오늘 포함 최근 7일 근무일만 · 한 번에 30줄까지 · 한 번 본 줄(auto 칸)은 다시 하지 않음 ([되돌리기] 한 줄 포함)
 + *  - 등록 · 확인 필요가 생기면 관리자 알림 한 번 (마감보고 종류)
 + */
 +const EOD_AUTO = { BY: '자동(마감보고)', LOGIN: 'auto', PROP: 'EOD_AUTO_FROM', DAYS: 7, MAX: 30, DONE: '자동 등록', NEED: '확인 필요: ', UNDO: '되돌림' };
@@ -101,6 +101,7 @@ index e161ea4..520fde3 100644
 +  if (pm.length) {
 +    const p = pm[0], u = pmPieceUnits_(p, pmSplitRots_(p.campId, x.date)), rr = u[route] || [];
 +    if (!rr.length) fail_('품앗이 ' + route + ' 회전을 못 찾음');
++    if (Object.keys(u).reduce(function (s, k) { return s + (u[k] || []).length; }, 0) < 2) fail_('품앗이 회전이 하나뿐이라 빼면 다 뺀 것이 됨'); // (S847 검토)
 +    if (p.nopay && (p.nopay.bad || p.nopay.st === PM_NOPAY.SET)) fail_('품앗이 미수행 처리가 이미 ' + (p.nopay.bad ? '깨져 있음' : '정해져 있음'));
 +    return { cut: route + ' (' + rr[0] + ')', pmJob: p.id };
 +  }
@@ -117,14 +118,14 @@ index e161ea4..520fde3 100644
 +  return { cut: cls.cut, pmJob: '' };
 +}
 +/** 그날 이 기사의 다른 이슈 (겹치면 자동 저장이 날짜를 잘라 내므로 사람에게 남김) */
-+function eodAutoOverlap_(drvId, date, pmJob) {
++function eodAutoOverlap_(drvId, date) {
 +  return schIssues_().filter(function (i) {
-+    return i.driverId === drvId && i.kind !== '지시' && (i.result || i.mi) && i.date <= date && date <= (i.end || i.date) && (pmJob ? !!i.pm && i.pm.j === pmJob : !i.pm);
++    return i.driverId === drvId && i.kind !== '지시' && i.date <= date && date <= (i.end || i.date); // (S847 검토) 내 노선 · 품앗이 · 결과 없는 기록 모두
 +  })[0] || null;
 +}
 +function eodAdjAutoTick_() {
 +  if (!eodMenuOn_()) return { n: 0 };
-+  const from = eodAutoFrom_(), lim = addDaysText_(todayText_(), -EOD_AUTO.DAYS), lo = from > lim ? from : lim;
++  const from = eodAutoFrom_(), lim = addDaysText_(todayText_(), -(EOD_AUTO.DAYS - 1)), lo = from > lim ? from : lim;
 +  const L = readAll_(SH.EODI).filter(function (x) { return x.kind === EOD_KIND.ADJ && x.status === EOD_ST.WAIT && !str_(x.auto) && x.date >= lo && eodClosed_(x.date); })
 +    .sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : p._row - q._row; }).slice(0, EOD_AUTO.MAX);
 +  if (!L.length) return { n: 0 };
@@ -136,16 +137,20 @@ index e161ea4..520fde3 100644
 +      const drv = driverById_(x.driverId);
 +      if (!drv) fail_('기사를 찾을 수 없음');
 +      const plan = eodAutoPlan_(drv, x);
-+      const ov = eodAutoOverlap_(String(drv.id), x.date, plan.pmJob);
-+      if (ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || '미입차') + (ov.cut ? ' ' + ov.cut : '') + ')');
++      const ov = eodAutoOverlap_(String(drv.id), x.date);
++      if (ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || (ov.mi ? '미입차' : '기록')) + (ov.cut ? ' ' + ov.cut : '') + ')');
 +      const r = schIssueSave_(a, { driverId: String(drv.id), date: x.date, end: x.date, result: '물량조율', cut: plan.cut, kind: '물량조율', qty: str_(x.qty),
 +        reason: '마감보고 물량조율 (기사 보고 · 자동 등록)', eodItem: x.id, pmJob: plan.pmJob, pmNopay: plan.pmJob ? 'mark' : '' });
 +      if (r && r.need === 'confirm') msg = '스케줄 칸 덮어쓰기 확인 (' + (r.conflicts || []).slice(0, 2).map(function (c) { return '"' + c.current + '"'; }).join(', ') + ')';
-+    } catch (e) { msg = (e && e.message) ? String(e.message) : String(e); }
++    } catch (e) {
++      msg = (e && e.message) ? String(e.message) : String(e);
++      // (S847 검토) 저장 도중 멈췄으면 이슈만 남았을 수 있음 → 사람이 보도록 이유에 적음 (이 서버는 되돌리기가 없음)
++      if (!(e && e.userMsg)) { try { if (schIssues_().some(function (i) { return i.driverId === String(x.driverId) && i.date <= x.date && x.date <= (i.end || i.date) && str_(i.by).indexOf(EOD_AUTO.BY) === 0; })) msg = '저장 도중 멈춤 · 이슈 관리에 자동 이슈가 생겼는지 확인 (' + msg + ')'; } catch (e2) { /* 그대로 */ } }
++    }
 +    // 그 사이 사람이 처리했으면(대기 아님) 건드리지 않음
 +    const now = readAll_(SH.EODI).filter(function (o) { return o.id === x.id; })[0];
 +    if (!now) return;
-+    if (!msg && now.status === EOD_ST.OK) { writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.DONE }); ok++; who.push(str_(x.name)); return; }
++    if (now.status === EOD_ST.OK && now.doneBy === EOD_AUTO.BY) { writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.DONE }); ok++; who.push(str_(x.name)); return; } // 승인까지 됐으면 (그 뒤 예외여도) 자동 등록
 +    if (now.status !== EOD_ST.WAIT || str_(now.auto)) return;
 +    writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.NEED + (msg || '저장되지 않음').slice(0, 120) });
 +    need++;

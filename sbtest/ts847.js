@@ -68,24 +68,31 @@ t(r.n === 0 && it('김러너').status === '대기', '11 되돌린 줄은 다시 
 // 켠 날 전 · 7일 넘은 근무일은 안 함
 clock('2026-12-09T08:00:00');
 t(call('api_eodSave', [TK['박하늘'], { date: '2026-12-09', qty: 200, items: [{ kind: '물량조율', route: '405A' }] }]).ok, '12 박하늘 12/9 보고');
+t(call('api_eodSave', [TK['김러너'], { date: '2026-12-09', qty: 200, items: [{ kind: '물량조율', route: '404D' }] }]).ok, '12b 김러너 12/9 보고');
 ev("PropertiesService.getScriptProperties().setProperty('EOD_AUTO_FROM', '2026-12-10'); 1");
 clock('2026-12-09T21:00:00');
 r = JSON.parse(tick());
 t(r.n === 0 && it('박하늘', '2026-12-09').status === '대기', '13 켠 날(12/10) 전 근무일은 안 함 ' + JSON.stringify(r));
+const K9 = it('김러너', '2026-12-09');
+t(call('adm_eodAdjSet', [tok, K9.id, 'no']).ok && call('adm_eodAdjSet', [tok, K9.id, 'undo']).ok && it('김러너', '2026-12-09').auto === '되돌림', '13b 사람이 제외했다 되돌린 줄도 「되돌림」 (자동 안 함)');
 ev("PropertiesService.getScriptProperties().setProperty('EOD_AUTO_FROM', '2026-12-01'); 1");
-clock('2026-12-17T21:00:00');
+clock('2026-12-16T21:00:00');
 r = JSON.parse(tick());
-t(r.n === 0, '14 7일 넘은 근무일은 안 함 ' + JSON.stringify(r));
-clock('2026-12-09T21:00:00');
+t(r.n === 0, '14 오늘 포함 7일 넘은 근무일(12/16 기준 12/9)은 안 함 ' + JSON.stringify(r));
+clock('2026-12-15T21:00:00');
 r = JSON.parse(tick());
-t(r.ok === 1 && it('박하늘', '2026-12-09').auto === '자동 등록', '15 켠 날 뒤 · 7일 안이면 등록 ' + JSON.stringify(r));
+t(r.n === 1 && r.ok === 1 && it('김러너', '2026-12-09').status === '대기' && it('박하늘', '2026-12-09').auto === '자동 등록', '15 7일째(12/15 기준 12/9)는 등록 · 되돌림 줄은 그대로 ' + JSON.stringify(r));
 // 메뉴가 꺼져 있으면 안 함
 call('adm_appCfgSet', [tok, { menu: { eod: false } }]);
 t(JSON.parse(tick()).n === 0, '16 마감보고 메뉴 끔 → 안 함');
 call('adm_appCfgSet', [tok, { menu: { eod: true } }]);
+const ovl = ev("(function(){ schIssues_ = function(){ return [{ driverId: 'X1', kind: '질병', result: '', mi: false, date: '2026-12-08', end: '2026-12-08', pm: { j: 'PJ9' } }]; }; return JSON.stringify(eodAutoOverlap_('X1', '2026-12-08')); })()");
+t(/PJ9/.test(ovl), '16b 그날 품앗이 · 결과 없는 기록 이슈도 겹침으로 봄 ' + ovl);
 // 품앗이 노선: 뺀 물량은 그 품앗이 회전 · 미수행 표시
-const plan = JSON.parse(ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '', campId: '" + C1 + "', nopay: null }]; }; return JSON.stringify(eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' })); })()"));
+const plan = JSON.parse(ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527AB', rot: '', campId: '" + C1 + "', nopay: null }]; }; return JSON.stringify(eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' })); })()"));
 t(plan.pmJob === 'PJ1' && plan.cut === '527B (D1)', '17 품앗이 노선 → 그 품앗이 · 527B (D1) ' + JSON.stringify(plan));
+const plan1 = ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '527B(D1)', campId: '" + C1 + "', nopay: null }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
+t(/하나뿐/.test(plan1), '17b 품앗이 회전이 하나뿐 → 확인 필요 ' + plan1);
 const plan2 = ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '', campId: '" + C1 + "', nopay: { st: '정함' } }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
 t(/이미 정해져/.test(plan2), '18 미수행 금액을 이미 정한 품앗이 → 확인 필요 ' + plan2);
 console.log(bad ? '문제 ' + bad + '개' : '모두 통과');
