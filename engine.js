@@ -14529,6 +14529,7 @@ function eodAdjAutoTick_() {
       need++;
     } catch (e) { softFail_('마감보고 물량조율 자동 등록 (' + str_(x.name) + ' ' + x.date + ')', e); } // 한 줄이 멈춰도 다음 줄 · 알림은 그대로
   });
+  if (ok) { try { fsMark_('sch', { by: '-' }); } catch (e) { /* 표시는 실패해도 저장은 됨 */ } } /* (S893) 자동 등록이 스케줄 칸을 바꿨으면 열려 있는 기사스케줄이 새로 받게 — 손으로 이슈를 저장할 때(adm_schIssueSave)와 같은 표시 */
   if (ok || need) {
     const names = who.filter(function (n, i) { return n && who.indexOf(n) === i; });
     admPush_('eod', '📋 물량조율 자동 등록 ' + ok + '건' + (need ? ' · 확인 필요 ' + need + '건' : ''),
@@ -21245,7 +21246,8 @@ function pmAvailDrivers_(me, d, today, withMe) {
       if (!ext && x.dates.length) {
         const until = pmAvailUntil_(today); x.dates = x.dates.filter(function (dt) { return dt.date <= until; });
         let w = {}; if (x.dates.length) { try { schWorkDates_(id, today, until).forEach(function (v) { w[v] = 1; }); } catch (e) { w = {}; } }
-        x.dates = x.dates.filter(function (dt) { return !w[dt.date]; });
+        let lv = {}; if (x.dates.length) { try { const lc = schCellsOf_(id, schDateRange_(parseYmd_(today), parseYmd_(until))); Object.keys(lc).forEach(function (k) { if (/휴가|병가/.test(lc[k])) lv[k] = 1; }); } catch (e) { lv = {}; } } /* (S891) 올린 뒤에 그날 칸이 휴가 · 병가가 된 날도 뺌 — 올릴 때는 이미 막는 규칙(api_pmAvailSave) · 예전: 목록에 남아 바로 확정 · 제안이 됨 */
+        x.dates = x.dates.filter(function (dt) { return !w[dt.date] && !lv[dt.date]; });
       }
       if (!x.dates.length) return null;
       x.name = o.name || x.name; x.camp = o.schCamp || ''; x.type = o.driverType || ''; x.me = id === me;
