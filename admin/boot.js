@@ -90,7 +90,7 @@
     }, function (e) { ST.err = String(e && e.message || e); paint(); throw e; });
   }
   var SESS = Math.random().toString(36).slice(2, 10);
-  // (S897) 속도 기록에 기기 표시: 폰앱(관리자 앱 버전) · 폰웹 · 폰홈(홈 화면에 깐 것) · PC + 통신(4g · wifi 등, 브라우저가 알려 줄 때만) — 실제 폰 속도를 따로 볼 수 있게. 개인 정보 없음
+  // (S899) 속도 기록에 기기 표시: 폰앱(관리자 앱 버전) · 폰웹 · 폰홈(홈 화면에 깐 것) · PC + 통신(4g · wifi 등, 브라우저가 알려 줄 때만) — 실제 폰 속도를 따로 볼 수 있게. 개인 정보 없음
   function devTag() {
     try {
       var ua = navigator.userAgent || '', app = (ua.match(/RunnerAdmin\/([\d.]+)/) || [])[1];
