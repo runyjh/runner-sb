@@ -83,6 +83,14 @@ rep(!bad1.ok, '11', '기사 로그인으로는 못 봄');
 const n0 = J("admFeedRead_().n"); ev("admPush_('zzz', 'x', 'y'); 1");
 rep(J("admFeedRead_().n") === n0, '12', '없는 종류는 목록에 안 남음');
 
+// 8) 번호 없이 / 0 으로 부르면 아무것도 안 바뀜 (전체 읽음 · 전체 지우기로 번지지 않음)
+ev("admPushJoin_('영'); 1");
+const z0 = feed(tok); call('adm_feedRead', [tok, 0]); call('adm_feedClear', [tok, '']);
+const z1 = feed(tok);
+rep(z1.unread === z0.unread && z1.items.length === z0.items.length && z0.unread > 0, '13', '번호 0 · 빈 값은 무시 (안 읽음 ' + z0.unread + '→' + z1.unread + ')');
+// 9) 저장된 값이 깨져 있으면 새로 시작 (오류로 멈추지 않음)
+ev("PropertiesService.getScriptProperties().setProperty('ADM_FEED', '{bad'); admPushJoin_('깨짐'); 1");
+rep(J("admFeedRead_().i.length") === 1, '14', '깨진 값 → 새 목록으로 이어 감');
 const bad = R.filter((r) => !r[0]);
 console.log(bad.length ? '\n문제 ' + bad.length + '건' : '\n모두 정상 (' + R.length + ')');
 process.exit(bad.length ? 1 : 0);

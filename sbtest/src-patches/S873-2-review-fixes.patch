@@ -1,0 +1,119 @@
+diff --git a/src/AdmPush.gs b/src/AdmPush.gs
+index 49f4334..e390798 100644
+--- a/src/AdmPush.gs
++++ b/src/AdmPush.gs
+@@ -286,7 +286,8 @@ const ADMF = { PROP: 'ADM_FEED', MAX: 40 };
+ /** { n 마지막 번호, i: [{ id, k 종류, t 제목, b 내용, v 갈 화면, u 급함, at }], r: { 관리자ID: 읽은 번호 }, c: { 관리자ID: 지운 번호 } } */
+ function admFeedRead_() {
+   let o = null;
+-  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(ADMF.PROP) || '{}'); } catch (e) { o = null; }
++  const raw = PropertiesService.getScriptProperties().getProperty(ADMF.PROP) || ''; // 읽기 오류는 그대로 던짐 (빈 목록으로 덮어쓰지 않게)
++  if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
+   if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
+   if (!Array.isArray(o.i)) o.i = [];
+   if (!o.r || typeof o.r !== 'object' || Array.isArray(o.r)) o.r = {};
+@@ -321,7 +322,7 @@ function adm_feed(token, after) {
+ function adm_feedRead(token, upTo) {
+   return run_(function () {
+     const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
+-    const n = Math.min(Number(upTo) || o.n, o.n);
++    const n = Math.min(Math.floor(Number(upTo)) || 0, o.n); // 번호가 없거나 0 이면 아무것도 안 함 (전체 읽음으로 바뀌지 않게)
+     if (n > (Number(o.r[id]) || 0)) { o.r[id] = n; admFeedWrite_(o); }
+     return { ok: true };
+   });
+@@ -330,7 +331,7 @@ function adm_feedRead(token, upTo) {
+ function adm_feedClear(token, upTo) {
+   return run_(function () {
+     const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
+-    const n = Math.min(Number(upTo) || o.n, o.n);
++    const n = Math.min(Math.floor(Number(upTo)) || 0, o.n);
+     if (n > (Number(o.c[id]) || 0)) { o.c[id] = n; if (n > (Number(o.r[id]) || 0)) o.r[id] = n; admFeedWrite_(o); }
+     return { ok: true };
+   });
+diff --git a/src/Admin.html b/src/Admin.html
+index f1627ec..076df2b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2262,9 +2262,9 @@
+   .ab-it small { display: block; color: var(--sub); font-size: 12.5px; line-height: 1.45; margin-top: 2px; word-break: keep-all; overflow-wrap: anywhere; }
+   .ab-it time { flex: none; color: var(--sub); font-size: 11.5px; white-space: nowrap; }
+   .ab-empty { padding: 34px 8px; text-align: center; color: var(--sub); }
+-  .ab-pop { position: fixed; z-index: 120; left: 50%; top: 12px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 14px; background: #fff; box-shadow: 0 10px 30px rgba(20,30,50,.18); padding: 11px 14px; cursor: pointer; font: inherit; color: inherit; animation: abIn .25s ease; }
++  .ab-pop { position: fixed; z-index: 120; left: 50%; top: 64px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 14px; background: #fff; box-shadow: 0 10px 30px rgba(20,30,50,.18); padding: 11px 14px; cursor: pointer; font: inherit; color: inherit; animation: abIn .25s ease; }
+   .ab-pop .ic { font-size: 20px; } .ab-pop b { display: block; font-size: 14px; } .ab-pop small { display: block; color: var(--sub); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-  .ab-pop > span { flex: 1; min-width: 0; }
++  .ab-pop > span:not(.ic) { flex: 1; min-width: 0; } .ab-pop > .ic { flex: none; }
+   @keyframes abIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+   html.m .side .abell { position: static; margin-left: 2px; order: 0; }
+   /* (S873) 휴대폰에서 깨지던 곳: 설정 줄(설명 + 고르기)은 고르기를 아래 줄로 · 한 줄 표의 긴 이름은 … · 오늘 현황 주간 칸 · 신규입차 탭 */
+@@ -4833,7 +4833,7 @@
+     try { closeBib(true); } catch (e) {}
+     $$('.modal').forEach((m) => m.classList.add('hidden')); // 로그인 만료 때 열려 있던 창이 로그인 화면 위에 남지 않게
+     admKeep.clear();
+-    try { AB.last = null; AB.items = []; AB.unread = 0; abBadge(); $('#abPop').classList.add('hidden'); } catch (e) { /* (S873) 시작 전 */ }
++    try { AB.gen++; AB.open = false; $('#abModal').classList.add('hidden'); AB.last = null; AB.items = []; AB.unread = 0; abBadge(); $('#abPop').classList.add('hidden'); } catch (e) { /* (S873) 시작 전 */ }
+     try { viewHist.length = 0; } catch (e) { /* 시작 전 */ } // (S261) 로그인 화면에서 [뒤로]가 앞서 보던 화면들을 하나씩 다시 열려 하지 않게
+     try { if (AN.nat) { natA('reg', null); AN.reged = ''; AN.unreged = ''; } } catch (e) { /* 시작 전 */ } // (S765-2) 로그인이 끝났으면(만료 포함) 앱이 기억한 로그인도 지움
+     $('#login').classList.remove('hidden'); $('#lgId').focus();
+@@ -4850,7 +4850,7 @@
+     uiLoad();
+     setTimeout(() => { try { eodNavLoad(); } catch (e) { /* (S663) 일일 마감보고 메뉴는 켜졌을 때만 */ } }, 1500);
+     setTimeout(() => { try { clsBadgeLoad(); } catch (e) { /* (S720) 본사 메일 새 메일 수 */ } }, 2500);
+-    setTimeout(() => { try { AB.last = null; AB.items = []; abLoad(); } catch (e) { /* (S873) 🔔 알림 목록 */ } }, 2000);
++    setTimeout(() => { try { AB.gen++; AB.last = null; AB.items = []; abLoad(); } catch (e) { /* (S873) 🔔 알림 목록 */ } }, 2000);
+     setTimeout(() => { try { if (document.documentElement.classList.contains('m') && currentView !== 'dash') dhLoad(false); } catch (e) { /* (S873) 휴대폰 아래 「확인」 숫자 */ } }, 5000);
+     setTimeout(() => { try { fbmStart(); } catch (e) { /* (S812) 메일로 온 프레시백 PDF 자동 올리기 */ } }, 9000);
+     try { if (document.documentElement.classList.contains('m')) $('#q').placeholder = '이름 · 아이디 · 연락처 · 차량'; } catch (e) { /* 무시 */ }
+@@ -4988,7 +4988,7 @@
+   $('#anClose').addEventListener('click', () => $('#anModal').classList.add('hidden'));
+   // ───── (S873) 🔔 알림 목록: 「러너 올인원」 옆 종 · 안 읽은 수 · 새 알림 팝업 · 목록 지우기 ─────
+   //  폰 푸시와 같은 알림(품앗이 · 마감보고 · 자료 제출 · 배번호 · 가입 신청)을 서버가 최근 40개까지 남김 → 화면이 열려 있는 동안 40초마다 새 것만 물어봄
+-  const AB = { last: null, items: [], unread: 0, busy: false, t: 0, popT: 0, open: false };
++  const AB = { last: null, items: [], unread: 0, busy: false, t: 0, popT: 0, open: false, gen: 0 }; // gen = 지우기 · 읽음 · 로그인 바뀜마다 +1 → 그 전에 떠난 물음의 답은 버림
+   const AB_IC = { pm: '🤝', eod: '📋', doc: '📄', bib: '🔢', join: '🙋' };
+   const abAgo = (at) => {
+     const d = new Date(String(at || '').replace(' ', 'T')); if (isNaN(d)) return '';
+@@ -5011,10 +5011,10 @@
+   }
+   async function abLoad(full) {
+     if (AB.busy || !me || $('#app').classList.contains('hidden')) return;
+-    AB.busy = true; AB.t = Date.now();
++    AB.busy = true; AB.t = Date.now(); const g = AB.gen;
+     try {
+       const r = await api('adm_feed', full || AB.last == null ? '' : AB.last).catch(() => null);
+-      if (!r || !r.ok) return;
++      if (!r || !r.ok || g !== AB.gen) return;
+       AB.unread = Number(r.unread) || 0;
+       if (!r.same) {
+         const prev = AB.last, rd = Number(r.read) || 0;
+@@ -5030,8 +5030,9 @@
+   async function abOpen() {
+     AB.open = true; $('#abPop').classList.add('hidden');
+     $('#abModal').classList.remove('hidden'); abPaint();
+-    await abLoad(true); abPaint();
+-    if (AB.unread && AB.last) { AB.unread = 0; abBadge(); api('adm_feedRead', AB.last).catch(() => {}); }
++    for (let i = 0; AB.busy && i < 50; i++) await new Promise((ok) => setTimeout(ok, 100)); // 돌던 물음이 끝나길 기다렸다가 전체를 다시 받음
++    await abLoad(true); if (!AB.open) return; abPaint();
++    if (AB.unread && AB.last) { const upTo = AB.last; AB.gen++; AB.unread = 0; abBadge(); api('adm_feedRead', upTo).then((r) => { if (!r || !r.ok) AB.t = 0; }).catch(() => { AB.t = 0; }); } // 목록을 실제로 본 것만 읽음 · 실패하면 곧 다시 받음
+   }
+   function abClose() { AB.open = false; $('#abModal').classList.add('hidden'); AB.items.forEach((x) => { x.isNew = false; }); }
+   $('#abBtn').addEventListener('click', (e) => { e.stopPropagation(); abOpen(); });
+@@ -5040,8 +5041,8 @@
+   $('#abSet').addEventListener('click', () => { abClose(); $('#anOpen').click(); });
+   $('#abClr').addEventListener('click', () => {
+     if (!AB.items.length) return;
+-    const upTo = AB.last; $('#abClr').disabled = true;
+-    api('adm_feedClear', upTo).then((r) => { if (!r || !r.ok) { $('#abClr').disabled = false; return toast((r && r.msg) || '지우지 못했습니다.'); } AB.items = AB.items.filter((x) => Number(x.id) > upTo); AB.unread = 0; abBadge(); abPaint(); toast('알림 목록을 지웠습니다.'); }).catch(() => { $('#abClr').disabled = false; });
++    const upTo = AB.last; $('#abClr').disabled = true; AB.gen++;
++    api('adm_feedClear', upTo).then((r) => { if (!r || !r.ok) { $('#abClr').disabled = false; return toast((r && r.msg) || '지우지 못했습니다.'); } AB.items = AB.items.filter((x) => Number(x.id) > upTo); AB.unread = AB.items.length; abBadge(); abPaint(); toast('알림 목록을 지웠습니다.'); }).catch(() => { $('#abClr').disabled = false; });
+   });
+   $('#abList').addEventListener('click', (e) => { const b = e.target.closest('[data-abv]'); if (!b) return; const v = b.dataset.abv; abClose(); if (v) { try { mMoreShow(false); schMy(false); } catch (x) { /* PC 화면 */ } navGo(v); window.scrollTo(0, 0); } });
+   setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - AB.t > 38000) abLoad(); }, 10000);
+@@ -6434,6 +6435,7 @@
+     const one = (a) => { if (a.classList.contains('hidden')) return ''; if (a.id === 'fhNav') return tile(a, '', MM_IC.fhNav, lab(a), 'data-mmc="#fhNav"'); const v = a.dataset.view, g = a.dataset.stGo || ''; if (!v) return ''; const k = v + (g ? '/' + g : ''); return tile(a, v + '/' + g, MM_IC[k] || MM_IC[v] || '📄', v === 'dash' ? '오늘 현황' : lab(a), 'data-mmv="' + esc(v) + '"' + (g ? ' data-mmgo="' + esc(g) + '"' : '')); };
+     let html = '<div class="mm-g"><div class="mm-gr">' + $$('.nav > a.dashnav').map(one).join('') + '</div></div>';
+     $$('.nav .ng').forEach((g) => {
++      if (g.classList.contains('hidden')) return;
+       const t = $('.ngt', g), L = $$('.ngb > a', g).map(one).filter(Boolean);
+       if (g.classList.contains('g-drv') && $('#cmOpen')) L.push(tile(null, '', MM_IC.cm, '신규입차', 'data-mmc="#cmOpen"'));
+       if (L.length) html += '<div class="mm-g"><p>' + esc(t ? t.textContent.trim() : '') + '</p><div class="mm-gr">' + L.join('') + '</div></div>';

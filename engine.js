@@ -1395,7 +1395,8 @@ const ADMF = { PROP: 'ADM_FEED', MAX: 40 };
 /** { n 마지막 번호, i: [{ id, k 종류, t 제목, b 내용, v 갈 화면, u 급함, at }], r: { 관리자ID: 읽은 번호 }, c: { 관리자ID: 지운 번호 } } */
 function admFeedRead_() {
   let o = null;
-  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(ADMF.PROP) || '{}'); } catch (e) { o = null; }
+  const raw = PropertiesService.getScriptProperties().getProperty(ADMF.PROP) || ''; // 읽기 오류는 그대로 던짐 (빈 목록으로 덮어쓰지 않게)
+  if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
   if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
   if (!Array.isArray(o.i)) o.i = [];
   if (!o.r || typeof o.r !== 'object' || Array.isArray(o.r)) o.r = {};
@@ -1430,7 +1431,7 @@ function adm_feed(token, after) {
 function adm_feedRead(token, upTo) {
   return run_(function () {
     const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
-    const n = Math.min(Number(upTo) || o.n, o.n);
+    const n = Math.min(Math.floor(Number(upTo)) || 0, o.n); // 번호가 없거나 0 이면 아무것도 안 함 (전체 읽음으로 바뀌지 않게)
     if (n > (Number(o.r[id]) || 0)) { o.r[id] = n; admFeedWrite_(o); }
     return { ok: true };
   });
@@ -1439,7 +1440,7 @@ function adm_feedRead(token, upTo) {
 function adm_feedClear(token, upTo) {
   return run_(function () {
     const a = requireAdmin_(token), o = admFeedRead_(), id = String(a.id);
-    const n = Math.min(Number(upTo) || o.n, o.n);
+    const n = Math.min(Math.floor(Number(upTo)) || 0, o.n);
     if (n > (Number(o.c[id]) || 0)) { o.c[id] = n; if (n > (Number(o.r[id]) || 0)) o.r[id] = n; admFeedWrite_(o); }
     return { ok: true };
   });
