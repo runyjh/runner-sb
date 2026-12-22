@@ -391,12 +391,22 @@ const STUB = () => {
   const d1s = await q.evaluate(() => ({ c: window.__on('Circle').filter((x) => x.on).length, g: window.__on('Polygon').filter((x) => x.on).length }));
   ok(d1s.c === 1 && d1s.g === 2, '34 (S868) 기사앱 지도에도 도형(동그라미 1 · 사각형 · 다각형) ' + JSON.stringify(d1s));
   ok(d1.view && d1.rows === '1,P,2' && d1.mk === 3 && d1.pl === '11#d93025,11#d93025' && d1.map, '25 가이드 화면: 지도에 선 2개(관리자가 정한 두께 · 색) · 핀 3개 · 아래 목록 1 · P · 2 ' + JSON.stringify(d1).slice(0, 160));
-  const st = await q.evaluate(() => { const t = document.querySelector('#v-guide .dg-top'), cs = getComputedStyle(t); return { pos: cs.position, top: cs.top, inTop: t.contains(document.getElementById('dgMap')) && !t.contains(document.getElementById('dgList')) }; });
-  ok(st.pos === 'sticky' && st.top === '0px' && st.inTop, '26 지도는 위에 붙박이 · 아래 핀 목록만 넘어감');
+  // (S874) 시안 A: 지도가 화면 가득 · ← · 가이드 이름이 지도 위에 떠 있음 · 아래 핀 목록은 끌어 올리는 시트
+  const st = await q.evaluate(() => { const v = document.getElementById('v-guide'), m = document.getElementById('dgMap').getBoundingClientRect(), sh = document.getElementById('dgSheet').getBoundingClientRect(), b = document.getElementById('dgBack').getBoundingClientRect(); return { fixed: getComputedStyle(v).position === 'fixed', full: m.top === 0 && m.left === 0 && Math.round(m.width) === innerWidth && Math.round(m.height) === innerHeight, back: b.top > 0 && b.top < 40, sheetLow: Math.round(sh.bottom) === innerHeight && sh.height > 150 && sh.height <= 240, snap: GDV.snap, listIn: document.getElementById('dgSheet').contains(document.getElementById('dgList')) }; });
+  ok(st.fixed && st.full && st.back && st.sheetLow && st.snap === 'low' && st.listIn, '26 (S874) 지도가 화면 가득 · ← 가 지도 위에 떠 있음 · 핀 목록은 아래 시트(낮게) ' + JSON.stringify(st));
+  const sn = await q.evaluate(async () => {
+    const g = document.getElementById('dgGrab'), sh = document.getElementById('dgSheet'), H = () => Math.round(sh.getBoundingClientRect().height), wait = () => new Promise((r) => setTimeout(r, 320)), tap = () => { g.dispatchEvent(new PointerEvent('pointerdown', { clientY: 500, bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent('pointerup', { clientY: 500, bubbles: true, pointerId: 1 })); };
+    const r = [H()]; tap(); await wait(); r.push(GDV.snap, H()); tap(); await wait(); r.push(GDV.snap, H()); tap(); await wait(); r.push(GDV.snap, H());
+    g.dispatchEvent(new PointerEvent('pointerdown', { clientY: 700, bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent('pointermove', { clientY: 380, bubbles: true, pointerId: 1 })); const mid = H(); g.dispatchEvent(new PointerEvent('pointerup', { clientY: 380, bubbles: true, pointerId: 1 })); await wait(); r.push(mid, GDV.snap);
+    g.dispatchEvent(new PointerEvent('pointerdown', { clientY: 300, bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent('pointermove', { clientY: 360, bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent('pointerup', { clientY: 360, bubbles: true, pointerId: 1 })); await wait(); r.push(GDV.snap);
+    return r;
+  });
+  ok(sn[1] === 'half' && sn[2] > sn[0] && sn[3] === 'full' && sn[4] > sn[2] && sn[5] === 'low' && Math.abs(sn[6] - sn[0]) < 15 && sn[7] > sn[0] + 200 && sn[8] === 'half' && sn[9] === 'low', '26-0 (S874) 손잡이를 누르면 낮게 → 반 → 가득 → 낮게 · 끌어 올리면 따라 커지고 놓으면 가까운 높이로 · 짧게 내려도 한 칸 ' + JSON.stringify(sn));
   ok(await q.evaluate(() => window.__map.o.gl === true && GDV.gl === true), '26-1 (S836) 기사앱 지도도 벡터 지도(gl) — 두 손가락으로 조절한 크기가 그대로 남음');
   await q.evaluate(() => document.querySelectorAll('#dgList .dg-row')[2].click()); await q.waitForTimeout(200);
   const d2 = await q.evaluate(() => { const r = document.querySelector('#dgList .dg-row.on'); return { t: r.innerText, n: r.querySelector('.dg-n').textContent, pan: !!window.__map.pan, open: document.querySelectorAll('#dgList .dg-more').length, y0: document.getElementById('dgMap').getBoundingClientRect().top }; });
   ok(/영동빌라 앞 골목/.test(d2.t) && /공터에 세우고 3동까지 걸어서 배송\.\n안쪽 골목/.test(d2.t) && d2.n === '2' && d2.pan && d2.open === 1, '27 목록에서 핀을 누르면 그 자리에서 펼쳐짐(제목 · 팁 줄바꿈 그대로) · 지도가 그 핀으로');
+  ok(await q.evaluate(async () => { await new Promise((r) => setTimeout(r, 500)); const b = document.getElementById('dgBody').getBoundingClientRect(), r = document.querySelector('#dgList .dg-row.on').getBoundingClientRect(); return r.top >= b.top - 2 && r.top < b.top + 40; }), '27-0 (S874) 시트가 낮을 때 고른 핀이 시트 맨 위에 옴');
   await q.evaluate(() => window.scrollTo(0, 600)); await q.waitForTimeout(200);
   ok(await q.evaluate(() => { const r = document.getElementById('dgMap').getBoundingClientRect(); return r.top >= 0 && r.top < 140; }), '28 아래로 넘겨도 지도는 화면 위에 그대로');
   await q.evaluate(() => window.__on('Marker')[0].__l.click()); await q.waitForTimeout(200);
