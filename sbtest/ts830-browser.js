@@ -450,10 +450,10 @@ const STUB = () => {
   await q.goto('http://127.0.0.1:8765/runner-sb/'); await q.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
   await q.fill('#lgId', S.u.loginId); await q.fill('#lgPw', 'Test12345'); await q.click('#lgBtn');
   await q.waitForSelector('#mSched', { state: 'visible', timeout: 30000 }); await q.addStyleTag({ content: '#instPop,#pushPop,#ntPop,#dirPop,.pmbanner{display:none!important}' });
-  await q.waitForFunction(() => !document.getElementById('mGuide').classList.contains('hidden'), null, { timeout: 15000 }).catch(() => {});
-  ok(await q.isVisible('#mGuide') && /배송 가이드/.test(await q.textContent('#mGuide')), '24 기사앱 첫 화면에 「배송 가이드」 (보이게 한 가이드가 있을 때)');
+  await q.waitForTimeout(2500);
+  ok(await q.isHidden('#mGuide'), '24 (S884) 기사앱 첫 화면에는 「배송 가이드」 카드가 없음 (내 스케줄 → 노선 정보로 옮김)');
   await q.evaluate(() => { document.body.style.minHeight = '2400px'; window.scrollTo(0, 260); return window.scrollY; });   // (S879) 첫 화면을 내린 채로 엶
-  await q.evaluate(() => document.getElementById('mGuide').click());
+  await q.evaluate(() => window.dgOpen());
   await q.waitForFunction(() => document.querySelectorAll('#dgList .dg-row').length === 3 && window.__on('Marker').length === 3, null, { timeout: 15000 }).catch(() => {});
   const d1 = await q.evaluate(() => ({ view: document.getElementById('v-guide').classList.contains('on'), rows: [...document.querySelectorAll('#dgList .dg-n')].map((x) => x.textContent).join(), mk: window.__on('Marker').length, pl: window.__on('Polyline').map((x) => x.o.strokeWeight + x.o.strokeColor).join(), map: !document.getElementById('dgMap').classList.contains('hidden') }));
   const d1s = await q.evaluate(() => ({ c: window.__on('Circle').filter((x) => x.on).length, g: window.__on('Polygon').filter((x) => x.on).length }));
@@ -497,10 +497,27 @@ const STUB = () => {
   await q.unroute('**/sbfake/functions/v1/api*');
   const back = await q.evaluate(() => { document.getElementById('dgBack').click(); return [...document.querySelectorAll('.view.on')].map((v) => v.id).join(); }); await q.waitForTimeout(500);
   ok(back === 'v-home', '30 ← 로 첫 화면 (' + back + ')');
+  // (S884) 내 스케줄 → 노선 정보 안의 배송가이드 줄 → 누르면 그 가이드 지도 · ← 는 내 스케줄로
+  const rm = await q.evaluate(async () => {
+    const id = GDV.list[0].id, R = window.__ri.RI, sec = document.getElementById('scBody') || document.getElementById('v-sched'); let box = document.getElementById('riBox'); if (!box) { box = document.createElement('div'); box.id = 'riBox'; sec.appendChild(box); }
+    R.campId = 'CX'; R.camp = '강서1'; R.mine = ['527B']; R.fold = false; R.f = '';
+    R.cache.CX = { at: Date.now(), camp: '강서1', address: '', routes: ['527B', '529A'], images: [], notes: [], guides: [], maps: [{ id, name: '527B 1회전', code: '527B', units: ['527B'], zone: '', rot: 1 }, { id: 'GX', name: '캠프 입구', code: '', units: [], zone: '', rot: 0 }] };
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'v-sched')); window.__ri.paint();
+    const rows = [...document.querySelectorAll('#riBox [data-rimap]')], t = rows.map((x) => x.innerText.replace(/\s+/g, ' ')).join(' | ');
+    R.f = '529A'; window.__ri.paint(); const f529 = [...document.querySelectorAll('#riBox [data-rimap]')].map((x) => x.dataset.rimap).join();
+    R.f = ''; window.__ri.paint();
+    return { n: rows.length, t, f529, id };
+  });
+  ok(rm.n === 2 && /527B 1회전/.test(rm.t) && /1회전/.test(rm.t) && /캠프 공통/.test(rm.t) && rm.f529 === 'GX', '30-2 (S884) 노선 정보에 배송가이드 줄 (노선 · 회전 · 캠프 공통) · 노선 칩을 고르면 그 노선 것 + 캠프 공통만 ' + JSON.stringify(rm));
+  if (process.env.SHOT) await (await q.$('#riBox')).screenshot({ path: process.env.SHOT + '-ri.png' });
+  await q.evaluate(() => { window.__curFake = 1; }); await q.evaluate((id) => document.querySelector('#riBox [data-rimap="' + id + '"]').click(), rm.id); await q.waitForTimeout(600);
+  const rm2 = await q.evaluate(() => ({ on: document.getElementById('v-guide').classList.contains('on'), g: GDV.list[GDV.gi].id }));
+  const rm3 = await q.evaluate(() => { document.getElementById('dgBack').click(); return [...document.querySelectorAll('.view.on')].map((v) => v.id).join(); });
+  ok(rm2.on && rm2.g === rm.id && rm3 === 'v-sched', '30-3 (S884) 줄을 누르면 그 가이드 지도가 열리고 ← 는 내 스케줄로 ' + JSON.stringify([rm2, rm3]));
   // 보이기를 끄면 기사앱에서 사라짐
   await p.uncheck('#gdPub'); await p.click('#gdSave'); await p.waitForFunction(() => document.querySelector('#gdSave').textContent === '저장', null, { timeout: 10000 });
   await q.reload(); await q.waitForSelector('#v-home.on #mSched', { state: 'visible', timeout: 20000 }).catch(() => {}); await q.waitForTimeout(3000);
-  ok(await q.isHidden('#mGuide'), '31 「기사앱에 보이기」를 끄고 저장하면 기사앱 첫 화면에서 사라짐');
+  ok(await q.isHidden('#mGuide'), '31 「기사앱에 보이기」를 끄고 저장해도 첫 화면에 카드 없음');
   ok(!errs.length && !e2.length, '32 화면 오류 없음 ' + errs.concat(e2).join(' / '));
   await b.close();
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

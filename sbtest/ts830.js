@@ -99,3 +99,13 @@ ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpLi
   const c = call('adm_gdSave', 'adm', { name: '이상', rk: 'R12', zone: 'A1', rot: 9, lines: [], pins: [] }), g3 = c.list[2];
   ok(g1.camp === 'CAMP1' && g1.rk === '' && g1.rot === 2 && g2.camp === '' && g2.rk === 'R12' && g2.zone === 'B' && g2.rot === 3 && g3.zone === '' && g3.rot === 0, '32 (S882) 캠프 공통(camp) · 노선(rk) · 구역(A · B) · 회전(1~5) 저장 · 이상한 값은 비움');
   const d = call('api_gdList', 'drv'); ok(d.ok && d.list.find((x) => x.name === '노선').zone === 'B' && d.list.find((x) => x.name === '노선').rot === 3 && d.list.find((x) => x.name === '공통').camp === 'CAMP1', '33 (S882) 기사앱에도 노선 · 구역 · 회전이 감 (나중에 오늘 배차에 맞는 가이드를 먼저 열 수 있게)'); }
+// (S884) 기사앱 내 캠프 → 노선 정보의 배송가이드
+{ P.GD_LIST = JSON.stringify([
+    { id: 'G1', name: '527B 1회전', pub: true, rk: 'R1', rot: 1, lines: [], pins: [] },
+    { id: 'G2', name: '529 A구역', pub: true, rk: 'R2', zone: 'A', lines: [], pins: [] },
+    { id: 'G3', name: '캠프 입구', pub: true, camp: 'C1', lines: [], pins: [] },
+    { id: 'G4', name: '안 보임', pub: false, rk: 'R1', lines: [], pins: [] },
+    { id: 'G5', name: '다른 캠프', pub: true, rk: 'R9', lines: [], pins: [] }]);
+  const RT = [{ id: 'R1', campId: 'C1', code: '527B' }, { id: 'R2', campId: 'C1', code: '529AB', g1: '529', g2: 'A', g3: 'B' }, { id: 'R9', campId: 'C2', code: '700A' }];
+  const m = JSON.parse(vm.runInContext('JSON.stringify(gdMaps_("C1", ' + JSON.stringify(RT) + '))', ctx));
+  ok(m.map((x) => x.id).join() === 'G3,G1,G2' && m[1].units.join() === '527B' && m[2].units.join() === '529A' && m[0].units.length === 0 && m[1].rot === 1, '34 (S884) 노선 정보용 가이드: 이 캠프 · 보이게 한 것만 (캠프 공통 · 노선 · 구역이면 그 구역 단위만) ' + JSON.stringify(m.map((x) => [x.id, x.units]))); }

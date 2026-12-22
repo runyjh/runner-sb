@@ -1,0 +1,117 @@
+diff --git a/src/Guide.gs b/src/Guide.gs
+index dc946cf..243b02f 100644
+--- a/src/Guide.gs
++++ b/src/Guide.gs
+@@ -89,6 +89,15 @@ function adm_gdImgStart(token, f) {
+     return { ok: true, up: r.urls[0], url: r.pub[0] };
+   });
+ }
++/** (S884) 기사앱 내 캠프 → 노선 정보에 보일 배송가이드 (보이게 해 둔 것 · 이 캠프 노선이나 캠프 공통) — units = 그 가이드가 맡는 노선 단위(529A · 529B …, 구역을 고르면 그 구역만) */
++function gdMaps_(campId, routes) {
++  const R = {}; (routes || []).forEach(function (r) { R[String(r.id)] = r; });
++  return gdAll_().filter(function (g) { return g.pub === true && ((g.camp && g.camp === campId) || (g.rk && R[String(g.rk)] && R[String(g.rk)].campId === campId)); }).map(function (g) {
++    const r = g.rk ? R[String(g.rk)] : null; let units = [];
++    if (r) { const L = [r.g2, r.g3, r.g4, r.g5].filter(Boolean); units = L.length && r.g1 ? L.map(function (l) { return r.g1 + l; }) : [r.code]; if (g.zone && L.length && r.g1 && L.indexOf(g.zone) >= 0) units = [r.g1 + g.zone]; }
++    return { id: g.id, name: g.name, code: r ? r.code : '', units: units, zone: g.zone || '', rot: g.rot || 0 };
++  }).sort(function (a, b) { return String(a.code).localeCompare(String(b.code), 'ko', { numeric: true }) || String(a.zone).localeCompare(String(b.zone)) || (a.rot - b.rot) || String(a.name).localeCompare(String(b.name), 'ko', { numeric: true }); });
++}
+ /** 기사앱: 보이게 해 둔 가이드 · 지도 띄울 Client ID */
+ function api_gdList(token) {
+   return run_(function () {
+diff --git a/src/Index.html b/src/Index.html
+index ca08ce8..ece7540 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -796,6 +796,12 @@
+   .wk.ri.fold h3.rih .chev { transform: rotate(-90deg); }
+   .wk.ri.fold > :not(h3) { display: none; }
+   .ri .riaddr { font-size: 12.5px; color: var(--sub); margin: -4px 0 8px; }
++  /* (S884) 노선 정보 안 배송가이드(지도) 줄 */
++  .ri .rimaps { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 10px; }
++  .ri .rimap { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid #d6e4fb; background: #f3f8ff; border-radius: 12px; font: inherit; color: var(--ink); cursor: pointer; }
++  .ri .rimap i { font-style: normal; font-size: 20px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #fff; }
++  .ri .rimap b { display: block; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ri .rimap small { font-size: 12.5px; color: var(--brand); font-weight: 600; }
++  .ri .rimap em { font-style: normal; font-size: 13px; font-weight: 700; color: var(--brand); white-space: nowrap; }
+   .ristrip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin: 0 -2px 10px; -webkit-overflow-scrolling: touch; }
+   .rimg { flex: 0 0 132px; border: 1px solid #e5e8eb; border-radius: 10px; background: #fff; padding: 0; overflow: hidden; text-align: left; cursor: pointer; }
+   .rimg .ph { width: 132px; height: 96px; background: #f2f4f6 center/cover no-repeat; display: flex; align-items: center; justify-content: center; color: #b0b8c1; font-size: 22px; }
+@@ -2900,6 +2906,12 @@
+   // (S239) 내 캠프에서 날짜를 누르면(화면을 다시 그림) 쓰던 노선 메모가 지워지던 것 → 다시 그리기 전에 들고 있다가 되돌림
+   const riDraftGet = () => { const t = $('#riTx'), s = $('#riRt'); return t ? { v: t.value, rt: s ? s.value : '', e: RI.edit, c: RI.campId } : null; };
+   const riDraftPut = (k) => { const t = $('#riTx'), s = $('#riRt'); if (k && k.v && t && !t.value && k.e === RI.edit && k.c === RI.campId) { t.value = k.v; if (s) s.value = k.rt; } };
++  // (S884) 노선 정보 안의 배송가이드(지도): 노선을 고르면 그 노선 · 캠프 공통 가이드 · 「캠프 전체」는 공통만 · 누르면 지도 화면
++  function riMaps(r) {
++    const mp = (r.maps || []).filter((g) => RI.f === '' || (RI.f === '*' ? !(g.units || []).length : (!(g.units || []).length || g.units.indexOf(RI.f) >= 0)));
++    if (!mp.length) return '';
++    return '<div class="rimaps">' + mp.map((g) => '<button type="button" class="rimap" data-rimap="' + escH(g.id) + '"><i aria-hidden="true">🗺️</i><span><b>' + escH(g.name) + '</b><small>' + [g.code || '캠프 공통', g.zone ? g.zone + '구역' : '', g.rot ? g.rot + '회전' : ''].filter(Boolean).map(escH).join(' · ') + '</small></span><em>지도 보기 ›</em></button>').join('') + '</div>';
++  }
+   function riPaint() {
+     const box = $('#riBox'), r = RI.cache[RI.campId]; if (!box || !r) return;
+     const keep = $('#riTx') && RI.draftFor === RI.edit ? { v: $('#riTx').value, rt: $('#riRt').value, focus: document.activeElement && document.activeElement.id === 'riTx' } : null;
+@@ -2920,7 +2932,8 @@
+         const none = RI.f && RI.f !== '*' && !r.images.some((im) => has(im, RI.f));
+         return (ims.length ? '<div class="ristrip">' + ims.map((im) => '<button type="button" class="rimg" data-riimg="' + escH(im.id) + '"><div class="ph"' + (im.thumb ? ' style="background-image:url(data:image/jpeg;base64,' + im.thumb + ')"' : '') + '>' + (im.thumb ? '' : '🖼️') + '</div><span>' + (im.route ? '<b style="color:var(--brand)">' + escH(rl(im.route)) + '</b> ' : '') + escH(im.desc || (im.route ? '노선 사진' : '캠프 사진')) + '</span></button>').join('') + '</div>' : '') +
+           (none ? '<div class="riaddr" style="color:var(--sub)">' + escH(RI.f) + ' 노선은 아직 안내 사진이 없습니다.</div>' : '') +
+-          (r.guides || []).filter((g) => RI.f === '' || (RI.f !== '*' && (g.units || []).indexOf(RI.f) >= 0)).map((g) => '<div class="riaddr" style="white-space:pre-wrap;line-height:1.5"><b>📋 ' + escH(g.code) + ' 노선 기본 안내 (사무실)</b>\n' + escH(g.text) + '</div>').join('');
++          (r.guides || []).filter((g) => RI.f === '' || (RI.f !== '*' && (g.units || []).indexOf(RI.f) >= 0)).map((g) => '<div class="riaddr" style="white-space:pre-wrap;line-height:1.5"><b>📋 ' + escH(g.code) + ' 노선 기본 안내 (사무실)</b>\n' + escH(g.text) + '</div>').join('') +
++          riMaps(r);
+       })() +
+       '<div class="richips">' + chip('', '전체') + chip('*', '캠프 전체') + mine.map((c) => chip(c, c, true)).join('') + others.concat(extra).map((c) => chip(c, c)).join('') + '</div>' +
+       '<div class="riw"><div class="row1"><label for="riRt">' + (ed ? '✏️ 고치는 중 ·' : '✍️ 남기기 ·') + ' 노선</label><select id="riRt">' + opts + '</select></div>' +
+@@ -3008,6 +3021,7 @@
+     }
+     const f = e.target.closest('[data-rif]'); if (f) { if (RI.edit) RI.ph = []; RI.f = f.dataset.rif; RI.edit = ''; return riPaint(); } // (S358) 고치던 글의 사진이 새 글 칸에 남지 않게
+     const im = e.target.closest('[data-riimg]'); if (im) return riImg(im.dataset.riimg);
++    const rm = e.target.closest('[data-rimap]'); if (rm) return window.dgOpen(rm.dataset.rimap); // (S884)
+     const pd = e.target.closest('[data-riphdel]'); if (pd) { RI.ph.splice(+pd.dataset.riphdel, 1); return riPhPaint(); }
+     const np = e.target.closest('[data-rinph]');
+     if (np) {
+@@ -3709,7 +3723,7 @@
+     GDV.busy = api('api_gdList', token).then((r) => {
+       GDV.busy = false; if (store.get(TOKEN) !== token || !r || !r.ok) return;
+       GDV.list = r.list || []; GDV.mapId = r.mapId || '';
+-      const t = document.getElementById('mGuide'); if (t) t.classList.toggle('hidden', !GDV.list.length);
++      const t = document.getElementById('mGuide'); if (t) t.classList.add('hidden'); // (S884) 첫 화면 카드는 없앰 → 내 스케줄 → 내 캠프 → 노선 정보에서 엶
+     }).catch(() => { GDV.busy = false; });
+     return GDV.busy;
+   }
+@@ -3822,18 +3836,22 @@
+           : (x.tip ? '<br><small>' + escH(x.tip.slice(0, 44)) + (x.tip.length > 44 ? '…' : '') + '</small>' : '')) + '</span></button>';
+     }).join('');
+   }
+-  function openGuide() {
++  function openGuide(id) {
+     // (S879) 페이지를 내린 채로 열면 네이버 지도가 핀(HTML)만 내린 만큼 밀려 그렸음 → 맨 위로 올리고 연 뒤로는 못 내리게 · 닫으면 원래 자리로
+-    if (!document.getElementById('v-guide').classList.contains('on')) { GDV.sy = window.scrollY || 0; GDV.sx = window.scrollX || 0; } window.scrollTo(0, 0);
++    const want = typeof id === 'string' ? id : ''; // (S884) 노선 정보에서 누른 가이드
++    if (!document.getElementById('v-guide').classList.contains('on')) { GDV.sy = window.scrollY || 0; GDV.sx = window.scrollX || 0; GDV.from = ((document.querySelector('.view.on') || {}).id || 'v-' + curView).slice(2); } window.scrollTo(0, 0);
++    if (want && GDV.list) { const i = GDV.list.findIndex((g) => g.id === want); if (i >= 0 && i !== GDV.gi) { GDV.gi = i; GDV.pi = 0; } }
+     show('guide'); window.scrollTo(0, 0); dgSnap('low'); gdvPaint();
+-    gdvPeek(true).then(() => { if (GDV.gi >= (GDV.list || []).length) GDV.gi = 0; const g = (GDV.list || [])[GDV.gi]; if (g && GDV.pi >= g.pins.length) GDV.pi = 0; gdvPaint(); if (window.naver && window.naver.maps) gdvDraw(true); else gdvLoadMap(); });
++    gdvPeek(true).then(() => { if (want) { const i = (GDV.list || []).findIndex((g) => g.id === want); if (i >= 0 && i !== GDV.gi) { GDV.gi = i; GDV.pi = 0; } } if (GDV.gi >= (GDV.list || []).length) GDV.gi = 0; const g = (GDV.list || [])[GDV.gi]; if (g && GDV.pi >= g.pins.length) GDV.pi = 0; gdvPaint(); if (window.naver && window.naver.maps) gdvDraw(true); else gdvLoadMap(); });
+   }
+   document.getElementById('mGuide').addEventListener('click', openGuide);
+-  document.getElementById('dgBack').addEventListener('click', () => { show('home'); const y = GDV.sy || 0; requestAnimationFrame(() => window.scrollTo(GDV.sx || 0, y)); });
++  window.dgOpen = openGuide;
++  document.getElementById('dgBack').addEventListener('click', () => { show(GDV.from && GDV.from !== 'guide' ? GDV.from : 'home'); /* (S884) 들어온 화면(내 스케줄)으로 */ const y = GDV.sy || 0; requestAnimationFrame(() => window.scrollTo(GDV.sx || 0, y)); });
+   window.addEventListener('scroll', () => { const v = document.getElementById('v-guide'); if (v && v.classList.contains('on') && (window.scrollY || window.scrollX)) window.scrollTo(0, 0); }, { passive: true }); // (S879) 지도 화면에서는 페이지가 내려가지 않게
+   document.getElementById('dgSel').addEventListener('change', (e) => { GDV.gi = +e.target.value || 0; GDV.pi = 0; gdvPaint(); gdvDraw(true); });
+   document.getElementById('dgList').addEventListener('click', (e) => { const b = e.target.closest('[data-dgi]'); if (!b) return; gdvPick(+b.dataset.dgi, true, false); });
+   window.GDV = GDV; // 자동 시험용
++  window.__ri = { RI, paint: () => riPaint() }; // (S884) 자동 시험용
+   $('#eoBack').addEventListener('click', () => { let u = null; try { u = JSON.parse(store.get(USER) || 'null'); } catch (e) { /* 없음 */ } goHome(u); });
+   window.eodReset = () => { EO.r = null; EO.items = []; EO.seq++; const b = document.getElementById('eodBan'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } };
+   function loadPeakHome() {
+diff --git a/src/RouteInfo.gs b/src/RouteInfo.gs
+index f15abb4..97ca77c 100644
+--- a/src/RouteInfo.gs
++++ b/src/RouteInfo.gs
+@@ -87,7 +87,7 @@ function api_routeInfo(token, campId) {
+       .sort(function (a, b) { return (a.order || 0) - (b.order || 0); })
+       .map(function (im) { return { id: im.id, desc: im.desc || '', thumb: thumbs[im.id] || '', route: str_(im.route) }; }); // (S301) route = 그 노선 사진 (빈칸 = 캠프 공통)
+     const notes = rnNotes_(c.id).filter(function (o) { return o.status !== RN_ST.HIDE; }).slice(0, 300).map(function (o) { return rnView_(o, u.id); });
+-    return { ok: true, campId: c.id, camp: String(c.name).replace(/\s*캠프\s*$/, '').trim(), address: c.address || '', routes: rnRoutes_(c.id), images: images, notes: notes, guides: (function () { try { return routeGuides_(c.id); } catch (e) { return []; } })() };
++    return { ok: true, campId: c.id, camp: String(c.name).replace(/\s*캠프\s*$/, '').trim(), address: c.address || '', routes: rnRoutes_(c.id), images: images, notes: notes, guides: (function () { try { return routeGuides_(c.id); } catch (e) { return []; } })(), maps: (function () { try { return gdMaps_(c.id, master_().routes); } catch (e) { return []; } })() }; // (S884) maps = 배송가이드(지도)
+   });
+ }
+ /** 기사 앱: 참고 이미지 크게 */
