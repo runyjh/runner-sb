@@ -1,55 +1,67 @@
-// (S880) 휴대폰 관리자 화면 점검기 3: 전 메뉴에서 ① 화면이 옆으로 밀리는 곳 ② 「…」/숨김으로 글이 잘린 칸 찾기
-//  본사 메일 · 계산서는 시험 자료가 비어 있어 긴 제목 · 큰 금액 가짜 자료를 끼워 넣음 (자료가 있어야 깨지는 화면)
-//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: node sbtest/ts880-browser.js [캡처 폴더] · ONLY=정규식 으로 메뉴 고르기
-const { chromium } = require('playwright'); const fs = require('fs');
-const OUT = process.argv[2] || require('os').tmpdir() + '/ts880'; let BAD = 0; fs.mkdirSync(OUT, { recursive: true });
-const mk = (i, st, g, title, snip, sender, files, due) => ({ id: 'm' + i, status: st, grp: g, title, snip, sender, from: sender + ' <cls-notice-partner@coupangls.example.com>', mailAt: '2026-12-2' + (i % 3) + ' 14:3' + i, due: due || '', dueAuto: due || '', files: files || [], mine: i % 2 === 0, noticeId: i === 2 ? 'n1' : '', doneBy: '유정훈', doneAt: '2026-12-21 18:20:11', seenBy: '유정훈', seenAt: '2026-12-21 10:00:00', memo: '' });
-const FAKE = { ok: true, hasKey: true, on: true, now: '2026-12-22 11:30:00', ping: '2026-12-22 11:20:00', last: '2026-12-22 09:10:00', soon: 2, fresh: 2, rows: [
-  mk(1, '새 메일', 'w', '[쿠팡로지스틱스서비스] 12월 4주차 프레시백 비정상 회수 건 소명 요청 드립니다 (회신 필수)', '안녕하세요. 쿠팡로지스틱스서비스 운영팀입니다. 아래 건에 대하여 12/24(목) 18시까지 소명 자료를 회신하여 주시기 바랍니다.', '쿠팡로지스틱스서비스 운영지원팀 영업점 담당자', ['12월4주차_프레시백_비정상회수_러너.pdf', '소명양식.xlsx'], '2026-12-24'),
-  mk(2, '확인', 'o', '[공지] 연말 피크 기간(12/23~12/31) 물량 운영 계획 및 입차 시간 변경 안내', '피크 기간 동안 1회전 입차 시간이 30분 앞당겨집니다. 각 영업점은 소속 기사님께 전달 부탁드립니다.', 'CLS 수도권 캠프 운영 담당', [], ''),
-  mk(3, '처리 끝', 'm', '11월 정산 차감 내역 확정 안내 (이의신청 기한 경과)', '11월 정산 차감 내역이 확정되었습니다.', '쿠팡로지스틱스서비스 정산팀', ['11월_차감내역.xlsx'], '2026-12-20'),
-  mk(4, '새 메일', 'c', '위탁 계약 갱신 서류 제출 요청', '갱신 서류를 제출해 주세요', 'CLS 계약 담당', [], '2026-12-23')] };
-const TI = { ok: true, suppliers: [], buyer: {}, list: [1,2,3].map((i) => ({ id: 'TI-2026-11-000' + i, date: '2026-11-30', sup: { name: ['주식회사 러너로지스틱스파트너스 강서지점', '김철수운송', '(유)대한퀵플렉스물류서비스'][i-1], ceo: '홍길동', no: '123-45-6789' + i }, hasDrv: true, appOn: i !== 2, loginIds: ['runner.gangseo' + i, 'sub.id.long' + i], items: [{ name: '11월 배송 위탁 수수료 (강서1캠프 201A 외 3개 노선)' }, { name: 'x' }], supply: 123456789 * i, tax: 12345678 * i, total: 135802467 * i, kind: '세금계산서', nts: i === 1 ? '등록' : '미등록', pub: i !== 3 })) };
-const scan = () => { const out = []; const seen = new Set();
-  document.querySelectorAll('main [id^="view-"]:not(.hidden) *, .modal:not(.hidden) *').forEach((e) => {
-    if (!e.getClientRects().length) return; const cs = getComputedStyle(e); if (cs.visibility === 'hidden') return;
-    const tx = (e.textContent || '').trim().replace(/\s+/g, ' '); if (tx.length < 2) return;
-    const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip', clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';
-    let why = '';
-    if (clipX && e.scrollWidth > e.clientWidth + 1) why = cs.textOverflow === 'ellipsis' ? '…' : '가로숨김';
-    else if (clipY && e.scrollHeight > e.clientHeight + 2 && (cs.webkitLineClamp !== 'none' || e.children.length === 0)) why = '줄수숨김';
-    if (!why) return; if ([...e.querySelectorAll('*')].some((c) => seen.has(c))) return; seen.add(e);
-    const nm = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''); let p = e.parentElement; while (p && !p.id) p = p.parentElement;
-    out.push([why, (p ? '#' + p.id + ' ' : '') + nm, tx.slice(0, 30)]); });
-  const m = {}; out.forEach((x) => { const k = x[0] + ' ' + x[1]; m[k] = m[k] || [0, x[2]]; m[k][0]++; }); return Object.entries(m).map(([k, v]) => k + ' ×' + v[0] + ' 「' + v[1] + '」'); };
+// (S880) 기사앱 품앗이: 내 근무 가능일(테두리 · N일 가능 · 날짜 선택하기) → 단가 안내(파란 머리띠 · 네 칸 · 추가물량 문의 · 일부 차감) · 일감 카드 테두리 · 쉬는 날 올린 기사 골라 바로 확정
+//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄운 뒤 실행 · SHOTS=폴더 면 화면 저장
+const fs = require('fs');
+const { chromium } = require('playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text()); if (typeof d === 'string') d = JSON.parse(d); return d; };
 (async () => {
-  const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' });
-  const q = await ctx.newPage(); q.on('dialog', (d) => d.dismiss().catch(() => {}));
-  await q.route('**/*', async (route) => { const rq = route.request(); if (rq.method() !== 'POST') return route.continue(); let j = null; try { j = JSON.parse(rq.postData() || ''); } catch (e) { j = null; }
-    if (j && j.fn === 'adm_tiList') { const rs = await route.fetch(); let o = {}; try { o = await rs.json(); } catch (e) { o = {}; } o.out = TI; return route.fulfill({ response: rs, json: o }); }
-    if (j && j.fn === 'adm_clsList') { const rs = await route.fetch(); let o = {}; try { o = await rs.json(); } catch (e) { o = {}; } o.out = FAKE; return route.fulfill({ response: rs, json: o }); } return route.continue(); });
-  await q.goto('http://127.0.0.1:8765/runner-sb/admin/');
-  await q.waitForSelector('#sbEm', { state: 'visible' }); await q.fill('#sbEm', 'me@x'); await q.fill('#sbPw', 'pw'); await q.click('#sbBox button.pri');
-  await q.waitForSelector('#lgId', { state: 'visible', timeout: 30000 });
-  await q.fill('#lgId', 'boss'); await q.fill('#lgPw', 'anything1'); await q.click('#lgBtn'); await q.waitForTimeout(6000);
-  await q.evaluate(() => { const x = document.querySelector('#aInstMx'); x && x.click(); });
-  const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
-  for (const t of ['dash', 'mng', 'drivers', 'chk']) { if (only) break; await q.evaluate((t) => document.querySelector('#mTab [data-mt="' + t + '"]').click(), t); await q.waitForTimeout(2200); const r = await q.evaluate(scan); if (r.length) { console.log('■ 탭 ' + t); r.forEach((l) => console.log('   ' + l)); await q.screenshot({ path: OUT + '/tab_' + t + '.png' }); } }
-  await q.evaluate(() => document.querySelector('#mTab [data-mt="more"]').click()); await q.waitForTimeout(500);
-  const L = await q.$$eval('#mmGroups button', (B) => B.map((x, i) => [i, x.textContent.trim()]));
-  for (const [i, name] of L) {
-    if (only && !only.test(name)) continue;
-    await q.evaluate(() => document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden')));
-    await q.evaluate(() => { const m = document.querySelector('#mMore'); if (m.classList.contains('hidden')) document.querySelector('#mTab [data-mt="more"]').click(); });
-    await q.waitForTimeout(300);
-    await q.evaluate((i) => document.querySelectorAll('#mmGroups button')[i].click(), i); await q.waitForTimeout(2500);
-    console.log('   넓은 칸 ' + JSON.stringify(await q.evaluate(() => { const iw = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > iw + 1 && ![...e.children].some((c) => c.getClientRects().length && c.getBoundingClientRect().right > iw + 1)).slice(0, 8).map((e) => e.tagName + '#' + e.id + '.' + String(e.className).slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.textContent || '').trim().slice(0, 14)); }))); const r = await q.evaluate(scan); { const w = await q.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); if (w[0] > w[1] + 1) { BAD++; console.log('   FAIL 화면이 옆으로 밀림 ' + w[0] + '/' + w[1]); } } BAD += r.length; const fn = OUT + '/' + name.replace(/[^\w가-힣]+/g, '_');
-    console.log('■ ' + name + ' (' + r.length + ')'); r.forEach((l) => console.log('   ' + l));
-    if (r.length || only) await q.screenshot({ path: fn + '.png' });
-    if (/본사 메일/.test(name)) { await q.evaluate(() => { const tr = document.querySelector('#hqRows tr'); tr && tr.click(); }); await q.waitForTimeout(1500); const r2 = await q.evaluate(scan); console.log('  ▷ 메일 창 (' + r2.length + ')'); r2.forEach((l) => console.log('   ' + l)); await q.screenshot({ path: fn + '_창.png' }); }
-    if (/계산서/.test(name)) { await q.evaluate(() => { const tr = document.querySelector('#tiRows tr td:nth-child(4)'); tr && tr.click(); }); await q.waitForTimeout(1500); await q.screenshot({ path: fn + '_창.png' }); console.log('  ▷ 계산서 창 ' + (await q.evaluate(scan)).join(' / ')); }
-  }
+  const S = await evq(fs.readFileSync(__dirname + '/ts880-setup.txt', 'utf8'));
+  if (S.err) { console.log('ERR', S.err); process.exitCode = 1; return; }
+  const b = await chromium.launch(), shots = process.env.SHOTS || '', errs = [], dlg = [];
+  const login = async (u, w) => { const q = await (await b.newContext({ viewport: { width: w || 360, height: 780 }, deviceScaleFactor: shots ? 2 : 1 })).newPage(); q.on('pageerror', (e) => errs.push(e.message)); q.on('dialog', (d) => { dlg.push(d.message()); d.dismiss(); });
+    await q.goto('http://127.0.0.1:8765/runner-sb/'); await q.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await q.fill('#lgId', u.loginId); await q.fill('#lgPw', 'Test12345'); await q.click('#lgBtn');
+    await q.waitForSelector('#mSched', { state: 'visible', timeout: 30000 }); await q.addStyleTag({ content: '#instPop,#pushPop,#ntPop,#dirPop,.pmbanner{display:none!important}' }); return q; };
+  // ── 받는 기사(X): 품앗이 화면
+  let x = await login(S.x);
+  await x.evaluate(() => document.getElementById('mPm').click()); await x.waitForTimeout(1500); await x.evaluate(() => document.querySelector('#v-pumasi [data-pmt="take"]').click());
+  await x.waitForFunction(() => { const e = document.querySelector('#v-pumasi [data-pmtier]'); return e && !e.classList.contains('hidden') && document.querySelector('#pmMeAvail .pmmeav'); }, null, { timeout: 15000 }).catch(() => {});
+  const v = await x.evaluate(() => { const m = document.querySelector('#pmMeAvail .pmmeav'), t = document.querySelector('#v-pumasi [data-pmtier]'), cs = (e) => getComputedStyle(e), g = t.querySelector('.g');
+    return { order: !!(m.compareDocumentPosition(t) & 4), mt: m.innerText.replace(/\s+/g, ' '), mb: cs(m).borderTopWidth + ' ' + cs(m).borderTopColor, btn: document.getElementById('pmMeAvBtn').textContent,
+      tt: t.querySelector('h4').innerText.replace(/\s+/g, ' '), tb: cs(t).borderTopWidth + ' ' + cs(t).borderTopColor, hb: cs(t.querySelector('h4')).backgroundColor, cells: g.children.length, oneRow: new Set([...g.children].map((c) => Math.round(c.getBoundingClientRect().top))).size,
+      how: t.querySelector('.how').innerText, ad: (t.querySelector('.ad') || {}).innerText || '', nn: t.querySelector('.nn').innerText.replace(/\s+/g, ' ') }; });
+  ok(v.order, '1 내 근무 가능일이 단가 안내 위');
+  ok(/내 근무 가능일 2일 가능/.test(v.mt) && !/\d+\/\d+/.test(v.mt) && v.btn === '날짜 선택하기' && /^2px rgb\(27, 100, 218\)/.test(v.mb), '2 「2일 가능」만 · 날짜 없음 · 단추 「날짜 선택하기」 · 파란 테두리 (' + v.mt + ' | ' + v.mb + ')');
+  ok(/품앗이 단가 안내/.test(v.tt) && /건당 · VAT포함/.test(v.tt) && v.hb === 'rgb(27, 100, 218)' && /^2px rgb\(27, 100, 218\)/.test(v.tb), '3 제목 「품앗이 단가 안내」 · 파란 머리띠 · 테두리 (' + v.tt + ')');
+  ok(v.cells === 4 && v.oneRow === 1, '4 단가 네 칸이 한 줄 (' + v.cells + '칸 ' + v.oneRow + '줄)');
+  ok(/처음 올린 날 기준 · 임박할수록 올라갑니다/.test(v.how) && /품앗이 같은 캠프 추가물량 지원은 권역 선택 여부 사무실로 문의/.test(v.ad), '5 한 줄 설명 + 추가물량 문의 (' + v.ad + ')');
+  ok(/미수행\(물량조율, 프레시백 회수율\) 완벽히 수행하지 못할 시 품앗이 단가 일부 차감됩니다\./.test(v.nn), '6 미수행 문구 「일부 차감됩니다」 (' + v.nn + ')');
+  if (shots) await x.screenshot({ path: shots + '/S880_1_품앗이_일감받기.png', fullPage: true });
+  // ── 맡기는 기사(U): 일감 주기 → 쉬는 날 올린 기사 고르기
+  const q = await login(S.u);
+  await q.evaluate(() => document.getElementById('pmNew').click()); await q.waitForFunction(() => document.querySelectorAll('#pfDaySel option').length > 1, null, { timeout: 15000 });
+  await q.selectOption('#pfDaySel', S.d5); await q.waitForSelector('#pfAvTop [data-pfdir]', { timeout: 15000 });
+  const l0 = await q.evaluate(() => ({ rows: [...document.querySelectorAll('#pfAvTop [data-pfdir]')].map((r) => r.innerText.replace(/\s+/g, ' ').trim() + '|' + r.getAttribute('aria-checked')), btn: document.getElementById('pfBtn').textContent, hw: (document.querySelector('#pfAvTop .hw') || {}).textContent }));
+  ok(l0.rows.length === 3 && l0.rows[2] === '고르지 않고 모든 기사에게 올리기|true' && l0.btn === '맡기기' && /수락을 기다리지 않고 바로 확정/.test(l0.hw), '7 쉬는 날 올린 기사 2명 + 「고르지 않고」 (처음엔 안 고름 · 단추 맡기기) ' + JSON.stringify(l0.rows));
+  await q.click('#pfAvTop [data-pfdir="' + S.x.id + '"]');
+  const l1 = await q.evaluate(() => ({ on: (document.querySelector('#pfAvTop .r.on') || {}).innerText.replace(/\s+/g, ' '), btn: document.getElementById('pfBtn').textContent, pick: getComputedStyle(document.getElementById('pfPickF')).display }));
+  ok(new RegExp(S.x.name).test(l1.on) && /바로 확정/.test(l1.on) && l1.btn === S.x.name + ' 기사님으로 바로 확정' && l1.pick === 'none', '8 고르면 줄 강조 · 단추 글 · 확정 방법 칸 숨김 ' + JSON.stringify(l1));
+  if (shots) await q.screenshot({ path: shots + '/S880_2_일감주기_기사고르기.png', fullPage: true });
+  await q.selectOption('#pfDaySel', S.d6); await q.waitForTimeout(1500);
+  const l2 = await q.evaluate(() => ({ n: document.querySelectorAll('#pfAvTop [data-pfdir]').length, btn: document.getElementById('pfBtn').textContent, pick: getComputedStyle(document.getElementById('pfPickF')).display }));
+  ok(l2.n === 2 && l2.btn === '맡기기' && l2.pick !== 'none', '9 날짜를 바꾸면 고른 기사 풀림 ' + JSON.stringify(l2));
+  await q.selectOption('#pfDaySel', S.d5); await q.waitForSelector('#pfAvTop [data-pfdir]', { timeout: 15000 }); await q.waitForTimeout(600);
+  await q.click('#pfAvTop [data-pfdir="' + S.x.id + '"]'); await q.click('#pfBtn');
+  await q.waitForFunction(() => !document.getElementById('pmAsk').classList.contains('hidden'), null, { timeout: 8000 });
+  const a = await q.evaluate(() => ({ t: document.getElementById('pmAskT').textContent, b: document.getElementById('pmAskB').textContent, o: document.getElementById('pmAskOk').textContent }));
+  ok(a.t === S.x.name + ' 기사님으로 바로 확정할까요?' && /수락을 기다리지 않고 바로 배차 확정/.test(a.b) && a.o === '바로 확정', '10 확인창 ' + JSON.stringify(a));
+  if (shots) await q.screenshot({ path: shots + '/S880_3_바로확정_확인창.png' });
+  await q.click('#pmAskNo'); await q.waitForTimeout(500);
+  const n0 = await evq("JSON.stringify(readAll_(SH.PJOB).filter(function (j) { return j.posterId === '" + S.u.id + "'; }).length)");
+  ok(n0 === 0, '11 닫기 = 아무것도 안 올림 (' + n0 + ')');
+  await q.click('#pfBtn'); await q.waitForFunction(() => !document.getElementById('pmAsk').classList.contains('hidden'), null, { timeout: 8000 }); await q.click('#pmAskOk');
+  await q.waitForTimeout(800); { const d = await q.$('#pmUrgDlg .ok'); if (d) await d.click(); }
+  await q.waitForTimeout(3000);
+  const js = await evq("JSON.stringify(readAll_(SH.PJOB).filter(function (j) { return j.posterId === '" + S.u.id + "'; }).map(function (j) { return { st: j.status, acc: j.acceptedId, date: j.date }; }))");
+  ok(js.length === 1 && js[0].st === '배차 확정' && js[0].acc === S.x.id && js[0].date === S.d5, '12 올리자마자 배차 확정 ' + JSON.stringify(js));
+  const al = await evq("JSON.stringify(readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + S.x.id + "' && a.kind === 'accept'; }).map(function (a) { return a.text; }))");
+  ok(al.length === 1 && /바로 배차 확정/.test(al[0]) && /일부 차감됩니다/.test(al[0]), '13 받은 기사 알림 (' + al[0] + ')');
+  if (shots) await q.screenshot({ path: shots + '/S880_4_확정뒤.png' });
+  // 받는 기사: 그날은 가능일에서 빠져 1일 가능
+  await x.close(); x = await login(S.x);
+  await x.evaluate(() => document.getElementById('mPm').click()); await x.waitForTimeout(1500); await x.evaluate(() => document.querySelector('#v-pumasi [data-pmt="take"]').click()); await x.waitForTimeout(2500);
+  const m2 = await x.evaluate(() => document.querySelector('#pmMeAvail .pmmeav').innerText.replace(/\s+/g, ' '));
+  ok(/1일 가능/.test(m2), '14 확정된 날은 빠져 「1일 가능」 (' + m2 + ')');
+  ok(!dlg.length, '15 브라우저 기본 확인창 없음 ' + dlg.join(' | '));
+  ok(!errs.length, '16 기사앱 오류 없음 ' + errs.slice(0, 2).join(' | '));
   await b.close();
-  console.log((BAD ? 'FAIL' : 'OK  ') + ' 밀림 · 잘림 ' + BAD + '곳'); if (BAD) process.exitCode = 1;
 })();
