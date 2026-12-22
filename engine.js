@@ -11308,7 +11308,7 @@ function schBuildUpload_(data, opt) {
           //   예) 이고은 408A(D1),408B → 쿠팡 408B (비고 '표시: 408A(D1)') · 용가람 408A (D2,F3) → 쿠팡 408A 전체 회전 (비고 '표시: 408A(D2,F3)')
           //   = 온전히 맡은 노선이 있으면 그것만 올리고, 나눠 맡은 노선만 있으면 그 노선을 캠프 전체 회전으로 올린다.
           //   칸에 노선을 직접 적은 날(예: '408A')은 적힌 그대로 · 그날 물량조율 이슈가 있으면 예전처럼 · 기사스케줄 표시와 미입차·중복 계산은 적힌 회전 그대로
-          const partRt = rl.filter(function (rt) { return (per[rt] || rots).length < all.length; });
+          const partRt = rl.filter(function (rt) { const rr = per[rt] || rots; return !all.every(function (x) { return rr.indexOf(x) >= 0; }); }); // (S898) 개수 말고 그날 회전을 다 덮는지
           if (partRt.length && !adjDay[date + '|' + r0.key]) { // 칸에 회전까지 적힌 경우('408A(D1),408B')도 같음 · 회전 없이 '408A' 로 적은 날은 적힌 그대로
             const pr = {}; partRt.forEach(function (rt) { pr[rt] = rotSort(per[rt] || rots); });
             pend.push({ date: date, camp: finalCamp, effId: effId, effNm: effNm, all: all.slice(), fullRt: rl.filter(function (rt) { return partRt.indexOf(rt) < 0; }), partRt: partRt, pr: pr, priority: priority, mark: hasWork(flat) || routeHasKey });
@@ -11366,7 +11366,7 @@ function schBuildUpload_(data, opt) {
       const claim = {};
       entries.forEach(function (e) {
         const all = defRotArr(e.row[2], e.row[0]), rr = String(e.row[6] || '').split(',').filter(Boolean);
-        if (!rr.length || rr.length >= all.length) return;
+        if (!rr.length || all.every(function (x) { return rr.indexOf(x) >= 0; })) return; // (S898) 개수 말고 「그날 도는 회전을 다 맡았나」 — 예전: 그날 안 도는 회전이 섞인 줄(D1,F3 · 그날 D1,D2)이 개수만 같아 전체 회전 줄로 잡힘
         String(e.row[7] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (rt) {
           const k = [e.row[0], e.row[2], rt].join('|'), c = claim[k] || (claim[k] = {});
           rr.forEach(function (rot) { (c[rot] = c[rot] || []).push(String(e.row[4] || '').toLowerCase()); });
@@ -11376,7 +11376,7 @@ function schBuildUpload_(data, opt) {
         const date = e.row[0], camp = e.row[2], id = String(e.row[4] || '').toLowerCase(), all = defRotArr(camp, date);
         if (e._got || /^표시: /.test(String(e.row[8] || ''))) return; // S31 로 회전을 받아 합친 줄은 그대로
         const rots = String(e.row[6] || '').split(',').filter(Boolean);
-        if (rots.length !== all.length) return;
+        if (!all.every(function (x) { return rots.indexOf(x) >= 0; })) return; // (S898) 개수 말고 그날 도는 회전을 다 가진 줄만 전체 회전 줄
         const routes = String(e.row[7] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
         if (!routes.length) return;
         let left = null, same = true;

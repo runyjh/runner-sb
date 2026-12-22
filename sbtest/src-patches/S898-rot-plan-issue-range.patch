@@ -1,0 +1,100 @@
+diff --git src/Admin.html src/Admin.html
+index 4e2889a..de3aa5f 100644
+--- src/Admin.html
++++ src/Admin.html
+@@ -7946,6 +7946,8 @@
+     s = s.replace(/\s+/g, ''); if (!s || !/^[0-9A-Za-z,]+$/.test(s)) return null;
+     const u = {}; isExpand(s).forEach((rt) => { u[rt] = per[rt] || rot || defRots; }); return Object.keys(u).length ? u : null;
+   }
++  /** (S898) 이슈 창: 창에 적힌 기간(시작일~종료일)에 도는 회전 — 「회전 바뀌는 날」이 기간 안에 있으면 앞뒤 합침. 예전: 오늘 뒤 회전만 봐서, 회전이 준 캠프의 지난 이슈를 열어 저장하면 일부 회전 뺀 것이 전체로 바뀜 */
++  const isMRots = (campId) => { const a = $('#isMDate').value, b = $('#isMEnd').value || a; if (!a) return isCampRots(campId); const ra = isCampRots(campId, a), rb = b && b !== a ? isCampRots(campId, b) : ra; const r = IS_ROTS.filter((x) => ra.includes(x) || rb.includes(x)); return r.length ? r : ra; };
+   const isCampRots = (campId, dt) => { const c = IS.camps.find((x) => x.id === campId); const r = c ? (dt ? rotOnC(c, dt) : rotAllC(c)) : []; return r.length ? r : IS_ROTS; }; // (S845) dt = 그날 도는 회전
+   const isFixedBase = (b) => !!b && !/백업|예비|용차/.test(b) && !!isUnits(b, IS_ROTS);
+   function isQuick(q) {
+@@ -8339,7 +8341,7 @@
+   }
+   function isPaintModal() {
+     $$('#isMRes button').forEach((b) => b.classList.toggle('on', b.dataset.res === ISM.res));
+-    const d = isDrvOf($('#isMDrv').value), rots = ISM.pm && ISM.pm.campId ? isCampRots(ISM.pm.campId) : d ? isCampRots(d.campId) : IS_ROTS; // (S845-2) 기간 전체 기준 · 품앗이 캠프를 모르면 기사 캠프
++    const d = isDrvOf($('#isMDrv').value), rots = ISM.pm && ISM.pm.campId ? isCampRots(ISM.pm.campId, $('#isMDate').value) : d ? isMRots(d.campId) : IS_ROTS; // (S898) 이슈 기간에 도는 회전 (품앗이는 그날) · 품앗이 캠프를 모르면 기사 캠프
+     $('#isMCutW').classList.toggle('hidden', ISM.res !== '물량조율');
+     isPaintPm(); // (S791)
+     const units = d ? Object.keys(isUnits(isSrcRoute(d), rots) || {}).sort() : [];
+@@ -8370,7 +8372,7 @@
+     const span = a === b ? isMd0(a) : isMd0(a) + '~' + isMd0(b);
+     let put = '';
+     if (ISM.res === '미입차' || ISM.res === '노쇼' || ISM.res === '병가') put = ISM.res;
+-    else if (ISM.res === '물량조율' && (ISM.cut.length || ISM.cutU.length || ISM.cutRaw)) { const src = isSrcRoute(d), mc = (src.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s/) || [])[1]; put = (mc ? mc + ' ' : '') + isLeftAfterCut(src, isCampRots(d.campId)); }
++    else if (ISM.res === '물량조율' && (ISM.cut.length || ISM.cutU.length || ISM.cutRaw)) { const src = isSrcRoute(d), mc = (src.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s/) || [])[1]; put = (mc ? mc + ' ' : '') + isLeftAfterCut(src, isMRots(d.campId)); } // (S898) 이슈 기간 회전
+     const old = a < IS.ruleFrom;
+     // 대신 뛴 우리 기사(업체백업·품앗이) 칸: PDD(내일)부터
+     let subLine = '';
+@@ -8409,7 +8411,7 @@
+       ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = x ? '' : 'mark'; ISM.pmPayTouched = false; /* (S791-4) 고칠 때는 일감 상태를 받기 전까지 '' = 안 바꿈 */ /* (S791-2) 고칠 때는 이 이슈로 건 「금액 미정」일 때만 미수행 쪽 */ // (S791) 고칠 때는 노선을 못 바꿈
+       if (x && x.cut) {
+         if (/\d{3}/.test(x.cut)) {
+-          const xd = isDrvOf(x.driverId), xr = xd ? isCampRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {};
++          const xd = isDrvOf(x.driverId), xr = xd ? isMRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {}; // (S898) 그 이슈 기간에 돌던 회전과 견줌 (위에서 날짜 칸을 먼저 채움)
+           ISM.cutU = Object.keys(cu).sort();
+           const sets = Array.from(new Set(ISM.cutU.map((u) => cu[u].join(','))));
+           if (sets.length === 1 && sets[0] !== xr.join(',')) ISM.cut = sets[0].split(',');
+@@ -8459,7 +8461,7 @@
+   }
+   $('#isAdd').addEventListener('click', () => isOpen(null));
+   $('#isMDrv').addEventListener('change', () => { isFillSubWho($('#isMSubWho').value); isPaintModal(); isLoadCell(); isLoadPm(); });
+-  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; isPaintModal(); isLoadCell(); isLoadPm(); });
++  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; isCutFit(); isPaintModal(); isLoadCell(); isLoadPm(); });
+   /** (S791) 고른 기사 · 날짜에 받은 품앗이가 있으면 「어느 노선에서」 고르기 */
+   function isLoadPm() {
+     const id = $('#isMDrv').value, dt = $('#isMDate').value, seq = ++ISM.pmSeq;
+@@ -8475,7 +8477,7 @@
+       ISM.pmList = r.list || [];
+       if (ISM.pm && ISM.pm.fixed) { const f = ISM.pmList.find((j) => j.id === ISM.pm.id); if (f) { ISM.pm = Object.assign({}, f, { fixed: true }); if (IS.cur && !ISM.pmPayTouched) ISM.pmPay = f.nopay && f.nopay.bad ? '' : f.nopay && f.nopay.iss === IS.cur.id ? 'mark' : 'keep'; } }
+       else if (ISM.pmWant && !IS.cur) { const f = ISM.pmList.find((j) => j.id === ISM.pmWant); if (f) ISM.pm = f; ISM.pmWant = ''; } // (S804)
+-      else if (IS.eod && !IS.cur) { const rt = String(IS.eod.route || '').toUpperCase(); const f = ISM.pmList.find((j) => Object.keys(isUnits((j.rot || '').replace(/\([^)]*\)/g, '') || j.route, isCampRots(j.campId)) || {}).includes(rt)); if (f) ISM.pm = f; } // 마감보고 물량조율 줄이 품앗이 노선이면 바로 고름
++      else if (IS.eod && !IS.cur) { const rt = String(IS.eod.route || '').toUpperCase(); const f = ISM.pmList.find((j) => Object.keys(isUnits((j.rot || '').replace(/\([^)]*\)/g, '') || j.route, isCampRots(j.campId, $('#isMDate').value)) || {}).includes(rt)); if (f) ISM.pm = f; } // 마감보고 물량조율 줄이 품앗이 노선이면 바로 고름
+       isPaintModal();
+     }).catch(() => { if (seq === ISM.pmSeq) { ISM.pmBusy = false; isPaintModal(); } });
+   }
+@@ -8505,7 +8507,9 @@
+     isPaintModal();
+   });
+   $('#isMPmPay').addEventListener('change', (e) => { if (e.target.name === 'isPmPay') { ISM.pmPay = e.target.value; ISM.pmPayTouched = true; } });
+-  $('#isMEnd').addEventListener('change', isPaintModal);
++  $('#isMEnd').addEventListener('change', () => { isCutFit(); isPaintModal(); });
++  /** (S898) 날짜를 바꿔서 그 기간에 안 도는 회전이 되면 고른 회전에서 뺀다 (단추가 안 보여 끌 수 없으므로) */
++  function isCutFit() { const d = isDrvOf($('#isMDrv').value); if (!d || !ISM.cut.length) return; const r = ISM.pm && ISM.pm.campId ? isCampRots(ISM.pm.campId, $('#isMDate').value) : isMRots(d.campId); if (ISM.cut.some((x) => !r.includes(x))) ISM.cut = ISM.cut.filter((x) => r.includes(x)); }
+   $('#isMRes').addEventListener('click', (e) => { const b = e.target.closest('[data-res]'); if (!b) return; ISM.res = b.dataset.res; if (ISM.res === '병가' && !ISM.kind) ISM.kind = '질병'; isPaintModal(); });
+   $('#isMCut').addEventListener('click', (e) => {
+     const b = e.target.closest('[data-rot],[data-unit]'); if (!b) return;
+diff --git src/Code.gs src/Code.gs
+index 94dd4c0..291a21e 100644
+--- src/Code.gs
++++ src/Code.gs
+@@ -8398,7 +8398,7 @@ function schBuildUpload_(data, opt) {
+           //   예) 이고은 408A(D1),408B → 쿠팡 408B (비고 '표시: 408A(D1)') · 용가람 408A (D2,F3) → 쿠팡 408A 전체 회전 (비고 '표시: 408A(D2,F3)')
+           //   = 온전히 맡은 노선이 있으면 그것만 올리고, 나눠 맡은 노선만 있으면 그 노선을 캠프 전체 회전으로 올린다.
+           //   칸에 노선을 직접 적은 날(예: '408A')은 적힌 그대로 · 그날 물량조율 이슈가 있으면 예전처럼 · 기사스케줄 표시와 미입차·중복 계산은 적힌 회전 그대로
+-          const partRt = rl.filter(function (rt) { return (per[rt] || rots).length < all.length; });
++          const partRt = rl.filter(function (rt) { const rr = per[rt] || rots; return !all.every(function (x) { return rr.indexOf(x) >= 0; }); }); // (S898) 개수 말고 그날 회전을 다 덮는지
+           if (partRt.length && !adjDay[date + '|' + r0.key]) { // 칸에 회전까지 적힌 경우('408A(D1),408B')도 같음 · 회전 없이 '408A' 로 적은 날은 적힌 그대로
+             const pr = {}; partRt.forEach(function (rt) { pr[rt] = rotSort(per[rt] || rots); });
+             pend.push({ date: date, camp: finalCamp, effId: effId, effNm: effNm, all: all.slice(), fullRt: rl.filter(function (rt) { return partRt.indexOf(rt) < 0; }), partRt: partRt, pr: pr, priority: priority, mark: hasWork(flat) || routeHasKey });
+@@ -8456,7 +8456,7 @@ function schBuildUpload_(data, opt) {
+       const claim = {};
+       entries.forEach(function (e) {
+         const all = defRotArr(e.row[2], e.row[0]), rr = String(e.row[6] || '').split(',').filter(Boolean);
+-        if (!rr.length || rr.length >= all.length) return;
++        if (!rr.length || all.every(function (x) { return rr.indexOf(x) >= 0; })) return; // (S898) 개수 말고 「그날 도는 회전을 다 맡았나」 — 예전: 그날 안 도는 회전이 섞인 줄(D1,F3 · 그날 D1,D2)이 개수만 같아 전체 회전 줄로 잡힘
+         String(e.row[7] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (rt) {
+           const k = [e.row[0], e.row[2], rt].join('|'), c = claim[k] || (claim[k] = {});
+           rr.forEach(function (rot) { (c[rot] = c[rot] || []).push(String(e.row[4] || '').toLowerCase()); });
+@@ -8466,7 +8466,7 @@ function schBuildUpload_(data, opt) {
+         const date = e.row[0], camp = e.row[2], id = String(e.row[4] || '').toLowerCase(), all = defRotArr(camp, date);
+         if (e._got || /^표시: /.test(String(e.row[8] || ''))) return; // S31 로 회전을 받아 합친 줄은 그대로
+         const rots = String(e.row[6] || '').split(',').filter(Boolean);
+-        if (rots.length !== all.length) return;
++        if (!all.every(function (x) { return rots.indexOf(x) >= 0; })) return; // (S898) 개수 말고 그날 도는 회전을 다 가진 줄만 전체 회전 줄
+         const routes = String(e.row[7] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+         if (!routes.length) return;
+         let left = null, same = true;
