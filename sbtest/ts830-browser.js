@@ -7,7 +7,7 @@ const STUB = () => {
   const all = []; window.__nv = all;
   class LL { constructor(a, b) { this._a = a; this._b = b; } lat() { return this._a; } lng() { return this._b; } }
   class Ov { setPath(x) { this.o.path = x; } constructor(o) { this.o = o; this.on = !!o.map; this.kind = this.constructor.name; all.push(this); } setOptions(x) { Object.assign(this.o, x); } setMap(m) { this.on = !!m; } getPosition() { return this.o.position; } }
-  class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
+  class Map2 { constructor(el, o) { if (o.gl && window.__noGl) throw new Error('no webgl'); el.style.position = 'relative'; el.style.overflow = 'hidden'; /* 진짜 네이버 지도처럼 */ this.o = o; this.zoom = o.zoom; el.innerHTML = '<div id="fakeMap" style="height:100%;background:#dde3ea"></div>'; window.__map = this; } setOptions(k, v) { this.opt = this.opt || {}; this.opt[k] = v; } fitBounds(b) { this.fit = b; } setCenter(c) { this.center = c; } setZoom(z) { this.zoom = z; if (this.__l && this.__l.zoom_changed) this.__l.zoom_changed(z); } getZoom() { return this.zoom; } panTo(c) { this.pan = c; } autoResize() {} }
   window.naver = { maps: { Map: Map2, LatLng: LL, Point: class { constructor(x, y) { this.x = x; this.y = y; } }, LatLngBounds: class { extend() {} }, Polyline: class Polyline extends Ov {}, Polygon: class Polygon extends Ov {}, Circle: class Circle extends Ov {}, Marker: class Marker extends Ov {},
     Event: { addListener(obj, name, fn) { const L = (obj.__ls = obj.__ls || {}); (L[name] = L[name] || []).push(fn); (obj.__l = obj.__l || {})[name] = (e) => L[name].forEach((f) => f(e)); } } } };
   window.__click = (lat, lng) => { if (window.GD) GD.ovT = 0; window.__map.__l.click({ coord: new LL(lat, lng) }); }; // 사람이 따로 누르는 톡은 0.4초 넘게 떨어져 있음 (S856 겹침 막기는 16-18 에서 따로 봄)
@@ -363,6 +363,21 @@ const STUB = () => {
     M.panTo = o; return { r, pan: pan.length === 3 && pan[2] === GD.cur.pins[0].lat, on: document.querySelector('#gdPins .gd-row.on') === document.querySelectorAll('#gdPins .gd-row')[0] };
   });
   ok(nx.r[0] === 1 && /핀/.test(nx.r[1]) && nx.r[2] === 2 && nx.r[3] === 0 && nx.pan && nx.on, '38 (S871) [다음 핀]: 목록 순서대로 다음 핀을 고르고 지도가 그 핀으로 · 마지막 다음은 첫 핀 ' + JSON.stringify(nx));
+  // (S875) 이 핀을 1번으로: 번호 핀 순서는 그대로 돌리고 다른 핀 자리는 그대로
+  const fr = await p.evaluate(() => {
+    const P = GD.cur.pins, keep = JSON.stringify(P);
+    GD.cur.pins = [{ k: 'memo', lat: 37.48, lng: 127.04, title: 'M', tip: '', img: '', n: '' }].concat([1, 2, 3, 4, 5].map((n) => ({ k: 'num', lat: 37.48 + n * 0.001, lng: 127.04, title: n + '동', tip: '', img: '', n: '' })));
+    GD.cur.pins.splice(3, 0, { k: 'park', lat: 37.479, lng: 127.04, title: 'P', tip: '', img: '', n: '' });
+    document.querySelector('#gdPub').dispatchEvent(new Event('change', { bubbles: true }));   // 뒤로 가기 기록에 남김
+    const E = document.querySelector('#gdTools [data-tool="erase"]'); E.click(); E.click();
+    document.querySelectorAll('#gdPins .gd-row')[5].click(); const vis = !document.querySelector('#gdFirst').classList.contains('hidden');
+    document.querySelector('#gdFirst').click();
+    const order = GD.cur.pins.map((x) => x.title).join(), labels = [...document.querySelectorAll('#gdPins .rp-n')].map((x) => x.textContent).join(), sel = GD.cur.pins[GD.sel].title, hid = document.querySelector('#gdFirst').classList.contains('hidden');
+    document.querySelector('#gdUndo').click(); const back = GD.cur.pins.map((x) => x.title).join();
+    GD.cur.pins = JSON.parse(keep); GD.sel = -1; E.click(); E.click();
+    return { vis, order, labels, sel, hid, back };
+  });
+  ok(fr.vis && fr.order === 'M,4동,5동,P,1동,2동,3동' && fr.labels === 'M,1,2,P,3,4,5' && fr.sel === '4동' && fr.hid && fr.back === 'M,1동,2동,P,3동,4동,5동', '38-1 (S875) [이 핀을 1번으로]: 고른 번호 핀이 1번, 뒤는 도는 순서 그대로 (예전 앞 번호는 맨 뒤) · 주차 · 메모 핀 자리는 그대로 · 뒤로 가기 ' + JSON.stringify(fr));
   // (S872) 이전 핀
   const pv = await p.evaluate(() => { const b = document.querySelector('#gdPinPrev'), r = []; document.querySelectorAll('#gdPins .gd-row')[1].click(); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); return r; });
   ok(pv.join() === '0,2,1', '39 (S872) [‹ 이전 핀]: 목록 순서대로 이전 핀 · 첫 핀 앞은 마지막 핀 ' + pv.join());

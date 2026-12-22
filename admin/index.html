@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-30173190","vat":1797901837372,"upd":"S874 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-471b9e1e","vat":1797903739889,"upd":"S875 수파베이스"};</script>
 <script src="boot.js?v=66507544"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3026,6 +3026,7 @@
           <div class="gd-h"><span id="gdPT">핀</span><span style="display:inline-flex;gap:8px"><button class="btn ghost sm" id="gdPinPrev" title="목록 순서대로 이전 핀을 골라 지도를 그리로">‹ 이전 핀</button><button class="btn ghost sm" id="gdPinNext" title="목록 순서대로 다음 핀을 골라 지도를 그리로">다음 핀 ›</button><button class="btn ghost sm" id="gdPinDel">핀 지우기</button></span></div>
           <label class="gd-f"><span>종류</span><select class="inp" id="gdK"><option value="num">번호 (도는 순서)</option><option value="park">주차</option><option value="warn">주의</option><option value="memo">메모</option></select></label>
           <label class="gd-f" id="gdNumF"><span>번호 (비우면 자동)</span><input class="inp" id="gdNum" maxlength="4" placeholder="자동"></label>
+          <button class="btn ghost sm hidden" id="gdFirst" style="margin:0 0 12px" title="이 핀을 1번으로 하고, 뒤 번호는 지금 도는 순서 그대로 이어 붙임">이 핀을 1번으로</button>
           <label class="gd-f"><span>제목</span><input class="inp" id="gdTitle" maxlength="40" placeholder="예: 영동빌라 앞 골목"></label>
           <label class="gd-f"><span>기사에게 보일 팁</span><textarea class="inp" id="gdTip" maxlength="400" placeholder="예: 공터에 세우고 3동까지 걸어서 배송"></textarea></label>
           <div class="gd-f" style="margin-bottom:0"><span>현장 사진</span><div id="gdImgBox">사진 없음</div>
@@ -12298,7 +12299,7 @@
     if (p) {
       $('#gdPT').textContent = GD_KIND[p.k][0] + ' 핀 ' + (p.k === 'num' ? gdLabel(c.pins, GD.sel) + '번' : '');
       if ($('#gdK').value !== p.k) $('#gdK').value = p.k;
-      $('#gdNumF').classList.toggle('hidden', p.k !== 'num');
+      $('#gdNumF').classList.toggle('hidden', p.k !== 'num'); $('#gdFirst').classList.toggle('hidden', p.k !== 'num' || gdLabel(c.pins, GD.sel) === '1');
       if (document.activeElement !== $('#gdNum')) $('#gdNum').value = p.n || '';
       $('#gdNum').placeholder = '자동 (' + String(c.pins.slice(0, GD.sel + 1).filter((x) => x.k === 'num').length) + ')';
       if (document.activeElement !== $('#gdTitle')) $('#gdTitle').value = p.title;
@@ -12450,6 +12451,14 @@
   }
   $('#gdPinNext').addEventListener('click', () => gdPinGo(1));
   $('#gdPinPrev').addEventListener('click', () => gdPinGo(-1));
+  // (S875) 이 핀을 1번으로: 번호 핀들의 도는 순서는 그대로 두고 출발점만 바꿈 (14번이 1번 → 15번이 2번 … 예전 1~13번은 맨 뒤) · 주차 · 주의 · 메모 핀 자리는 그대로
+  $('#gdFirst').addEventListener('click', () => {
+    const c = GD.cur, P = c.pins, me = P[GD.sel]; if (!me || me.k !== 'num') return;
+    const slots = P.map((x, i) => (x.k === 'num' ? i : -1)).filter((i) => i >= 0), nums = slots.map((i) => P[i]), k = nums.indexOf(me); if (k <= 0) return;
+    const rot = nums.slice(k).concat(nums.slice(0, k)); slots.forEach((i, j) => { P[i] = rot[j]; });
+    GD.sel = slots[0]; GD.lsel = -1; GD.ssel = -1; gdTouch(); gdPaint();
+    rzHint((me.title || '이 핀') + '을(를) 1번으로 하고 뒤 번호를 지금 순서대로 다시 매겼어요. [↶ 뒤로]로 되돌려요.');
+  });
   $('#gdPinDel').addEventListener('click', () => { if (!gdPin()) return; GD.cur.pins.splice(GD.sel, 1); GD.sel = -1; gdTouch(); gdPaint(); });
   function gdMove(i, j) { const c = GD.cur; if (i === j || i < 0 || j < 0 || i >= c.pins.length || j >= c.pins.length) return; const t = c.pins.splice(i, 1)[0]; c.pins.splice(j, 0, t); GD.sel = j; GD.lsel = -1; gdTouch(); gdPaint(); }
   $('#gdPins').addEventListener('click', (e) => {

@@ -1,0 +1,50 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 5ff9681..5fa7729 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -3014,6 +3014,7 @@
+           <div class="gd-h"><span id="gdPT">핀</span><span style="display:inline-flex;gap:8px"><button class="btn ghost sm" id="gdPinPrev" title="목록 순서대로 이전 핀을 골라 지도를 그리로">‹ 이전 핀</button><button class="btn ghost sm" id="gdPinNext" title="목록 순서대로 다음 핀을 골라 지도를 그리로">다음 핀 ›</button><button class="btn ghost sm" id="gdPinDel">핀 지우기</button></span></div>
+           <label class="gd-f"><span>종류</span><select class="inp" id="gdK"><option value="num">번호 (도는 순서)</option><option value="park">주차</option><option value="warn">주의</option><option value="memo">메모</option></select></label>
+           <label class="gd-f" id="gdNumF"><span>번호 (비우면 자동)</span><input class="inp" id="gdNum" maxlength="4" placeholder="자동"></label>
++          <button class="btn ghost sm hidden" id="gdFirst" style="margin:0 0 12px" title="이 핀을 1번으로 하고, 뒤 번호는 지금 도는 순서 그대로 이어 붙임">이 핀을 1번으로</button>
+           <label class="gd-f"><span>제목</span><input class="inp" id="gdTitle" maxlength="40" placeholder="예: 영동빌라 앞 골목"></label>
+           <label class="gd-f"><span>기사에게 보일 팁</span><textarea class="inp" id="gdTip" maxlength="400" placeholder="예: 공터에 세우고 3동까지 걸어서 배송"></textarea></label>
+           <div class="gd-f" style="margin-bottom:0"><span>현장 사진</span><div id="gdImgBox">사진 없음</div>
+@@ -12286,7 +12287,7 @@
+     if (p) {
+       $('#gdPT').textContent = GD_KIND[p.k][0] + ' 핀 ' + (p.k === 'num' ? gdLabel(c.pins, GD.sel) + '번' : '');
+       if ($('#gdK').value !== p.k) $('#gdK').value = p.k;
+-      $('#gdNumF').classList.toggle('hidden', p.k !== 'num');
++      $('#gdNumF').classList.toggle('hidden', p.k !== 'num'); $('#gdFirst').classList.toggle('hidden', p.k !== 'num' || gdLabel(c.pins, GD.sel) === '1');
+       if (document.activeElement !== $('#gdNum')) $('#gdNum').value = p.n || '';
+       $('#gdNum').placeholder = '자동 (' + String(c.pins.slice(0, GD.sel + 1).filter((x) => x.k === 'num').length) + ')';
+       if (document.activeElement !== $('#gdTitle')) $('#gdTitle').value = p.title;
+@@ -12438,6 +12439,14 @@
+   }
+   $('#gdPinNext').addEventListener('click', () => gdPinGo(1));
+   $('#gdPinPrev').addEventListener('click', () => gdPinGo(-1));
++  // (S875) 이 핀을 1번으로: 번호 핀들의 도는 순서는 그대로 두고 출발점만 바꿈 (14번이 1번 → 15번이 2번 … 예전 1~13번은 맨 뒤) · 주차 · 주의 · 메모 핀 자리는 그대로
++  $('#gdFirst').addEventListener('click', () => {
++    const c = GD.cur, P = c.pins, me = P[GD.sel]; if (!me || me.k !== 'num') return;
++    const slots = P.map((x, i) => (x.k === 'num' ? i : -1)).filter((i) => i >= 0), nums = slots.map((i) => P[i]), k = nums.indexOf(me); if (k <= 0) return;
++    const rot = nums.slice(k).concat(nums.slice(0, k)); slots.forEach((i, j) => { P[i] = rot[j]; });
++    GD.sel = slots[0]; GD.lsel = -1; GD.ssel = -1; gdTouch(); gdPaint();
++    rzHint((me.title || '이 핀') + '을(를) 1번으로 하고 뒤 번호를 지금 순서대로 다시 매겼어요. [↶ 뒤로]로 되돌려요.');
++  });
+   $('#gdPinDel').addEventListener('click', () => { if (!gdPin()) return; GD.cur.pins.splice(GD.sel, 1); GD.sel = -1; gdTouch(); gdPaint(); });
+   function gdMove(i, j) { const c = GD.cur; if (i === j || i < 0 || j < 0 || i >= c.pins.length || j >= c.pins.length) return; const t = c.pins.splice(i, 1)[0]; c.pins.splice(j, 0, t); GD.sel = j; GD.lsel = -1; gdTouch(); gdPaint(); }
+   $('#gdPins').addEventListener('click', (e) => {
+diff --git a/src/Index.html b/src/Index.html
+index 0eb30b0..ffb169c 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -927,7 +927,8 @@
+   #v-guide .dg-top .back { height: 46px; width: 52px; border: 0; }
+   #dgSel { flex: 1; min-width: 0; min-height: 46px; font-size: 16px; border-radius: 12px; border: 0; background-color: #fff; }
+   #dgName { flex: 1; min-width: 0; margin: 0; padding: 0 14px; height: 46px; line-height: 46px; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* (S837) 가이드가 하나뿐이면 고르기 칸 대신 이름 */
+-  #v-guide #dgMap { position: absolute; inset: 0; height: auto; min-height: 0; border-radius: 0; }
++  /* (S875) 네이버 지도가 지도 칸에 position: relative 를 직접 넣어 높이가 0 이 되던 것 → 위치 · 크기를 못 바꾸게 못박음 */
++  #v-guide #dgMap { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; min-height: 0; border-radius: 0; }
+   .dg-sheet { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: var(--dgh, 210px); max-height: calc(100% - env(safe-area-inset-top, 0px) - 66px); display: flex; flex-direction: column; background: var(--bg); border-radius: 18px 18px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.14); transition: height .24s cubic-bezier(.2,.8,.2,1); padding-bottom: env(safe-area-inset-bottom, 0px); }
+   .dg-sheet.drag { transition: none; }
+   .dg-sheet[data-snap="low"] #dgList { padding-bottom: 170px; } /* 낮을 때 마지막 핀도 맨 위로 올라올 수 있게 */
