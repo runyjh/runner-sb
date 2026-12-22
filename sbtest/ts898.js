@@ -54,5 +54,18 @@ t(at(less, '2027-01-05', '2027-01-03', '2027-01-04') === 'D1,D2', '5 바뀐 뒤 
 t(at(less, '2026-12-22', '2026-12-30', '2027-01-02') === 'D1,D2,F3' && at(more, '2026-12-22', '2026-12-30', '2027-01-02') === 'D1,D2,F3', '6 바뀌는 날을 걸친 기간은 앞뒤 합침');
 t(at(more, '2026-12-22', '2026-12-25', '2026-12-25') === 'D1,D2' && at(more, '2026-12-22', '2027-01-01', '') === 'D1,D2,F3', '7 회전이 느는 캠프(서초1): 12/25 이슈는 D1,D2 만 · 1/1 이슈는 F3 까지');
 t(at(more, '2026-12-22', '', '') === 'D1,D2,F3', '8 날짜가 비면 앞으로 도는 회전 모두');
-t(/xr = xd \? isMRots\(xd\.campId\)/.test(H) && /isCampRots\(ISM\.pm\.campId, \$\('#isMDate'\)\.value\) : d \? isMRots\(d\.campId\)/.test(H) && /isLeftAfterCut\(src, isMRots\(d\.campId\)\)/.test(H) && /function isCutFit\(\)/.test(H) && (H.match(/isCutFit\(\);/g) || []).length === 2, '9 이슈 창 열기 · 회전 단추 · 칸에 남길 글자 모두 이슈 기간 기준 · 날짜 바꾸면 안 도는 회전은 고른 것에서 뺌');
+t(/xr = xd && !x\.pm \? isMRots\(xd\.campId\) : IS_ROTS/.test(H) && /rots = isMNow\(d\);/.test(H) && /isLeftAfterCut\(src, isMNow\(d\)\)/.test(H) && (H.match(/isCutFit\(\);/g) || []).length === 4, '9 이슈 창 열기 · 회전 단추 · 칸에 남길 글자 모두 한 기준(isMNow) · 날짜/기사 바꾸거나 품앗이가 붙으면 안 도는 회전을 뺌');
+// (S898-2) 검토 고침
+t(at(less, '2027-01-08', '2027-01-05', '2026-12-20') === 'D1,D2', '10 종료일이 시작일보다 앞이면 종료일 회전은 안 합침');
+const fit = (V, ISM) => { new Function('V', 'ISM', helpers + "; rotToday = function () { return '2026-12-22'; }; const IS_ROTS = ['D1', 'D2', 'F3'], IS = { camps: V.camps }, $ = (k) => ({ value: V[k] || '' }), isDrvOf = () => V.drv;" + mr + grab('  function isCutFit()', '\n') + grab('  function isMNow(d)', '\n') + '; isCutFit(); V.now = isMNow(V.drv);')(V, ISM); return ISM; };
+const two = [less, { id: 'C2', rot: 'D1,D2,F3' }];
+let m = fit({ camps: two, drv: { campId: 'C1' }, '#isMDate': '2027-01-02', '#isMEnd': '2027-01-02' }, { cut: ['F3'], cutU: ['408A'], cutRaw: '', pm: null });
+t(!m.cut.length && !m.cutU.length, '11 「408A 의 F3 뺌」을 F3 안 도는 날로 옮기면 고른 것 모두 비움 (예전 고침: 노선만 남아 408A 전체 뺌이 됨) ' + JSON.stringify(m));
+m = fit({ camps: two, drv: { campId: 'C1' }, '#isMDate': '2027-01-02', '#isMEnd': '2027-01-02' }, { cut: ['D1', 'F3'], cutU: ['408A'], cutRaw: '', pm: null });
+t(m.cut.join() === 'D1' && m.cutU.join() === '408A', '12 일부만 빠지면 남은 회전 · 노선은 그대로');
+const V3 = { camps: two, drv: { campId: 'C1' }, '#isMDate': '2027-01-02', '#isMEnd': '2027-01-02' };
+m = fit(V3, { cut: ['F3'], cutU: ['408A'], cutRaw: '', pm: { campId: 'C2' } });
+t(m.cut.join() === 'F3' && V3.now.join() === 'D1,D2,F3', '13 품앗이 이슈는 품앗이 캠프(C2 · 3회전)의 그날 회전 기준 — 기사 캠프가 D1,D2 여도 F3 유지');
+m = fit({ camps: two, drv: { campId: 'C1' }, '#isMDate': '2026-12-28', '#isMEnd': '2026-12-28' }, { cut: [], cutU: ['408A'], cutRaw: '', pm: null });
+t(m.cutU.join() === '408A', '14 처음부터 노선만 고른 것(전체 뺌)은 안 건드림');
 console.log(bad ? '문제 ' + bad + '가지' : '모두 통과'); process.exit(bad ? 1 : 0);
