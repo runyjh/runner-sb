@@ -1,0 +1,42 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index c582368..b044f50 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -4107,6 +4107,9 @@ function adm_stlClose(token, month, close) {
+       if (close) {
+         if (rows.some(function (r) { return r.month === month; })) fail_('이미 마감된 달입니다.');
+         const res = stlCompute_(month);
++        /* (S907 · 대표 12-18 「진행해」) 보류금 반환 달은 앞 보류 달이 모두 마감돼야 마감 — 먼저 마감하면 앞 달의 마이너스(S266 넘김)를 모르는 채 보류금 전액이 나가고, 그 마이너스는 어느 달에서도 안 빠짐 */
++        const lvOpen = (res.summary.warnings || []).filter(function (w) { return w.key === 'leaveOpen'; })[0];
++        if (lvOpen) fail_('퇴사 보류금을 반환하는 달입니다. 앞 달부터 마감해 주세요. (' + lvOpen.items.join(' / ') + ')');
+         res.summary.computedAt = nowText_();
+         const snap = stlSnapRows_(month, res);
+         stlReplaceMonth_('stl_closed', month, snap);
+@@ -4143,6 +4146,8 @@ function adm_stlClose(token, month, close) {
+         } catch (e) { softFail_('마감 알림 실패', e); }
+       } else {
+         if (!rows.some(function (r) { return r.month === month; })) fail_('마감되지 않은 달입니다.'); /* (S465) 다른 관리자가 먼저 푼 달 · 낡은 화면: 예전에는 「마감을 풀었습니다」와 해제 기록이 남음 */
++        const lvBlock = stlLeaveReopenBlock_(month); /* (S907) */
++        if (lvBlock) fail_(Number(lvBlock.slice(5)) + '월 정산에서 이 달에 잡아 둔 퇴사 보류금을 이미 반환했습니다. ' + Number(lvBlock.slice(5)) + '월 마감부터 풀어 주세요.');
+         try { stlPrevSave_(month); } catch (e) { softFail_('마감 해제 전 금액 기억 실패', e); }
+         stlWriteAll_('stl_close', others);
+         stlReplaceMonth_('stl_closed', month, []);
+@@ -4157,6 +4162,18 @@ function adm_stlClose(token, month, close) {
+     }
+   });
+ }
++/** (S907 · 대표 12-18) 마감을 풀려는 달이 퇴사 보류금을 잡아 둔 달이고, 뒤의 마감한 달에서 그 기사의 보류금을 이미 반환했으면 그 반환 달을 돌려줌 (없으면 '')
++ *  — 반환 달이 마감된 채 앞 보류 달을 다시 열어 고치면 넘겨 둔 마이너스(S266)가 달라져도 반환 금액은 그대로라 차액이 사라짐 → 반환 달부터 풀게 함 */
++function stlLeaveReopenBlock_(month) {
++  const c = stlClosedLoad_(month), held = (c.summary && c.summary.leaveHold) || [];
++  if (!held.length) return '';
++  for (let k = stlAddMonth_(month, 1), n = 0; n < 8; k = stlAddMonth_(k, 1), n++) {
++    if (!stlClosedInfo_(k)) continue;
++    const sl = stlClosedLoad_(k).slips || {};
++    if (held.some(function (id) { return sl[id] && (sl[id].lines || []).some(function (l) { return l.name === '보류금 반환'; }); })) return k;
++  }
++  return '';
++}
+ /** 마감을 풀 때: 그 달 정산서별 발행 금액(계산서)·실입금을 기억 (다시 마감할 때 바뀐 기사를 찾으려고) */
+ function stlPrevSave_(month) {
+   const snap = stlClosedLoad_(month), sum = snap && snap.summary;

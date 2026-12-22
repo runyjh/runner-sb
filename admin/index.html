@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c8130c1c","vat":1797940888177,"upd":"S901 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d1bb5aff","vat":1797962998610,"upd":"S912 수파베이스"};</script>
 <script src="boot.js?v=7d7d1686"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6103,8 +6103,9 @@
         if (!r.ok) return toast(r.msg);
         if (!cur || cur.id !== rid || !rv.isConnected) return; /* (S579) 그 사이 다른 기사를 열었으면 앞 기사의 값을 이 창에 넣지 않음 */
         const inp = $('[data-s="' + key + '"]', $('#dBody'));
+        const back = inp.value; /* (S906) 30초 안에 창을 닫으면 cur 가 비어 가리는 줄이 오류로 멈춤(전체 번호가 닫힌 창에 남음) → 보이기 전 가린 값을 기억해 두었다가 되돌림 */
         inp.value = r.value; rv.textContent = '30초 후 가림';
-        setTimeout(() => { if (inp.isConnected && inp.readOnly) { inp.value = cur[key]; rv.textContent = '전체 보기'; rv.disabled = false; } }, 30000);
+        setTimeout(() => { if (inp.isConnected && inp.readOnly) { inp.value = cur && cur.id === rid ? cur[key] : back; rv.textContent = '전체 보기'; rv.disabled = false; } }, 30000);
       }).catch(() => { rv.disabled = false; });
     } else if (ed && cur) {
       const key = ed.dataset.edit, inp = $('[data-s="' + key + '"]', $('#dBody'));
@@ -20812,8 +20813,9 @@
     if (kind === 'btn') { const b = $('#' + v); if (b) b.click(); return; }
     if (kind === 'tab') { if (v === 'ids') { STX.idt = 'ids'; } if (v === 'reportY') { STX.rpT = 'year'; return stShowTab('report'); } if (v === 'report') STX.rpT = 'month'; return stShowTab(v); }
     if (kind === 'idt') { STX.idt = v; STX.tab = ''; return stShowTab('ids'); }
-    if (kind === 'cfg') { STX.cfg = v; return STX.tab === 'cfg' ? stCfgTab(v) : stShowTab('cfg'); }
-    if (kind === 'pnl') { STX.pnlT = v; return STX.tab === 'pnl' ? stPnlTab(v) : stShowTab('pnl'); }
+    /* (S910) 같은 묶음 안에서 옮길 때 목적지를 먼저 적어 버려 stCfgTab · stPnlTab 의 「저장하지 않은 변경이 있습니다」 확인(지금 탭 ≠ 갈 탭일 때만 물음)이 한 번도 안 뜨고 치던 줄이 말없이 사라지던 것 → 같은 묶음이면 적지 않고 넘김 */
+    if (kind === 'cfg') { if (STX.tab === 'cfg') return stCfgTab(v); STX.cfg = v; return stShowTab('cfg'); }
+    if (kind === 'pnl') { if (STX.tab === 'pnl') return stPnlTab(v); STX.pnlT = v; return stShowTab('pnl'); }
   }
   /** 지금 열린 탭이 어느 단계(묶음)·어느 하위인지 */
   function stWhere() {
@@ -21150,7 +21152,7 @@
     // 입금확인: 정산관리에서 옮겨 온 기사 입금 체크 목록
     $('#stp-pay').classList.toggle('hidden', name !== 'pay');
     $('#stp-edit').classList.toggle('hidden', name === 'pay');
-    if (name === 'pay') return loadPay();
+    if (name === 'pay') { stRenderSteps(); return loadPay(); } /* (S912) 매입·매출 안에서 「20일 · 기사 지급」으로 옮기면 위 단계 표시 · 설명 줄이 앞 단계에 남던 것 (다른 탭은 아래에서 다시 그림) */
     const pane = ['pnl', 'fund', 'bal', 'tax', 'bank'].includes(name);
     $('#stPnl').classList.toggle('hidden', !pane);
     $('#stEditor').classList.toggle('hidden', pane);
@@ -21197,7 +21199,7 @@
     const IN = STX.pnl && STX.pnl.ins, rp2 = (v) => (Math.round(v * 10000) / 100) + '%';
     const insBox = IN ? '<div class="pnl-box pnl-ins" style="margin-top:12px"><h4>' + esc(ymTitle(STX.month)) + ' 산재·고용 신고 <small>기사 매입 공급가 기준 · 다음 달 10일 납부</small></h4><table>' +
       '<tr><td>기준금액</td><td class="sub">기사 매입 합계 (공급가)</td><td class="n">' + wn(IN.base) + '</td></tr><tr><td>월보수액</td><td class="sub">기준금액 × (1 − 경비율 ' + rp2(IN.exp) + ')</td><td class="n">' + wn(IN.bosu) + '</td></tr>' +
-      '<tr><td>기사 산재보험</td><td class="sub">보수 × ' + rp2(IN.san) + ' × ' + rp2(1 - IN.runner) + '</td><td class="n">' + wn(IN.sanD) + '</td></tr><tr><td>기사 고용보험</td><td class="sub">보수 × ' + rp2(IN.goy) + ' × ' + rp2(1 - IN.runner) + '</td><td class="n">' + wn(IN.goyD) + '</td></tr>' +
+      '<tr><td>기사 산재보험</td><td class="sub">' + (IN.bySlip ? '기사별 정산서 합계 (보험 제외 기사는 0)' : '보수 × ' + rp2(IN.san) + ' × ' + rp2(1 - IN.runner)) + '</td><td class="n">' + wn(IN.sanD) + '</td></tr><tr><td>기사 고용보험</td><td class="sub">' + (IN.bySlip ? '기사별 정산서 합계 (보험 제외 기사 · 고용보험 기준 미만은 0)' : '보수 × ' + rp2(IN.goy) + ' × ' + rp2(1 - IN.runner)) + '</td><td class="n">' + wn(IN.goyD) + '</td></tr>' +
       '<tr class="em"><td>러너 고용·산재보험</td><td class="sub">러너 부담 ' + rp2(IN.runner) + '</td><td class="n">' + wn(IN.runnerAmt) + '</td></tr><tr class="tot"><td>합계</td><td class="sub">공단 신고액 · 15일 배분에서 산재고용 통장으로</td><td class="n">' + wn(IN.total) + '</td></tr></table></div>' : '';
     $('#stPnl').innerHTML = insBox + '<div class="table-wrap"><table class="sttbl fund-tbl tax-tbl"><thead><tr><th>납부기한</th><th>세금</th><th>기간</th><th class="n">예상 금액</th><th class="n">낸 금액</th><th>납부일</th><th>출금 통장</th><th>메모</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + inc;
   }
@@ -21209,7 +21211,7 @@
       if (!r.ok) { el.disabled = false; return toast(r.msg); }
       if (/^prior\|/.test(el.dataset.tk)) toast('쓰기 전 실적을 반영했습니다.');
       else if (el.dataset.tf === 'amt') toast(f.amt ? '납부를 기록했습니다 (출금 통장 잔액에서 빠짐).' : '납부 기록을 지웠습니다.');
-      loadTaxPlan();
+      if (STX.tab === 'pnl' && STX.pnlT === 'tax') loadTaxPlan(); /* (S911) 칸을 고치고 바로 다른 탭을 누르면(칸에서 나가며 저장) 답이 온 뒤 세금 일정 표가 새 탭 자리에 그려지던 것 → 아직 이 탭일 때만 다시 그림 */
     }).catch(() => { el.disabled = false; });
   });
   // (S718) 받는 계좌 복사 (입금과 배분)
@@ -21290,7 +21292,7 @@
         const nm = key === 'yong' ? '용차업체 선입금' : '운영자 선지급';
         toast(checked ? nm + '을 입금 완료로 기록했습니다 (입금확인에도 체크 · 쿠팡정산 통장에서 출금).' : nm + ' 체크를 풀었습니다.');
         if (STX.sum) SL.forEach((x) => { const d = STX.sum.drivers.find((y) => y.id === x.id); if (d) { d.checked = checked; d.payDate = checked ? date : ''; } });
-        STX.pay = null; loadFund();
+        STX.pay = null; if (STX.tab === 'pnl' && STX.pnlT === 'fund') loadFund(); /* (S911) */
       }).catch(() => { el.disabled = false; });
       return;
     }
@@ -21303,7 +21305,7 @@
     (ff === 'done' ? PQ.send('fund:' + STX.month + ':' + key, 'adm_stlFundSave', [STX.month, key, f], el.checked) : api('adm_stlFundSave', STX.month, key, f)).then((r) => {
       if (!r.ok) { el.disabled = false; return toast(r.msg); }
       if (ff === 'done') toast(el.checked ? (key === 'deposit' ? '쿠팡 입금을 받음으로 기록했습니다.' : '이체 완료로 기록했습니다 (통장 잔액에 반영).') : '완료를 취소했습니다.');
-      loadFund();
+      if (STX.tab === 'pnl' && STX.pnlT === 'fund') loadFund(); /* (S911) */
     }).catch(() => { el.disabled = false; });
   });
   // 통장 잔액
@@ -21368,8 +21370,8 @@
     const insBox = I ? '<div class="pnl-box pnl-ins"><h4>' + esc(ymTitle(c.month || STX.month)) + ' 산재·고용 신고 <small>기사 매입 공급가 기준 · 다음 달 납부</small></h4><table>' +
       ir('기준금액', '기사 매입 합계 (공급가)', I.base) +
       ir('월보수액', '기준금액 × (1 − 경비율 ' + rp(I.exp) + ')', I.bosu) +
-      ir('기사 산재보험', '보수 × ' + rp(I.san) + ' × ' + rp(1 - I.runner), I.sanD) +
-      ir('기사 고용보험', '보수 × ' + rp(I.goy) + ' × ' + rp(1 - I.runner), I.goyD) +
+      ir('기사 산재보험', I.bySlip ? '기사별 정산서 합계 (보험 제외 기사는 0)' : '보수 × ' + rp(I.san) + ' × ' + rp(1 - I.runner), I.sanD) +
+      ir('기사 고용보험', I.bySlip ? '기사별 정산서 합계 (보험 제외 기사 · 고용보험 기준 미만은 0)' : '보수 × ' + rp(I.goy) + ' × ' + rp(1 - I.runner), I.goyD) +
       ir('러너 고용·산재보험', '러너 부담 ' + rp(I.runner), I.runnerAmt, 'em') +
       ir('합계', '공단 신고액 · 이번 달 빼둘 금액', I.total, 'tot') + '</table>' +
       '<div class="pnl-ref">기사 정산서에서 실제 공제한 보험 ' + wn(c.insDrv) + ' − 신고 기준 기사분 ' + wn(I.sanD + I.goyD) + ' = <b>보험 차액 ' + wn(c.insGap) + '</b> (러너 잉여)</div></div>' : '';
@@ -21894,7 +21896,8 @@
           if (r.table && r.table.ok) { STX.table = r.table; STX.edRows = r.table.rows.map((x) => Object.assign({}, x)); renderEditor(); }
           else loadEditor(STX.table.name);
         } else unlock();
-        api('adm_stlMonth', STX.month, false).then((x) => { if (x.ok) { STX.sum = x.summary; STX.pnl = x.pnl || null; STX.sumAt = Date.now(); paintStInfo(); if (!$('#stAdjCards').classList.contains('hidden')) loadAdjCards(); /* (S448) 저장한 뒤에도 조정 카드 · 「조정 N건」이 저장 전 건수(「이 달 없음」)로 남고 연간 추이도 저장 전 값을 기억해 쓰던 것 → 요약을 다시 받으면 새 시각 · 카드도 새로 */ } }).catch(() => {});
+        const m9 = STX.month, q9 = STX.seq; /* (S909) 저장 직후 다른 달로 옮기면 늦게 온 이 달 요약이 새 달 화면(인원 · 금액 · 마감 단추 · 확인할 것)을 덮던 것 → 달 · 불러오기 번호가 그대로일 때만 */
+        api('adm_stlMonth', m9, false).then((x) => { if (x.ok && STX.month === m9 && STX.seq === q9) { STX.sum = x.summary; STX.pnl = x.pnl || null; STX.sumAt = Date.now(); paintStInfo(); if (!$('#stAdjCards').classList.contains('hidden')) loadAdjCards(); /* (S448) 저장한 뒤에도 조정 카드 · 「조정 N건」이 저장 전 건수(「이 달 없음」)로 남고 연간 추이도 저장 전 값을 기억해 쓰던 것 → 요약을 다시 받으면 새 시각 · 카드도 새로 */ } }).catch(() => {});
       }, () => { unlock(); }).catch(() => { b.disabled = false; });
     }
   });

@@ -1,0 +1,81 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index cccdfc1..dcac210 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -21186,7 +21186,7 @@
+     const IN = STX.pnl && STX.pnl.ins, rp2 = (v) => (Math.round(v * 10000) / 100) + '%';
+     const insBox = IN ? '<div class="pnl-box pnl-ins" style="margin-top:12px"><h4>' + esc(ymTitle(STX.month)) + ' 산재·고용 신고 <small>기사 매입 공급가 기준 · 다음 달 10일 납부</small></h4><table>' +
+       '<tr><td>기준금액</td><td class="sub">기사 매입 합계 (공급가)</td><td class="n">' + wn(IN.base) + '</td></tr><tr><td>월보수액</td><td class="sub">기준금액 × (1 − 경비율 ' + rp2(IN.exp) + ')</td><td class="n">' + wn(IN.bosu) + '</td></tr>' +
+-      '<tr><td>기사 산재보험</td><td class="sub">보수 × ' + rp2(IN.san) + ' × ' + rp2(1 - IN.runner) + '</td><td class="n">' + wn(IN.sanD) + '</td></tr><tr><td>기사 고용보험</td><td class="sub">보수 × ' + rp2(IN.goy) + ' × ' + rp2(1 - IN.runner) + '</td><td class="n">' + wn(IN.goyD) + '</td></tr>' +
++      '<tr><td>기사 산재보험</td><td class="sub">' + (IN.bySlip ? '기사별 정산서 합계 (보험 제외 기사는 0)' : '보수 × ' + rp2(IN.san) + ' × ' + rp2(1 - IN.runner)) + '</td><td class="n">' + wn(IN.sanD) + '</td></tr><tr><td>기사 고용보험</td><td class="sub">' + (IN.bySlip ? '기사별 정산서 합계 (보험 제외 기사 · 고용보험 기준 미만은 0)' : '보수 × ' + rp2(IN.goy) + ' × ' + rp2(1 - IN.runner)) + '</td><td class="n">' + wn(IN.goyD) + '</td></tr>' +
+       '<tr class="em"><td>러너 고용·산재보험</td><td class="sub">러너 부담 ' + rp2(IN.runner) + '</td><td class="n">' + wn(IN.runnerAmt) + '</td></tr><tr class="tot"><td>합계</td><td class="sub">공단 신고액 · 15일 배분에서 산재고용 통장으로</td><td class="n">' + wn(IN.total) + '</td></tr></table></div>' : '';
+     $('#stPnl').innerHTML = insBox + '<div class="table-wrap"><table class="sttbl fund-tbl tax-tbl"><thead><tr><th>납부기한</th><th>세금</th><th>기간</th><th class="n">예상 금액</th><th class="n">낸 금액</th><th>납부일</th><th>출금 통장</th><th>메모</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + inc;
+   }
+@@ -21357,8 +21357,8 @@
+     const insBox = I ? '<div class="pnl-box pnl-ins"><h4>' + esc(ymTitle(c.month || STX.month)) + ' 산재·고용 신고 <small>기사 매입 공급가 기준 · 다음 달 납부</small></h4><table>' +
+       ir('기준금액', '기사 매입 합계 (공급가)', I.base) +
+       ir('월보수액', '기준금액 × (1 − 경비율 ' + rp(I.exp) + ')', I.bosu) +
+-      ir('기사 산재보험', '보수 × ' + rp(I.san) + ' × ' + rp(1 - I.runner), I.sanD) +
+-      ir('기사 고용보험', '보수 × ' + rp(I.goy) + ' × ' + rp(1 - I.runner), I.goyD) +
++      ir('기사 산재보험', I.bySlip ? '기사별 정산서 합계 (보험 제외 기사는 0)' : '보수 × ' + rp(I.san) + ' × ' + rp(1 - I.runner), I.sanD) +
++      ir('기사 고용보험', I.bySlip ? '기사별 정산서 합계 (보험 제외 기사 · 고용보험 기준 미만은 0)' : '보수 × ' + rp(I.goy) + ' × ' + rp(1 - I.runner), I.goyD) +
+       ir('러너 고용·산재보험', '러너 부담 ' + rp(I.runner), I.runnerAmt, 'em') +
+       ir('합계', '공단 신고액 · 이번 달 빼둘 금액', I.total, 'tot') + '</table>' +
+       '<div class="pnl-ref">기사 정산서에서 실제 공제한 보험 ' + wn(c.insDrv) + ' − 신고 기준 기사분 ' + wn(I.sanD + I.goyD) + ' = <b>보험 차액 ' + wn(c.insGap) + '</b> (러너 잉여)</div></div>' : '';
+diff --git a/src/Settle.gs b/src/Settle.gs
+index b044f50..f68e294 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -2371,7 +2371,7 @@ function stlCompute_(month, opts) {
+     s.guarQty = gq; s.guarAmt = G; s.guarList = list; s.guar = list.reduce(function (a, x) { return a + x.add; }, 0);
+   });
+   const drivers = [], slips = {};
+-  const tot = { qty: 0, pay: 0, invoice: 0, supply: 0, tax: 0, san: 0, goy: 0, depDed: 0, depAdd: 0, net: 0, loss: 0, lossCp: 0, lossInc: 0, yongInc: 0, otherInc: 0, profit: 0, runnerIns: 0, fbCut: 0, fbKeep: 0, insGain: 0, sales: 0 };
++  const tot = { qty: 0, pay: 0, invoice: 0, supply: 0, tax: 0, san: 0, goy: 0, depDed: 0, depAdd: 0, net: 0, loss: 0, lossCp: 0, lossInc: 0, yongInc: 0, otherInc: 0, profit: 0, runnerIns: 0, fbCut: 0, fbKeep: 0, insGain: 0, sales: 0, sanAct: 0, goyAct: 0, insAct: 0 };
+   Object.keys(S).forEach(function (id) {
+     const s = S[id]; let f = fin(id, extraAdj[id]);
+     // (S266) 보류금을 잡아 두는 달(반환 전)의 마이너스 → 받지 않고 반환 달로 넘김 (실입금 0)
+@@ -2393,7 +2393,7 @@ function stlCompute_(month, opts) {
+       base: s.base, inc: s.inc, fresh: s.fresh, freshRaw: s.freshRaw, fbCutTxt: s.fbCutTxt || '', fbCut: s.fbCut, fbKeep: s.fbKeep, unc: s.unc, etc: s.etc, loss: s.loss, lossCp: s.lossCp, yongPay: s.yongPay, yongCut: s.yongCut,
+       pay: f.pay, taxDed: f.taxDed, invoice: f.invoice, supply: f.supply, tax: f.tax, san: f.san, goy: f.goy, depDed: f.depDed, depAdd: f.depAdd, net: f.net,
+       lossInc: f.lossInc, yongInc: f.yongInc, otherInc: f.otherInc, // 계산서 발행 후 공제한 분실 변상금·용차 차액 = 러너 기타수익 (부가세 없음)
+-      profit: Math.round(s.supplyCp - s.lossSup - f.supply + f.otherInc), runnerIns: f.runnerIns, insGain: f.insGain, supplyCp: s.supplyCp, // 회사이익 = 쿠팡 공급가 − 분실(공급가에서 그대로) − 기사 공급가 + 기타수익
++      profit: Math.round(s.supplyCp - s.lossSup - f.supply + f.otherInc), runnerIns: f.runnerIns, insGain: f.insGain, sanAct: (f.ins && f.ins.sanAct) || 0, goyAct: (f.ins && f.ins.goyAct) || 0, insAct: (f.ins && f.ins.totalAct) || 0, supplyCp: s.supplyCp, // 회사이익 = 쿠팡 공급가 − 분실(공급가에서 그대로) − 기사 공급가 + 기타수익
+       bank: o.bankName || '', holder: o.accountHolder || '', account: o.account || '', hasAccount: !!(o.accountEnc || (o.vendor && o.accountRaw)), bizNo: o.bizNo || '', bizName: o.vendor ? '' : o.bizName || '',
+       checked: stlYes_(p.checked), payDate: p.date || '', payMemo: p.memo || '', inv: str_(p.inv), invAmt: stlNum_(p.invAmt), invDate: p.invDate || '', invNo: p.invNo || '',
+       advLeft: adv[id] ? adv[id].left : 0, noPriceQty: s.noPriceQty,
+@@ -2403,14 +2403,14 @@ function stlCompute_(month, opts) {
+     if (normTitle_(o.title) === '대표' || s.mode === '원청단가') {
+       row.ceo = true;
+       row.ceoView = {};
+-      ['pay', 'taxDed', 'invoice', 'supply', 'tax', 'san', 'goy', 'depDed', 'depAdd', 'net', 'runnerIns', 'insGain', 'lossInc', 'yongInc', 'otherInc'].forEach(function (k) { row.ceoView[k] = row[k]; row[k] = 0; });
++      ['pay', 'taxDed', 'invoice', 'supply', 'tax', 'san', 'goy', 'depDed', 'depAdd', 'net', 'runnerIns', 'insGain', 'lossInc', 'yongInc', 'otherInc', 'sanAct', 'goyAct', 'insAct'].forEach(function (k) { row.ceoView[k] = row[k]; row[k] = 0; });
+       row.profit = Math.round(s.supplyCp - s.lossSup);
+     }
+     drivers.push(row);
+     slips[id] = { row: row, lines: f.lines, ins: f.ins, routes: Object.keys(s.routes).map(function (k) { return s.routes[k]; }).sort(function (a, b) { return koCmp_(a.camp, b.camp) || koCmp_(a.route, b.route); }),
+       daily: s.daily, sched: s.sched.cells, idUse: s.idUse || {}, loss: s.lossLines, yong: s.yongLines, members: X.groups[id].cids.slice(), workers: workers,
+       movedIn: stlMoveList_(s.movedIn), movedOut: stlMoveList_(s.movedOut), adv: advSlip[id] || null, guar: s.guarList && s.guarList.length ? { qty: s.guarQty, amt: s.guarAmt, sum: s.guar, list: s.guarList } : null };
+-    ['qty', 'pay', 'invoice', 'supply', 'tax', 'san', 'goy', 'depDed', 'depAdd', 'net', 'loss', 'lossCp', 'lossInc', 'yongInc', 'otherInc', 'profit', 'runnerIns', 'fbCut', 'fbKeep', 'insGain', 'sales'].forEach(function (k) { tot[k] += row[k] || 0; });
++    ['qty', 'pay', 'invoice', 'supply', 'tax', 'san', 'goy', 'depDed', 'depAdd', 'net', 'loss', 'lossCp', 'lossInc', 'yongInc', 'otherInc', 'profit', 'runnerIns', 'fbCut', 'fbKeep', 'insGain', 'sales', 'sanAct', 'goyAct', 'insAct'].forEach(function (k) { tot[k] += row[k] || 0; });
+   });
+   drivers.sort(function (a, b) { return b.sales - a.sales || koCmp_(a.name, b.name); });
+ 
+@@ -2877,7 +2877,7 @@ function stlFinish_(s, adjs, items, cfg, campIns) {
+     const bosu0 = baseOf(cfg.insBasis) * (1 - cfg.expense);
+     const san0 = sanOff ? 0 : stlFloor10_(bosu0 * (cfg.san + cfg.commute) * dr0), goy0 = goyOff || bosu0 < cfg.goyMin ? 0 : stlFloor10_(bosu0 * cfg.goy * dr0);
+     const totalAct = Math.round((san0 + goy0) / dr0);
+-    ins.sanAct = san0; ins.goyAct = goy0;
++    ins.sanAct = san0; ins.goyAct = goy0; ins.totalAct = totalAct; /* (S908) 공단 신고액 (기사분 + 러너분) — 손익표가 기사별 합계로 씀 */
+     runnerIns = totalAct - (san + goy);
+     insGain = (san + goy) - (san0 + goy0); // 기사 공제가 공단 기사분보다 많은 만큼 = 러너 몫
+     // 캠프 및 기사별 설정 화면의 차액 칸용
+@@ -3205,6 +3205,8 @@ function stlPnl_(month, sum) {
+   ins.sanD = Math.round(ins.bosu * ins.san * dr); ins.goyD = Math.round(ins.bosu * ins.goy * dr);
+   ins.runnerAmt = dr > 0 ? Math.round((ins.sanD + ins.goyD) * rr / dr) : 0;
+   ins.total = ins.sanD + ins.goyD + ins.runnerAmt;
++  /* (S908 · 대표 12-18 「좋아 바꿔」) 기사별 정산서에서 계산한 공단 신고액 합계를 그대로 씀 — 위 셈(기사 매입 전체 × 요율)은 보험 제외 기사 · 용차업체 · 고용보험 기준 미만 기사까지 넣어 신고액 · 산재고용 이체 · 러너 부담이 실제보다 크게 나옴. 합계가 없는 예전 마감 달은 위 셈 그대로 */
++  if (t.insAct != null) { ins.bySlip = true; ins.sanD = t.sanAct || 0; ins.goyD = t.goyAct || 0; ins.total = t.insAct || 0; ins.runnerAmt = ins.total - ins.sanD - ins.goyD; }
+   ins.gap = o.insDrv - (ins.sanD + ins.goyD); // 기사에게 실제 공제한 보험 − 신고 기준 기사분 → 러너 잉여
+   o.ins = ins; o.runnerIns = ins.runnerAmt; o.insGap = ins.gap;
+   // 기타수익 (세무사에게 넘길 기타수입 · 부가세 없음): 계산서 발행 후 기사에게서 공제한 분실 변상금 + 용차 차액 + 보험 차액
