@@ -1,0 +1,171 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index fa0c1fe..7fb1b6b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7850,11 +7850,12 @@
+       const b = (act, t, cls) => '<button type="button" class="btn sm ' + (cls || 'ghost') + ' eo-ab" data-eoa="' + act + '" data-eoi="' + esc(x.id) + '">' + t + '</button>';
+       const who = x.doneBy ? ' <small class="sub">' + esc(x.doneBy) + ' ' + esc(String(x.doneAt || '').slice(5, 16).replace('-', '/')) + '</small>' : '';
+       if (x.status === '승인') return x.issueGone ? '<span class="eo-bd no" title="이슈 관리에서 지워졌습니다">이슈 지워짐</span>' + b('ok', '다시 이슈 만들기', 'pri') + b('undo', '되돌리기')
+-        : '<span class="eo-bd ok">이슈 등록됨</span>' + who + b('undo', '되돌리기');
++        : '<span class="eo-bd ok">' + (x.auto === '자동 등록' ? '자동 등록됨' : '이슈 등록됨') + '</span>' + who + b('undo', '되돌리기'); /* (S847) */
+       if (x.status === '제외') return '<span class="eo-bd">제외</span>' + who + b('undo', '되돌리기');
+       if (x.status !== '대기') return '<span class="eo-bd">' + esc(x.status || '상태 없음') + '</span>';
+       if (!closedOf[x.date]) return '<span class="eo-bd" title="근무일 20:00 마감 뒤 처리 (그 전엔 기사가 고칠 수 있음)">마감 전</span>';
+-      return '<span class="eo-bd wait">처리 대기</span>' + b('ok', '이슈 만들기', 'pri') + b('no', '제외');
++      const need = String(x.auto || '').indexOf('확인 필요') === 0; /* (S847) 자동 등록을 못 한 줄 · 이유 */
++      return '<span class="eo-bd wait">' + (need ? '확인 필요' : '처리 대기') + '</span>' + b('ok', '이슈 만들기', 'pri') + b('no', '제외') + (need ? ' <small class="sub" style="color:#c25e00">자동 등록 안 함 — ' + esc(String(x.auto).slice(7)) + '</small>' : x.auto === '되돌림' ? ' <small class="sub">자동 등록 되돌림 (다시 자동으로 하지 않음)</small>' : '');
+     };
+     const ack = (x) => (x.ack ? '<span class="eo-bd ' + (x.ack === '맞아요' ? 'ok' : 'no') + '">주인 ' + esc(x.ack) + '</span>' : '');
+     const line = (x) => (x.kind === '협업'
+diff --git a/src/Code.gs b/src/Code.gs
+index 60665cc..94dd4c0 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -459,7 +459,7 @@ SCHEMA[SH.RFKC] = { key: '키', date: '날짜', camp: '캠프', code: '라우트
+ SCHEMA[SH.RPK] = RPK;
+ // (S663) 업무 마감 보고: 기사가 근무일마다 한 줄 (마감 수량 · 한마디) + 다른 아이디 협업 · 물량조율 줄 (러너 승인 전에는 정산 · 이슈에 반영 안 함)
+ SCHEMA[SH.EOD] = { id: 'ID', date: '근무일', driverId: '기사ID', name: '이름', login: '아이디', campId: '캠프ID', camp: '캠프', routes: '스케줄 노선', qty: '마감 수량', memo: '한마디', routeDiff: '노선 다름', at: '제출시각', upAt: '수정시각', edits: '수정 횟수' };
+-SCHEMA[SH.EODI] = { id: 'ID', reportId: '보고ID', date: '근무일', kind: '종류', driverId: '입력 기사ID', name: '입력 기사', login: '아이디', ownerId: '아이디 주인 기사ID', owner: '아이디 주인', manual: '직접 입력', route: '노선 코드', qty: '수량', ack: '주인 확인', ackAt: '주인 확인시각', status: '상태', at: '입력시각', upAt: '수정시각', issueId: '이슈ID', doneBy: '처리한 사람', doneAt: '처리시각' };
++SCHEMA[SH.EODI] = { id: 'ID', reportId: '보고ID', date: '근무일', kind: '종류', driverId: '입력 기사ID', name: '입력 기사', login: '아이디', ownerId: '아이디 주인 기사ID', owner: '아이디 주인', manual: '직접 입력', route: '노선 코드', qty: '수량', ack: '주인 확인', ackAt: '주인 확인시각', status: '상태', at: '입력시각', upAt: '수정시각', issueId: '이슈ID', doneBy: '처리한 사람', doneAt: '처리시각', auto: '자동 등록' }; // (S847) auto = '자동 등록' · '확인 필요: …' · '되돌림'
+ // (S695) 러너 사무실 자료 제출 (DocReq.gs)
+ SCHEMA[SH.DREQ] = { id: 'ID', driverId: '기사ID', name: '이름', typeId: '서류ID', type: '서류', icon: '그림', sens: '민감', reason: '이유', date: '관련 날짜', issueId: '이슈ID', due: '기한', status: '상태', reqAt: '요청시각', reqBy: '요청한 사람', files: '파일', subAt: '제출시각', consentAt: '동의시각', chkAt: '확인시각', chkBy: '확인한 사람', reMsg: '다시 요청 사유', purgeAt: '파일 지울 날', purgedAt: '파일 지운 시각', remindAt: '다시 알림', seenAt: '기사 확인', upAt: '수정시각', keep: '보관일', ver: '제출번호', trash: '지울 파일', bibId: '배번호 신청ID', note: '기사 메모', fbpKey: '미회수 사진 키', svAt: '쿠팡 서베이 냄', svNote: '서베이 문구' }; // (S840) svNote = 쿠팡 서베이 「소명 내용」에 넣을 한 줄 // (S809) note · fbpKey = 프레시백 소명
+ // (S720) 본사 메일 (ClsMail.gs) — 쿠팡LS 메일 한 통 = 한 줄 (본문 글자 · 첨부는 이름만)
+@@ -7629,6 +7629,12 @@ function schIssues0_(from, to) {
+ function adm_schIssueSave(token, o) {
+   return run_(function () {
+     const a = requireAdmin_(token); fsMark_('sch', { by: a.loginId });
++    return schIssueSave_(a, o);
++  });
++}
++/** (S847) 이슈 저장 본문 — 관리자 저장(adm_schIssueSave)과 마감보고 물량조율 자동 등록(eodAdjAutoTick_)이 같이 씀 */
++function schIssueSave_(a, o) {
++  {
+     o = o || {};
+     if (!parseYmd_(o.date)) fail_('날짜를 확인해 주세요.');
+     const date = ymd_(parseYmd_(o.date));
+@@ -7719,7 +7725,7 @@ function adm_schIssueSave(token, o) {
+       logAdmin_(a, hit ? '스케줄 이슈 수정' : '스케줄 이슈 기록', drv.name + ' ' + date + (end !== date ? '~' + end : ''), (result ? result + (cut ? '(' + cut + ')' : '') + ' · ' : '') + kind + (reason ? ' · ' + reason : '') + (sync.cells.length ? ' · 스케줄 ' + sync.cells.length + '칸' : ''));
+       return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a), pmNopay: pmNopay, pmJob: pmIt ? pmIt.pm.j : '' }; /* (S511) · (S791) */
+     } finally { lock.releaseLock(); }
+-  });
++  }
+ }
+ /**
+  * 이슈 관리 목록. f = { from, to } (없으면 이번 달)
+diff --git a/src/Eod.gs b/src/Eod.gs
+index e161ea4..520fde3 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -310,7 +310,7 @@ function eodDays_(dates) {
+   const repView = function (rep) { return { id: rep.id, qty: rep.qty === '' ? '' : Number(rep.qty), memo: rep.memo, routeDiff: rep.routeDiff, at: rep.at, upAt: rep.upAt, edits: Number(rep.edits) || 0 }; };
+   return dates.map(function (d) {
+     const repBy = {}; repsAll.forEach(function (x) { if (x.date === d) repBy[x.driverId] = x; });
+-    const items = itemsAll.filter(function (x) { return x.date === d; }).map(function (x) { const v = eodItemView_(x); v.reportId = x.reportId; v.driverId = x.driverId; v.ackAt = x.ackAt; v.at = x.at; v.date = x.date; v.issueId = x.issueId || ''; v.doneBy = x.doneBy || ''; v.doneAt = x.doneAt || ''; if (v.issueId && issIds && !issIds[v.issueId]) v.issueGone = true; return v; });
++    const items = itemsAll.filter(function (x) { return x.date === d; }).map(function (x) { const v = eodItemView_(x); v.reportId = x.reportId; v.driverId = x.driverId; v.ackAt = x.ackAt; v.at = x.at; v.date = x.date; v.issueId = x.issueId || ''; v.doneBy = x.doneBy || ''; v.doneAt = x.doneAt || ''; v.auto = x.auto || ''; /* (S847) */ if (v.issueId && issIds && !issIds[v.issueId]) v.issueGone = true; return v; });
+     // 그날 근무자: 스케줄 칸이 근무인 사람 전부
+     const rows = [], seen = {}, col = h ? h.dates[d] : undefined;
+     if (ids && col !== undefined) {
+@@ -441,10 +441,90 @@ function adm_eodAdjSet(token, itemId, act) {
+         writeFields_(SH.EODI, x._row, { status: EOD_ST.NO, issueId: '', doneBy: str_(a.name), doneAt: nowText_() });
+       } else {
+         if (x.status !== EOD_ST.OK && x.status !== EOD_ST.NO) fail_('승인 · 제외한 줄만 되돌릴 수 있습니다. 새로고침해 주세요.');
+-        writeFields_(SH.EODI, x._row, { status: EOD_ST.WAIT, issueId: '', doneBy: '', doneAt: '' });
++        writeFields_(SH.EODI, x._row, Object.assign({ status: EOD_ST.WAIT, issueId: '', doneBy: '', doneAt: '' }, str_(x.auto) ? { auto: EOD_AUTO.UNDO } : {})); // (S847) 자동 등록을 되돌린 줄은 다시 자동으로 만들지 않음
+       }
+       logAdmin_(a, act === 'no' ? '마감보고 물량조율 제외' : '마감보고 물량조율 되돌림', x.name + ' ' + x.date, x.route + (x.issueId && act === 'undo' ? ' · 이슈 ' + x.issueId + ' 는 그대로' : ''));
+     } finally { lock.releaseLock(); }
+     return { ok: true };
+   });
+ }
++
++/* ───────────── (S847) 마감보고 물량조율 자동 이슈 등록 ─────────────
++ *  5분마다(cafeAdTick): 근무일 20:00 마감이 지난 「처리 대기」 물량조율 줄을 이슈로 등록 (= [이슈 만들기] 저장과 같음 · 처리한 사람 「자동(마감보고)」)
++ *  - 뺀 물량 = 그 노선의 첫 회전 (러너 결정 12-22: 어느 회전인지 몰라도 됨 · 조율만 한 것)
++ *  - 품앗이로 받은 노선이면 그 품앗이 이슈 + 「미수행 표시」(금액 미정 · 정산 보류 → 품앗이 일감 창에서 건당)
++ *  - 스케줄 칸에 특별한 값이 있어 덮어쓰기 확인이 필요하거나 · 그날 다른 이슈가 있거나 · 회전이 하나뿐인 노선 하나(빼면 미입차)면 자동으로 하지 않고 「확인 필요」로 남김
++ *  - 켠 날(EOD_AUTO_FROM, 처음 돈 날) 이후 · 최근 7일 근무일만 · 한 번에 30줄까지 · 한 번 본 줄(auto 칸)은 다시 하지 않음 ([되돌리기] 한 줄 포함)
++ *  - 등록 · 확인 필요가 생기면 관리자 알림 한 번 (마감보고 종류)
++ */
++const EOD_AUTO = { BY: '자동(마감보고)', LOGIN: 'auto', PROP: 'EOD_AUTO_FROM', DAYS: 7, MAX: 30, DONE: '자동 등록', NEED: '확인 필요: ', UNDO: '되돌림' };
++function eodAutoFrom_() {
++  let from = str_(props_()[EOD_AUTO.PROP]);
++  if (!parseYmd_(from)) { from = todayText_(); PropertiesService.getScriptProperties().setProperty(EOD_AUTO.PROP, from); _props = null; }
++  return from;
++}
++/** 자동 등록할 뺀 물량 · 품앗이 일감 — 못 정하면 fail_ (→ 확인 필요) */
++function eodAutoPlan_(drv, x) {
++  const route = normCode_(x.route);
++  if (!route) fail_('노선 코드가 없음');
++  const pm = pmDoneOf_(String(drv.id), x.date).filter(function (j) { return pmUnits_(str_(j.rot).replace(/\([^)]*\)/g, '') || j.route).indexOf(route) >= 0; });
++  if (pm.length > 1) fail_('그날 같은 노선 품앗이가 ' + pm.length + '건');
++  if (pm.length) {
++    const p = pm[0], u = pmPieceUnits_(p, pmSplitRots_(p.campId, x.date)), rr = u[route] || [];
++    if (!rr.length) fail_('품앗이 ' + route + ' 회전을 못 찾음');
++    if (p.nopay && (p.nopay.bad || p.nopay.st === PM_NOPAY.SET)) fail_('품앗이 미수행 처리가 이미 ' + (p.nopay.bad ? '깨져 있음' : '정해져 있음'));
++    return { cut: route + ' (' + rr[0] + ')', pmJob: p.id };
++  }
++  const w = eodWorkOf_(drv, x.date);
++  if (!w || w.pmOnly) fail_('그날 스케줄 칸에 근무가 없음');
++  const ctx = issCtxMaker_()(drv, x.date);
++  const uu = issUnits_(w.cell, ctx.rots) || issUnits_(ctx.base, ctx.rots), rr = uu && uu.units[route];
++  if (!rr || !rr.length) fail_('스케줄 칸에서 ' + route + ' 회전을 못 찾음');
++  // 이슈의 뺀 물량은 칸 글자 규칙(issClassify_)과 같은 모양으로 — 다른 칸이 바뀌어 다시 볼 때 「다른 물량조율」로 보고 바꿔 버리지 않게
++  const left = issApplyCut_(w.cell, ctx.base, ctx.rots, route + ' (' + rr[0] + ')');
++  if (!left || /미입차/.test(left)) fail_('회전이 하나뿐이라 빼면 미입차가 됨');
++  const cls = issClassify_(left, ctx.base, ctx.rots, ctx.camp);
++  if (!cls || cls.result !== '물량조율' || !cls.cut) fail_('뺀 회전을 칸 글자로 못 맞춤 (' + left + ')');
++  return { cut: cls.cut, pmJob: '' };
++}
++/** 그날 이 기사의 다른 이슈 (겹치면 자동 저장이 날짜를 잘라 내므로 사람에게 남김) */
++function eodAutoOverlap_(drvId, date, pmJob) {
++  return schIssues_().filter(function (i) {
++    return i.driverId === drvId && i.kind !== '지시' && (i.result || i.mi) && i.date <= date && date <= (i.end || i.date) && (pmJob ? !!i.pm && i.pm.j === pmJob : !i.pm);
++  })[0] || null;
++}
++function eodAdjAutoTick_() {
++  if (!eodMenuOn_()) return { n: 0 };
++  const from = eodAutoFrom_(), lim = addDaysText_(todayText_(), -EOD_AUTO.DAYS), lo = from > lim ? from : lim;
++  const L = readAll_(SH.EODI).filter(function (x) { return x.kind === EOD_KIND.ADJ && x.status === EOD_ST.WAIT && !str_(x.auto) && x.date >= lo && eodClosed_(x.date); })
++    .sort(function (p, q) { return p.date < q.date ? -1 : p.date > q.date ? 1 : p._row - q._row; }).slice(0, EOD_AUTO.MAX);
++  if (!L.length) return { n: 0 };
++  const a = { id: '', name: EOD_AUTO.BY, loginId: EOD_AUTO.LOGIN };
++  let ok = 0, need = 0; const who = [];
++  L.forEach(function (x) {
++    let msg = '';
++    try {
++      const drv = driverById_(x.driverId);
++      if (!drv) fail_('기사를 찾을 수 없음');
++      const plan = eodAutoPlan_(drv, x);
++      const ov = eodAutoOverlap_(String(drv.id), x.date, plan.pmJob);
++      if (ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || '미입차') + (ov.cut ? ' ' + ov.cut : '') + ')');
++      const r = schIssueSave_(a, { driverId: String(drv.id), date: x.date, end: x.date, result: '물량조율', cut: plan.cut, kind: '물량조율', qty: str_(x.qty),
++        reason: '마감보고 물량조율 (기사 보고 · 자동 등록)', eodItem: x.id, pmJob: plan.pmJob, pmNopay: plan.pmJob ? 'mark' : '' });
++      if (r && r.need === 'confirm') msg = '스케줄 칸 덮어쓰기 확인 (' + (r.conflicts || []).slice(0, 2).map(function (c) { return '"' + c.current + '"'; }).join(', ') + ')';
++    } catch (e) { msg = (e && e.message) ? String(e.message) : String(e); }
++    // 그 사이 사람이 처리했으면(대기 아님) 건드리지 않음
++    const now = readAll_(SH.EODI).filter(function (o) { return o.id === x.id; })[0];
++    if (!now) return;
++    if (!msg && now.status === EOD_ST.OK) { writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.DONE }); ok++; who.push(str_(x.name)); return; }
++    if (now.status !== EOD_ST.WAIT || str_(now.auto)) return;
++    writeFields_(SH.EODI, now._row, { auto: EOD_AUTO.NEED + (msg || '저장되지 않음').slice(0, 120) });
++    need++;
++  });
++  if (ok || need) {
++    const names = who.filter(function (n, i) { return n && who.indexOf(n) === i; });
++    admPush_('eod', '📋 물량조율 자동 등록 ' + ok + '건' + (need ? ' · 확인 필요 ' + need + '건' : ''),
++      (names.length ? names.slice(0, 5).join(', ') + (names.length > 5 ? ' 외 ' + (names.length - 5) + '명' : '') + ' 이슈로 등록했습니다. ' : '') + (need ? '확인 필요 줄은 일일 마감보고에서 처리해 주세요.' : ''), need > 0);
++  }
++  return { n: L.length, ok: ok, need: need };
++}
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index f82d94b..e2e4198 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -307,6 +307,7 @@ function cafeAdTick() {
+   try { if (typeof docTick_ === 'function') docTick_(); } catch (e) { softFail_('자료 제출 정리 실패', e); } // (S695) 보관 기간 지난 파일 지우기 · 기한 다시 알림
+   try { if (typeof pmPickTick_ === 'function') pmPickTick_(); } catch (e) { softFail_('품앗이 자동 확정(기사 일감) 실패', e); } // (S777) 5분마다: 「둘 다」 마감 지난 일감 자동 확정 · 마감 2시간 전 알림
+   try { if (typeof pmQuietTick_ === 'function') pmQuietTick_(); } catch (e) { softFail_('매너 시간 알림 보내기 실패', e); } // (S689) 5분마다: 매너 시간이 끝났으면 모아 둔 알림 보냄
++  try { if (typeof eodAdjAutoTick_ === 'function') eodAdjAutoTick_(); } catch (e) { softFail_('마감보고 물량조율 자동 등록 실패', e); } // (S847) 20:00 마감 뒤 처리 대기 물량조율 줄을 이슈로
+   try { if (typeof eodRemindTick_ === 'function') eodRemindTick_(); } catch (e) { softFail_('마감보고 미제출 알림 실패', e); } // (S752) 정한 시각에 하루 한 번: 그날 근무인데 보고 안 한 기사
+   try { if (typeof seenRemindTick_ === 'function') seenRemindTick_(); } catch (e) { softFail_('꼭 확인 자동 다시 알림 실패', e); } // (S773) 정한 시각(기본 18:05)에 하루 한 번: 꼭 확인이 남은 기사
+   const L = ncAds_().filter(function (x) { return x.on && x.times && x.times.length; });
