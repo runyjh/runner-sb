@@ -1,0 +1,48 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 77fc409..fa0c1fe 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -12037,7 +12037,7 @@
+   // 자르기: li 선을 qi 번째 점에서 두 선으로 (모양은 둘 다 그대로)
+   function gdCut(li, qi) {
+     const c = GD.cur, l = c.lines[li]; if (!l || qi <= 0 || qi >= l.pts.length - 1) { rzHint('선의 가운데 점이나 선 위를 눌러 주세요. (끝점에서는 못 잘라요)'); return false; }
+-    if (c.lines.length >= 10) { rzHint('선은 10개까지라 더 자를 수 없어요.'); return false; }
++    
+     const tail = Object.assign({}, l, { pts: l.pts.slice(qi).map((q) => ({ lat: q.lat, lng: q.lng })) }); l.pts = l.pts.slice(0, qi + 1); c.lines.splice(li + 1, 0, tail);
+     GD.lsel = li; rzHint('선을 둘로 잘랐어요.'); return true;
+   }
+@@ -12056,7 +12056,7 @@
+     if (GD.tool === 'erase' || GD.tool === 'cut') return;
+     if (GD.tool === 'line') {
+       if (GD.drawing < 0) {
+-        { if (c.lines.length >= 10) return rzHint('선은 10개까지 그릴 수 있어요.'); const last = c.lines[c.lines.length - 1]; c.lines.push({ pts: [], w: last ? last.w : 6, c: last ? last.c : GD_COLS[0], sm: last ? last.sm : 0, ar: last ? last.ar : 0, ds: last ? last.ds : 0, op: last ? last.op : 0.85 }); GD.drawing = c.lines.length - 1; GD.lsel = GD.drawing; GD.sel = -1; }
++        { /* (S870) 선 개수 한도 없음 (예전 10 — 꽉 차면 지도를 눌러도 선이 안 그려졌음) · 전체 크기는 저장할 때 서버가 봄 */ const last = c.lines[c.lines.length - 1]; c.lines.push({ pts: [], w: last ? last.w : 6, c: last ? last.c : GD_COLS[0], sm: last ? last.sm : 0, ar: last ? last.ar : 0, ds: last ? last.ds : 0, op: last ? last.op : 0.85 }); GD.drawing = c.lines.length - 1; GD.lsel = GD.drawing; GD.sel = -1; }
+       }
+       // (S855) 두 번 톡(0.4초 안 · 같은 자리) = 끝내기 — 휴대폰은 더블클릭이 안 올 수 있어 직접 셈
+       const now = Date.now(), lastP = gdTip(c.lines[GD.drawing]);
+diff --git a/src/Guide.gs b/src/Guide.gs
+index e54554a..61ff83b 100644
+--- a/src/Guide.gs
++++ b/src/Guide.gs
+@@ -1,10 +1,10 @@
+ /**
+  * (S830) 배송 가이드 — 관리자가 네이버 지도 위에 노선 선 · 번호 핀 · 주차 · 주의 · 메모 핀을 놓고, 기사앱에서 그대로 봄
+- *  - 저장: 스크립트 속성 GD_LIST (JSON · 가이드 30개 · 가이드마다 선 10개 · 핀 80개까지)
++ *  - 저장: 스크립트 속성 GD_LIST (JSON · 가이드 30개 · 가이드마다 선 개수 한도 없음 · 핀 80개까지)
+  *  - 핀 사진: 공개 저장소(cafeimg 버킷 · cafe/gd…) — 길 · 주차 자리 사진이라 주소를 아는 사람은 볼 수 있음
+  *  - 기사앱에는 「기사앱에 보이기」를 켠 가이드만 감
+  */
+-const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_LINE_MAX = 10, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'], GD_SH_MAX = 20, GD_SH_PT_MAX = 100;
++const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'], GD_SH_MAX = 20, GD_SH_PT_MAX = 100;
+ const GD_IMG = /^https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/public\/cafeimg\/cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/;
+ function gdAll_() { try { const a = JSON.parse(props_()[GD_LIST] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+ function gdPut_(L) {
+@@ -25,7 +25,7 @@ function gdClean_(g) {
+     const op = Math.round(Number(x.op) * 100) / 100, ar = Math.round(Number(x.ar));
+     lines.push(l.map(rtLL_)); lstyle.push({ w: w >= 2 && w <= 14 ? w : 6, c: GD_COL.test(c) ? c : '#1b64da', sm: x.sm === true || x.sm === 1 ? 1 : 0, ar: ar === 1 || ar === 2 ? ar : 0, ds: x.ds === true || x.ds === 1 ? 1 : 0, op: op >= 0.2 && op <= 1 ? op : 0.85 }); // (S838) sm 곡선 · ar 화살표(1 끝 · 2 양쪽) · ds 점선 · op 투명도
+   });
+-  if (lines.length > GD_LINE_MAX) fail_('선은 ' + GD_LINE_MAX + '개까지 그릴 수 있습니다.');
++  // (S870) 선 개수 한도 없음 — 전체 크기(gdPut_ 40만 자)만 봄
+   // (S868) 도형: 동그라미(circ · 가운데 점 + 반지름 r m) · 사각형(rect · 맞은편 두 꼭짓점) · 다각형(poly · 꼭짓점 3~100개) · 색 c · 채우기 진하기 op
+   const shapes = [];
+   (Array.isArray(g.shapes) ? g.shapes : []).forEach(function (x) {

@@ -25,7 +25,7 @@ r = call('api_gdList', 'drv');
 ok(r.ok && r.list.length === 1 && r.list[0].pins[0].tip === '공터에 세우고 걸어서' && r.list[0].pub === undefined, '4 켜면 기사앱에 보임 (이름 · 선 · 핀)');
 ok(call('api_gdList', 'x').ok === false && call('adm_gdList', 'drv').ok === false && call('adm_gdSave', 'drv', G).ok === false && call('adm_gdDel', 'drv', id).ok === false, '5 로그인 안 한 사람 · 기사는 고치기 · 관리자 목록 못 씀');
 const bad = (g, re) => { const x = call('adm_gdSave', 'adm', Object.assign({}, G, g)); return x.ok === false && re.test(x.msg); };
-ok(bad({ name: '' }, /이름/) && bad({ pins: [{ k: 'zzz', lat: 37.48, lng: 127.04 }] }, /종류/) && bad({ pins: [{ k: 'num', lat: 1, lng: 2 }] }, /좌표/) && bad({ pins: [{ k: 'num', lat: 37.48, lng: 127.04, img: 'https://evil.example/a.jpg' }] }, /사진 주소/) && bad({ pins: Array.from({ length: 81 }, () => ({ k: 'num', lat: 37.48, lng: 127.04 })) }, /80개/) && bad({ lines: Array.from({ length: 11 }, () => [[37.48, 127.04], [37.481, 127.04]]) }, /10개/) && bad({ id: 'G없음' }, /없습니다/), '6 이름 없음 · 이상한 종류 · 좌표 · 남의 사진 주소 · 핀 81개 · 선 11개 · 없는 id 는 저장 안 함');
+ok(bad({ name: '' }, /이름/) && bad({ pins: [{ k: 'zzz', lat: 37.48, lng: 127.04 }] }, /종류/) && bad({ pins: [{ k: 'num', lat: 1, lng: 2 }] }, /좌표/) && bad({ pins: [{ k: 'num', lat: 37.48, lng: 127.04, img: 'https://evil.example/a.jpg' }] }, /사진 주소/) && bad({ pins: Array.from({ length: 81 }, () => ({ k: 'num', lat: 37.48, lng: 127.04 })) }, /80개/) && bad({ id: 'G없음' }, /없습니다/), '6 이름 없음 · 이상한 종류 · 좌표 · 남의 사진 주소 · 핀 81개 · 없는 id 는 저장 안 함');
 r = call('adm_gdSave', 'adm', Object.assign({}, G, { pins: [{ k: 'memo', lat: 37.48, lng: 127.04, title: 'ㄱ'.repeat(90), tip: 'ㄴ'.repeat(900) }] }));
 ok(r.ok && r.list.length === 2 && r.list[1].pins[0].title.length === 40 && r.list[1].pins[0].tip.length === 400, '7 제목 40자 · 팁 400자까지');
 r = call('adm_gdImgStart', 'adm', { mime: 'image/jpeg', size: 300000 });
@@ -85,3 +85,10 @@ ok((fs.readFileSync(path.join(W, 'src/Admin.html'), 'utf8').match(/function rpLi
   ok(!b1.ok && !b2.ok && !b3.ok && !b4.ok, '28 (S868) 꼭짓점 2개 다각형 · 너무 큰 동그라미 · 모르는 도형 · 21개는 저장 안 됨');
   P.GD_LIST = JSON.stringify([{ id: 'Gold', name: '예전', pub: true, lines: [], pins: [] }]);
   const o = call('api_gdList', 'drv'); ok(o.ok && Array.isArray(o.list[0].shapes) && o.list[0].shapes.length === 0, '29 (S868) 도형 없던 예전 가이드도 그대로 읽힘'); }
+// (S870) 선 개수 한도 없음 (예전 10)
+{ P.GD_LIST = '[]';
+  const L = (n) => Array.from({ length: n }, (_, i) => [[37.48 + i * 0.0001, 127.04], [37.48 + i * 0.0001, 127.041]]);
+  const a = call('adm_gdSave', 'adm', { name: '선많음', lines: L(11), pins: [] }), b = call('adm_gdSave', 'adm', { name: '선많음2', lines: L(120), pins: [] });
+  ok(a.ok && b.ok && b.list.find((g) => g.name === '선많음2').lines.length === 120, '30 (S870) 선 개수 한도 없음 (11개 · 120개 모두 저장)');
+  const big = call('adm_gdSave', 'adm', { name: '너무큼', lines: Array.from({ length: 60 }, () => Array.from({ length: 400 }, (_, k) => [37.48 + k * 0.00001, 127.04 + k * 0.00001])), pins: [] });
+  ok(!big.ok && /너무 큽니다/.test(big.msg || big.error || JSON.stringify(big)), '31 (S870) 전체 크기가 너무 크면 저장할 때 알려 줌'); }

@@ -251,6 +251,18 @@ const STUB = () => {
     ends()[1].__l.tap(); R.noToolCont = GD.tool === 'line' && GD.drawing === 0;
     document.querySelector('#gdFin').click(); T('line');
     GD.cur.lines = [];
+    // (S870) 실제로 막혔던 가이드 모양: 선 10개(점 2 · 11 · 2 · 2 · 3 · 2 · 5 · 5 · 4 · 3) → 선 그리기를 켜고 누르면 새 선이 그려져야 함 (예전에는 「선은 10개까지」만 뜨고 안 그려짐)
+    { GD.ovT = 0; if (GD.tool) T(GD.tool);
+      GD.cur.lines = [2, 11, 2, 2, 3, 2, 5, 5, 4, 3].map((n, i) => ({ pts: Array.from({ length: n }, (_, k) => ({ lat: a + 0.01 + i * 0.001, lng: c + k * 0.0003 })), w: 4, c: '#d93025', op: 0.85 }));
+      GD.lsel = -1; GD.sel = -1; T('line');
+      M.tap(LLc(a - 0.002, c)); M.tap(LLc(a - 0.002, c + 0.0008)); M.tap(LLc(a - 0.0025, c + 0.0008));
+      R.eleven = GD.cur.lines.length === 11 && GD.cur.lines[10].pts.length === 3 && GD.drawing === 10;
+      document.querySelector('#gdFin').click();
+      const e3 = window.__on('Marker').filter((m) => m.on && m.o.title === '선 3 끝 — 눌러서 이어 그리기')[0]; e3.__l.tap(); GD.ovT = 0;
+      M.tap(LLc(a + 0.012, c + 0.002)); R.cont10 = GD.drawing === 2 && GD.cur.lines[2].pts.length === 3; document.querySelector('#gdFin').click();
+      while (GD.cur.lines.length < 60) GD.cur.lines.push({ pts: [{ lat: a, lng: c }, { lat: a, lng: c + 0.0001 }], w: 4, c: '#d93025', op: 0.85 });
+      T('line'); T('line'); M.tap(LLc(a - 0.004, c)); M.tap(LLc(a - 0.004, c + 0.0008)); R.fullHint = GD.cur.lines.length === 61 && GD.cur.lines[60].pts.length === 2;
+      T('line'); GD.cur.lines = []; GD.lsel = -1; }
     // (S858) 다른 자리를 짧게 연달아 누름: 네이버가 doubletap · dblclick 을 같이 보내도 선이 끊기지 않음
     GD.cur.lines = []; GD.ovT = 0; T('line');
     M.tap(LLc(a, c)); M.tap(LLc(a, c + 0.0006)); M.doubletap(LLc(a, c + 0.0006)); M.tap(LLc(a + 0.0006, c + 0.0006)); M.doubletap(LLc(a + 0.0006, c + 0.0006)); M.dblclick(LLc(a + 0.0006, c + 0.0006));
@@ -259,6 +271,7 @@ const STUB = () => {
     T('line');
     return Object.assign(R, { snap });
   }, A);
+  ok(tp.eleven && tp.cont10 && tp.fullHint, '16-24 (S870) 선이 10개 있어도 새 선이 그려짐 · 끝점 이어 그리기 · 60개가 넘어도 계속 그려짐 (선 개수 한도 없음)');
   ok(tp.quick && tp.sameEnd, '16-21 (S858) 다른 자리를 짧게 연달아 눌러도 선이 끊기지 않음 · 마지막 점 그 자리를 두 번 톡해야 끝남');
   ok(tp.endDots && tp.contLast && tp.contFirst, '16-22 (S859) 선 도구일 때 선의 두 끝에 큰 점 · 누르면 그 끝에서 이어 그림 (첫 점 쪽은 앞에 붙고 화살표 방향은 그대로)');
   ok(tp.noToolSel && tp.noToolCont, '16-23 (S859) 선을 고르면 고치기 칸이 열리고, 끝점을 누르면 선 도구가 켜져 이어 그림');

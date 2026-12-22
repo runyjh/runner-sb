@@ -15897,11 +15897,11 @@ function frMemo_(date, list) {
 // ───── Guide.gs ─────
 /**
  * (S830) 배송 가이드 — 관리자가 네이버 지도 위에 노선 선 · 번호 핀 · 주차 · 주의 · 메모 핀을 놓고, 기사앱에서 그대로 봄
- *  - 저장: 스크립트 속성 GD_LIST (JSON · 가이드 30개 · 가이드마다 선 10개 · 핀 80개까지)
+ *  - 저장: 스크립트 속성 GD_LIST (JSON · 가이드 30개 · 가이드마다 선 개수 한도 없음 · 핀 80개까지)
  *  - 핀 사진: 공개 저장소(cafeimg 버킷 · cafe/gd…) — 길 · 주차 자리 사진이라 주소를 아는 사람은 볼 수 있음
  *  - 기사앱에는 「기사앱에 보이기」를 켠 가이드만 감
  */
-const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_LINE_MAX = 10, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'], GD_SH_MAX = 20, GD_SH_PT_MAX = 100;
+const GD_LIST = 'GD_LIST', GD_MAX = 30, GD_PT_MAX = 400, GD_PIN_MAX = 80, GD_KINDS = ['num', 'park', 'warn', 'memo'], GD_SH_MAX = 20, GD_SH_PT_MAX = 100;
 const GD_IMG = /^https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/public\/cafeimg\/cafe\/[A-Za-z0-9_-]{6,80}\.(jpg|png|gif|webp)$/;
 function gdAll_() { try { const a = JSON.parse(props_()[GD_LIST] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function gdPut_(L) {
@@ -15922,7 +15922,7 @@ function gdClean_(g) {
     const op = Math.round(Number(x.op) * 100) / 100, ar = Math.round(Number(x.ar));
     lines.push(l.map(rtLL_)); lstyle.push({ w: w >= 2 && w <= 14 ? w : 6, c: GD_COL.test(c) ? c : '#1b64da', sm: x.sm === true || x.sm === 1 ? 1 : 0, ar: ar === 1 || ar === 2 ? ar : 0, ds: x.ds === true || x.ds === 1 ? 1 : 0, op: op >= 0.2 && op <= 1 ? op : 0.85 }); // (S838) sm 곡선 · ar 화살표(1 끝 · 2 양쪽) · ds 점선 · op 투명도
   });
-  if (lines.length > GD_LINE_MAX) fail_('선은 ' + GD_LINE_MAX + '개까지 그릴 수 있습니다.');
+  // (S870) 선 개수 한도 없음 — 전체 크기(gdPut_ 40만 자)만 봄
   // (S868) 도형: 동그라미(circ · 가운데 점 + 반지름 r m) · 사각형(rect · 맞은편 두 꼭짓점) · 다각형(poly · 꼭짓점 3~100개) · 색 c · 채우기 진하기 op
   const shapes = [];
   (Array.isArray(g.shapes) ? g.shapes : []).forEach(function (x) {
