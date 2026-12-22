@@ -344,6 +344,25 @@ const STUB = () => {
   await p.click('#gdTools [data-tool="erase"]');
   await p.selectOption('#gdSel', sv[0].id); await p.waitForTimeout(300);
   ok(await mk('gd-pin') === 3 && await p.evaluate((n) => window.__on('Polyline').length === 2 && window.__on('Polyline')[0].o.strokeWeight === 11 && document.querySelector('#gdName').value === n && document.querySelector('#gdPub').checked && document.querySelector('#gdUndo').disabled, NAME), '23 저장된 가이드를 다시 고르면 저장된 내용으로 (두께 · 색 그대로 · 뒤로 가기 기록은 새로)');
+  // (S871) 가이드 복사: 화면의 선 · 도형 · 핀을 그대로 새 가이드로 (노선 · 기사앱에 보이기는 비움 · 원래 가이드는 그대로)
+  await p.click('#gdCopy');
+  const cp1 = await p.evaluate((n) => ({ id: GD.cur.id, name: document.querySelector('#gdName').value, sel: document.querySelector('#gdSel').value, pub: document.querySelector('#gdPub').checked, rk: document.querySelector('#gdRoute').value, dirty: /저장 \*/.test(document.querySelector('#gdSave').textContent), lines: GD.cur.lines.length, pins: GD.cur.pins.length, shapes: (GD.cur.shapes || []).length, undo: document.querySelector('#gdUndo').disabled, n }), NAME);
+  ok(cp1.id === '' && cp1.name === NAME + ' 복사' && cp1.sel === '' && !cp1.pub && cp1.rk === '' && cp1.dirty && cp1.lines === 2 && cp1.pins === 3 && cp1.shapes === sv[0].shapes.length && cp1.undo, '35 (S871) [복사]: 선 · 도형 · 핀 그대로, 이름 「… 복사」, 노선 · 기사앱에 보이기는 비움, 아직 저장 전 ' + JSON.stringify(cp1));
+  await p.click('#gdSave'); await p.waitForFunction(() => document.querySelector('#gdSave').textContent === '저장', null, { timeout: 10000 });
+  let sv2 = await evq("JSON.stringify(gdAll_())"); if (typeof sv2 === 'string') sv2 = JSON.parse(sv2);
+  const orig = sv2.find((g) => g.id === sv[0].id), cpy = sv2.find((g) => g.id !== sv[0].id);
+  ok(sv2.length === 2 && orig && orig.name === NAME && orig.pub === true && cpy && cpy.name === NAME + ' 복사' && cpy.pub === false && cpy.rk === '' && JSON.stringify(cpy.lines) === JSON.stringify(orig.lines) && JSON.stringify(cpy.pins) === JSON.stringify(orig.pins) && JSON.stringify(cpy.shapes) === JSON.stringify(orig.shapes), '36 (S871) 복사본을 저장하면 새 가이드가 생기고 원래 가이드는 그대로');
+  await p.evaluate(() => { GD.cur.lines = []; GD.cur.pins = []; GD.cur.shapes = []; document.querySelector('#gdCopy').click(); });
+  ok(/복사할 선/.test(await p.textContent('#rzHint')) && await p.inputValue('#gdName') === NAME + ' 복사', '37 (S871) 빈 가이드는 복사하지 않고 알려 줌');
+  await p.evaluate(() => { GD.dirty = false; }); await p.selectOption('#gdSel', sv[0].id); await p.waitForTimeout(300);   // 원래 가이드로 돌아감 (뒤 시험용)
+  // (S871) 다음 핀
+  const nx = await p.evaluate(() => {
+    const r = [], pan = []; const M = window.__map, o = M.panTo; M.panTo = (x) => { pan.push(x.lat()); if (o) o.call(M, x); };
+    document.querySelectorAll('#gdPins .gd-row')[0].click(); pan.length = 0; const btn = document.querySelector('#gdPinNext');
+    btn.click(); r.push(GD.sel, document.querySelector('#gdPT').textContent); btn.click(); r.push(GD.sel); btn.click(); r.push(GD.sel);
+    M.panTo = o; return { r, pan: pan.length === 3 && pan[2] === GD.cur.pins[0].lat, on: document.querySelector('#gdPins .gd-row.on') === document.querySelectorAll('#gdPins .gd-row')[0] };
+  });
+  ok(nx.r[0] === 1 && /핀/.test(nx.r[1]) && nx.r[2] === 2 && nx.r[3] === 0 && nx.pan && nx.on, '38 (S871) [다음 핀]: 목록 순서대로 다음 핀을 고르고 지도가 그 핀으로 · 마지막 다음은 첫 핀 ' + JSON.stringify(nx));
   if (process.env.SHOT) await (await p.$('#view-rtplan')).screenshot({ path: process.env.SHOT + '-admin.png' });
   // ── 기사앱
   const q = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await q.addInitScript(STUB);

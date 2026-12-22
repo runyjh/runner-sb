@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c8b3f29d","vat":1797898072397,"upd":"S870 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-18c9deeb","vat":1797899539096,"upd":"S871 수파베이스"};</script>
 <script src="boot.js?v=d58100a1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2928,6 +2928,7 @@
             <label class="gd-pub"><input type="checkbox" id="gdPub"> 기사앱에 보이기</label>
             <button class="btn" id="gdSave">저장</button>
             <button class="btn ghost" id="gdNew">새 가이드</button>
+            <button class="btn ghost" id="gdCopy" title="지금 가이드의 선 · 도형 · 핀을 그대로 새 가이드로">복사</button>
             <button class="btn ghost" id="gdDel">삭제</button>
           </div>
           <div class="rp-bar">
@@ -2979,7 +2980,7 @@
           <p class="gd-note">점을 끌면 크기 · 모양이 바뀌어요.</p>
         </div>
         <div id="gdEd" class="hidden">
-          <div class="gd-h"><span id="gdPT">핀</span><button class="btn ghost sm" id="gdPinDel">핀 지우기</button></div>
+          <div class="gd-h"><span id="gdPT">핀</span><span style="display:inline-flex;gap:8px"><button class="btn ghost sm" id="gdPinNext" title="목록 순서대로 다음 핀을 골라 지도를 그리로">다음 핀 ›</button><button class="btn ghost sm" id="gdPinDel">핀 지우기</button></span></div>
           <label class="gd-f"><span>종류</span><select class="inp" id="gdK"><option value="num">번호 (도는 순서)</option><option value="park">주차</option><option value="warn">주의</option><option value="memo">메모</option></select></label>
           <label class="gd-f" id="gdNumF"><span>번호 (비우면 자동)</span><input class="inp" id="gdNum" maxlength="4" placeholder="자동"></label>
           <label class="gd-f"><span>제목</span><input class="inp" id="gdTitle" maxlength="40" placeholder="예: 영동빌라 앞 골목"></label>
@@ -12266,6 +12267,15 @@
   $('#gdRoute').addEventListener('change', () => { const o = $('#gdRoute').selectedOptions[0]; GD.cur.rk = $('#gdRoute').value; if (o && o.dataset.nm) { GD.cur.name = o.dataset.nm; $('#gdName').value = o.dataset.nm; } gdTouch(); });
   const gdLeaveOk = () => !GD.dirty || window.confirm('저장하지 않은 변경이 있어요. 버리고 넘어갈까요?');
   $('#gdSel').addEventListener('change', () => { const v = $('#gdSel').value; if (!gdLeaveOk()) { $('#gdSel').value = GD.cur.id || ''; return; } gdLoad((GD.list || []).find((g) => g.id === v) || null); });
+  // (S871) 가이드 복사: 지금 화면의 선 · 도형 · 핀을 그대로 새 가이드(저장 전)로 — 노선 · 기사앱에 보이기는 비움 · 원래 가이드는 그대로
+  $('#gdCopy').addEventListener('click', () => {
+    const o = GD.cur; if (!o || !(o.lines.length || o.pins.length || (o.shapes || []).length)) return rzHint('복사할 선 · 도형 · 핀이 없어요.');
+    if (GD.dirty && o.id && !window.confirm('저장하지 않은 변경은 복사본에만 들어가고 원래 가이드에는 저장되지 않아요. 복사할까요?')) return;
+    gdEndLine(); const c = JSON.parse(JSON.stringify(o)); c.id = ''; c.pub = false; c.rk = ''; c.name = ((o.name || '가이드').slice(0, 37) + ' 복사').trim();
+    GD.cur = c; GD.sel = -1; GD.lsel = -1; GD.ssel = -1; GD.drawing = -1; GD.hist = [gdSnap()]; GD.hi = 0; gdHistBtn();
+    GD.dirty = true; $('#gdSave').textContent = '저장 *'; $('#gdSel').value = ''; $('#gdName').value = c.name; $('#gdPub').checked = false; $('#gdRoute').value = '';
+    gdPaint(); rzHint('복사했어요. 이름을 고치고 [저장]하면 새 가이드가 생겨요.'); $('#gdName').focus(); $('#gdName').select();
+  });
   $('#gdNew').addEventListener('click', () => { if (!gdLeaveOk()) return; $('#gdSel').value = ''; gdLoad(null); rzHint('[노선에서 고르기]에서 노선을 고르면 이름이 들어가요.'); $('#gdRoute').focus(); });
   $('#gdSave').addEventListener('click', () => {
     const c = GD.cur; gdEndLine();
@@ -12311,6 +12321,12 @@
   $('#gdTitle').addEventListener('change', () => { gdTouch(); gdPaint(); });
   $('#gdTip').addEventListener('input', () => { const p = gdPin(); if (!p) return; p.tip = $('#gdTip').value; gdTouch(true); });
   $('#gdTip').addEventListener('change', () => { gdTouch(); gdPaint(); });
+  // (S871) 다음 핀: 목록 순서대로 다음 핀을 고르고 지도를 그 핀으로 (마지막 다음은 첫 핀)
+  $('#gdPinNext').addEventListener('click', () => {
+    const P = GD.cur.pins; if (!P.length) return; GD.sel = (GD.sel + 1) % P.length; GD.lsel = -1; GD.ssel = -1; gdPaint();
+    try { if (RPL.map && RPL.map.panTo) RPL.map.panTo(rzLL(P[GD.sel])); } catch (e) { /* 지도가 없어도 고르기는 됨 */ }
+    const r = document.querySelector('#gdPins .gd-row.on'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
+  });
   $('#gdPinDel').addEventListener('click', () => { if (!gdPin()) return; GD.cur.pins.splice(GD.sel, 1); GD.sel = -1; gdTouch(); gdPaint(); });
   function gdMove(i, j) { const c = GD.cur; if (i === j || i < 0 || j < 0 || i >= c.pins.length || j >= c.pins.length) return; const t = c.pins.splice(i, 1)[0]; c.pins.splice(j, 0, t); GD.sel = j; GD.lsel = -1; gdTouch(); gdPaint(); }
   $('#gdPins').addEventListener('click', (e) => {
