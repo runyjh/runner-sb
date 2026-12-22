@@ -1,0 +1,30 @@
+diff --git a/src/Index.html b/src/Index.html
+index 6b8eb6c..7f5cc27 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -921,7 +921,7 @@
+   /* (S830 · S835) 배송 가이드: 위(제목 · 지도)는 붙박이 · 아래 핀 목록만 넘김 · 고른 핀은 그 자리에서 펼쳐짐 */
+   /* (S874) 시안 A: 지도가 화면 가득 · 위에 떠 있는 ← · 가이드 이름 · 아래에서 끌어 올리는 핀 목록 */
+   #v-guide.on { position: fixed; inset: 0; z-index: 45; background: #e3e8ee; overflow: hidden; animation: none; }
+-  body:has(#v-guide.on) { overflow: hidden; }
++  body:has(#v-guide.on), html:has(#v-guide.on) { overflow: hidden; overscroll-behavior: none; }
+   #v-guide .dg-top { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+   #v-guide .dg-top > * { pointer-events: auto; box-shadow: 0 2px 10px rgba(0,0,0,.16); }
+   #v-guide .dg-top .back { height: 46px; width: 52px; border: 0; }
+@@ -3804,11 +3804,14 @@
+     }).join('');
+   }
+   function openGuide() {
+-    show('guide'); dgSnap('low'); gdvPaint();
++    // (S879) 페이지를 내린 채로 열면 네이버 지도가 핀(HTML)만 내린 만큼 밀려 그렸음 → 맨 위로 올리고 연 뒤로는 못 내리게 · 닫으면 원래 자리로
++    if (!document.getElementById('v-guide').classList.contains('on')) { GDV.sy = window.scrollY || 0; GDV.sx = window.scrollX || 0; } window.scrollTo(0, 0);
++    show('guide'); window.scrollTo(0, 0); dgSnap('low'); gdvPaint();
+     gdvPeek(true).then(() => { if (GDV.gi >= (GDV.list || []).length) GDV.gi = 0; const g = (GDV.list || [])[GDV.gi]; if (g && GDV.pi >= g.pins.length) GDV.pi = 0; gdvPaint(); if (window.naver && window.naver.maps) gdvDraw(true); else gdvLoadMap(); });
+   }
+   document.getElementById('mGuide').addEventListener('click', openGuide);
+-  document.getElementById('dgBack').addEventListener('click', () => show('home'));
++  document.getElementById('dgBack').addEventListener('click', () => { show('home'); const y = GDV.sy || 0; requestAnimationFrame(() => window.scrollTo(GDV.sx || 0, y)); });
++  window.addEventListener('scroll', () => { const v = document.getElementById('v-guide'); if (v && v.classList.contains('on') && (window.scrollY || window.scrollX)) window.scrollTo(0, 0); }, { passive: true }); // (S879) 지도 화면에서는 페이지가 내려가지 않게
+   document.getElementById('dgSel').addEventListener('change', (e) => { GDV.gi = +e.target.value || 0; GDV.pi = 0; gdvPaint(); gdvDraw(true); });
+   document.getElementById('dgList').addEventListener('click', (e) => { const b = e.target.closest('[data-dgi]'); if (!b) return; gdvPick(+b.dataset.dgi, true, false); });
+   window.GDV = GDV; // 자동 시험용

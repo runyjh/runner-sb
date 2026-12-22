@@ -1,11 +1,11 @@
-// (S879) 기사앱 품앗이: 내 근무 가능일(테두리 · N일 가능 · 날짜 선택하기) → 단가 안내(파란 머리띠 · 네 칸 · 추가물량 문의 · 일부 차감) · 일감 카드 테두리 · 쉬는 날 올린 기사 골라 바로 확정
+// (S880) 기사앱 품앗이: 내 근무 가능일(테두리 · N일 가능 · 날짜 선택하기) → 단가 안내(파란 머리띠 · 네 칸 · 추가물량 문의 · 일부 차감) · 일감 카드 테두리 · 쉬는 날 올린 기사 골라 바로 확정
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄운 뒤 실행 · SHOTS=폴더 면 화면 저장
 const fs = require('fs');
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: src })).text()); if (typeof d === 'string') d = JSON.parse(d); return d; };
 (async () => {
-  const S = await evq(fs.readFileSync(__dirname + '/ts879-setup.txt', 'utf8'));
+  const S = await evq(fs.readFileSync(__dirname + '/ts880-setup.txt', 'utf8'));
   if (S.err) { console.log('ERR', S.err); process.exitCode = 1; return; }
   const b = await chromium.launch(), shots = process.env.SHOTS || '', errs = [], dlg = [];
   const login = async (u, w) => { const q = await (await b.newContext({ viewport: { width: w || 360, height: 780 }, deviceScaleFactor: shots ? 2 : 1 })).newPage(); q.on('pageerror', (e) => errs.push(e.message)); q.on('dialog', (d) => { dlg.push(d.message()); d.dismiss(); });
@@ -25,7 +25,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   ok(v.cells === 4 && v.oneRow === 1, '4 단가 네 칸이 한 줄 (' + v.cells + '칸 ' + v.oneRow + '줄)');
   ok(/처음 올린 날 기준 · 임박할수록 올라갑니다/.test(v.how) && /품앗이 같은 캠프 추가물량 지원은 권역 선택 여부 사무실로 문의/.test(v.ad), '5 한 줄 설명 + 추가물량 문의 (' + v.ad + ')');
   ok(/미수행\(물량조율, 프레시백 회수율\) 완벽히 수행하지 못할 시 품앗이 단가 일부 차감됩니다\./.test(v.nn), '6 미수행 문구 「일부 차감됩니다」 (' + v.nn + ')');
-  if (shots) await x.screenshot({ path: shots + '/S879_1_품앗이_일감받기.png', fullPage: true });
+  if (shots) await x.screenshot({ path: shots + '/S880_1_품앗이_일감받기.png', fullPage: true });
   // ── 맡기는 기사(U): 일감 주기 → 쉬는 날 올린 기사 고르기
   const q = await login(S.u);
   await q.evaluate(() => document.getElementById('pmNew').click()); await q.waitForFunction(() => document.querySelectorAll('#pfDaySel option').length > 1, null, { timeout: 15000 });
@@ -35,7 +35,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   await q.click('#pfAvTop [data-pfdir="' + S.x.id + '"]');
   const l1 = await q.evaluate(() => ({ on: (document.querySelector('#pfAvTop .r.on') || {}).innerText.replace(/\s+/g, ' '), btn: document.getElementById('pfBtn').textContent, pick: getComputedStyle(document.getElementById('pfPickF')).display }));
   ok(new RegExp(S.x.name).test(l1.on) && /바로 확정/.test(l1.on) && l1.btn === S.x.name + ' 기사님으로 바로 확정' && l1.pick === 'none', '8 고르면 줄 강조 · 단추 글 · 확정 방법 칸 숨김 ' + JSON.stringify(l1));
-  if (shots) await q.screenshot({ path: shots + '/S879_2_일감주기_기사고르기.png', fullPage: true });
+  if (shots) await q.screenshot({ path: shots + '/S880_2_일감주기_기사고르기.png', fullPage: true });
   await q.selectOption('#pfDaySel', S.d6); await q.waitForTimeout(1500);
   const l2 = await q.evaluate(() => ({ n: document.querySelectorAll('#pfAvTop [data-pfdir]').length, btn: document.getElementById('pfBtn').textContent, pick: getComputedStyle(document.getElementById('pfPickF')).display }));
   ok(l2.n === 2 && l2.btn === '맡기기' && l2.pick !== 'none', '9 날짜를 바꾸면 고른 기사 풀림 ' + JSON.stringify(l2));
@@ -44,7 +44,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   await q.waitForFunction(() => !document.getElementById('pmAsk').classList.contains('hidden'), null, { timeout: 8000 });
   const a = await q.evaluate(() => ({ t: document.getElementById('pmAskT').textContent, b: document.getElementById('pmAskB').textContent, o: document.getElementById('pmAskOk').textContent }));
   ok(a.t === S.x.name + ' 기사님으로 바로 확정할까요?' && /수락을 기다리지 않고 바로 배차 확정/.test(a.b) && a.o === '바로 확정', '10 확인창 ' + JSON.stringify(a));
-  if (shots) await q.screenshot({ path: shots + '/S879_3_바로확정_확인창.png' });
+  if (shots) await q.screenshot({ path: shots + '/S880_3_바로확정_확인창.png' });
   await q.click('#pmAskNo'); await q.waitForTimeout(500);
   const n0 = await evq("JSON.stringify(readAll_(SH.PJOB).filter(function (j) { return j.posterId === '" + S.u.id + "'; }).length)");
   ok(n0 === 0, '11 닫기 = 아무것도 안 올림 (' + n0 + ')');
@@ -55,7 +55,7 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   ok(js.length === 1 && js[0].st === '배차 확정' && js[0].acc === S.x.id && js[0].date === S.d5, '12 올리자마자 배차 확정 ' + JSON.stringify(js));
   const al = await evq("JSON.stringify(readAll_(SH.PALERT).filter(function (a) { return a.driverId === '" + S.x.id + "' && a.kind === 'accept'; }).map(function (a) { return a.text; }))");
   ok(al.length === 1 && /바로 배차 확정/.test(al[0]) && /일부 차감됩니다/.test(al[0]), '13 받은 기사 알림 (' + al[0] + ')');
-  if (shots) await q.screenshot({ path: shots + '/S879_4_확정뒤.png' });
+  if (shots) await q.screenshot({ path: shots + '/S880_4_확정뒤.png' });
   // 받는 기사: 그날은 가능일에서 빠져 1일 가능
   await x.close(); x = await login(S.x);
   await x.evaluate(() => document.getElementById('mPm').click()); await x.waitForTimeout(1500); await x.evaluate(() => document.querySelector('#v-pumasi [data-pmt="take"]').click()); await x.waitForTimeout(2500);

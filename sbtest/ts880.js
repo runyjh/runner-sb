@@ -1,5 +1,5 @@
-// (S879) 쉬는 날 올린 기사를 골라 바로 확정 (api_pmGive directToId) · 미수행 문구 「차감됩니다」
-//  사용: node sbtest/ts879.js <runner-allinone 폴더>
+// (S880) 쉬는 날 올린 기사를 골라 바로 확정 (api_pmGive directToId) · 미수행 문구 「차감됩니다」
+//  사용: node sbtest/ts880.js <runner-allinone 폴더>
 const path = require('path');
 const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
 Object.assign(global, { sbMakeStore, sbMakeGas });

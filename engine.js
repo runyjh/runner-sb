@@ -20501,7 +20501,7 @@ function api_pmGive(token, g) {
     pmPriceUpBlock_(price); // (S792) 단가 직접 올리기 막음 (설정)
     if (!g.okLow && price < pmBase_()) return { ok: false, code: 'LOW', msg: '건당 단가가 기본 단가 ' + pmWon_(pmBase_()) + '원보다 낮습니다 (' + String(price).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원).' };
     { const ua = pmUrgAsk_(dt, price, g.okUrg, pmUrgKeep_(pmUrgOf_(dt), u.id, dt, pmCodesJoin_(want)), g.okUrgBy || ''); if (ua) return ua; } // (S719) 당일 할증 구간이면 맡기기 전에 확인 · (S792) 다시 맡겨도 처음 단계
-    const tgt = str_(g.directToId) ? pmDirectTgt_(u, str_(g.directToId), dt) : null; // (S879) 쉬는 날 올린 기사를 골라 바로 확정 (아직 아무것도 안 씀)
+    const tgt = str_(g.directToId) ? pmDirectTgt_(u, str_(g.directToId), dt) : null; // (S880) 쉬는 날 올린 기사를 골라 바로 확정 (아직 아무것도 안 씀)
     const lock = scriptLock_(), out = [], ids = [];
     let dApp = '', dRow = null;
     lock.waitLock(20000);
@@ -20514,11 +20514,12 @@ function api_pmGive(token, g) {
       const id = uniqId_('J'); ids.push(id);
       rows.push({ id: id, status: PST.OPEN, posterId: u.id, poster: u.info.name, kind: '야간', date: dt, time: time, area: c.name, campId: c.id, camp: c.name, route: route, qty: qty, top: top,
         price: price, pay: PM_PAY_DEF, desc: memo, secret: '', attach: '', useId: '받는 기사 아이디', createdAt: now, updatedAt: now,
-        urg: ug ? ug.add : '', urgBy: ug ? ug.by : '', urgSt: ug ? ug.st || '당일' : '', pick: tgt ? '' : !pmExtOn_() && pmPickOn_() ? pmPickNorm_(g.pick) : '' }); // (S681) 당일 요청 할증 · (S777) 확정 방법 · (S879) 바로 확정은 「내가 골라서」
+        urg: ug ? ug.add : '', urgBy: ug ? ug.by : '', urgSt: ug ? ug.st || '당일' : '', pick: tgt ? '' : !pmExtOn_() && pmPickOn_() ? pmPickNorm_(g.pick) : '' }); // (S681) 당일 요청 할증 · (S777) 확정 방법 · (S880) 바로 확정은 「내가 골라서」
       appendObjs_(SH.PJOB, rows);
-      if (tgt) { // (S879) 고른 기사의 지원 한 줄 → 잠금을 놓은 뒤 바로 확정 (새 일감 알림은 안 보냄 · 모집하지 않으므로)
-        dApp = uniqId_('A'); dRow = rows[0];
-        appendObj_(SH.PAPP, { id: dApp, jobId: id, driverId: tgt.id, name: tgt.name, date: dt, status: PAST.APPLY, memo: '', createdAt: now, updatedAt: now });
+      if (tgt) { // (S880) 고른 기사의 지원 한 줄 → 잠금을 놓은 뒤 바로 확정 (새 일감 알림은 안 보냄 · 모집하지 않으므로)
+        dRow = rows[0];
+        try { const a0 = uniqId_('A'); appendObj_(SH.PAPP, { id: a0, jobId: id, driverId: tgt.id, name: tgt.name, date: dt, status: PAST.APPLY, memo: '', createdAt: now, updatedAt: now }); dApp = a0; }
+        catch (e) { try { writeFields_(SH.PJOB, findRow_(SH.PJOB, 'id', id), { status: PST.CANCEL, updatedAt: now }); pmTouch_(); } catch (e2) { /* 거두기도 실패 → 아래에서 그대로 알림 */ } throw e; } // (S880 · Codex) 지원 줄을 못 쓰면 일감이 알림 없는 모집 중으로 남지 않게
       } else
       // 새 일감 알림은 한 번만 (코드를 모아서 한 줄로)
       try { pmNewJobAlerts_(rows[0], u.info.name, [u.id]).forEach(function (a) { out.push(a); }); pmAlertAdd_(out); } catch (e) { errLog_('서버 오류', 'pmNewJobAlerts_', '새 일감 알림 실패: ' + String(e && e.message || e)); }
@@ -20527,7 +20528,7 @@ function api_pmGive(token, g) {
       lock.releaseLock();
       pmAfter_(out);
     }
-    if (tgt && dApp) { // (S879) 바로 확정: 확정 규칙 · 스케줄 반영 · 다른 지원 자동 취소는 지원자를 골라 확정할 때와 같음 (pmDecide_)
+    if (tgt && dApp) { // (S880) 바로 확정: 확정 규칙 · 스케줄 반영 · 다른 지원 자동 취소는 지원자를 골라 확정할 때와 같음 (pmDecide_)
       const sink = [];
       try { pmDecide_(u.id, ids[0], dApp, 'accept', '', sink); }
       catch (e) { // 확정이 안 되면 방금 만든 일감 · 지원을 거둠 (모집 중으로 남아 아무에게도 안 알려진 일감이 되지 않게)
@@ -20540,14 +20541,15 @@ function api_pmGive(token, g) {
       try {
         sink.forEach(function (a) { if (a && a.kind === 'accept' && a.driverId === String(tgt.id)) { const t = PM_ALERT_TEXT.direct(dRow, u.info.name); a.title = t[0]; a.text = t[1]; a.w = u.info.name; } });
         pmAlertAdd_(sink);
-      } finally { lk.releaseLock(); pmAfter_(sink); }
+      } catch (e) { errLog_('서버 오류', 'api_pmGive', '바로 확정 알림 실패: ' + String(e && e.message || e)); } // (S880 · Codex) 확정은 이미 됐으니 알림이 안 돼도 실패로 돌려주지 않음
+      finally { lk.releaseLock(); try { pmAfter_(sink); } catch (e) { /* 알림 보내기 실패는 확정에 영향 없음 */ } }
       return { ok: true, ids: ids, count: ids.length, route: pmCodesJoin_(want), direct: tgt.name };
     }
     return { ok: true, ids: ids, count: ids.length, route: pmCodesJoin_(want) };
   });
 }
 /**
- * (S879) 바로 확정할 기사 확인: 그날 쉬는 날(근무 가능일)을 올려 둔 기사만 — 올린 것이 「그날 일하겠다」는 뜻이라 수락을 기다리지 않음
+ * (S880) 바로 확정할 기사 확인: 그날 쉬는 날(근무 가능일)을 올려 둔 기사만 — 올린 것이 「그날 일하겠다」는 뜻이라 수락을 기다리지 않음
  *  목록(pmAvailDrivers_)과 같은 기준: 지난 날 · 이미 확정된 날 · 그 뒤 스케줄에 근무가 생긴 날 · 퇴사 · 앱 정지 기사는 빠짐
  */
 function pmDirectTgt_(u, id, dt) {
@@ -21304,7 +21306,7 @@ const PM_ALERT_TEXT = {
   offerCancel: function (j, who) { return ['⚠️ 확정 기사 취소', '확정된 ' + who + ' 기사님이 ' + pmJobLabel_(j) + ' 제안 일을 취소했습니다. 품앗이 관리에서 [다시 모집]을 누르면 모든 기사에게 공개됩니다.']; },
   cancelOk: function (j, who) { return ['⚠️ 확정 기사 취소', '확정된 ' + who + ' 기사님이 ' + pmJobLabel_(j) + ' 일을 취소했습니다. 다시 모집 중입니다.']; },
   talk: function (j) { return ['📞 배차 협의 중', j.poster + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 협의 중으로 바꿨습니다. 전화를 받아 주세요.']; },
-  direct: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 기사님께 맡겼습니다. 쉬는 날을 올려 두셔서 바로 배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' + PM_NOPAY_NOTE]; }, // (S879) 쉬는 날 올린 기사를 골라 바로 확정 (알림 종류는 accept 그대로)
+  direct: function (j, who) { return ['✅ 배차 확정', who + ' 기사님이 ' + pmJobLabel_(j) + ' 일감을 기사님께 맡겼습니다. 쉬는 날을 올려 두셔서 바로 배차 확정되었습니다. 배송지코드·연락처를 확인하세요.' + PM_NOPAY_NOTE]; }, // (S880) 쉬는 날 올린 기사를 골라 바로 확정 (알림 종류는 accept 그대로)
   accept: function (j) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감이 기사님으로 확정되었습니다. 배송지코드·연락처를 확인하세요.' + PM_NOPAY_NOTE]; }, // (S791) 미수행 안내
   picked: function (j, who) { return ['✅ 배차 확정', pmJobLabel_(j) + ' 일감을 ' + who + ' 기사님으로 배차 확정했습니다. 스케줄에 반영되었습니다.' + PM_NOPAY_NOTE]; }, // (S202) 맡긴 기사 본인이 골라 확정해도 확정 알림
   lost: function (j) { return ['미선정', pmJobLabel_(j) + ' 일감은 다른 기사님으로 확정되었습니다.']; },

@@ -427,6 +427,7 @@ const STUB = () => {
   await q.waitForSelector('#mSched', { state: 'visible', timeout: 30000 }); await q.addStyleTag({ content: '#instPop,#pushPop,#ntPop,#dirPop,.pmbanner{display:none!important}' });
   await q.waitForFunction(() => !document.getElementById('mGuide').classList.contains('hidden'), null, { timeout: 15000 }).catch(() => {});
   ok(await q.isVisible('#mGuide') && /배송 가이드/.test(await q.textContent('#mGuide')), '24 기사앱 첫 화면에 「배송 가이드」 (보이게 한 가이드가 있을 때)');
+  await q.evaluate(() => { document.body.style.minHeight = '2400px'; window.scrollTo(0, 260); return window.scrollY; });   // (S879) 첫 화면을 내린 채로 엶
   await q.evaluate(() => document.getElementById('mGuide').click());
   await q.waitForFunction(() => document.querySelectorAll('#dgList .dg-row').length === 3 && window.__on('Marker').length === 3, null, { timeout: 15000 }).catch(() => {});
   const d1 = await q.evaluate(() => ({ view: document.getElementById('v-guide').classList.contains('on'), rows: [...document.querySelectorAll('#dgList .dg-n')].map((x) => x.textContent).join(), mk: window.__on('Marker').length, pl: window.__on('Polyline').map((x) => x.o.strokeWeight + x.o.strokeColor).join(), map: !document.getElementById('dgMap').classList.contains('hidden') }));
@@ -435,6 +436,8 @@ const STUB = () => {
   ok(d1.view && d1.rows === '1,P,2' && d1.mk === 3 && d1.pl === '11#d93025,11#d93025' && d1.map, '25 가이드 화면: 지도에 선 2개(관리자가 정한 두께 · 색) · 핀 3개 · 아래 목록 1 · P · 2 ' + JSON.stringify(d1).slice(0, 160));
   // (S874) 시안 A: 지도가 화면 가득 · ← · 가이드 이름이 지도 위에 떠 있음 · 아래 핀 목록은 끌어 올리는 시트
   const st = await q.evaluate(() => { const v = document.getElementById('v-guide'), m = document.getElementById('dgMap').getBoundingClientRect(), sh = document.getElementById('dgSheet').getBoundingClientRect(), b = document.getElementById('dgBack').getBoundingClientRect(); return { fixed: getComputedStyle(v).position === 'fixed', full: m.top === 0 && m.left === 0 && Math.round(m.width) === innerWidth && Math.round(m.height) === innerHeight, back: b.top > 0 && b.top < 40, sheetLow: Math.round(sh.bottom) === innerHeight && sh.height > 150 && sh.height <= 240, snap: GDV.snap, listIn: document.getElementById('dgSheet').contains(document.getElementById('dgList')) }; });
+  const sc = await q.evaluate(async () => { const r = [window.scrollY]; window.scrollTo(0, 300); await new Promise((x) => setTimeout(x, 150)); r.push(window.scrollY); return r; });
+  ok(sc[0] === 0 && sc[1] === 0, '26-3 (S879) 지도 화면을 열면 페이지가 맨 위 · 연 동안은 내려가지 않음 (내린 채면 핀만 밀려 그려졌음) ' + sc.join());
   ok(await q.evaluate(() => { const b = document.getElementById('dgMap'), z = window.__map.getSize(); return z.width === b.clientWidth && z.height === b.clientHeight && z.height > 600; }), '26-2 (S876) 지도가 아는 크기 = 지도 칸 크기 (안 맞으면 핀만 반 화면쯤 밀려 보였음)');
   ok(st.fixed && st.full && st.back && st.sheetLow && st.snap === 'low' && st.listIn, '26 (S874) 지도가 화면 가득 · ← 가 지도 위에 떠 있음 · 핀 목록은 아래 시트(낮게) ' + JSON.stringify(st));
   const sn = await q.evaluate(async () => {
