@@ -1,0 +1,31 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index b8a220e..4e2889a 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13889,7 +13889,7 @@
+     return m;
+   }
+   /** (S844) 올린 SLA 자료의 연도들 (최신 해가 앞) · 고른 해 (SL.f.yr 비면 최신 해) */
+-  const slaYears = () => { const ys = [...new Set(SL.periods.map((p) => p.slice(0, 4)))].sort().reverse(); return SL.periods.length >= 36 && ys.length > 1 ? ys.slice(0, -1) : ys; }; // (S844-2) 36개를 꽉 채워 받았으면 가장 오래된 해는 앞이 잘렸을 수 있어 뺌
++  const slaYears = () => { const ys = [...new Set(SL.periods.map((p) => p.slice(0, 4)))].sort().reverse(); return SL.periods.length >= 36 && ys.length > 1 && SL.periods[0].slice(5, 7) !== '01' ? ys.slice(0, -1) : ys; }; /* (S844-3) 1월부터 다 있으면 안 뺌 */ // (S844-2) 36개를 꽉 채워 받았으면 가장 오래된 해는 앞이 잘렸을 수 있어 뺌
+   const slaYr = () => { const ys = slaYears(); return SL.f.yr && ys.includes(SL.f.yr) ? SL.f.yr : (ys[0] || ''); };
+   /** (S844) 기준 기간 = 고른 해의 마지막 기간 (최신 해면 최신 기간) · 그 앞 기간 (전 해 12월일 수도) */
+   function slaEnd() {
+@@ -13904,7 +13904,7 @@
+     return (w.length >= 6 ? w : ps.slice(-6)).slice().reverse(); // 최신 기간이 앞
+   }
+   function slaList() {
+-    const f = SL.f, q = normCode(f.q), ps = SL.periods, { lp, pp } = slaEnd(), fp = ps[0]; // (S844) 고른 해의 마지막 기간 기준
++    const f = SL.f, q = normCode(f.q), ps = SL.periods, { lp, pp } = slaEnd(), fp = ps[0], past = !!lp && lp !== ps[ps.length - 1], show = past ? slaShow() : []; // (S844) 고른 해의 마지막 기간 기준
+     return Array.from(slaMap().values()).filter((e) => e.code !== '영업점').map((e) => {
+       const l = e.by[lp] || null, p = pp ? e.by[pp] : null;
+       // 최초 = 지금 누적 집계가 시작된 뒤(같은 시작일) 가장 오래된 기간 (지표개선표 셈법) · 없으면 전체에서 가장 오래된 기간
+@@ -13913,7 +13913,7 @@
+       const d1 = l && p && l.total != null && p.total != null ? Math.round((l.total - p.total) * 10) / 10 : null;
+       const d0 = l && first && first !== l && l.total != null && first.total != null ? Math.round((l.total - first.total) * 10) / 10 : null;
+       return Object.assign({ e, l, p, first, d1, d0 }, e);
+-    }).filter((x) => (f.ended || !LN.ended.has(rpKey(x.camp, x.code))) && (!f.camp || x.camp === f.camp) && (!q || (x.camp + x.code).toUpperCase().includes(q)) &&
++    }).filter((x) => (!past || show.some((p0) => x.by[p0])) /* (S844-3) 지난 해: 그 해 기록이 없는 라우트(뒤에 생긴 라우트)는 뺌 */ && (f.ended || !LN.ended.has(rpKey(x.camp, x.code))) && (!f.camp || x.camp === f.camp) && (!q || (x.camp + x.code).toUpperCase().includes(q)) &&
+       (!f.mode || (f.mode === 'bad' && x.l && x.l.total != null && x.l.total < SL.th.warn) || (f.mode === 'warn' && x.l && x.l.total != null && x.l.total < SL.th.good) ||
+         (f.mode === 'down' && x.d1 != null && x.d1 <= -1) || (f.mode === 'cs' && x.l && x.l.cs != null && x.l.cs < 40)))
+       .sort((a, b) => koSort(a.camp, b.camp) || koSort(a.code, b.code));
