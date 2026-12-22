@@ -388,6 +388,23 @@ const STUB = () => {
     r.img = document.querySelector('#gdImgBox').getBoundingClientRect().height <= 241; return r;
   });
   ok(fd.folded && fd.small && fd.title && fd.next && !fd.field && fd.txt === '펼치기' && fd.mem === '1' && fd.stay && fd.line && fd.open && fd.img, '38-2 (S876) [접기]: 고치기 칸이 제목 줄(이전 · 다음 · 지우기)만 남고 접힘 · 다음 핀으로 가도 접힌 채 · 선 · 도형 칸도 같이 · [펼치기] · 사진 칸은 240px 까지 ' + JSON.stringify(fd));
+  // (S877) 편집 잠금
+  const lk = await p.evaluate(() => {
+    const L = document.querySelector('#gdLock'), r = {}, n0 = GD.cur.pins.length, l0 = JSON.stringify(GD.cur.lines);
+    document.querySelector('#gdTools [data-tool="park"]').click(); L.click();
+    r.toolOff = GD.tool === null && document.querySelector('#gdTools [data-tool="line"]').disabled && L.getAttribute('aria-pressed') === 'true' && /잠김/.test(L.textContent);
+    window.__click(37.4801, 127.0451); r.noPin = GD.cur.pins.length === n0;
+    document.querySelectorAll('#gdPins .gd-row')[1].click(); r.sel = GD.sel === 1 && document.querySelector('#gdTitle').disabled && !document.querySelector('#gdPinNext').disabled && !document.querySelector('#gdEd .gd-fold').disabled;
+    document.querySelector('#gdPinNext').click(); r.next = GD.sel === 2;
+    r.drag = window.__on('Marker').filter((m) => m.on && /gd-pin/.test(m.o.icon.content)).every((m) => m.o.draggable === false);
+    r.top = document.querySelector('#gdName').disabled && document.querySelector('#gdDel').disabled && !document.querySelector('#gdSave').disabled && document.querySelector('#gdUndo').disabled;
+    r.list = document.querySelector('#gdPins [data-ti]').disabled && document.querySelector('#gdPins .gd-row').getAttribute('draggable') === 'false';
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })); r.noUndo = JSON.stringify(GD.cur.lines) === l0 && GD.cur.pins.length === n0;
+    r.mem = localStorage.getItem('gdLock') === '1';
+    L.click(); r.off = !document.querySelector('#gdTools [data-tool="line"]').disabled && !document.querySelector('#gdTitle').disabled && localStorage.getItem('gdLock') === '0';
+    GD.sel = -1; return r;
+  });
+  ok(Object.values(lk).every(Boolean), '38-3 (S877) [잠금]: 도구가 꺼지고 막힘 · 지도를 눌러도 안 바뀜 · 핀 고르기 · 다음 핀 · 접기는 됨 · 핀 끌기 · 이름 · 삭제 · 뒤로 막힘 · 저장은 됨 · 이 컴퓨터에 기억 · 다시 누르면 풀림 ' + JSON.stringify(lk));
   // (S872) 이전 핀
   const pv = await p.evaluate(() => { const b = document.querySelector('#gdPinPrev'), r = []; document.querySelectorAll('#gdPins .gd-row')[1].click(); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); return r; });
   ok(pv.join() === '0,2,1', '39 (S872) [‹ 이전 핀]: 목록 순서대로 이전 핀 · 첫 핀 앞은 마지막 핀 ' + pv.join());

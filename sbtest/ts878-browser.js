@@ -1,4 +1,4 @@
-// (S877) 휴대폰 관리자 화면 점검기 2: S776 점검(화면 밖 · 잘림)에 더해 「글자 이탈」(글자가 제 칸 밖으로 삐져나옴)도 찾는다
+// (S878) 휴대폰 관리자 화면 점검기 2: S776 점검(화면 밖 · 잘림)에 더해 「글자 이탈」(글자가 제 칸 밖으로 삐져나옴)도 찾는다
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: node sbtest/ts776-browser.js [너비=360] · SCALES=1,1.3,1.5,2 · SHOTS=<폴더>
 //  보통 글씨는 이탈까지 0곳 · 배율 2 까지 화면 밖/잘림 0곳이어야 통과
 const { chromium } = require('playwright'); const fs = require('fs');
@@ -8,7 +8,7 @@ const scale = (k) => {
   if (window.dispatchEvent) window.dispatchEvent(new Event('resize'));
   if (k === 1) return;
   const L = [...document.querySelectorAll('body *')].filter((e) => e.offsetParent !== null || e.tagName === 'BODY').map((e) => { const cs = getComputedStyle(e); return [e, parseFloat(cs.fontSize), (cs.webkitTextSizeAdjust || cs.textSizeAdjust || 'auto')]; });
-  L.forEach(([e, f, adj]) => { e.dataset.fz0 = f; e.dataset.fz1 = e.style.fontSize || ''; e.style.fontSize = f * k + 'px' /* (S877) 앱(WebView)의 글자 배율은 text-size-adjust 로 못 막으므로 모두 키워서 봄 */; });
+  L.forEach(([e, f, adj]) => { e.dataset.fz0 = f; e.dataset.fz1 = e.style.fontSize || ''; e.style.fontSize = f * k + 'px' /* (S878) 앱(WebView)의 글자 배율은 text-size-adjust 로 못 막으므로 모두 키워서 봄 */; });
 };
 
 const scanA = () => {
@@ -23,7 +23,7 @@ const scanA = () => {
     if (!e.getClientRects().length) return; const cs = getComputedStyle(e); if (cs.visibility === 'hidden') return; const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
     const tx = (e.textContent || e.value || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 24);
     if ((r.right > iw + 1 || r.left < -1) && !scrollX(e)) { out.push(['out', name(e), tx]); return; }
-    // (S877) 글자 이탈: 글자가 제 칸(또는 테두리 · 바탕이 있는 바로 위 칸) 밖으로 삐져나온 것 — 화면 안이어도 셈
+    // (S878) 글자 이탈: 글자가 제 칸(또는 테두리 · 바탕이 있는 바로 위 칸) 밖으로 삐져나온 것 — 화면 안이어도 셈
     if (cs.position !== 'absolute' && cs.position !== 'fixed' && !scrollX(e)) {
       const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim().length > 0);
       if (own.length && cs.display !== 'inline' && cs.display !== 'contents' && cs.overflowX === 'visible') { // 스스로 자르는 칸(말줄임)은 이탈이 아님
@@ -88,7 +88,7 @@ const scanA = () => {
   console.log('errs', errs.slice(0, 3));
   console.log('요약: 너비 ' + W + ' · 보통 글씨 ' + all.filter((x) => x[1] === 1).length + '곳 · 전체 ' + all.length + '곳');
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(all));
-  // (S877) 통과 기준: 보통 글씨(×1)는 화면 밖 · 잘림 · 이탈 모두 0 / 큰 배율은 화면 밖 · 잘림 0 (이탈은 참고로만 — 앱 1.2 와 text-size-adjust 로 폰 배율 자체가 안 걸림)
+  // (S878) 통과 기준: 보통 글씨(×1)는 화면 밖 · 잘림 · 이탈 모두 0 / 큰 배율은 화면 밖 · 잘림 0 (이탈은 참고로만 — 앱 1.2 와 text-size-adjust 로 폰 배율 자체가 안 걸림)
   const bad = all.filter((x) => x[1] > 0 && x[1] <= 2 && (x[1] === 1 || x[2] !== 'esc'));
   console.log((bad.length ? 'FAIL' : 'OK  ') + ' 배율 2 까지 잘림 ' + bad.length + '곳');
   if (bad.length) process.exitCode = 1;
