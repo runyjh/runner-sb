@@ -1,0 +1,37 @@
+diff --git a/src/Guide.gs b/src/Guide.gs
+index 0d4aa82..f30632b 100644
+--- a/src/Guide.gs
++++ b/src/Guide.gs
+@@ -94,7 +94,7 @@ function gdMaps_(campId, routes, cy) {
+   const R = {}; (routes || []).forEach(function (r) { R[String(r.id)] = r; });
+   const unitsOf = function (g, r) { const L = [r.g2, r.g3, r.g4, r.g5].filter(Boolean); let units = L.length && r.g1 ? L.map(function (l) { return r.g1 + l; }) : [r.code]; if (g.zone && L.length && r.g1 && L.indexOf(g.zone) >= 0) units = [r.g1 + g.zone]; return units; };
+   // (S897) 가이드가 묶인 노선의 번호가 바뀌었으면(개명 · 이관) 지금 번호로 — cy = rnCarry_(이 캠프) · 없으면 예전대로
+-  const now = function (g, r) { if (!cy || !r) return null; const t = cy.tag(r.campId, unitsOf(g, r).join(',')); return t == null ? null : t.split(',').filter(Boolean); };
++  const now = function (g, r) { if (!cy || !r) return null; if (r.campId !== campId && str_(r.status) !== RST.OFF) return null; /* 다른 캠프 노선은 그 줄이 정지(이관되어 떠남)일 때만 — 옛 캠프가 그 번호를 다시 쓰며 만든 가이드는 안 따라옴 */ const t = cy.tag(r.campId, unitsOf(g, r).join(',')); return t == null ? null : t.split(',').filter(Boolean); };
+   return gdAll_().filter(function (g) { if (g.pub !== true) return false; if (g.camp && g.camp === campId) return true; const r = g.rk ? R[String(g.rk)] : null; return !!r && (r.campId === campId || !!now(g, r)); }).map(function (g) {
+     const r = g.rk ? R[String(g.rk)] : null; let units = [], code = r ? r.code : '';
+     if (r) { units = unitsOf(g, r); const n = now(g, r); if (n && n.length && n.join(',') !== units.join(',')) { units = n; code = ciRouteLabel_(n.join(',')); } }
+diff --git a/src/RouteInfo.gs b/src/RouteInfo.gs
+index 7657815..5af69c3 100644
+--- a/src/RouteInfo.gs
++++ b/src/RouteInfo.gs
+@@ -86,7 +86,9 @@ function rnCarry_(c) {
+     const out = [], own = camp === short && !!act[code]; if (own) out.push(code);
+     // 자기 번호가 지금도 쓰이면: 아직 적용 전인 이관(곧 바뀔 새 번호)만 같이 — 이미 적용된 계보는 따라가지 않음 (이관 뒤 옛 번호를 다른 노선으로 다시 쓰는 경우 그 자료가 새 번호에 섞이지 않게)
+     const E = own ? pend : edges;
+-    if (E.length) pkAliases_(E, camp, code).forEach(function (al) { const i = al.indexOf('|'), x = al.slice(i + 1); if (al.slice(0, i) === short && act[x] && out.indexOf(x) < 0) out.push(x); });
++    // 다른 캠프의 번호는 앞으로만 따라감 (그 번호가 옮겨 온 곳) — 거꾸로(이 캠프에서 떠난 번호의 새 캠프 자료)는 따라오지 않음
++    const back = {}; if (camp !== short && E.length) rlnChain_(E, camp, code).forEach(function (x) { back[x.camp + '|' + x.code] = 1; });
++    if (E.length) pkAliases_(E, camp, code).filter(function (al) { return !back[al]; }).forEach(function (al) { const i = al.indexOf('|'), x = al.slice(i + 1); if (al.slice(0, i) === short && act[x] && out.indexOf(x) < 0) out.push(x); });
+     return (memo[k] = out);
+   };
+   // 다른 캠프로 이관된 노선: 옛 캠프에서 그 번호가 떠난 날 (그 뒤에 옛 캠프가 같은 번호로 새로 만든 자료는 따라오지 않게)
+@@ -110,7 +112,7 @@ function rnCarry_(c) {
+     });
+     return out;
+   };
+-  // 번호(723) → 계보에 나오는 그 번호의 글자 노선들 + 이 캠프에서 지금 쓰는 그 번호 노선들
++  // 번호(723) → 이 캠프에서 지금 쓰는 그 번호 노선들 (723A · 723B …)
+   const unitsOf = function (n) { const o = []; Object.keys(act).forEach(function (x) { if (x.replace(/[A-Z]+$/, '') === n && o.indexOf(x) < 0) o.push(x); }); return o; };
+   return { short: short, to: to, tag: tag, num: num, unitsOf: unitsOf };
+ }

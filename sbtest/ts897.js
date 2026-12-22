@@ -117,6 +117,16 @@ ok(m4.ok && rt(cid, '400A').guide === '사무실이 새로 적은 400 안내', '
 add(cid, '이관 뒤 안양 110 새 사진', '110A', 7);
 rg = call('api_routeInfo', [TA, gid]);
 ok(!rg.images.some((x) => x.desc === '이관 뒤 안양 110 새 사진') && rg.images.some((x) => x.desc === '110 지도'), '6-1 이관 뒤 옛 캠프에서 옛 번호로 새로 올린 사진은 새 캠프로 안 따라옴 (이관 전 사진은 그대로 따라옴)');
+// 다른 캠프로 간 노선의 지도 가이드: 옛 줄이 정지(떠남)일 때만 따라옴 · 옛 캠프가 그 번호를 다시 쓰면 안 따라옴 · 새 캠프 자료는 옛 캠프로 거꾸로 안 옴
+const g2 = call('adm_gdSave', [tok, { name: '110A 순서', rk: rt(cid, '110AB').id, zone: 'A', pub: true, lines: [[[37.39, 126.92], [37.4, 126.93]]], pins: [] }]);
+rg = call('api_routeInfo', [TA, gid]);
+ok(g2.ok && rg.maps.some((m) => m.name === '110A 순서' && m.units.join() === '212A'), '6-2 다른 캠프로 간 노선의 지도 가이드가 새 캠프 212A 로 (' + JSON.stringify(rg.maps.map((m) => m.name + ':' + m.units.join('/'))) + ')');
+add(gid, '군포 212 새 사진', '212A', 8);
+r = rt(cid, '110AB'); call('adm_routeSave', [tok, { id: r.id, seen: r.updatedAt, status: '사용' }]); // 옛 캠프가 110AB 를 다시 씀
+rg = call('api_routeInfo', [TA, gid]); ri = call('api_routeInfo', [TA, cid]);
+ok(!rg.maps.some((m) => m.name === '110A 순서') && ri.maps.some((m) => m.name === '110A 순서' && m.units.join() === '110A'), '6-3 옛 캠프가 그 번호를 다시 쓰면 그 줄의 가이드는 옛 캠프에만');
+ok(!ri.images.some((x) => x.desc === '군포 212 새 사진') && img(ri, '이관 뒤 안양 110 새 사진') === '110A', '6-4 새 캠프(군포1 212A) 자료는 옛 캠프(안양1 110A)로 거꾸로 따라오지 않음');
+r = rt(cid, '110AB'); call('adm_routeSave', [tok, { id: r.id, seen: r.updatedAt, status: '정지' }]);
 // 검토 반영: 나뉜 줄 · 글자가 안 겹치는 줄 · 옛 번호를 다시 쓰는 경우
 ['500ABCD', '510C', '520A'].forEach((code) => call('adm_routeSave', [tok, { campId: cid, code }]));
 ['600AB', '600CD', '610AB'].forEach((code) => call('adm_routeSave', [tok, { campId: cid, code }]));
