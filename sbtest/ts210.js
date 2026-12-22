@@ -41,7 +41,7 @@ ok(!AL('쉬는A').length, '4 올린 본인에게는 안 감');
 r = call('api_pmAvailSave', [TK('쉬는A'), [{ date: '2026-11-27' }, { date: '2026-11-28' }], '하이탑 있음']);
 ok(AL('일하는B').length === 1 && AL('실장').length === 1, '5 같은 날을 다시 저장하면 알림 다시 안 감');
 const IX = require('fs').readFileSync(path.join(SRC, 'Index.html'), 'utf8');
-ok(/<div id="pfAvTop" class="hidden"><\/div>/.test(IX) && /🙋 이 날 일하고 싶다고 올린 기사 ' \+ av\.length \+ '명/.test(IX) && /그 밖에 그날 휴무인 기사 ' \+ rest \+ '명/.test(IX), '6 일감 주기: 올린 기사는 맨 위에 이름 · 한마디 · 나머지는 인원만');
+ok(/<div id="pfAvTop" class="hidden"><\/div>/.test(IX) && /일하고 싶다고 올린 기사 '\) \+ PF_AV\.length \+ '명/.test(IX) && /그 밖에 그날 휴무인 기사 ' \+ pfAvRest \+ '명/.test(IX) /* (S879) 목록 그리기를 pfAvTopPaint 로 옮김 */, '6 일감 주기: 올린 기사는 맨 위에 이름 · 한마디 · 나머지는 인원만');
 ok(/String\(id\)\.indexOf\('AV-'\) === 0\) return openPmForm\('', 'tabs', null, null, String\(id\)\.slice\(3\)\)/.test(IX), '7 알림 누르면 일감 주기 그 날짜로');
 { const vm = require('vm'); let se = ''; const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g; let m; while ((m = re.exec(IX))) { try { new vm.Script(m[1].replace(/<\?[\s\S]*?\?>/g, '0')); } catch (e) { se += e.message + ' '; } } ok(!se, '8 기사앱 문법 ' + se); }
 console.log(bad ? '실패 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
