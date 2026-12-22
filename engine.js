@@ -12141,7 +12141,7 @@ function rcCarryRouteText_(c, olds, now) {
   olds.forEach(function (o) {
     const sp = splitCode_(o.code), L = [sp.g2, sp.g3, sp.g4, sp.g5].filter(Boolean);
     const fit = tg.filter(function (t) { return L.length && L.every(function (ch) { return t.L.indexOf(ch) >= 0; }); });
-    // 받을 줄: ① 옛 줄 글자를 모두 가진 줄 하나 ② 없으면 옛 줄이 나뉜 줄들(723ABCD → 209AB · 209CD: 글자가 모두 옛 줄 것인 줄마다) ③ 글자 없는 노선끼리 한 줄 — 글자가 안 겹치는 줄에는 붙이지 않음
+    // 받을 줄: ① 옛 줄 글자를 모두 가진 줄 하나 ② 없으면 옛 줄이 나뉜 줄들(723ABCD → 209AB · 209CD: 글자가 모두 옛 줄 것인 줄마다) ③ 어느 한쪽이 글자 없는 노선이고 받을 줄이 하나뿐일 때 그 줄 — 서로 글자가 있는데 안 겹치는 줄에는 붙이지 않음
     let to = fit.length === 1 ? fit : [];
     if (!fit.length) {
       to = tg.filter(function (t) { return L.length && t.L.length && t.L.every(function (ch) { return L.indexOf(ch) >= 0; }); });
@@ -23757,21 +23757,30 @@ function rnCarry_(c) {
     if (E.length) pkAliases_(E, camp, code).forEach(function (al) { const i = al.indexOf('|'), x = al.slice(i + 1); if (al.slice(0, i) === short && act[x] && out.indexOf(x) < 0) out.push(x); });
     return (memo[k] = out);
   };
-  const tag = function (campId, route) {
-    const own = campId === c.id, cp = shortOf[campId] || '', out = []; let hit = false;
+  // 다른 캠프로 이관된 노선: 옛 캠프에서 그 번호가 떠난 날 (그 뒤에 옛 캠프가 같은 번호로 새로 만든 자료는 따라오지 않게)
+  const left = {}; edges.forEach(function (e) { const k = e.fromCamp + '|' + e.fromCode, d = str_(e.date).slice(0, 10); if (d && (!left[k] || d > left[k])) left[k] = d; });
+  const tag = function (campId, route, at) {
+    const own = campId === c.id, cp = shortOf[campId] || '', out = []; let hit = false; at = str_(at).slice(0, 10);
     pmUnits_(route).forEach(function (u) {
+      if (!own && at && left[cp + '|' + u] && at > left[cp + '|' + u]) return; // 이관 뒤에 만든 옛 캠프 자료
       const m = cp ? to(cp, u) : [];
       if (m.length) { hit = true; m.forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); }); } else if (own && out.indexOf(u) < 0) out.push(u);
     });
     return !own && !hit ? null : out.join(',');
   };
   // 번호만(723) → 이 캠프에서 지금 쓰는 번호들(209) — 그 번호의 글자 노선(723A …)이 이어진 곳의 번호
-  const num = function (campId, n) {
-    const cp = shortOf[campId] || '', out = [], seen = {};
-    edges.forEach(function (e) { const m = String(e.fromCode || '').match(/^(\d+)[A-Z]$/); if (!m || m[1] !== n || e.fromCamp !== cp || seen[e.fromCode]) return; seen[e.fromCode] = 1; to(cp, e.fromCode).forEach(function (x) { const y = x.replace(/[A-Z]+$/, ''); if (y !== n && out.indexOf(y) < 0) out.push(y); }); });
+  const num = function (campId, n, at) {
+    const cp = shortOf[campId] || '', out = [], seen = {}, own = campId === c.id; at = str_(at).slice(0, 10);
+    edges.forEach(function (e) {
+      const m = String(e.fromCode || '').match(/^(\d+)[A-Z]$/); if (!m || m[1] !== n || e.fromCamp !== cp || seen[e.fromCode]) return; seen[e.fromCode] = 1;
+      if (!own && at && left[cp + '|' + e.fromCode] && at > left[cp + '|' + e.fromCode]) return;
+      to(cp, e.fromCode).forEach(function (x) { const y = x.replace(/[A-Z]+$/, ''); if ((y !== n || !own) && out.indexOf(y) < 0) out.push(y); }); // 다른 캠프로 번호 그대로 간 노선(안양1 723 → 군포1 723)도
+    });
     return out;
   };
-  return { short: short, to: to, tag: tag, num: num };
+  // 번호(723) → 계보에 나오는 그 번호의 글자 노선들 + 이 캠프에서 지금 쓰는 그 번호 노선들
+  const unitsOf = function (n) { const o = []; Object.keys(act).forEach(function (x) { if (x.replace(/[A-Z]+$/, '') === n && o.indexOf(x) < 0) o.push(x); }); return o; };
+  return { short: short, to: to, tag: tag, num: num, unitsOf: unitsOf };
 }
 /** (S897) 이 캠프에 보일 참고 사진 (순서대로 · route = 지금 번호로 바꾼 노선 표시) — 이 캠프 사진 모두 + 다른 캠프에서 이 캠프로 이관되어 온 노선의 사진 */
 function rnImagesNow_(c, cy) {
@@ -23781,7 +23790,7 @@ function rnImagesNow_(c, cy) {
     if (im.delAt) return;
     if (im.campId === c.id) { own.push(Object.assign({}, im, { route: str_(im.route) ? cy.tag(c.id, im.route) : '' })); return; }
     if (!str_(im.route)) return; // 다른 캠프의 캠프 공통 사진은 따라오지 않음
-    const t = cy.tag(im.campId, im.route); if (t) come.push(Object.assign({}, im, { route: t }));
+    const t = cy.tag(im.campId, im.route, im.createdAt); if (t) come.push(Object.assign({}, im, { route: t }));
   });
   const byOrd = function (a, b) { return (a.order || 0) - (b.order || 0); };
   return own.sort(byOrd).concat(come.sort(byOrd));
@@ -23798,13 +23807,16 @@ function rnNotesNow_(c, cy) {
     if (o.campId === c.id) {
       if (!r) { out.push(o); return; }
       let m = cy.to(cy.short, r);
-      if (!m.length && /^\d+$/.test(r)) m = cy.num(o.campId, r); // 번호만 적은 글(723) → 새 번호(209)
-      else if (!m.length && /^\d+[A-Z]{2,}$/.test(r)) { const t2 = cy.tag(o.campId, r); if (t2 && t2 !== pmUnits_(r).join(',')) m = [ciRouteLabel_(t2)]; } // 723AB → 209AB
+      // 번호만 적은 글(723) · 여러 글자 글(723AB): 그 번호의 노선이 이 캠프에서 하나라도 아직 쓰이면 그대로 (적용일 전에 미리 바꾸지 않음) · 모두 떠났을 때만 새 번호로
+      const us = /^\d+$/.test(r) ? cy.unitsOf(r) : pmUnits_(r), alive = us.some(function (u) { return cy.to(cy.short, u).indexOf(u) >= 0; });
+      if (!m.length && !alive && /^\d+$/.test(r)) m = cy.num(o.campId, r); // 723 → 209
+      else if (!m.length && !alive && /^\d+[A-Z]{2,}$/.test(r)) { const t2 = cy.tag(o.campId, r); if (t2 && t2 !== pmUnits_(r).join(',')) m = [ciRouteLabel_(t2)]; } // 723AB → 209AB
       out.push(m.length && m.indexOf(r) < 0 ? Object.assign({}, o, { route: m[0] }) : o); return;
     }
     if (!r) return;
     // 다른 캠프에서 이관되어 온 노선의 글: 여기서는 보기만 (고치면 원래 캠프 글의 노선이 새 번호로 덮여 이어 주기가 끊김 → authorId 를 비워 「내 글」로 안 보이게)
-    const t = /^\d+$/.test(r) ? cy.num(o.campId, r).join(',') : cy.tag(o.campId, r);
+    const at = o.createdAt;
+    const t = /^\d+$/.test(r) ? (cy.num(o.campId, r, at).join(',') || cy.tag(o.campId, r, at)) : cy.tag(o.campId, r, at);
     if (t) out.push(Object.assign({}, o, { route: t.split(',')[0], authorId: '' }));
   });
   return out.sort(function (a, b) { return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)); });
@@ -25282,7 +25294,9 @@ function pkMap_(always) {
       const k = camp + '|' + code, kk = k + '>' + x; if (since[kk] !== undefined) return since[kk];
       if (!pend.length) return (since[kk] = '');
       if ((nowAl[k] || (nowAl[k] = pkAliases_(done, camp, code))).indexOf(x) >= 0) return (since[kk] = '');
-      let d = ''; pend.forEach(function (e) { if (str_(e.date) > d) d = str_(e.date); }); // 적용 전 이관 가운데 가장 늦은 적용일 (보수적으로)
+      // 이 번호와 이어진 번호들(별칭)에 닿는 적용 전 이관만 본다 (상관없는 다른 노선의 늦은 예약 때문에 수량이 빠지지 않게) · 여럿이면 가장 늦은 적용일
+      const grp = {}; grp[k] = 1; aliasOf(camp, code).forEach(function (y) { grp[y] = 1; });
+      let d = ''; pend.forEach(function (e) { if ((grp[e.fromCamp + '|' + e.fromCode] || grp[e.toCamp + '|' + e.toCode]) && str_(e.date) > d) d = str_(e.date); });
       return (since[kk] = d);
     };
     rows.forEach(function (o) { (out.q[o.date] = out.q[o.date] || {})[o.camp + '|' + o.code] = Number(o.qty) || 0; });

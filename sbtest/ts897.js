@@ -62,13 +62,14 @@ ok(m1.ok && m2.ok && m3.ok, '2 이관 세 건 예약 ' + [m1.msg, m2.msg, m3.msg
 ok(J('rlnEdges_().length') === 0 && J('rlnEdgesSoon_().length') >= 6, '2-1 예약된 이관: 보통 계보에는 없고(적용일부터) · 미리 보는 계보(soon)에는 있음 (' + J('rlnEdgesSoon_().length') + '줄)');
 // 피크 파일은 아직 옛 번호(723A)로 올라와 있음 → 적용일 뒤 날짜(12/25)의 새 번호(209A) 칸에도 그 물량이 보여야 함
 const ps = call('adm_peakSave', [tok, { period: '2026-12', file: 'p12.xlsx', rows: [{ camp: '안양1캠프', code: '723A', date: '2026-12-23', qty: 310 }, { camp: '안양1캠프', code: '723A', date: '2026-12-25', qty: 330 }] }]);
+call('adm_routeSave', [tok, { campId: cid, code: '800A' }]); const mL = call('adm_rcMove', [tok, { fromCampId: cid, fromNum: '800', toCampId: cid, toNum: '801', date: '2026-12-30' }, false]); // 상관없는 더 늦은 예약
 const pk = J('pkMap_(true)');
 ok(((pk.q || {})['2026-12-23'] || {})['안양1|723A'] === 310 && pk.q['2026-12-23']['안양1|209A'] === undefined, '2-1a 적용일 전 날짜(12/23)에는 새 번호 209A 칸에 옛 수량을 붙이지 않음 (' + JSON.stringify((pk.q || {})['2026-12-23']) + ')');
 ok(ps.ok && ((pk.q || {})['2026-12-25'] || {})['안양1|209A'] === 330 && pk.q['2026-12-25']['안양1|723A'] === 330, '2-1b 적용일 전: 12/25 피크 물량이 새 번호 209A 로도 보임 (' + JSON.stringify((pk.q || {})['2026-12-25']) + ' ' + (ps.msg || '') + ')');
 ri = call('api_routeInfo', [TA, cid]);
 const t723 = String(img(ri, '723 지도')).split(',');
 ok(['723A', '723B', '723C', '723D', '209A', '209B', '209C', '209D'].every((x) => t723.indexOf(x) >= 0), '2-2 적용일 전: 723 사진이 옛 번호(723A)에도 · 새 번호(209A)에도 보임 (' + t723.join(',') + ')');
-ok(note(ri, '723A') === '723A', '2-3 적용일 전: 기사 글은 아직 쓰는 옛 번호에 그대로');
+ok(note(ri, '723A') === '723A' && note(ri, '번호만') === '723', '2-3 적용일 전: 기사 글은 아직 쓰는 옛 번호에 그대로 (번호만 적은 글도: ' + note(ri, '번호만') + ')');
 ok(ri.maps.length === 1 && ri.maps[0].units.indexOf('723B') >= 0 && ri.maps[0].units.indexOf('209B') >= 0, '2-4 적용일 전: 지도 가이드가 723B · 209B 둘 다 (' + ri.maps[0].units.join(',') + ')');
 ok(img(ri, '900 지도') === '900C' && img(ri, '캠프 입구') === '', '2-5 안 바뀌는 노선 · 캠프 공통 사진은 그대로');
 let rg = call('api_routeInfo', [TA, gid]);
@@ -112,6 +113,10 @@ r = rt(cid, '300A'); call('adm_routeSave', [tok, { id: r.id, seen: r.updatedAt, 
 r = rt(cid, '400A'); call('adm_routeSave', [tok, { id: r.id, seen: r.updatedAt, guide: '사무실이 새로 적은 400 안내' }]);
 const m4 = call('adm_rcMove', [tok, { fromCampId: cid, fromNum: '300', toCampId: cid, toNum: '400', date: '2026-12-25' }, false]);
 ok(m4.ok && rt(cid, '400A').guide === '사무실이 새로 적은 400 안내', '6 새 줄에 이미 안내가 있으면 그대로 (' + (m4.msg || '') + ')');
+// 다른 캠프로 간 노선(110 → 군포1 212): 옛 캠프가 옛 번호로 이관 뒤에 새로 만든 자료는 따라오지 않음
+add(cid, '이관 뒤 안양 110 새 사진', '110A', 7);
+rg = call('api_routeInfo', [TA, gid]);
+ok(!rg.images.some((x) => x.desc === '이관 뒤 안양 110 새 사진') && rg.images.some((x) => x.desc === '110 지도'), '6-1 이관 뒤 옛 캠프에서 옛 번호로 새로 올린 사진은 새 캠프로 안 따라옴 (이관 전 사진은 그대로 따라옴)');
 // 검토 반영: 나뉜 줄 · 글자가 안 겹치는 줄 · 옛 번호를 다시 쓰는 경우
 ['500ABCD', '510C', '520A'].forEach((code) => call('adm_routeSave', [tok, { campId: cid, code }]));
 ['600AB', '600CD', '610AB'].forEach((code) => call('adm_routeSave', [tok, { campId: cid, code }]));
