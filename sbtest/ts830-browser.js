@@ -43,7 +43,7 @@ const STUB = () => {
   ok(/그림 지도 \(이 기기는 그래픽 가속이 꺼져/.test(k1) && /벡터 지도$/.test(await p.textContent('#rpKey')), '3-2 지금 뜬 지도가 벡터인지 그림인지 오른쪽 위에 알려 줌 (그림 지도면 까닭도)');
   // 7 새 가이드: 노선관리의 노선에서 고름
   await p.waitForFunction(() => document.querySelectorAll('#gdRoute option').length > 1, null, { timeout: 15000 }).catch(() => {});
-  const ro = await p.$$eval('#gdRoute option', (o) => o.map((x) => [x.value, x.textContent]));
+  const ro = (await p.$$eval('#gdRoute option', (o) => o.map((x) => [x.value, x.textContent]))).filter((x) => x[0].indexOf('C:') !== 0); // (S882) 「캠프 공통」 칸은 빼고 노선만
   ok(ro.length > 1 && ro[0][0] === '' && /\S+ \S+/.test(ro[1][1]), '4 [노선에서 고르기]에 노선관리의 노선이 나옴 (' + (ro.length - 1) + '개 · 예: ' + (ro[1] || [])[1] + ')');
   await p.selectOption('#gdRoute', ro[1][0]);
   ok(await p.inputValue('#gdName') === ro[1][1] && await p.evaluate(() => GD.cur.rk) === ro[1][0], '5 노선을 고르면 가이드 이름이 그 노선 이름으로');
@@ -405,6 +405,17 @@ const STUB = () => {
     GD.sel = -1; return r;
   });
   ok(Object.values(lk).every(Boolean), '38-3 (S877) [잠금]: 도구가 꺼지고 막힘 · 지도를 눌러도 안 바뀜 · 핀 고르기 · 다음 핀 · 접기는 됨 · 핀 끌기 · 이름 · 삭제 · 뒤로 막힘 · 저장은 됨 · 이 컴퓨터에 기억 · 다시 누르면 풀림 ' + JSON.stringify(lk));
+  // (S882) 노선 · 구역 · 회전 · 캠프 공통 (가이드 편집) — 끝나면 원래대로
+  const lk2 = await p.evaluate(() => {
+    const R = {}, sel = (id, v) => { const e = document.querySelector(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, keep = { rk: GD.cur.rk, camp: GD.cur.camp, zone: GD.cur.zone, rot: GD.cur.rot, name: GD.cur.name };
+    const opts = [...document.querySelectorAll('#gdRoute option')], cOpt = opts.find((o) => o.value.indexOf('C:') === 0); R.campOpt = !!cOpt && /캠프 공통/.test(cOpt.textContent) && !!cOpt.closest('optgroup');
+    sel('#gdRoute', cOpt.value); R.camp = GD.cur.rk === '' && GD.cur.camp === cOpt.value.slice(2) && document.querySelector('#gdZone').disabled && /캠프 공통$/.test(document.querySelector('#gdName').value);
+    sel('#gdRoute', keep.rk); sel('#gdZone', 'A'); sel('#gdRot', '2'); R.auto = GD.cur.zone === 'A' && GD.cur.rot === 2 && / A구역 2회전$/.test(document.querySelector('#gdName').value) && !document.querySelector('#gdZone').disabled;
+    document.querySelector('#gdName').value = '내가 지은 이름'; document.querySelector('#gdName').dispatchEvent(new Event('input', { bubbles: true })); sel('#gdRot', '3'); R.keepName = document.querySelector('#gdName').value === '내가 지은 이름' && GD.cur.rot === 3;
+    sel('#gdZone', keep.zone || ''); sel('#gdRot', String(keep.rot || 0)); GD.cur.name = keep.name; document.querySelector('#gdName').value = keep.name; document.querySelector('#gdName').dispatchEvent(new Event('change', { bubbles: true })); GD.autoNm = '';
+    return R;
+  });
+  ok(lk2.campOpt && lk2.camp && lk2.auto && lk2.keepName, '38-4 (S882) [노선에서 고르기]에 캠프마다 「캠프 공통」 · 노선을 고르면 구역 · 회전을 고를 수 있고 이름이 「… A구역 2회전」으로 · 직접 지은 이름은 그대로 ' + JSON.stringify(lk2));
   // (S872) 이전 핀
   const pv = await p.evaluate(() => { const b = document.querySelector('#gdPinPrev'), r = []; document.querySelectorAll('#gdPins .gd-row')[1].click(); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); b.click(); r.push(GD.sel); return r; });
   ok(pv.join() === '0,2,1', '39 (S872) [‹ 이전 핀]: 목록 순서대로 이전 핀 · 첫 핀 앞은 마지막 핀 ' + pv.join());
@@ -418,6 +429,20 @@ const STUB = () => {
   await p.fill('#gdTitle', '510동 정문'); const t4 = await p.inputValue('#gdPins [data-ti="2"]');
   ok(t1.sel === 2 && t1.focus && t2.t === '510동 앞' && t2.panel === '510동 앞' && t2.still && t2.dirty && t3.v === '510동 앞' && t3.mk && t3.out && t4 === '510동 정문', '40 (S872) 핀 목록에서 제목을 바로 고침: 누르면 그 핀이 골라지고 치는 동안 칸이 안 사라짐 · 고치기 칸 · 지도와 같이 바뀜 · Enter 로 끝 ' + JSON.stringify([t1, t2, t3, t4]));
   await p.evaluate(() => { document.querySelector('#gdUndo').click(); document.querySelector('#gdUndo').click(); });
+  // (S882) 노선 관리 → 캠프 화면의 「배송가이드」 카드 · 누르면 편집으로 · [+ 가이드]는 그 캠프가 들어간 새 가이드
+  if (/저장 \*/.test(await p.textContent('#gdSave'))) { await p.click('#gdSave'); await p.waitForFunction(() => document.querySelector('#gdSave').textContent === '저장', null, { timeout: 10000 }); }
+  const gid = await p.evaluate(() => GD.cur.id), rcamp = await p.evaluate(() => { const o = document.querySelector('#gdRoute').selectedOptions[0], c = o && o.closest('optgroup') && o.closest('optgroup').querySelector('option[value^="C:"]'); return c && c.value.slice(2); });
+  await p.click('.nav a[data-view="route"]'); await p.waitForTimeout(400);
+  await p.evaluate((cid) => { const b = document.querySelector('[data-camp="' + cid + '"]'); if (b) b.click(); }, rcamp); await p.waitForTimeout(800);
+  const rp = await p.evaluate((gid) => { const sec = document.querySelector('#rtGdSec'); const card = sec && sec.querySelector('[data-gdopen="' + gid + '"]'); return { sec: !!sec, card: !!card, txt: card ? card.innerText : (sec ? sec.innerText.slice(0, 80) : ''), svg: card ? card.querySelectorAll('svg polyline').length : 0, chips: sec ? sec.querySelectorAll('[data-gdf]').length : 0 }; }, gid);
+  ok(rp.sec && rp.card && /기사앱에 보임/.test(rp.txt) && rp.svg >= 1 && rp.chips >= 3, '41 (S882) 노선 관리 → 캠프 화면에 「배송가이드」 카드 (작은 그림 · 노선 · 기사앱에 보임) · 전체 / 캠프 공통 / 노선별 ' + JSON.stringify(rp));
+  if (process.env.SHOT) await (await p.$('#rtGdSec')).screenshot({ path: process.env.SHOT + '-route.png' });
+  await p.click('#rtGdSec [data-gdopen="' + gid + '"]'); await p.waitForTimeout(500);
+  ok(await p.evaluate((gid) => !document.querySelector('#view-rtplan').classList.contains('hidden') && GD.cur.id === gid && document.querySelector('#gdSel').value === gid, gid), '42 (S882) 카드를 누르면 배송가이드 편집에서 그 가이드가 열림');
+  await p.click('.nav a[data-view="route"]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('#rtGdSec [data-gdf]')].find((x) => x.dataset.gdf === '*'); b.click(); }); await p.click('#rtGdSec [data-gdnew]'); await p.waitForTimeout(500);
+  ok(await p.evaluate((cid) => GD.cur.id === '' && GD.cur.camp === cid && GD.cur.rk === '' && /캠프 공통/.test(document.querySelector('#gdName').value) && document.querySelector('#gdRoute').value === 'C:' + cid, rcamp), '43 (S882) [+ 가이드]: 그 캠프 「캠프 공통」이 들어간 새 가이드가 열림');
+  await p.evaluate((gid) => { GD.dirty = false; window.gdWant({ id: gid }); }, gid); await p.waitForTimeout(300);
   if (process.env.SHOT) await (await p.$('#view-rtplan')).screenshot({ path: process.env.SHOT + '-admin.png' });
   // ── 기사앱
   const q = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await q.addInitScript(STUB);
