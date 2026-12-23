@@ -1,0 +1,69 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index da85787..0019472 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -883,6 +883,12 @@
+   .an-ct { font-size: 13px; color: var(--sub); font-weight: 600; margin: 12px 0 2px; }
+   .an-it { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f0f1f3; cursor: pointer; }
+   .an-it small { display: block; color: var(--sub); font-size: 12px; font-weight: 400; } .an-it input { width: 20px; height: 20px; flex: none; }
++  .an-snd { width: 100%; min-height: 48px; border: 0; border-bottom: 1px solid #f0f1f3; background: none; font: inherit; color: inherit; text-align: left; }
++  .an-snd em { margin-left: auto; font-style: normal; color: #1b64da; font-weight: 700; text-align: right; }
++  .an-sndlist { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
++  .an-sndlist button { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1.5px solid #e5e8eb; border-radius: 10px; background: #fff; font: inherit; color: #191f28; text-align: left; cursor: pointer; }
++  .an-sndlist button[aria-checked="true"] { border-color: #1b64da; background: #e8f3ff; color: #1b64da; font-weight: 700; }
++  .an-sndlist button span:last-child { margin-left: auto; visibility: hidden; } .an-sndlist button[aria-checked="true"] span:last-child { visibility: visible; }
+   .an-devs { margin-top: 10px; font-size: 12.5px; color: var(--sub); line-height: 1.6; }
+   /* (S809) 미회수 사진 창 */
+   .fbp-r { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; } .fbp-h { font-size: 13px; margin-bottom: 6px; }
+@@ -4019,6 +4025,8 @@
+   <div class="m-box" style="width:min(460px,100%)">
+     <h3>🔔 휴대폰 알림 <small class="sub">러너 관리자 앱</small></h3>
+     <div id="anState" class="an-st"></div>
++    <button type="button" class="an-it an-snd hidden" id="anSnd" aria-expanded="false" aria-controls="anSndList"><b>🎵 알림음</b><em id="anSndNow"></em></button>
++    <div class="an-sndlist hidden" id="anSndList" role="radiogroup" aria-label="알림음"></div>
+     <div class="an-ct">받을 알림 <small class="sub">(나만 · 다른 관리자는 따로 정함)</small></div>
+     <div id="anKinds"></div>
+     <div class="an-ct">밤 시간</div>
+@@ -5058,7 +5066,33 @@
+     }
+     anPaint();
+   }
++  /* (S917) 알림음 고르기 — 소리는 앱 안에 있고 앱이 개수(snds)를 알려 줌 (1.2 = 26가지 · 1.3 = 사장님 결재 말소리 2개 더). 이름 순서 = 기사앱 SND_NM 과 같고 27 · 28 만 관리자 앱 전용 */
++  const AN_SND = ['띠링 러너왔숑', '귀여운 러너왔숑', '밝은 러너왔숑', '남자 러너왔숑', '러너!', '띠링', '여자 러너!', '여자 러너 왔어!', '여자 러너 왔어요~', '여자 알림 왔어요!', '여자 뭐해 뭐해?', '여자 확인해 주세요!', '여자 스케줄 왔어요!', '여자 야!', '여자 자니?', '여자 메시지 왔어요!', '남자 러너!', '남자 러너 왔어!', '남자 러너 왔어요~', '남자 알림 왔어요!', '남자 뭐해 뭐해?', '남자 확인해 주세요!', '남자 스케줄 왔어요!', '남자 야!', '남자 자니?', '남자 메시지 왔어요!', '여자 사장님 결재사항 있어요', '남자 사장님 결재사항 있어요'];
++  let anSndBusy = false;
++  function anSndPaint() {
++    const st = AN.st, n = st && st.snds > 0 ? Math.min(Number(st.snds) || 0, AN_SND.length) : 0, k = n ? Number(st.snd) || 0 : 0, box = $('#anSndList'), top = box.scrollTop;
++    $('#anSnd').classList.toggle('hidden', !n); if (!n) { box.classList.add('hidden'); $('#anSnd').setAttribute('aria-expanded', 'false'); }
++    $('#anSndNow').textContent = AN_SND[k - 1] || '';
++    box.innerHTML = AN_SND.slice(0, n).map((t, i) => '<button type="button" role="radio" data-ansnd="' + (i + 1) + '" aria-checked="' + (k === i + 1) + '"><span>' + esc(t) + '</span><span aria-hidden="true">✓</span></button>').join('');
++    box.scrollTop = top;
++  }
++  $('#anSnd').addEventListener('click', () => {
++    const box = $('#anSndList'), open = box.classList.toggle('hidden') === false;
++    $('#anSnd').setAttribute('aria-expanded', String(open));
++    const c = box.querySelector('[aria-checked="true"]'); if (open && c) c.scrollIntoView({ block: 'nearest' });
++  });
++  $('#anSndList').addEventListener('click', async (e) => {
++    const b = e.target.closest('button[data-ansnd]'); if (!b || anSndBusy) return;
++    const k = Number(b.dataset.ansnd); anSndBusy = true;
++    try {
++      natA('sndPlay', { k: k });
++      if (AN.st && Number(AN.st.snd) === k) return; /* 이미 고른 소리는 들려 주기만 */
++      if (Number(await natA('snd', { k: k })) !== k) return toast('알림음을 바꾸지 못했습니다.');
++      if (AN.st) AN.st.snd = k; anSndPaint(); await anSync();
++    } finally { anSndBusy = false; }
++  });
+   function anPaint() {
++    anSndPaint();
+     const box = $('#anState'); if (!box) return;
+     const st = AN.st;
+     { const lk = !!(AN.nat && st && Object.prototype.hasOwnProperty.call(st, 'lock')); $$('#anModal .an-app').forEach((x) => x.classList.toggle('hidden', !lk)); if (lk) $('#anLock').checked = !!st.lock; }
+@@ -5078,7 +5112,7 @@
+     $('#anDevs').innerHTML = (r.ready ? '' : '<b>⚠ 알림 서버 설정이 아직 없어 알림이 나가지 않습니다.</b><br>') + (r.devs.length ? '알림 받는 폰: ' + r.devs.map((d) => esc(d.m || '안드로이드') + (d.me ? ' (이 폰)' : '') + (d.ok ? ' · 마지막 도착 ' + esc(String(d.ok).slice(5, 16)) : '')).join(' / ') : '이 계정에 알림 받는 폰이 아직 없습니다.');
+   }
+   $('#anOpen').addEventListener('click', async () => {
+-    $('#anModal').classList.remove('hidden'); anPaint();
++    $('#anModal').classList.remove('hidden'); $('#anSndList').classList.add('hidden'); $('#anSnd').setAttribute('aria-expanded', 'false'); anPaint();
+     if (AN.nat) await anSync();
+     anLoad();
+   });
