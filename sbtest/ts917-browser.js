@@ -1,4 +1,4 @@
-// (S917) 러너 관리자 앱: 🔔 휴대폰 알림 설정에서 알림음 고르기 · 1.3 = 28가지(사장님 결재 말소리 포함) · 1.2 = 26가지 · 브라우저에는 없음
+// (S917) 러너 관리자 앱: 🔔 휴대폰 알림 설정에서 알림음 고르기 · 1.3 = 27가지(사장님 결재 소리 포함) · 1.2 = 26가지 · 브라우저에는 없음
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄움 (SB_OUT=<그 사본>) · 화면 사진: SHOT=<파일.png>
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
@@ -23,17 +23,17 @@ async function open(b, snds) {
 const names = (p) => p.evaluate(() => Array.from(document.querySelectorAll('#anSndList button span:first-child')).map((x) => x.textContent));
 (async () => {
   const b = await chromium.launch();
-  let A = await open(b, 28);
+  let A = await open(b, 27);
   ok(await A.p.isVisible('#anSnd') && !(await A.p.isVisible('#anSndList')), '1 알림음 줄이 보이고 목록은 접혀 있음');
   ok((await A.p.textContent('#anSndNow')) === '띠링 러너왔숑', '2 지금 소리 이름 표시');
   await A.p.click('#anSnd');
   const n = await names(A.p);
-  ok(n.length === 28 && n[26] === '여자 사장님 결재사항 있어요' && n[27] === '남자 사장님 결재사항 있어요', '3 1.3: 28가지 · 끝에 사장님 결재 말소리 2개');
+  ok(n.length === 27 && n[26] === '사장님 결재 사항 있습니다', '3 1.3: 27가지 · 끝에 사장님 결재 소리');
   if (process.env.SHOT) await A.p.screenshot({ path: process.env.SHOT });
   await A.p.click('#anSndList button[data-ansnd="27"]');
   await A.p.waitForTimeout(400);
   const m = await A.p.evaluate(() => window.__nat.filter((x) => x.c === 'snd' || x.c === 'sndPlay').map((x) => x.c + ':' + x.a.k));
-  ok(m.join() === 'sndPlay:27,snd:27' && (await A.p.textContent('#anSndNow')) === '여자 사장님 결재사항 있어요', '4 누르면 들려 주고 바꿈 ' + m.join());
+  ok(m.join() === 'sndPlay:27,snd:27' && (await A.p.textContent('#anSndNow')) === '사장님 결재 사항 있습니다', '4 누르면 들려 주고 바꿈 ' + m.join());
   ok(await A.p.getAttribute('#anSndList button[data-ansnd="27"]', 'aria-checked') === 'true', '5 고른 칸에 표시');
   await A.p.click('#anSndList button[data-ansnd="27"]');
   await A.p.waitForTimeout(200);
