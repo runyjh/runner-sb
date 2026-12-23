@@ -19,7 +19,7 @@ import com.google.firebase.messaging.FirebaseMessaging;
  */
 public class RunnerApp extends Application {
     /* (1.0) 알림음 고르기: 소리마다 알림 칸이 따로 (칸 소리는 만든 뒤 못 바꿈) → 고른 번호의 칸만 두고 나머지는 지움 */
-    public static final int SND_N = BuildConfig.ADMIN ? 27 : 26; // (1.5) 7~16 여자 말소리 · 17~26 남자 말소리 · (S917) 27 = 관리자 앱만 「사장님 결재 사항 있습니다」 (src/admin/res/raw)
+    public static final int SND_N = 27; // (1.5) 7~16 여자 말소리 · 17~26 남자 말소리 · (S917) 27 = 「사장님 결재 사항 있습니다」
     public static final String K_SND = "snd";
     public static volatile String CH_URGENT = "runner_urgent_s1";
     public static volatile String CH_NORMAL = "runner_normal_s1";
