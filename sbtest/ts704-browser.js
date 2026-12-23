@@ -1,4 +1,4 @@
-// (S704) 스케줄 품앗이 알림음: 🔔 버튼(기본 켬 · 이 PC에 기억) · 새 모집 = 「띵동」(두 음) · 지원만 = 「띵」(한 음) · 3초 안에 한 번
+// (S704) 스케줄 품앗이 알림음: 설정 › 화면의 켜기·끄기(S918 · 기본 켬 · 이 PC에 기억) · 새 모집 = 「띵동」(두 음) · 지원만 = 「띵」(한 음) · 3초 안에 한 번
 //  다른 탭을 보고 있어도(화면 숨김) 1분마다 품앗이 바뀜만 확인 → 소리 + 탭 제목 「(N) 🤝 품앗이」 · 돌아오면 제목 되돌림
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 _uisrv.js(ts1 seed)로 띄움 · ts690-setup.txt 를 /__eval 로 한 번 (아래에서 함)
 const fs = require('fs');
@@ -31,8 +31,8 @@ const addJob = (S, id, di, route, app) => evq(`var D = readAll_(SH.DRIVERS).filt
   await p.waitForTimeout(5000); await p.addStyleTag({ content: '#instPop{display:none!important}' });
   const nav = (v) => p.evaluate((v) => { const a = document.querySelector('.nav a[data-view="' + v + '"]'); const g = a.closest('.ng'); if (g && !g.classList.contains('open')) g.querySelector('.ngh').click(); a.click(); }, v);
   await nav('sched'); await p.waitForTimeout(5000);
-  const bt = await p.evaluate(() => { const x = document.querySelector('#sPmSnd'); return x && { t: x.textContent, pr: x.getAttribute('aria-pressed'), vis: !!x.offsetWidth }; });
-  ok(bt && bt.pr === 'true' && /🔔/.test(bt.t) && bt.vis, '1 스케줄 위 🔔 알림음 버튼 (기본 켬) ' + JSON.stringify(bt));
+  ok(await p.evaluate(() => !document.querySelector('#sPmSnd')), '1 (S918) 스케줄 위 알림음 버튼은 설정 › 화면으로 옮김');
+  const sw = async (v) => { await nav('uiset'); await p.click('#cfgTabs [data-cfgt="view"]'); await p.click('#cfgView [data-pcon="' + v + '"]'); await p.waitForTimeout(400); const r = await p.evaluate(() => window.__tones.splice(0)); await nav('sched'); await p.waitForTimeout(4000); return r; };
   await p.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); // 한 번 누름 → 소리 잠금 풀림
   await addJob(S, 'PJT8', 4, '529A', '');
   await p.waitForFunction(() => window.__tones.length >= 2, null, { timeout: 70000 }).catch(() => {});
@@ -44,14 +44,14 @@ const addJob = (S, id, di, route, app) => evq(`var D = readAll_(SH.DRIVERS).filt
   await p.waitForTimeout(500); t = await p.evaluate(() => window.__tones.splice(0));
   ok(t.length === 1, '3 지원만 → 「띵」 한 음 ' + JSON.stringify(t));
   // 끄기 → 저장 · 다음 변경에 소리 없음
-  await p.click('#sPmSnd');
-  const off = await p.evaluate(() => ({ ls: localStorage.getItem('runner.sch.pmsnd'), t: document.querySelector('#sPmSnd').textContent, pr: document.querySelector('#sPmSnd').getAttribute('aria-pressed') }));
-  ok(off.ls === '0' && /🔕/.test(off.t) && off.pr === 'false', '4 누르면 🔕 꺼짐 · 이 PC에 기억 ' + JSON.stringify(off));
+  await sw('0');
+  ok((await p.evaluate(() => localStorage.getItem('runner.sch.pmsnd'))) === '0', '4 설정에서 끄기 → 이 PC에 기억');
+  await p.evaluate(() => window.__tones.splice(0));
   await p.waitForTimeout(3200); await addJob(S, 'PJT7', 5, '530B', '');
   await p.waitForFunction(() => document.querySelectorAll('#pmLive .pml').length && [...document.querySelectorAll('#pmLive .pml')].some((x) => /530B/.test(x.textContent)), null, { timeout: 70000 }).catch(() => {});
   t = await p.evaluate(() => window.__tones.splice(0));
   ok(t.length === 0, '5 꺼 두면 카드만 · 소리 없음 ' + JSON.stringify(t));
-  await p.click('#sPmSnd'); await p.waitForTimeout(300); t = await p.evaluate(() => window.__tones.splice(0));
+  t = await sw('1');
   ok(t.length === 2, '6 다시 켜면 시험음 「띵동」 한 번 ' + JSON.stringify(t));
   // 다른 탭(숨김): 실시간 연결은 멈추지만 1분 확인으로 울림 + 탭 제목
   const title0 = await p.title();
