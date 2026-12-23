@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-d1bb5aff","vat":1797962998610,"upd":"S912 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-a144840d","vat":1798005783282,"upd":"S915 수파베이스"};</script>
 <script src="boot.js?v=7d7d1686"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -20580,9 +20580,11 @@
     if (!STX.sum) $('#stTable').innerHTML = '<tr><td style="padding:40px"><div class="spin"></div></td></tr>';
     const seq = STX.seq = (STX.seq || 0) + 1; // 다시 계산(느림) 뒤 다른 달로 바꾸면(빠름) 먼저 것의 늦은 응답은 버린다
     const say = STX.say || ''; STX.say = ''; /* (S455) 마감 · 마감 해제 뒤의 새로 받기: 그 안내 글을 그대로 둠 */
-    return api('adm_stlMonth', month || STX.month || '', !!fresh).then((r) => {
+    const want = STX.want = month || STX.want || STX.month || ''; /* (S915) 가는 중인 달을 적어 둠 — 표가 뜨기 전에 단계 · 마감 · 다시 계산을 눌러도 앞 달로 되돌아가지 않게 */
+    return api('adm_stlMonth', want, !!fresh).then((r) => {
       if (seq !== STX.seq) return;
       if (!r.ok) { stSpinFail(); return toast(r.msg); } /* (S378) */
+      STX.want = '';
       STX.month = r.month; STX.months = r.months; STX.sum = r.summary; STX.pnl = r.pnl || null; STX.items = r.items || []; STX.sumAt = Date.now();
       const sel = $('#stMonth');
       sel.innerHTML = STX.months.slice().reverse().map((m) => '<option value="' + m + '"' + (m === STX.month ? ' selected' : '') + '>' + ymTitle(m) + ' 정산</option>').join('');
@@ -20998,8 +21000,8 @@
     $('#stp-pay').classList.toggle('hidden', tab !== 'pay');
     $('#stp-drv').classList.toggle('hidden', !(tab === 'ids' && idSub === 'drv'));
     $('#stCfgTabs').classList.toggle('hidden', tab !== 'cfg');
-    if (tab === 'list' || tab === 'check') { if (STX.sum) renderStList(); else loadSettle(STX.month); }
-    else if (tab === 'import') { if (!STX.sum) loadSettle(STX.month); }
+    if (tab === 'list' || tab === 'check') { if (STX.sum) renderStList(); else loadSettle(STX.want || STX.month); }
+    else if (tab === 'import') { if (!STX.sum) loadSettle(STX.want || STX.month); }
     else if (tab === 'pay') loadPay();
     else if (tab === 'ids') { $('#stEditor').classList.remove('hidden'); if (idSub === 'drv') loadStDrivers(); else loadEditor(idSub); }
     else if (tab === 'cfg') stCfgTab(STX.cfg);
@@ -21065,7 +21067,7 @@
   }
   function loadReport() {
     const ps = STX.paneSeq, el = $('#stPnl');
-    if (!STX.sum || STX.sum.month !== STX.month) { el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>'; return loadSettle(STX.month); }
+    if (!STX.sum || STX.sum.month !== STX.month) { el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>'; return loadSettle(STX.want || STX.month); }
     el.innerHTML = strpTabs('month') + '<div style="padding:30px"><div class="spin"></div></div>';
     api('adm_stlReportExtra', STX.month).then((r) => { if (ps !== STX.paneSeq) return; STX.rpx = r && r.ok ? r : null; renderReport(); })
       .catch(() => { if (ps !== STX.paneSeq) return; STX.rpx = null; renderReport(); });
@@ -22669,10 +22671,10 @@
   // 이식 자료(JSON)는 화면에서 읽고, 서버에는 그 달 몫만 보낸다
   // ── 상단 ──
   $('#stMonth').addEventListener('change', () => { if (!stLeaveOk()) { $('#stMonth').value = STX.month; return; } STX.sum = null; loadSettle($('#stMonth').value); });
-  const stStep = (n) => { const i = STX.months.indexOf(STX.month) + n; if (i >= 0 && i < STX.months.length) { if (!stLeaveOk()) return; STX.sum = null; loadSettle(STX.months[i]); } };
+  const stStep = (n) => { const i = STX.months.indexOf(STX.want || STX.month) + n; if (i >= 0 && i < STX.months.length) { if (!stLeaveOk()) return; STX.sum = null; loadSettle(STX.months[i]); } };
   $('#stPrev').addEventListener('click', () => stStep(-1));
   $('#stNext').addEventListener('click', () => stStep(1));
-  $('#stRecalc').addEventListener('click', () => { if (stLeaveOk()) loadSettle(STX.month, true); });
+  $('#stRecalc').addEventListener('click', () => { if (stLeaveOk()) loadSettle(STX.want || STX.month, true); });
   // ───── 통장 내역 올리기 (#291): 카카오뱅크·우리은행 PDF/엑셀 → 자동 분류 → 저장 ─────
   const BK = (() => {
     const S = { month: '', months: [], rows: [], cats: [], pv: null, f: 'all' };
@@ -23164,7 +23166,7 @@
     return sheets;
   }
   $('#stCloseBtn').addEventListener('click', () => {
-    const s = STX.sum; if (!s) { loadSettle(STX.month); return toast('정산을 다시 불러왔습니다. 한 번 더 눌러 주세요.'); }
+    const s = STX.sum; if (!s) { loadSettle(STX.want || STX.month); return toast('정산을 다시 불러왔습니다. 한 번 더 눌러 주세요.'); }
     if (!stLeaveOk()) return; // 공제·가불 등 표에 저장 안 한 줄이 있으면 먼저 묻는다 (마감하면 표를 다시 불러와 지워짐)
     const close = !s.closed;
     const minus = close ? (s.drivers || []).filter((d) => d.net < 0) : []; // (S129) 실입금 마이너스 기사는 마감 전에 한 번 더 알림

@@ -1867,6 +1867,8 @@ function adm_bankSave(token, p) {
         const add = [];
         rows.forEach(function (r) {
           const cat = BK_EXPENSE_CAT[r.cat]; if (!cat || r.io !== '출금' || have[r.key]) return;
+          /* (S914) 거래내용에 ] 가 든 줄: 위 정규식이 키를 첫 ] 에서 잘라 읽어 다시 올릴 때마다 지출이 늘던 것 → 키 그대로 견줌 */
+          if (str_(r.key).indexOf(']') >= 0 && exp.some(function (x) { return str_(x.memo).indexOf('[통장:' + r.key + ']') >= 0; })) { have[r.key] = 1; return; }
           add.push({ month: bkMonth_(r.date), date: r.date, cat: cat, name: str_(r.refName || r.memo).slice(0, 40), vendor: str_(r.memo).slice(0, 30), amt: stlNum_(r.amt), proof: /체크카드/.test(str_(r.kind)) ? '카드' : '', bank: str_(r.bankName) || bankName, memo: '[통장:' + r.key + ']' + (r.note ? ' ' + r.note : '') });
           have[r.key] = 1;
         });
@@ -32861,8 +32863,13 @@ function adm_tiFromSettle(token, month, overwrite, only) {
           // 국세청에 이미 등록한 계산서는 고치지 않음 (수정세금계산서로 처리해야 함)
           if (str_(o.nts) === '등록') { skipped.push(d.name + ' (국세청 등록됨 · 수정세금계산서 필요)'); return; }
           if (d.ids.some(function (id) { return issued[id]; })) { skipped.push(d.name + ' (발행 완료 체크됨 · 홈택스 대조 · 수정세금계산서 필요)'); return; } // (S644)
-          row.updatedAt = now; row.admin = a.name;
-          writeFields_(SH.TAXINV, o._row, row);
+          /* (S913) 사무실이 고쳐 둔 작성일 · 영수/청구 · 기사앱 숨김 · 비고 · 책/일련번호는 그대로 두고 금액만 고침 (tiAutoClose_ 와 같은 규칙 · 예전: 숨긴 계산서가 다시 공개됨) */
+          const oo = tiOut_(o);
+          Object.assign(t, { date: oo.date || t.date, kind: oo.kind, pub: oo.pub, note: oo.note, book1: oo.book1, book2: oo.book2, serial: oo.serial });
+          t.items[0].md = t.date.slice(5);
+          const row2 = tiRow_(t);
+          row2.updatedAt = now; row2.admin = a.name;
+          writeFields_(SH.TAXINV, o._row, row2);
           made.push(d.name);
           return;
         }
