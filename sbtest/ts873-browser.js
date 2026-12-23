@@ -13,6 +13,7 @@ const login = async (q) => {
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: 'ko-KR' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('sbt:runner.dashMode', 'list'); localStorage.setItem('runner.dashMode', 'list'); } catch (e) {} }); // (S916) 이 시험은 「목록」 모양을 봄 (사무실 모양은 ts916) · 시험 사본은 저장 이름에 sbt: 가 붙음
   const q = await ctx.newPage(); const errs = []; q.on('pageerror', (e) => errs.push(e.message)); q.on('dialog', (d) => d.dismiss().catch(() => {}));
   await login(q);
   // 1) 종 위치 · 처음엔 숫자 없음

@@ -22,7 +22,7 @@ const scan = () => { const out = []; const seen = new Set(), iw = document.docum
     if (e.tagName === 'INPUT') { if (!/checkbox|radio|file|date|month|time|hidden/.test(e.type) && tx.length <= 12 && e.scrollWidth > e.clientWidth + 2) why = '입력칸잘림'; } // 긴 주소 같은 입력칸은 원래 밀어서 보는 것 → 짧은 값(숫자 · 날짜)이 잘릴 때만
     else if (clipX && e.scrollWidth > e.clientWidth + 1) why = cs.textOverflow === 'ellipsis' ? '…' : '가로숨김';
     else if (clipY && e.scrollHeight > e.clientHeight + 2 && (cs.webkitLineClamp !== 'none' || e.children.length === 0)) why = '줄수숨김';
-    else if (!e.children.length && !inScroller(e)) { const r = e.getBoundingClientRect(); if (r.width > 2 && (r.right > iw + 1 || r.left < -1)) why = '화면밖'; else if (cs.display !== 'inline' && cs.overflowX === 'visible' && e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0) why = '칸밖'; }
+    else if (!e.children.length && !inScroller(e) && !(e.ownerSVGElement && e.getBoundingClientRect().right <= e.ownerSVGElement.getBoundingClientRect().right + 1)) { /* (S916) 그림(SVG) 안 글은 칸 너비가 없음 → 그림 밖으로 나갈 때만 */ const r = e.getBoundingClientRect(); if (r.width > 2 && (r.right > iw + 1 || r.left < -1)) why = '화면밖'; else if (cs.display !== 'inline' && cs.overflowX === 'visible' && e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0) why = '칸밖'; }
     if (!why) return; if ([...e.querySelectorAll('*')].some((c) => seen.has(c))) return; seen.add(e);
     out.push([why, name(e), tx.slice(0, 30)]); });
   document.querySelectorAll('main [id^="view-"]:not(.hidden) table.tk-ol.ol-hd').forEach((tb) => { if (!tb.getClientRects().length) return; /* 머리글이 있는 숫자 표만 (다른 한 줄 표는 상태가 아래 줄로 내려가는 것이 원래 모양) */ let n = 0, ex = '';

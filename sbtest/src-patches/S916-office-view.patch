@@ -1,0 +1,260 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 882d3e3..96e3818 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2391,6 +2391,26 @@
+   .nt-drvs { margin-top: 6px; } .nt-drvs small { opacity: .75; font-weight: 500; }
+   /* 대시보드: 오늘 한눈에 */
+   #dcCard { display: none !important; } /* 자료 점검 결과는 '확인할 것' 안으로 */
++  /* (S916) 오늘 현황 「사무실」 */
++  @font-face { font-family: RunnerOfc; src: url(https://cdn.jsdelivr.net/npm/@fontsource/jua@5/files/jua-korean-400-normal.woff2) format('woff2'); font-display: swap; }
++  .ofc-wrap { display: none; grid-template-columns: minmax(0, 480px) minmax(280px, 440px); gap: 14px; align-items: start; }
++  #view-dash.ofc-on .ofc-wrap { display: grid; } #view-dash.ofc-on .ds-wrap { display: none; }
++  #ofcStage svg { display: block; width: 100%; height: auto; font-family: RunnerOfc, Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; background: #fff6ea; border-radius: 22px; -webkit-user-select: none; user-select: none; }
++  #ofcSide { position: sticky; top: 12px; min-width: 0; }
++  @media (max-width: 1000px) { .ofc-wrap { grid-template-columns: minmax(0, 540px); justify-content: center; } #ofcSide { display: none; } }
++  html.m .ofc-wrap { grid-template-columns: minmax(0, 1fr); margin: 0 -8px; } html.m #ofcSide { display: none; }
++  .ofc-open { margin-top: 10px; }
++  .of-hit { cursor: pointer; outline: none; } .of-hit:focus-visible { outline: 2px solid #3182f6; }
++  .of-bob { animation: ofBob 1.6s ease-in-out infinite alternate; } @keyframes ofBob { to { transform: translateY(-1.5px); } }
++  .of-typeA { animation: ofType .28s ease-in-out infinite alternate; } .of-typeB { animation: ofType .28s ease-in-out -.28s infinite alternate; } @keyframes ofType { to { transform: translateY(3px); } }
++  .of-eye { transform-box: fill-box; transform-origin: center; animation: ofBlink 3.4s infinite; } @keyframes ofBlink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.12); } }
++  .of-doze { transform-origin: 0 -34px; animation: ofDoze 3s ease-in-out infinite; } @keyframes ofDoze { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(11deg); } }
++  .of-bang { transform-box: fill-box; transform-origin: center; animation: ofBang .5s ease-in-out infinite alternate; } @keyframes ofBang { to { transform: scale(1.16); } }
++  .of-walk .of-bob { animation: ofStep .22s ease-in-out infinite alternate; } @keyframes ofStep { to { transform: translateY(-3px); } }
++  .of-walk .of-legA { animation: ofLeg .22s ease-in-out infinite alternate; } .of-walk .of-legB { animation: ofLeg .22s ease-in-out -.22s infinite alternate; } @keyframes ofLeg { from { transform: translate(-4px, 0); } to { transform: translate(4px, -3px); } }
++  .of-walk .of-bang { display: none; }
++  .of-cloud { animation: ofCloud 9s ease-in-out infinite alternate; } @keyframes ofCloud { to { transform: translateX(34px); } }
++  @media (prefers-reduced-motion: reduce) { #ofcStage * { animation: none !important; } }
+   .hm-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+   .hm-tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 6px; text-align: center; cursor: pointer; font: inherit; color: var(--ink); min-width: 0; }
+   .hm-tile:hover { border-color: var(--brand); } .hm-tile small { display: block; color: var(--sub); font-size: 12px; font-weight: 600; } .hm-tile b { display: block; font-size: 26px; line-height: 1.25; }
+@@ -2833,9 +2853,11 @@
+    <section id="view-dash" class="hidden">
+     <div class="head">
+       <h2>오늘 현황</h2>
++      <div class="seg" id="ofcSeg"><button type="button" data-ofm="ofc">사무실</button><button type="button" data-ofm="list">목록</button></div>
+       <div class="tools"><button class="btn ghost" id="dbReload" type="button">새로고침</button></div>
+     </div>
+     <div id="dsSbWarn" class="hidden" role="button" tabindex="0" style="margin:0 0 10px;padding:10px 14px;border:1px solid #f59e0b;background:#fffbeb;border-radius:10px;font-size:13.5px;cursor:pointer"></div>
++    <div class="ofc-wrap"><div id="ofcStage"></div><div id="ofcSide"></div></div>
+     <div class="ds-wrap">
+       <div class="ds-main">
+         <div class="ds-search"><input class="inp" id="dsQ" placeholder="🔍 기사 이름 · 아이디 · 연락처 · 캠프 · 라우트 코드 (여러 개는 콤마로)" data-ph-m="🔍 기사·연락처·캠프·코드" autocomplete="off"><div class="chips hidden" id="dsScope"></div></div>
+@@ -3684,6 +3706,13 @@
+ </div>
+ 
+ <!-- (S809) 프레시백 미회수 사진: 노선 하나 -->
++<div class="modal hidden" id="ofcModal">
++  <div class="m-box" style="width:min(460px,100%);max-height:min(86vh,calc(100dvh - 32px));overflow-y:auto">
++    <h3 id="ofcT"></h3>
++    <div id="ofcB"></div>
++    <div class="m-actions"><button type="button" class="btn ghost" id="ofcX">닫기</button></div>
++  </div>
++</div>
+ <div class="modal hidden" id="fbpModal">
+   <div class="m-box" style="width:min(860px,100%);max-height:min(92vh,calc(100dvh - 32px));overflow-y:auto">
+     <h3 id="fbpMT"></h3>
+@@ -6857,7 +6886,7 @@
+     api('adm_home', !!fresh).then((r) => { if (r && r.ok) { DHD.fail = false; DHD.a = r; dhPaint(); keepP.set('home', '', r); } else if (!DHD.a) { DHD.fail = true; dhPaint(); } }).catch(() => { if (!DHD.a) { DHD.fail = true; dhPaint(); } }); /* (S583) 못 받았으면 「불러오는 중…」으로 남기지 않음 */
+     setTimeout(() => api('adm_homeStl', !!fresh).then((r) => { if (r && r.ok) { DHD.s = r; dhPaint(); keepP.set('homeStl', '', r); } }).catch(() => {}), fresh ? 0 : 1200); // 정산 계산이 들어가 조금 뒤에
+   }
+-  function dhPaint() { try { mTabBadges(); } catch (e) { /* (S873) 아래 「확인」 숫자 */ } if (currentView !== 'dash') return; if (!dsTerms().length) $('#dsRes').innerHTML = dhHtml(); $('#hmSide').innerHTML = dhSideHtml(); }
++  function dhPaint() { try { mTabBadges(); } catch (e) { /* (S873) 아래 「확인」 숫자 */ } try { ofcPaint(); } catch (e) { /* (S916) 사무실 그림이 안 돼도 목록은 그대로 */ } if (currentView !== 'dash') return; if (!dsTerms().length) $('#dsRes').innerHTML = dhHtml(); $('#hmSide').innerHTML = dhSideHtml(); }
+   function dhTodo() { const A = DHD.a, S = DHD.s; return ((A && A.todo) || []).concat((S && S.todo) || []).sort((x, y) => (x.lv === y.lv ? 0 : x.lv === 'r' ? -1 : 1)); }
+   function dhHtml() {
+     const A = DHD.a;
+@@ -6880,6 +6909,193 @@
+       A.week.map((d) => { const w = dhDow(d.date); return '<div class="' + (d.date === A.today ? 'on' : '') + '"><s class="' + (w === 0 || d.holiday ? 'sun' : w === 6 ? 'sat' : '') + '">' + '일월화수목금토'[w] + ' ' + +d.date.slice(8) + '</s><b>' + d.work + '</b>' + ((d.mi && d.date <= A.today) || (d.empty && (d.date === A.today || d.date === A.tom)) ? '<em>' + (d.mi ? '미입차 ' + d.mi + ' ' : '') + (d.empty && d.date >= A.today ? '빈 칸 ' + d.empty : '') + '</em>' : '') + '</div>'; }).join('') + '</div></div>' : '';
+     return tiles + todoCard + soonCard + week + tmHtml();
+   }
++  // ───── (S916) 오늘 현황 「사무실」: 「확인할 것」을 직원이 들고 있는 그림 화면 (자료 · 계산은 목록과 같음) ─────
++  const OFC = { mode: (() => { try { return localStorage.getItem('runner.dashMode') === 'list' ? 'list' : 'ofc'; } catch (e) { return 'ofc'; } })(), sig: '', raf: 0, rep: [], cur: '' };
++  const OFC_ROLE = [ // id · 이름 · 「확인할 것」 종류 · 모습 · 일이 없을 때 여는 메뉴
++    ['sched', '스케줄 과장', ['mi', 'empty', 'yong', 'first', 'unseen'], 'sched'],
++    ['pumasi', '품앗이 대리', ['pmApply', 'pmCancel', 'pmLeave', 'pmOpen'], 'pumasi'],
++    ['issue', '이슈 차장', ['issNow', 'issReason', 'eod'], 'issue'],
++    ['driver', '기사 주임', ['pending', 'doc', 'nopush', 'cm'], 'drivers'],
++    ['mail', '메일 사원', ['clsDue', 'clsNew'], 'clsmail'],
++    ['docs', '서류 주임', ['bib', 'docs'], 'docs'],
++    ['money', '정산 부장', ['stlWarn', 'einv', 'adv', 'enr'], 'settle'],
++    ['board', '게시판 사원', ['report'], 'board'],
++    ['bot', '자동 로봇', ['stop'], 'uiset']];
++  const OFC_SHORT = { mi: '미입차', empty: '빈 칸', yong: '용차', first: '첫 근무', unseen: '미확인', pmApply: '새 지원', pmCancel: '취소', pmLeave: '대타 필요', pmOpen: '미확정', issNow: '오늘 이슈', issReason: '사유 없음', eod: '물량조율', pending: '가입 승인', doc: '서류 없음', nopush: '알림 점검', cm: '입차 공유', clsDue: '회신 기한', clsNew: '새 메일', bib: '배번호', docs: '새 서류', stlWarn: '정산 경고', einv: '계산서', adv: '가불 상환', enr: '입직 신고', report: '신고', stop: '작업 멈춤' };
++  function ofcItems() {
++    const badge = (q) => { const b = $(q); return b && !b.classList.contains('hidden') && !b.closest('a.hidden') ? Number(b.textContent) || 0 : 0; };
++    const all = dhTodo().slice(), eod = badge('#navEodB'), docs = badge('#navDocB'), st = (((DHD.a || {}).sys || {}).stopped || []);
++    if (eod) all.push({ k: 'eod', lv: 'r', n: eod, label: '마감보고 물량조율', sub: '', go: 'eod' });
++    if (docs) all.push({ k: 'docs', lv: 'b', n: docs, label: '자료제출 새 서류', sub: '', go: 'docs' });
++    if (st.length) all.push({ k: 'stop', lv: 'r', n: st.length, label: '멈춘 자동 작업', sub: '', go: 'uiset' });
++    const by = {}; OFC_ROLE.forEach((r) => { by[r[0]] = []; });
++    const byGo = { sched: 'sched', pumasi: 'pumasi', issue: 'issue', clsmail: 'mail', settle: 'money', insrep: 'money', taxinv: 'money', bib: 'docs', docs: 'docs', board: 'board' }; // 모르는 종류(점검 항목 등)는 열리는 메뉴의 담당에게
++    all.forEach((x) => { const r = OFC_ROLE.find((o) => o[2].includes(x.k)); by[r ? r[0] : byGo[x.go] || 'driver'].push(x); });
++    return by;
++  }
++  function ofcState() {
++    const by = ofcItems();
++    return OFC_ROLE.map((r) => {
++      const L = by[r[0]], red = L.filter((x) => x.lv === 'r'), top = red[0] || L[0];
++      const n = (red.length ? red : L).reduce((a, x) => a + (Number(x.n) || 0), 0);
++      return { id: r[0], name: r[1], go: r[3], items: L, red: !!red.length, n, say: top ? (OFC_SHORT[top.k] || (String(top.k).indexOf('ck:') === 0 ? '점검' : '확인')) + ' ' + (Number(top.n) || '') : '' };
++    });
++  }
++  const OFI = '#5a3d33';
++  const ofO = 'stroke="' + OFI + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"';
++  const ofR = (x, y, w, h, r, f, e) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + f + '" ' + (e === undefined ? ofO : e) + '/>';
++  const ofC = (x, y, r, f, e) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '" ' + (e === undefined ? ofO : e) + '/>';
++  const ofE = (x, y, rx, ry, f, e) => '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="' + f + '" ' + (e || '') + '/>';
++  const ofP = (d, f, e) => '<path d="' + d + '" fill="' + f + '" ' + (e === undefined ? ofO : e) + '/>';
++  const ofL = (d, c, w) => '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>';
++  const ofT = (x, y, s, size, f) => '<text x="' + x + '" y="' + y + '" font-size="' + size + '" fill="' + (f || OFI) + '" text-anchor="middle">' + esc(s) + '</text>';
++  const ofW = (s, size) => Array.from(s).reduce((a, c) => a + (c === ' ' ? 0.3 : c.charCodeAt(0) > 255 ? 0.92 : 0.58), 0) * size;
++  const ofPill = (cx, y, s, bg, fg, size) => { const w = ofW(s, size) + 14; return ofR(cx - w / 2, y, w, size + 8, (size + 8) / 2, bg) + ofT(cx, y + size + 2, s, size, fg); };
++  const ofLimb = (x1, y1, x2, y2, c) => ofL('M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2, OFI, 9.2) + ofL('M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2, c, 6);
++  // 직원마다 생김새 · 소품
++  function ofcLook(id) {
++    const hy = -50;
++    const cap = (c, m) => ofP('M-21 ' + (hy - 7) + 'c0-25 42-25 42 0z', c) + ofP('M-4 ' + (hy - 8) + 'q22-6 32 2q-12 5-30 2z', c) + ofT(0, hy - 13, m, 10, '#fff');
++    if (id === 'boss') return { suit: '#2f3a5c', tie: '#ffd45c', style: 'side', extra: cap('#e8645a', 'R') };
++    if (id === 'money') return { suit: '#5d6b8a', style: 'bald', hair: '#8a8380', extra: ofC(-7.5, hy + 4, 6.2, 'none') + ofC(7.5, hy + 4, 6.2, 'none') + ofL('M-1.5 ' + (hy + 3) + 'h3', OFI, 1.4) + ofP('M-9 ' + (hy + 9) + 'q5-5 9-1q4-4 9 1q-5 4-9 0q-4 4-9 0z', '#8a8380'), prop: ofR(9, -34, 18, 24, 3, '#4a536e') + ofR(12, -31, 12, 6, 1, '#c9f2b0', '') + [0, 1, 2].map((i) => [0, 1, 2].map((j) => ofC(14 + i * 4, -20 + j * 4, 1.3, '#fff', '')).join('')).join('') };
++    if (id === 'issue') return { f: 1, suit: '#e8645a', style: 'bob', hair: '#2f2422', extra: ofR(-15, hy - 1, 13, 10, 3, 'none', 'stroke="#d9343a" stroke-width="2.4"') + ofR(2, hy - 1, 13, 10, 3, 'none', 'stroke="#d9343a" stroke-width="2.4"') + ofL('M-2 ' + (hy + 2) + 'h4', '#d9343a', 2) + ofP('M5 ' + (hy - 20) + 'c0-11 14-11 14 0z', '#ff5a5f') + ofR(3, hy - 20, 18, 4, 2, '#fff') };
++    if (id === 'sched') return { f: 1, suit: '#6aa8f0', style: 'pony', hair: '#8a4b30', extra: ofL('M-21 ' + (hy + 2) + 'c-2-34 44-34 42 0', '#46506b', 4) + ofR(-26, hy - 2, 9, 15, 4, '#46506b') + ofR(17, hy - 2, 9, 15, 4, '#46506b'), prop: ofR(6, -34, 21, 22, 3, '#fff') + ofR(6, -34, 21, 6, 3, '#e8645a') + [0, 1, 2].map((i) => [0, 1].map((j) => ofR(9 + i * 6, -25 + j * 6, 4, 4, 1, i === 1 && !j ? '#3182f6' : '#cfd6e4', '')).join('')).join('') };
++    if (id === 'pumasi') return { suit: '#57b894', tie: '#2f7d65', style: 'curly', hair: '#5a3525', prop: ofP('M11 -28l16-9v22l-16-7z', '#ffd45c') + ofR(7, -29, 6, 9, 2, '#e8645a') };
++    if (id === 'driver') return { suit: '#f0a23c', style: 'side', skin: '#f2bf95', extra: cap('#3b6fd6', '배'), prop: ofR(-13, -25, 26, 18, 2, '#d9a066') + ofR(-3, -25, 6, 18, 0, '#f3d9a4', '') };
++    if (id === 'docs') return { f: 1, suit: '#a58ae0', style: 'bun', hair: '#3d2a28', extra: ofC(-8, hy + 4, 8.5, 'none') + ofC(8, hy + 4, 8.5, 'none') + ofL('M-6 ' + (hy - 29) + 'l12 8', '#ffb13c', 3), prop: [0, 1, 2, 3].map((i) => ofR(13 + (i % 2) * 3, -12 - i * 6, 18, 6, 1.5, i % 2 ? '#fff' : '#ffe9a8')).join('') };
++    if (id === 'mail') return { suit: '#4fb3c4', hair: '#c08a4a', extra: ofL('M1 ' + (hy - 20) + 'q-1-9 1-12', '#4f9d55', 2.5) + ofE(-5, hy - 33, 7, 4, '#8fd07a', ofO) + ofE(8, hy - 34, 7, 4, '#8fd07a', ofO), prop: ofR(-11, -26, 23, 16, 2, '#fff') + ofL('M-10 -25l10.5 8l10.5-8', OFI, 1.6) };
++    return { suit: '#8f9ab0', hair: '#4b2e2a', extra: ofP('M-23 ' + (hy + 14) + 'c-12-55 58-55 46 0q-3-2-3-8c2-31-42-31-40 0q0 6-3 8z', '#8f9ab0') };
++  }
++  // (0, 0) = 발 · pose: sit(앉아 일) · doze(졸기) · hold(서류 들고 서기) · boss
++  function ofcMan(id, pose) {
++    if (id === 'bot') return '<g class="of-bob">' + ofL('M0 -74v-8', OFI, 2) + ofC(0, -84, 5, '#ffd45c') + ofR(-26, -74, 52, 40, 16, '#f4f7ff') + ofR(-19, -65, 38, 21, 10, '#2f3a5c') + '<g class="of-eye">' + ofC(-8, -55, 4, '#8ff0ff', '') + ofC(8, -55, 4, '#8ff0ff', '') + '</g>' + ofR(-18, -33, 36, 28, 11, '#8fb5f5') + ofC(0, -19, 5, '#ffd45c') + '</g>';
++    const o = ofcLook(id), skin = o.skin || '#ffd9bd', hair = o.hair || '#4b2e2a', hy = -50, f = o.f;
++    const stand = pose === 'hold' || pose === 'boss';
++    let legs = '';
++    if (pose === 'hold') legs = '<g class="of-legA">' + ofLimb(-5, -15, -5, -5, f ? skin : '#46506b') + ofE(-5, -2.5, 6.5, 4, '#4a3b47', ofO) + '</g><g class="of-legB">' + ofLimb(5, -15, 5, -5, f ? skin : '#46506b') + ofE(5, -2.5, 6.5, 4, '#4a3b47', ofO) + '</g>';
++    let u = '';
++    if (o.style === 'pony') u += '<g>' + ofP('M14 ' + (hy - 14) + 'q20-2 17 22q-2 11-9 14q5-18-10-26z', hair) + ofC(17, hy - 12, 3.5, '#ff8fab') + '</g>';
++    if (o.style === 'bun') u += ofC(0, hy - 23, 9, hair);
++    u += ofP('M-13 -13v-12q0-11 13-11t13 11v12q-13 5-26 0z', o.suit) + ofP('M-6 -35.5l6 9 6-9z', '#fff', '');
++    u += f ? ofC(0, -24, 2.4, '#ffd45c') + ofP('M-13 -16h26l3 7q-16 5-32 0z', '#46506b') : ofP('M-2.2 -32h4.4l1.3 11-3.5 4-3.5-4z', o.tie || '#e8645a', '');
++    let h = ofC(-19.5, hy + 4, 4.5, skin) + ofC(19.5, hy + 4, 4.5, skin) + ofE(0, hy, 20.5, 19, skin, ofO);
++    const eye = (x) => pose === 'doze' ? ofL('M' + (x - 3.5) + ' ' + (hy + 4) + 'q3.5 3 7 0', OFI, 1.8) : ofE(x, hy + 4, 3.1, 4.1, '#3b2621') + ofC(x + 1.1, hy + 2.4, 1.3, '#fff', '');
++    h += '<g class="of-eye">' + eye(-7.5) + eye(7.5) + '</g>' + ofE(-12.5, hy + 10, 3.8, 2.4, '#ff9d9d', 'opacity=".65"') + ofE(12.5, hy + 10, 3.8, 2.4, '#ff9d9d', 'opacity=".65"') + ofL('M-3 ' + (hy + 10.5) + 'q3 3.2 6 0', OFI, 1.6);
++    if (o.style === 'bald') h += ofE(-6, hy - 12, 6, 3, '#fff', 'opacity=".8"') + ofP('M-20.5 ' + (hy + 1) + 'q-1-9 5-12q-2 7 1 11z M20.5 ' + (hy + 1) + 'q1-9-5-12q2 7-1 11z', hair);
++    else if (o.style === 'curly') h += [[-18, -6], [-13, -15], [-4, -19], [6, -19], [15, -14], [19, -5]].map((a) => ofC(a[0], hy + a[1], 7.5, hair)).join('');
++    else if (o.style === 'bob') h += ofP('M-23 ' + (hy + 13) + 'c-8-48 54-48 46 0q-6 1-7-4l1-10q-14 1-22-9q-4 7-12 9l1 11q-1 4-7 3z', hair);
++    else if (f) h += ofP('M-21 ' + (hy + 2) + 'c-3-30 45-30 42 0q-3-9-8-12q-12 9-28 6q-4 2-6 6z', hair);
++    else if (o.style === 'side') h += ofP('M-21 ' + hy + 'c-4-29 46-29 42 0l-4-9q-14 3-25-7q-3 8-11 9z', hair);
++    else h += ofP('M-21 ' + hy + 'c-4-28 46-28 42 0l-5-8l-5 3l-5-5l-6 4l-7-4l-5 6l-5-2z', hair);
++    h += o.extra || '';
++    u += pose === 'doze' ? '<g class="of-doze">' + h + '</g>' : h;
++    const arm = (a, b, c, d) => ofLimb(a, b, c, d, o.suit) + ofC(c, d, 3.8, skin);
++    if (pose === 'hold') u += arm(-11, -30, -8, -18) + arm(11, -30, 13, -19) + ofR(-7, -29, 20, 23, 2.5, '#fff') + ofL('M-3 -23h12M-3 -18h12M-3 -13h8', '#9aa4b5', 1.6) + ofR(-1, -31, 8, 4, 1.5, '#e8b45a') + ofC(-7, -17, 3.8, skin) + ofC(13, -19, 3.8, skin);
++    else if (pose === 'sit') u += '<g class="of-typeA">' + arm(-11, -30, -9, -20) + '</g><g class="of-typeB">' + arm(11, -30, 9, -20) + '</g>';
++    else u += arm(-11, -30, -15, -18) + arm(11, -30, 15, -18);
++    u += pose === 'hold' ? '' : (o.prop || '');
++    return (stand ? ofE(0, 0, 17, 5, 'rgba(90,61,51,.18)') : '') + legs + '<g class="' + (pose === 'doze' ? '' : 'of-bob') + '">' + u + '</g>';
++  }
++  const ofPlant = (x, y) => '<g transform="translate(' + x + ' ' + y + ')">' + ofE(0, 0, 15, 4, 'rgba(90,61,51,.18)') + [[-10, -30, -35], [10, -31, 35], [0, -40, 0], [-6, -22, -55], [7, -21, 55]].map((a) => '<g transform="rotate(' + a[2] + ' ' + a[0] + ' ' + a[1] + ')">' + ofE(a[0], a[1], 6, 12, '#7cc47f', ofO) + '</g>').join('') + ofP('M-11 -18h22l-4 18h-14z', '#e5946a') + ofR(-13, -21, 26, 6, 2, '#f0a87d') + '</g>';
++  function ofRoom(id, y, h, wall, wc, sc, fc, lc) {
++    let s = ofR(10, y, 370, h, 0, fc, '');
++    for (let i = 0, yy = y + wall + 16; yy < y + h; i++, yy += 16) { s += ofL('M10 ' + yy + 'h370', lc, 1); for (let x = 30 + (i % 2) * 36; x < 380; x += 72) s += ofL('M' + x + ' ' + (yy - 16) + 'v16', lc, 1); }
++    s += ofR(10, y, 370, wall, 0, wc, '');
++    for (let i = 0; i < 16; i++) s += ofR(18 + i * 23, y, 8, wall, 0, sc, '');
++    s += ofR(10, y + wall - 7, 370, 7, 0, '#fff5e6', '');
++    return '<clipPath id="' + id + '"><rect x="10" y="' + y + '" width="370" height="' + h + '" rx="18"/></clipPath><g clip-path="url(#' + id + ')">' + s + '</g>' + ofR(10, y, 370, h, 18, 'none', 'stroke="' + OFI + '" stroke-width="2.5"');
++  }
++  function ofBubble(cx, y, s, ask) {
++    const w = Math.min(120, ofW(s, 13) + 14), e = 'stroke="' + (ask ? '#e5484d' : OFI) + '" stroke-width="1.6" stroke-linejoin="round"';
++    return ofR(cx - w / 2, y, w, 21, 10, '#fff', e) + ofP('M' + (cx - 5) + ' ' + (y + 20) + 'l5 6 5-6', '#fff', e) + ofR(cx - 6, y + 18, 12, 3, 0, '#fff', '') + ofT(cx, y + 15.5, s, 13, ask ? '#c22f35' : OFI);
++  }
++  const ofTag = (y, s, c) => ofPill(18 + (ofW(s, 13) + 14) / 2, y, s, c, '#fff', 13);
++  const OFC_X = [70, 195, 320], OFC_BOSS = [112, 176];
++  function ofcSvg(S) {
++    const rep = S.filter((r) => r.red), lrows = Math.max(1, Math.ceil(rep.length / 4));
++    const L0 = 208, Lh = 66 + lrows * 92, O0 = L0 + Lh + 8, row = (i) => O0 + 130 + i * 132, H = row(2) + 36;
++    let s = ofRoom('ofr1', 6, 194, 92, '#f7dfc0', '#f3d5b0', '#d9a675', '#c99563');
++    s += ofR(150, 26, 92, 50, 6, '#bfe6ff') + ofE(176, 76, 32, 9, '#9fd68f') + ofE(226, 76, 20, 12, '#86c97c') + '<g class="of-cloud">' + ofE(180, 42, 13, 6, '#fff') + ofE(186, 38, 8, 6, '#fff') + '</g>' + ofR(150, 26, 92, 50, 6, 'none', 'stroke="#a8764f" stroke-width="4"') + ofL('M196 26v50', '#a8764f', 3);
++    s += ofR(296, 30, 62, 62, 4, '#b57c50') + [0, 1, 2].map((r) => ofL('M298 ' + (50 + r * 20) + 'h58', '#8a5a38', 3) + [0, 1, 2, 3, 4, 5].map((i) => ofR(302 + i * 9, 36 + r * 20 + (i % 3), 7, 13 - (i % 3), 1.5, ['#e8746a', '#6aa8f0', '#ffd45c', '#7cc47f'][(i + r) % 4])).join('')).join('');
++    s += ofE(255, 172, 100, 24, '#e8746a', 'opacity=".85"');
++    s += '<g data-of="boss" class="of-hit">' + ofR(234, 84, 52, 66, 17, '#8a4b3c') + '<g transform="translate(260 160)">' + ofcMan('boss', 'boss') + '</g>' + ofR(206, 134, 110, 12, 5, '#a8673f') + ofR(212, 145, 98, 36, 6, '#8b5234') + ofPill(261, 153, '러너 사장', '#ffd45c', OFI, 13) + '</g>' + ofPlant(358, 178);
++    s += ofRoom('ofr2', L0, Lh, 52, '#ffd9dd', '#ffcfd5', '#f3d9b8', '#e6c79f');
++    s += ofR(70, L0 + 42, 98, 46, 14, '#f4909b') + ofR(66, L0 + 74, 106, 26, 10, '#ffacb4') + ofR(348, L0 + 42, 24, 52, 6, '#dfe8f2') + ofR(350, L0 + 18, 20, 26, 8, '#8fd0f5') + ofPlant(32, L0 + Lh - 10);
++    if (!rep.length) s += ofPill(250, L0 + 62, DHD.a ? '보고할 것 없음' : '불러오는 중…', '#fff', OFI, 13);
++    s += ofRoom('ofr3', O0, H - O0 - 2, 40, '#d5ecf7', '#c9e6f4', '#e9d3b4', '#dcc19c');
++    S.forEach((r, i) => {
++      const x = OFC_X[i % 3], y = row(Math.floor(i / 3)), away = r.red, quiet = !r.items.length && r.id !== 'bot';
++      s += '<g data-of="' + r.id + '" class="of-hit" role="button" tabindex="0" aria-label="' + esc(r.name) + '">';
++      s += ofR(x - 58, y - 104, 116, 132, 8, 'transparent', '') + ofR(x - 20, y - 58, 40, 46, 13, '#8fa3c7');
++      if (!away) s += '<g transform="translate(' + x + ' ' + (y - 3) + ')">' + ofcMan(r.id, quiet ? 'doze' : 'sit') + '</g>';
++      s += ofE(x, y + 2, 52, 6, 'rgba(90,61,51,.18)') + ofR(x - 48, y - 24, 96, 9, 4, '#f0c48c') + ofR(x - 45, y - 16, 90, 17, 4, '#dca66c') + ofR(x - 10, y - 12, 20, 4, 2, '#b98352', '') + ofR(x + 19, y - 45, 27, 19, 4, '#59607a') + ofC(x + 32.5, y - 36, 2.6, away || quiet ? '#8a90a5' : '#9fe8ff', '') + ofR(x + 29, y - 26, 7, 4, 1, '#59607a');
++      if (!away && !quiet) s += ofE(x - 34, y - 34, 17, 13, '#ffe89a', 'opacity=".45"');
++      s += ofL('M' + (x - 34) + ' ' + (y - 24) + 'v-17', '#8a6a52', 2.5) + ofP('M' + (x - 43) + ' ' + (y - 38) + 'l5-12h8l5 12z', '#ffd45c') + ofPill(x, y + 5, r.name, '#fff', OFI, 13);
++      if (!away) s += ofBubble(x, y - 101, r.say || (r.id === 'bot' ? '자동 작업 중' : '조용해요'), false);
++      s += '</g>';
++    });
++        s += ofTag(14, '사장실', '#a8673f') + ofTag(L0 + 8, '보고 대기실', '#e8645a') + ofTag(O0 + 8, '사무실', '#5d7fb0');
++    OFC.rep = rep.map((r, i) => {
++      const n = Math.min(4, rep.length - Math.floor(i / 4) * 4), x = 205 + ((i % 4) - (n - 1) / 2) * 76, y = L0 + 126 + Math.floor(i / 4) * 92;
++      return { id: r.id, x, y, say: r.say };
++    });
++    rep.forEach((r, i) => {
++      const p = OFC.rep[i];
++      s += '<g data-of="' + r.id + '" data-ofw="' + i + '" class="of-hit" role="button" tabindex="0" aria-label="' + esc(r.name + ' 보고 ' + r.n) + '" transform="translate(' + p.x + ' ' + p.y + ')">' + ofcMan(r.id, 'hold') + ofPill(0, 2, r.name, '#e5484d', '#fff', 13) +
++        '<g class="of-bang">' + ofC(22, -62, 9, '#e5484d', 'stroke="#fff" stroke-width="2"') + ofT(22, -57.5, '!', 13, '#fff') + '</g></g>';
++    });
++    s += '<g id="ofSay" style="display:none"></g>';
++    return { h: H, s };
++  }
++  // 대기실 직원이 한 명씩 사장실로 걸어가 말풍선으로 보고하고 돌아옴
++  const OFC_CYC = 6.4;
++  function ofcTick(now) {
++    OFC.raf = 0;
++    const box = $('#ofcStage');
++    if (!box || currentView !== 'dash' || OFC.mode !== 'ofc' || !box.getClientRects().length) return; // 다른 화면에 가면 멈춤
++    if (!document.hidden && now - (OFC.t || 0) > 33) {
++      OFC.t = now;
++      const t = now / 1000, i = Math.floor(t / OFC_CYC) % OFC.rep.length, u = t % OFC_CYC, p = OFC.rep[i], g = box.querySelector('[data-ofw="' + i + '"]'), say = box.querySelector('#ofSay');
++      if (OFC.walker !== i) { const old = box.querySelector('[data-ofw="' + OFC.walker + '"]'); if (old) { const q = OFC.rep[OFC.walker]; old.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ')'); old.classList.remove('of-walk'); } OFC.walker = i; }
++      if (p && g && say) {
++        const k = u < 0.8 ? 0 : u < 2.2 ? (u - 0.8) / 1.4 : u < 4.6 ? 1 : u < 6 ? 1 - (u - 4.6) / 1.4 : 0;
++        const x = p.x + (OFC_BOSS[0] - p.x) * k, y = p.y + (OFC_BOSS[1] - p.y) * k, moving = (u >= 0.8 && u < 2.2) || (u >= 4.6 && u < 6);
++        g.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')'); g.classList.toggle('of-walk', moving);
++        const talk = u >= 2.2 && u < 4.6;
++        if (talk && say.style.display) say.innerHTML = ofR(22, 46, 140, 46, 16, '#fff') + ofP('M92 91l16 17 4-17', '#fff') + ofR(91, 87, 22, 5, 0, '#fff', '') + ofT(92, 66, '사장님!', 14) + ofT(92, 83, p.say + ' 있습니다', 13);
++        say.style.display = talk ? '' : 'none';
++      }
++    }
++    OFC.raf = requestAnimationFrame(ofcTick);
++  }
++  const ofRows = (L) => L.map((x) => '<li' + (x.go ? ' data-ofgo="' + esc(x.go) + '"' : '') + '><i class="' + (x.lv === 'r' ? '' : 'b') + '">' + x.n + '</i><span>' + esc(x.label) + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</span>' + (x.go ? '<u>보기 ›</u>' : '') + '</li>').join('');
++  function ofcBody(id, S) {
++    if (id === 'boss') { const L = [].concat.apply([], S.map((r) => r.items)).sort((a, b) => (a.lv === b.lv ? 0 : a.lv === 'r' ? -1 : 1)); return { t: '러너 사장', h: L.length ? '<ul class="hm-todo">' + ofRows(L) + '</ul>' : '<div class="hm-ok">확인할 것이 없습니다</div>' }; }
++    const r = S.find((x) => x.id === id); if (!r) return null;
++    return { t: r.name, h: (r.items.length ? '<ul class="hm-todo">' + ofRows(r.items) + '</ul>' : '<div class="hm-ok">' + (id === 'bot' ? '자동 작업 정상' : '확인할 것이 없습니다') + '</div>') + '<button type="button" class="btn sm ghost ofc-open" data-ofgo="' + r.go + '">메뉴 열기</button>' };
++  }
++  function ofcShow(id) { const b = ofcBody(id, ofcState()); if (!b) return; OFC.cur = id; $('#ofcT').textContent = b.t; $('#ofcB').innerHTML = b.h; $('#ofcModal').classList.remove('hidden'); }
++  function ofcPaint() {
++    const on = OFC.mode === 'ofc';
++    $('#view-dash').classList.toggle('ofc-on', on);
++    $$('#ofcSeg button').forEach((b) => b.classList.toggle('on', b.dataset.ofm === OFC.mode));
++    if (!on || currentView !== 'dash') return;
++    const S = ofcState(), sig = JSON.stringify([!!DHD.a, S.map((r) => [r.id, r.red, r.n, r.say, r.items.length])]);
++    if (sig !== OFC.sig || !$('#ofcStage').firstChild) {
++      OFC.sig = sig; OFC.walker = -1;
++      const v = ofcSvg(S);
++      $('#ofcStage').innerHTML = '<svg viewBox="0 0 390 ' + v.h + '" xmlns="http://www.w3.org/2000/svg">' + v.s + '</svg>';
++    }
++    const side = ofcBody('boss', S); $('#ofcSide').innerHTML = '<div class="db-card"><div class="db-top"><b>확인할 것</b></div>' + side.h + '</div>';
++    if (!OFC.raf && OFC.rep.length && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) OFC.raf = requestAnimationFrame(ofcTick);
++  }
++  $('#ofcSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-ofm]'); if (!b) return; OFC.mode = b.dataset.ofm; try { localStorage.setItem('runner.dashMode', OFC.mode); } catch (x) { /* 무시 */ } dhPaint(); });
++  $('#ofcStage').addEventListener('click', (e) => { const g = e.target.closest('[data-of]'); if (g) ofcShow(g.getAttribute('data-of')); });
++  $('#ofcStage').addEventListener('keydown', (e) => { const g = e.target.closest('[data-of]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ofcShow(g.getAttribute('data-of')); } });
++  document.addEventListener('click', (e) => { const g = e.target.closest('#ofcModal [data-ofgo], #ofcSide [data-ofgo]'); if (!g) return; $('#ofcModal').classList.add('hidden'); navGo(g.dataset.ofgo); });
++  $('#ofcX').addEventListener('click', () => $('#ofcModal').classList.add('hidden'));
++  $('#ofcModal').addEventListener('click', (e) => { if (e.target.id === 'ofcModal') $('#ofcModal').classList.add('hidden'); });
++
+   // ───── (S615) 팀즈 리포트 · (S618) 어드민 리포트: 구글 드라이브 폴더의 오늘 날짜 엑셀을 그대로 표로 (시트 고르기 · 처음 12줄 + 더 보기 · 접기) ─────
+   //  같은 모양의 칸 두 개 — teams: 「팀즈 리포트 / 날짜 폴더」 · admin: 「퀵플렉스 리포트」 폴더 바로 안 (하루 여러 파일이면 고르기)
+   const rpLs = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
