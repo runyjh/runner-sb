@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-642c97e7","vat":1798030783809,"upd":"S919 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1f20f4d0","vat":1798049271285,"upd":"S926 수파베이스"};</script>
 <script src="boot.js?v=7d7d1686"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6137,7 +6137,7 @@
       if (v !== (cur.workStatus || '')) d.workStatus = v; else delete d.workStatus;
       const lv = $('#wsLeave'); if (lv) lv.style.display = v === '퇴사' ? '' : 'none';
       const lp = $('#wsPlan'); if (lp) lp.style.display = v === '퇴사' ? 'none' : ''; // (S814)
-      if (v === '퇴사') { const inp = $('[data-k="leaveDate"]', $('#dBody')); if (inp && !inp.value) { inp.value = ymdLocal(new Date()); inp.dispatchEvent(new Event('input', { bubbles: true })); return setDirty(Object.assign({}, dirty, d)); } }
+      if (v === '퇴사') { const inp = $('[data-k="leaveDate"]', $('#dBody')); if (inp && (!inp.value || ((cur.workStatus || '') !== '퇴사' && inp.value === String(cur.leaveDate || ''))) /* (S922) 번복했던 기사의 옛 퇴사일이 남아 있으면 빈 칸처럼 오늘로 */) { inp.value = ymdLocal(new Date()); inp.dispatchEvent(new Event('input', { bubbles: true })); return setDirty(Object.assign({}, dirty, d)); } }
       setDirty(wsLeaveBack(d, v));
       return;
     }
@@ -6318,11 +6318,13 @@
     const pw = $('#pwNew').value.trim();
     if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return toast('영문과 숫자를 포함해 8자 이상으로 입력해 주세요.');
     const b = $('#pwOk'); b.disabled = true;
-    api('adm_setTempPassword', cur.id, pw).then((r) => {
+    const pwId = cur.id; /* (S923) 답이 올 때 다른 기사를 열었으면 그 창을 덮지 않고 · 고치던 칸은 그대로 */
+    api('adm_setTempPassword', pwId, pw).then((r) => {
       if (!r.ok) return toast(r.msg);
       $('#pwModal').classList.add('hidden');
       toast('임시 비밀번호를 지정했습니다. 기사님께 알려 주세요.');
-      renderDetail(r.driver); patchList(r.driver);
+      if (cur && cur.id === pwId) { if (Object.keys(dirty).length) dKeep(r.driver, dirty, {}); else renderDetail(r.driver); }
+      patchList(r.driver);
     }).catch(() => {}).finally(() => { b.disabled = false; });
   });
 
@@ -25465,7 +25467,7 @@
       box.innerHTML = mime === 'application/pdf' ? '<iframe src="' + DQ.url + '"></iframe>' : '<img alt="" src="' + DQ.url + '">';
       $('#dqVT').textContent = x.name + ' · ' + (x.icon ? x.icon + ' ' : '') + x.type + (r.label ? ' · ' + r.label : '') + (r.n > 1 ? ' (' + (r.i + 1) + '/' + r.n + '장)' : '');
       $('#dqVPrev').classList.toggle('hidden', r.n < 2); $('#dqVNext').classList.toggle('hidden', r.n < 2);
-    }).catch(() => { box.innerHTML = '<div style="color:#fff">불러오지 못했습니다.</div>'; });
+    }).catch(() => { if (!DQ.cur || DQ.cur.id + '|' + DQ.idx !== want) return; /* (S924) 넘긴 뒤 늦게 온 앞 장의 실패가 지금 장을 덮지 않게 */ box.innerHTML = '<div style="color:#fff">불러오지 못했습니다.</div>'; });
   }
   function dqViewSide() {
     const x = DQ.cur, k = dqStKey(x), row = (a, b) => '<div class="dq-r"><span>' + a + '</span><b>' + b + '</b></div>';

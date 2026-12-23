@@ -1,0 +1,47 @@
+// (S920) 퇴사일이 지난 직함자(관리자 · 운영자 · 대표)는 기사앱 공지 관리 · 업무스케줄도 못 씀 (S191 「정산서만」 · 재직 직함자는 그대로)
+//  사용: node sbtest/ts920.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+const clock = (t) => KDate.__setClock(() => Date.parse(t + '+09:00'));
+clock('2026-12-10T10:00:00');
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+let _ph = 1000;
+const mk = (name, lid, extra) => { const r = call('adm_createDriver', [tok, Object.assign({ name, loginId: lid, driverType: '고정', phone: '010-4000-' + (++_ph) }, extra || {}), 'temp1234']); const l = call('api_login', [lid, 'temp1234', true]); return { id: r.driver.id, tok: call('api_changePassword', [l.token, 'temp1234', 'newpass99']).token }; };
+const R = []; const rep = (good, id, m) => { R.push(good); console.log((good ? '정상 ' : '문제 ') + id + ' ' + m); };
+const done = () => { const bad = R.filter((x) => !x).length; console.log(bad ? '문제 ' + bad + '건' : '모두 정상 (' + R.length + ')'); process.exit(bad ? 1 : 0); };
+const GONE = mk('직원간', 'staffg01', { title: '관리자' }), STAY = mk('직원남', 'staffn01', { title: '관리자' });
+call('adm_updateDriver', [tok, GONE.id, { workStatus: '퇴사', leaveDate: '2026-12-15' }]);
+// 마지막 근무일 전: 아직 쓸 수 있음
+let r = call('api_memoSave', [GONE.tok, { date: '2026-12-12', content: '근무 중 메모' }]);
+rep(r.ok === true, '1', '퇴사로 정했어도 마지막 근무일까지는 업무스케줄을 씀');
+clock('2026-12-20T10:00:00');
+rep(J("appLeftNow_('" + GONE.id + "')") === true && J("appLeftNow_('" + STAY.id + "')") === false, '2', '시험 차림: 한 명은 퇴사일 지남 · 한 명은 재직');
+const LEFT = /퇴사 처리되어/;
+r = call('api_ntAdmSave', [GONE.tok, { title: '공지 제목', body: '내용', target: 'all' }]);
+rep(r.ok === false && LEFT.test(r.msg || ''), '3a', '퇴사일 지난 직함자: 공지 올리기 막힘 (' + (r.msg || JSON.stringify(r).slice(0, 60)) + ')');
+r = call('api_ntAdmList', [GONE.tok]);
+rep(r.ok === false && LEFT.test(r.msg || ''), '3b', '공지 관리 목록 막힘');
+r = call('api_memoSave', [GONE.tok, { date: '2026-12-21', content: '퇴사 뒤 메모' }]);
+rep(r.ok === false && LEFT.test(r.msg || ''), '3c', '업무스케줄 쓰기 막힘');
+r = call('api_memoMonth', [GONE.tok, '2026-12']);
+rep(r.ok === false && LEFT.test(r.msg || ''), '3d', '업무스케줄 보기 막힘');
+r = call('api_ntAdmSave', [STAY.tok, { title: '재직 공지', body: '내용', target: 'all' }]);
+rep(r.ok === true, '4a', '재직 직함자: 공지 올리기 그대로');
+r = call('api_memoSave', [STAY.tok, { date: '2026-12-21', content: '재직 메모' }]);
+rep(r.ok === true, '4b', '재직 직함자: 업무스케줄 쓰기 그대로');
+r = call('api_memoMonth', [STAY.tok, '2026-12']);
+rep(r.ok === true && JSON.stringify(r).indexOf('퇴사 뒤 메모') < 0 && JSON.stringify(r).indexOf('재직 메모') >= 0, '4c', '달 목록에 퇴사 뒤 메모는 없고 재직 메모는 있음');
+done();

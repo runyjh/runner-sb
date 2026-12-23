@@ -6428,6 +6428,7 @@ function memoStaff_(token) {
   if (!s || !info || info.status !== ST.ACTIVE || !sessionAfterPw_(s.c, info.pwChangedAt)) return { err: { ok: false, code: 'EXPIRED', msg: '로그인이 만료되었습니다. 다시 로그인해 주세요.' } };
   if (info.mustChange && !_pv) return { err: { ok: false, code: 'MUST_CHANGE', msg: '비밀번호를 먼저 바꿔 주세요.' } };
   if (!info.title) fail_('관리자·운영자·대표만 쓸 수 있는 기능입니다.');
+  if (appLeftNow_(s.d)) fail_(APP_MENU_LEFT_MSG); /* (S920) 퇴사일 지난 직함자: 공지 관리 · 업무스케줄도 막음 (S191 「정산서만」 · S853 과 같은 규칙) */
   return { me: info };
 }
 function api_memoMonth(token, ym) {
@@ -13773,7 +13774,7 @@ function api_docUp(token, id, files, consent) {
     let o, admNm = null;
     try {
       o = docById_(id);
-      if (!o || String(o.driverId) !== String(u.id) || o.status === DOC_ST.CANCEL) fail_('요청을 찾을 수 없습니다. 화면을 새로 열어 주세요.');
+      if (!o || String(o.driverId) !== String(u.id) || o.status === DOC_ST.CANCEL || o.typeId === FBP_TYPE.id /* (S921) 프레시백 소명 줄은 미회수 사진 화면(api_fbpClaim)으로만 — 그쪽의 겹침 · 서베이 막음(S809-3)을 돌아가지 못하게 */) fail_('요청을 찾을 수 없습니다. 화면을 새로 열어 주세요.');
       if (o.status === DOC_ST.OK) fail_('사무실에서 이미 확인한 서류입니다.');
       if (o.sens === 'Y' && consent !== true) fail_(o.type + ' 제출에 동의해 주세요.');
       const bapp = o.bibId ? docBibLive_(o) : null; // (S698) 배번호 칸: 신청서가 최종서류 단계일 때만 · 한 장만
