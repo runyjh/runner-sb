@@ -12591,7 +12591,7 @@ function adm_rcCancel(token, id) {
         if (!other) {
           const now = nowText_(), offs = readAll_(SH.RCHG).filter(function (x) { return x.id !== c.id && x.kind === RCK.MOVE && x.status === RCS.OFF && x.toCampId === c.toCampId && str_(x.toRoute) === str_(c.toRoute); }).map(function (x) { return str_(x.fromCamp) + ' ' + str_(x.fromRoute) + '에서 이관 (' + normDate_(x.date) + ')'; }); // (S989-11) 같은 번호로 모으는 이관 둘(723A · 724B → 822)을 차례로 취소하면 먼저 취소한 쪽이 만든 노선도 정지
           readAll_(SH.ROUTES).forEach(function (r) {
-            if (r.campId !== c.toCampId || splitCode_(r.code).g1 !== str_(c.toRoute) || str_(r.status) === RST.OFF || !(str_(r.memo).indexOf(mark) >= 0 || str_(r.memo).indexOf('이관 취소로 정지') < 0 && offs.some(function (t) { return str_(r.memo).indexOf(t) >= 0; }))) return;
+            if (r.campId !== c.toCampId || splitCode_(r.code).g1 !== str_(c.toRoute) || str_(r.status) === RST.OFF || !(str_(r.memo).indexOf(mark) >= 0 || offs.some(function (t) { return str_(r.memo).split('이관 취소로 정지').pop().indexOf(t) >= 0; }))) return;
             writeFields_(SH.ROUTES, r._row, { status: RST.OFF, memo: str_(r.memo) + ' / 이관 취소로 정지 (' + now.slice(0, 10) + ')', updatedAt: now });
             stopped++;
           });
@@ -12641,7 +12641,7 @@ function adm_rcMove(token, f, dry) {
     if (!olds.length) fail_(fromCamp.name + '에 ' + fromNum + ' 노선이 없습니다.');
     // (S989-11) 같은 번호를 더 뒤 날짜에 옮기는 이관이 이미 있으면 먼저 취소하게 (예전: 12/30 201→822 를 넣어 둔 뒤 12/26 201→500 을 넣으면 기사가 12/30 에 822 로 또 바뀜) · 그 사이 다른 이관이 이 번호를 새로 만들면 괜찮음
     { const R = rcRows_().filter(function (x) { return x.kind === RCK.MOVE && x.date >= date; });
-      const nx = R.filter(function (x) { return x.status === RCS.WAIT && x.fromCampId === fromCamp.id && str_(x.fromRoute) === fromNum && !R.some(function (y) { return y.toCampId === fromCamp.id && str_(y.toRoute) === fromNum && y.date <= x.date; }); })[0];
+      const nx = R.filter(function (x) { return x.status === RCS.WAIT && x.fromCampId === fromCamp.id && str_(x.fromRoute) === fromNum && !R.some(function (y) { return y.toCampId === fromCamp.id && str_(y.toRoute) === fromNum && (y.date < x.date || (y.date === x.date && y._row < x._row)); }); })[0];
       if (nx) fail_(nx.date.slice(5).replace('-', '/') + ' 에 ' + nx.fromRoute + ' → ' + (nx.toCampId === nx.fromCampId ? '' : nx.toCamp + ' ') + nx.toRoute + ' 이관이 이미 등록되어 있습니다. 그 예약을 먼저 취소해 주세요.'); }
     const letters = [];
     // (S940) 지금 쓰는 줄의 글자만 옮김 (예전: 정지한 410CD 의 C · D 까지 새 캠프에 「사용」으로 생겨 담당 없음 미입차로 잡힘) · 쓰는 줄이 하나도 없으면 예전처럼 모두
@@ -20828,7 +20828,8 @@ function pmWorkDays_(me) {
   // (S190) 기본노선 전부 (예전: 첫 노선만 → 김나봄 '204D,205AB' 인데 출근일에 204D 한 코드만 보였음)
   const baseOf = function (r) { return String(r || '').replace(/\(.*?\)|\[.*?\]/g, ' ').toUpperCase().split(/[\s,]+/).filter(function (x) { return /^\d+[A-Z]*$/.test(x); }).join(','); };
   // (S989-14) 회전 일부만 맡은 노선 「201A(D1)」: 회전까지 적은 글자 (없으면 '')
-  const rotOf = function (s) { const x = normCode_(str_(s).replace(/\[.*?\]/g, ' ')); return /\(/.test(x) ? pmRotOf_({ route: x }) : ''; };
+  const rotOf = function (s) { s = str_(s).replace(/\[.*?\]/g, ' ').trim(); const all = s.match(/^([^()]+)\s+(\([^()]*\))$/); // (S989-15) 「201A, 202B (D1)」 = 두 노선 모두 D1
+    const x = normCode_(all ? all[1].trim().split(/[\s,]+/).map(function (r) { return r + all[2]; }).join(',') : s); return /\(/.test(x) ? pmRotOf_({ route: x }) : ''; };
   dates.forEach(function (d) {
     const hv = rcHome_(me, d, rcMe), base = baseOf(hv.baseRoute), home = camps.some(function (c) { return c.id === hv.campId; }) ? hv.campId : '';
     const c = h ? h.dates[d] : undefined, v = c === undefined ? '' : str_(row[c - c0]), t = v.replace(/\s+/g, '');
@@ -21009,7 +21010,7 @@ function api_pmSave(token, job) {
     if (campEnded_(camp, f.date)) fail_(camp.name + ' 운영 종료일(' + campEndOf_(camp) + ') 뒤 날짜입니다. 다른 캠프를 골라 주세요.'); // (S775) 그 배차일 기준 (수정도 같음)
     f.campId = camp.id; f.camp = camp.name;
     if (!f.area) f.area = camp.name;
-    f.route = normCode_(t(job.route, 20, '노선'));
+    f.route = normCode_(t(job.route, 60, '노선'));
     if (!f.route) fail_('노선을 골라 주세요. (러너 정산서로 정산할 때 노선으로 물량을 찾습니다)'); // (S139) 예전: 라우트 없이 올라가 확정돼도 정산에서 말없이 빠짐
     { const om = job.id ? '' : rcOldNumMsg_(f.campId, f.route, f.date); if (om) fail_(om); } // (S975)
     if (!job.id && !ext && f.date) { const wq = pmWorkDays_(driverById_(u.id) || {})[f.date], rv = pmRecvUnits_(u.id, f.date, pmData_().jobs, wq && wq.campId === f.campId ? f.campId : ''); const hit = pmUnits_(f.route).filter(function (x) { return rv[x]; }); if (hit.length) fail_(josa_(hit.join(','), '은', '는') + ' 그날 품앗이로 받은 코드라 다시 맡길 수 없습니다. 못 하게 되면 그 품앗이의 [확정 취소]를 눌러 주세요.'); } // (S171)
@@ -23610,7 +23611,7 @@ function adm_pmCreate(token, job) {
     if (!camp) fail_('캠프를 골라 주세요.');
     if (campEnded_(camp, f.date)) fail_(camp.name + ' 운영 종료일(' + campEndOf_(camp) + ') 뒤 날짜입니다. 다른 캠프를 골라 주세요.'); // (S775) 그 배차일 기준 (수정도 같음)
     f.campId = camp.id; f.camp = camp.name;
-    f.route = normCode_(t(job.route, 20, '라우트'));
+    f.route = normCode_(t(job.route, 60, '라우트'));
     if (!f.route) fail_('라우트를 골라 주세요. (정산에서 라우트로 물량을 찾습니다)'); // (S139)
     { const om = rcOldNumMsg_(f.campId, f.route, f.date); if (om) fail_(om); } // (S975)
     f.time = t(job.time, 20, '입차시간');
@@ -30239,7 +30240,7 @@ function stlRouteLabel_(rt) {
 /** 품앗이/용차 지정 라우트 칸 → 라우트 목록. 119A · 119AB(→119A,119B) · 119A,119B · 530A/530B · 빈칸(그날 전체) */
 function stlYongRoutes_(v) {
   const out = [];
-  str_(v).toUpperCase().split(/[\s,·/|]+/).forEach(function (t) {
+  str_(v).replace(/\([^)]*\)/g, ' ').toUpperCase().split(/[\s,·/|]+/).forEach(function (t) { // (S989-15) 회전까지 적은 노선 「201A(D1)」도 201A 배송으로 (예전: 배송 줄을 못 찾아 정산에서 빠짐)
     if (!t) return;
     const m = t.match(/^(\d+)-?([A-Z]{2,})$/);
     if (m) m[2].split('').forEach(function (ch) { if (out.indexOf(m[1] + ch) < 0) out.push(m[1] + ch); });
@@ -31076,8 +31077,7 @@ function stlAcctOfGroup_(d, D, V) {
 }
 function stlFund_(month) {
   const res = stlResult_(month, false), sum = res.summary, t = sum.total || {}, c = sum.company || {};
-  const early = stlEarlyIds_(sum), earlyNet = Object.keys(early).reduce(function (a, k) { return a + (early[k].net || 0); }, 0);
-  const yong = stlYongIds_(sum, month, early), yongNet = Object.keys(yong).reduce(function (a, k) { return a + (yong[k].net || 0); }, 0); // (S718)
+  const early = stlEarlyIds_(sum), yong = stlYongIds_(sum, month, early);
   const pnl = stlPnl_(month, sum), banks = stlBanks_(), alloc = stlAllocRows_();
   const D = stlDrivers_(), V = stlVendors_(); // (S718) 받는 계좌
   const roleBank = function (role) { const b = banks.filter(function (x) { return x.role === role; })[0]; return b ? b.name : ''; };
@@ -31088,9 +31088,10 @@ function stlFund_(month) {
   const depPlan = c.invTotal != null ? c.invTotal : stlInvoiceOf_(c.supplyCp, c.lossCp, stlCfg_()).total; // 쿠팡 세금계산서 합계 = 입금액 (공급가 − 분실, 세액 끝자리 버림)
   const deposit = { plan: depPlan, amt: stlNum_(dep.amt) || 0, done: stlYes_(dep.done), date: dep.date || '', memo: dep.memo || '', due: (sum.dates || {}).coupang || '', bank: source };
   // (S989-12) 실입금이 마이너스라 못 뗀 가불은 상환 줄에서 빼고 그만큼 기사정산금으로 (합계는 같음 · 예전: 다른 기사에게 보낼 돈이 그만큼 모자라게 나옴)
-  const skipA = function (x) { return !!early[x.id] || !!yong[x.id]; }, ceoA = {}; (sum.drivers || []).forEach(function (d) { if (d.ceo) ceoA[d.id] = 1; });
-  const advRaw = sum.advAuto || [], advGot = advRaw.filter(skipA).concat(stlAdvGot_(advRaw.filter(function (x) { return !skipA(x); }), sum.drivers || []));
-  const amtSum = function (L) { return L.reduce(function (s, x) { return s + (ceoA[x.id] ? 0 : x.amt || 0); }, 0); }, advShift = amtSum(advRaw) - amtSum(advGot);
+  const ceoA = {}; (sum.drivers || []).forEach(function (d) { if (d.ceo) ceoA[d.id] = 1; });
+  const advRaw = sum.advAuto || [], advGot = stlAdvGot_(advRaw, sum.drivers || []); // (S989-15) 선지급 · 용차업체도 실제로 뗀 만큼만
+  const amtSum = function (L, M) { return L.reduce(function (s, x) { return s + (ceoA[x.id] || (M && !M[x.id]) ? 0 : x.amt || 0); }, 0); }, shiftOf = function (M) { return amtSum(advRaw, M) - amtSum(advGot, M); }, advShift = shiftOf();
+  const netOf = function (M) { return Object.keys(M).reduce(function (a, k) { return a + (M[k].net || 0); }, 0) + shiftOf(M); }, earlyNet = netOf(early), yongNet = netOf(yong); // (S718)
   const auto = {
     early: earlyNet, driver: (t.net || 0) - earlyNet - yongNet + advShift, vat: Math.max(0, pnl.vatDue), ins: pnl.ins.total, staff: pnl.staff,
     fixed: pnl.fixed + pnl.fixedVat, var: pnl.varCost + pnl.varVat, tax: 0, owner: 0
