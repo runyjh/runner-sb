@@ -14857,7 +14857,9 @@ function eodAutoPlan_(drv, x, ov) { // ov = (S991) 같은 날 앞서 자동 등�
   const flat = function (v) { return str_(v).replace(/\s+/g, ''); }, short = camp ? flat(String(camp.name).replace(/\s*캠프\s*$/, '')) : '';
   //   다른 글자(메모 · 모르는 캠프 이름)가 섞인 칸은 예전처럼 「확인 필요」: 읽은 노선 · 회전을 다시 적었을 때 원래 글자와 같아야 함
   const force = !!own && !!camp && campRotOn_(camp, x.date).join(',') === ctx.rots.join(',') && (!own.camp || own.camp === short || own.camp.replace(/^[A-Za-z]+_/, '') === short)
+    && !/[0-9A-Za-z]\s+[0-9A-Za-z]/.test(own.camp ? src.slice(src.indexOf(own.camp) + own.camp.length) : src) // (S992) 「724A CD」처럼 띄어 적은 글자는 메모일 수 있음 → 확인 필요
     && flat(issCompose_(own.units, ctx.rots, own.camp)) === flat(src).split('(' + ctx.rots.join(',') + ')').join('');
+  if (cut.length > 60) fail_('뺀 물량 글자가 너무 김'); // (S992) 이슈 저장이 60자에서 자름 → 회전 「(D1)」이 잘리면 노선 전체를 뺀 것이 됨
   return { cut: cut, pmJob: '', ov: ov || null, force: force };
 }
 const EOD_AUTO_WHY = '마감보고 물량조율 (기사 보고 · 자동 등록)';
