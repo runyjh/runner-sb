@@ -1661,7 +1661,14 @@ function bkClassify_(r, ctx) {
   if (/종합소득세|소득세|지방세|국세|세무서/.test(m0) && !isIn && !/세무사|세무회계/.test(m0)) return out('세금 납부');
   if (/추정치|^운영비$|^운영비\d*$|기사정산금이체|유보금|인건비/.test(m0)) return out('내부 이체', '', m0, '자동', '올인원 통장 사이 이체');
   // 2) 규칙(사용자가 전에 고른 것)
-  if (rule) return out(rule.cat, '', rule.refName, '자동');
+  /* (S981) 기사에게 보낸 돈을 한 번 「가불 지급」 · 「사업 무관」 등으로 고르면 그 이름의 규칙이 먼저라, 다음 달 정산금까지 그 분류로 들어가 입금확인이 안 되던 것 → 금액이 그 기사의 정산 실입금(1,000원 이내) · 급여 실지급과 같으면 규칙보다 먼저 */
+  const drvHit = function () {
+    let hit = null;
+    if (!isIn) (ctx.names[bkName_(m0)] || []).forEach(function (id) { (ctx.nets[id] || []).forEach(function (x) { if (Math.abs(x.net - amt) <= 1000 && (!hit || Math.abs(x.net - amt) < Math.abs(hit.net - amt))) hit = x; }); });
+    return hit && out('기사 정산', hit.month + '|' + hit.id, hit.name + ' ' + bkYm_(hit.month) + ' 정산', '자동', hit.net !== amt ? '실입금 ' + won_(hit.net) + '원 (차이 ' + won_(amt - hit.net) + ')' : '');
+  };
+  const payName = isIn ? '' : Object.keys(ctx.payNets || {}).filter(function (n) { return n && m0.indexOf(n) >= 0 && ctx.payNets[n].some(function (v) { return Math.abs(v - amt) <= 10; }); })[0];
+  if (rule) return (payName && out('직원 급여', '', payName, '자동')) || drvHit() || out(rule.cat, '', rule.refName, '자동');
   // 3) 직원 급여
   const stName = Object.keys(ctx.staff).filter(function (n) { return n && m0.indexOf(n) >= 0; })[0];
   if (stName && !isIn && ((ctx.payNets && ctx.payNets[stName]) || []).some(function (n) { return Math.abs(n - amt) <= 10; })) return out('직원 급여', '', stName, '자동'); // (S643) 직원 급여 메뉴의 실지급과 같음
@@ -1670,9 +1677,8 @@ function bkClassify_(r, ctx) {
   if (!isIn) {
     const nm = bkName_(m0);
     const ids = ctx.names[nm] || [];
-    let hit = null;
-    ids.forEach(function (id) { (ctx.nets[id] || []).forEach(function (x) { if (Math.abs(x.net - amt) <= 1000 && (!hit || Math.abs(x.net - amt) < Math.abs(hit.net - amt))) hit = x; }); });
-    if (hit) return out('기사 정산', hit.month + '|' + hit.id, hit.name + ' ' + bkYm_(hit.month) + ' 정산', '자동', hit.net !== amt ? '실입금 ' + won_(hit.net) + '원 (차이 ' + won_(amt - hit.net) + ')' : '');
+    const hit = drvHit();
+    if (hit) return hit;
     if (ids.length) {
       // 금액이 안 맞는 기사 송금 (분할 이체·추가 지급 등)
       const cand = (ctx.nets[ids[0]] || []).slice(-2).map(function (x) { return bkYm_(x.month) + ' ' + won_(x.net); }).join(' · ');

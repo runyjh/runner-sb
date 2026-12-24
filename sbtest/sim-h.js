@@ -1,5 +1,7 @@
 const fs=require('fs'),T=__dirname+'/';const { makeFakeDb } = require(T+'fake-db.js');process.chdir(T);
 module.exports=async function(){const fdb=makeFakeDb({lag:+process.env.LAG||0}),D=fdb.DB;const L0=console.log;console.log=()=>{};{const {seed}=require(T+'seed-big.js');fdb.seed(seed.S)}console.log=L0;
+// KNAME=1: 기사 이름을 숫자 없는 한글 이름으로 (통장 이름 맞추기 시험)
+if(process.env.KNAME){const k=n=>'김이박최정강조윤장임'[n%10]+'가나다라마바사아자차'[n/10%10|0]+'원준호영수민현우진석'[n/100|0];for(const r of D.rows.values())r.cells=r.cells.map(c=>typeof c==='string'?c.replace(/^기사(\d+)$/,(m,n)=>k(+n)):c)}
 // EVICT=0.1: 임시 저장(캐시)을 읽을 때 10% 는 비워진 것으로 (비워져도 결과가 같아야 함)
 let eng=fs.readFileSync((process.env.ENG||'/tmp/o940')+'/engine.js','utf8');if(process.env.EVICT)eng=eng.replace('function cache_()',()=>`function cache_() { const c = cache0_(); return { get: function (k) { if (Math.random() < ${+process.env.EVICT}) { c.remove(k); return null; } return c.get(k); }, getAll: function (k) { return c.getAll(k); }, put: function (k, v, t) { return c.put(k, v, t); }, putAll: function (m, t) { return c.putAll(m, t); }, remove: function (k) { return c.remove(k); }, removeAll: function (k) { return c.removeAll(k); } }; }
 function cache0_()`);
@@ -8,6 +10,8 @@ if(process.env.NOCACHE)eng=eng.replace('function cache_()',()=>`function cache_(
 function cache0_()`);
 const m=new Function(eng+'\n;return { sbMakeServer, sbMakeKDate, __ENGINE, __GAS_NAMES };')();
 const KD=m.sbMakeKDate();
+// 서버는 호출마다 시계를 진짜 시각으로 되돌린다 → 시험이 정한 시각(H.KD.__setClock)이 있으면 그 시각으로 돌게
+const set0=KD.__setClock;let my=null;KD.__setClock=f=>{if(f&&String(f).includes('RND.t0')){set0(()=>my?my():f())}else if(f===null&&my)set0(my);else{my=f;set0(f)}};
 const PW=process.env.PW,W=new Set(),PWL=[]; // PW=1: 「안 됩니다」인데 이미 일부가 저장된 호출 찾기 (한 칸씩 망가뜨린 값도 보내 봄)
 const c=m.sbMakeServer({engine:m.__ENGINE,gasNames:m.__GAS_NAMES,db:{sync:fdb.sync,commit:PW?(o)=>{(o.rows||[]).forEach(r=>{const t=D.tabs.get(r.tab_uid)||(o.tabs||[]).find(t=>t.uid===r.tab_uid);W.add((t||{}).tab||'?')});(o.delRows||[]).forEach(i=>{const r=D.rows.get(i);W.add(((r&&D.tabs.get(r.tab_uid))||{}).tab+'-del')});(o.props||[]).forEach(p=>W.add('prop:'+p.k));return fdb.commit.apply(null,[o])}:fdb.commit,cachePut:fdb.cachePut,perf:async()=>{}},storage:fdb.storage,secrets:{},Date:KD});
 const un=(r)=>{const o=r.out===undefined?r:r.out;return typeof o==='string'?JSON.parse(o):o};
