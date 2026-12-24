@@ -1,0 +1,48 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 373733a..3e66238 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -9214,11 +9214,11 @@ function rcHome_(o, date, by) {
+ /** (S967) 그날 「출근」 = 어떤 노선인지, 이 일감(route)과 견줄 기본노선: 그날의 담당 노선. 일감이 이관 전 번호로 올라와 있으면(번호만 바뀐 같은 노선) 그 옛 번호의 기본노선 */
+ function rcBaseFor_(o, date, route) {
+   const b = rcHome_(o, date).baseRoute, bare = function (t) { return rpfBaseCodes_(str_(t).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')); }, u = bare(route);
+-  const has = function (t) { return bare(t).some(function (c) { return u.indexOf(c) >= 0; }); };
+-  if (has(b)) return b;
+-  let L = []; try { L = rcByDriver_()[o.id] || []; } catch (e) { return b; }
+-  const old = L.filter(function (c) { return c.parentId && c.date <= date && has(c.fromRoute); });
+-  return old.length ? str_(old[old.length - 1].fromRoute) : b;
++  const hit = function (t) { const c = bare(t); return u.filter(function (x) { return c.indexOf(x) >= 0; }).length; };
++  let best = b, n = hit(b);
++  if (n === u.length) return b;
++  try { (rcByDriver_()[o.id] || []).forEach(function (c) { if (c.parentId && c.date <= date && hit(c.fromRoute) > n) { n = hit(c.fromRoute); best = str_(c.fromRoute); } }); } catch (e) { return b; } // 가장 많이 맞는 것 (번호가 둘인 기사는 이관이 하나씩 적용돼 중간 노선도 이력에 있음)
++  return best;
+ }
+ /** 보는 기간 안에서 캠프·노선이 같은 구간들. 지금 정보와 하나도 다르지 않으면 null */
+ function rcSegs_(cur, list, dates) {
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 0d282e8..e748475 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -524,17 +524,17 @@ function api_pmAttach(token, id) {
+ /** 등록 화면용: 센터(캠프)·라우트 목록, 내 캠프·기본노선, 고를 값 */
+ /** (S967) 이 일감의 캠프 · 노선을 배차일의 번호로 { campId, units } — 이관(번호만 바뀜) 예약 전에 옛 번호로 올린 일감도 그날의 같은 노선으로 알아봄 (안 그러면 옛 번호로 맡긴 날을 새 번호로 또 맡길 수 있음) */
+ function pmJobAt_(j) {
+-  const dt = pmDate_(j.date); let campId = str_(j.campId), units = pmUnits_(j.route);
++  const dt = pmDate_(j.date), home = str_(j.campId), L = pmUnits_(j.route).map(function (u) { return { c: home, u: u }; });
+   try {
+     const mv = rcRows_().filter(function (c) { return c.kind === RCK.MOVE && c.date <= dt; }).sort(rcSort_);
+     mv.forEach(function (c) {
+       const n = str_(c.fromRoute);
+-      if (str_(c.createdAt) <= str_(j.createdAt) && mv.some(function (x) { return x !== c && x.toCampId === campId && str_(x.toRoute) === n; })) return; // 다른 노선이 이 번호를 이어받았으면(723→209 · 209→210) 예약 뒤에 올린 일감은 새 번호로 봄
+-      if (c.fromCampId !== campId || !units.length || !units.every(function (u) { return u.replace(/[A-Z]+$/, '') === n; })) return;
+-      campId = c.toCampId || campId; units = units.map(function (u) { return str_(c.toRoute) + u.slice(n.length); });
++      if (str_(c.createdAt) <= str_(j.createdAt) && mv.some(function (x) { return x !== c && x.toCampId === c.fromCampId && str_(x.toRoute) === n; })) return; // 다른 노선이 이 번호를 이어받았으면(723→209 · 209→210) 예약 뒤에 올린 일감은 새 번호로 봄
++      L.forEach(function (x) { if (x.at !== c.date && x.c === c.fromCampId && x.u.replace(/[A-Z]+$/, '') === n) { x.c = c.toCampId || x.c; x.u = str_(c.toRoute) + x.u.slice(n.length); x.at = c.date; } }); // 노선이 여러 번호(723D,116C)면 번호마다 · 같은 날 맞바꾼 번호는 한 번만
+     });
+   } catch (e) { /* 적힌 번호 그대로 */ }
+-  return { campId: campId, units: units };
++  const camp = L.length ? L[0].c : home;
++  return L.every(function (x) { return x.c === camp; }) ? { campId: camp, units: L.map(function (x) { return x.u; }) } : { campId: home, units: pmUnits_(j.route) };
+ }
+ /**
+  * 품앗이 일감 올리기 '내 캠프': 오늘부터 60일, 기사스케줄 내 칸으로 그날 출근하는 캠프와 라우트를 찾는다.

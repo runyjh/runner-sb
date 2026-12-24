@@ -17,6 +17,14 @@ rep(quick('P', d4) === '627A*,627B*', '3 옛 번호로 올린 날은 이미 맡�
 { const ap = call('api_pmApply', [T.X, (g0.ids || [])[0], '']); rep(ap.confirmed === true && cell(D.P, d4) === '휴무', '5 옛 번호 일감이 이관 적용 전에 확정돼도 맡긴 기사는 휴무', JSON.stringify([ap.msg, cell(D.P, d4)])); }
 { const g = call('api_pmGive', [T.P, { date: d2, codes: ['627A', '627B'], price: 1100, pick: '선착순' }]), ap = call('api_pmApply', [T.Y, (g.ids || [])[0], '']); rep(ap.confirmed === true && cell(D.P, d2) === '휴무', '6 새 번호 일감도 적용 전에 확정되면 휴무', JSON.stringify([g.msg, ap.msg, cell(D.P, d2)]));
   const c = call('api_pmCancel', [T.P, (g.ids || [])[0], '사정', '사정']); console.log('  (취소)', c.ok, c.msg || '', cell(D.P, d2)); }
+// 노선 번호가 둘인 기사(541D,542C → 641D · 642C): 예약 뒤 옛 번호로 올라간 일감
+{ ['541D', '542C'].forEach((c) => call('adm_routeSave', [tok, { campId: C1, code: c }]));
+  call('adm_createDriver', [tok, { name: '기사Q', loginId: 'qdrv01', driverType: '고정', phone: '010-4000-3099', schCampId: C1, baseRoute: '541D,542C' }]);
+  D.Q = call('adm_listDrivers', [tok]).rows.filter((d) => d.name === '기사Q')[0].id; T.Q = ev("createSession_('" + D.Q + "', true).token"); setc('Q', d4, '출근'); setc('Q', d2, '541D,542C');
+  const g = call('api_pmGive', [T.Q, { date: d4, codes: [], price: 1100, pick: '선착순' }]);
+  const a1 = call('adm_rcMove', [tok, { fromCampId: C1, fromNum: '541', toNum: '641', date: d2, toCampId: C1 }, false]), a2 = call('adm_rcMove', [tok, { fromCampId: C1, fromNum: '542', toNum: '642', date: d2, toCampId: C1 }, false]);
+  rep(quick('Q', d4) === '641D*,642C*', '10 번호가 둘인 일감도 이미 맡긴 날로', quick('Q', d4) + ' ' + JSON.stringify([g.msg, a1.msg, a2.msg]));
+  const ap = call('api_pmApply', [T.Z, (g.ids || [])[0], '']); rep(ap.confirmed === true && cell(D.Q, d4) === '휴무', '11 확정되면 휴무 (한 노선만 빠지지 않음)', JSON.stringify([ap.msg, cell(D.Q, d4)])); }
 // 마감보고: 이관일 표는 새 번호 · 이관 전날 표는 이관 뒤에 봐도 옛 번호
 const dE = J("eodWorkOf_(driverById_('" + D.P + "'), '" + DAYS[1] + "')"), wOf = (d) => { setc('W', d, '출근'); return J("(function () { var o = driverById_('" + D.P + "'); return [rcHome_(o, '" + d + "').baseRoute]; })()")[0]; };
 setc('P', DAYS[1], '출근');
