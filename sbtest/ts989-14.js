@@ -18,7 +18,7 @@ if (g.ok) call('adm_pmAction', [tok, g.ids[0], 'cancel', '']); ck('4 취소하�
 g = givez(e2); ck('5 회전을 안 적은 노선은 예전처럼', g.ok && jr(g.ids[0]) === '561A', g.msg);
 const js = { kind: '야간', date: e3, campId: C1, route: '561A', price: '1100', time: '', area: '', qty: '', okLow: true, okUrg: true }; setc('U', e3, '561A(D1,D2)');
 const s1 = call('api_pmSave', [T.U, js]); ck('6 일감 올리기 화면으로도 내 회전만', s1.ok && jr(s1.id || s1.ids[0]) === '561A(D1,D2)', { m: s1.msg, r: s1.ok && jr(s1.id) });
-if (s1.ok) { const x7 = call('api_pmSave', [T.U, Object.assign({}, js, { id: s1.id, route: '561A(D1)' })]); ck("7 고칠 때 회전 하나로 못 줄임", !x7.ok && /통째/.test(x7.msg), x7.msg || x7); }
+{ const x7 = call('api_pmSave', [T.U, Object.assign({}, js, { id: g.ids[0], date: e2, route: '561A(D1)' })]); ck('7 고칠 때 회전 하나로 못 줄임', !x7.ok && /통째/.test(x7.msg), x7.msg || x7); }
 // 8 같은 칸에 두 관리자가 다른 노선변경
 setc('V', e3, '휴무'); const old = '휴무', a1 = call('adm_schSave', [tok, [{ row: D.V, date: e3, value: '노선변경 551A', old }]]), a2 = call('adm_schSave', [tok, [{ row: D.V, date: e3, value: '노선변경 551B', old }]]);
 const rr = J("rcRows_().filter(function (c) { return c.driverId === '" + D.V + "' && c.date === '" + e3 + "'; }).map(function (c) { return c.toRoute; })");
