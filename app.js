@@ -12,11 +12,12 @@
   // (S942) 다시 보내도 되는 것 = 읽기만 하는 기능 (예전: 저장 답이 오다 끊기면 저장을 한 번 더 보내 두 번 저장될 수 있었음) · 모르는 이름은 다시 보내지 않음
   function canRetry(opt) { var fn = ''; try { fn = String(JSON.parse(opt.body).fn || ''); } catch (e) { fn = ''; } return /^(api|adm)_/.test(fn) && /(List|Lists|Month|Week|Range|View|Home|HomeStl|Live|Session|Mine|Schedule|mySettle|Slip|_notices|homeStl|_check|pmAlerts|pmJob|Recent|Map|listDrivers|getDriver|routeAll|uiText|_live|_home|_batch|myProfile|myInfo|myPerf|myPeak|myVol|myFb|myFake|stlTable|stlPnl|stlFund|stlBank|schUploadTable|schYear)$/.test(fn); }
   // (S947) 저장 단추를 빠르게 두 번 눌러 똑같은 저장이 1초 안에 또 오면 한 번만 보내고 같은 답을 씀 (예전: 두 줄로 저장될 수 있었음) · 읽기는 그대로
+  //  같은 기능의 바로 앞 저장과 똑같을 때만 합침 (켬 → 끔 → 켬을 빨리 누르면 세 번째도 보냄)
   var SAME = {};
   function once(body, go) {
     if (canRetry({ body: body })) return go();
-    var h = SAME[body]; if (h && Date.now() - h.at < 1000) return h.p;
-    var p = go(), o = SAME[body] = { at: Date.now(), p: p }, end = function () { if (SAME[body] === o) delete SAME[body]; };
+    var fn = String(JSON.parse(body).fn), h = SAME[fn]; if (h && h.body === body && Date.now() - h.at < 1000) return h.p;
+    var p = go(), o = SAME[fn] = { at: Date.now(), p: p, body: body }, end = function () { if (SAME[fn] === o) delete SAME[fn]; };
     p.then(end, end); return p;
   }
   var fnFetch = function (opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted) || !canRetry(opt)) throw e; return realFetch(FN, opt); }); };
