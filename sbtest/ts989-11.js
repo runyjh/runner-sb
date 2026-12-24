@@ -52,6 +52,10 @@ if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
     const z3 = await mz(n1, '877', '2026-12-10', C2), g = [await at(K, '2026-12-09'), await at(K, '2026-12-11'), await at(K, '2026-12-13'), await at(K, '2026-12-16')];
     ok('17 지난 날짜 이관: 그 사이 다른 글자를 맡은 기록도 새 번호', z3.ok && g.join() === [K.b, '877' + K.b.slice(3), '877D', '305A'].join(), { g, m: z3.msg }); }
 
+  { await ev("(function(){var t=nowText_();appendObjs_(SH.PRICES,[['" + nums[1] + "','700'],['866','900']].map(function(x){return {id:newRid_('P'),campId:'" + C + "',campName:'" + camp + "',num:x[0],level:'구분2',value:'Z',p2:x[1],createdAt:t,updatedAt:t}}));bumpMaster_();return 1})()");
+    const p = await ca('adm_rcMove', { fromCampId: C, fromNum: nums[1], toNum: '866', date: '2026-12-31', toCampId: C, copyPrice: true, backups: [] }, true);
+    ok('19 새 번호 단가가 옛 번호와 다르면 미리보기에서 알림', p.ok && p.warnings.some((w) => /Z 고정 700 → 900/.test(w)), p.warnings || p.msg); }
+
   // 5~7 가불 상환 기록
   const G = (list, drv) => ev('stlAdvGot_(' + JSON.stringify(list) + ',' + JSON.stringify(drv) + ').map(function(x){return x.amt}).join()');
   ok('5 대표 확인용 정산서는 상환 기록 안 함', await G([{ row: 2, id: 'a', amt: 5 }], [{ id: 'a', net: 0, ceo: true }]) === '');
