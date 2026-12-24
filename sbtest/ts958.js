@@ -25,7 +25,7 @@ ok(!meta().appliedAt && /반영할 수 있는 줄이 없습니다/.test(JSON.str
 
 save([row(C1, '723', 2, 'A', '1300'), row(C1, '723', 3, 'B', '1310'), row(C1, '527', 2, 'A', '1250')], { start: '', auto: false });
 const mv = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C1 + "', fromNum: '723', toCampId: '" + C1 + "', toNum: '209', date: todayText_() }, false)");
-s.ev("try { rcTick_(); } catch (e) {} 1");
+s.ev("rcApplyDue_(); 1");
 const on = s.J("rnRoutes_('" + C1 + "')");
 ok(mv.ok && on.indexOf('209A') >= 0 && on.indexOf('723A') < 0, '7 723 → 209 이관 적용 (' + (mv.msg || '') + on + ')');
 const g = s.J("adm_negoGet(" + T + ", '2027')").rows.map((x) => x.num + x.value).sort().join();
@@ -42,7 +42,7 @@ ok(p1l('209', 'A', 2) === '1600' && p1l('209', 'A', 3) === '1450', '11 다른 �
 // (S962) 이관 뒤 새 번호 단가가 다른 구분으로만 있으면 넣지 않고 알림 (어느 구분도 덮지 않음)
 const px = (rows) => s.J("adm_priceSave(" + T + ", '" + C1 + "', " + JSON.stringify(rows.map(([num, level, v, p]) => ({ num: String(num), level, value: v, p1: String(p), p2: '900' }))) + ")");
 const go = (rows) => { save(rows, { start: '', auto: false }); return s.J("adm_negoApply(" + T + ", '2027')"); };
-const mvr = (from, to) => { const x = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C1 + "', fromNum: '" + from + "', toCampId: '" + C1 + "', toNum: '" + to + "', date: todayText_() }, false)"); s.ev("try { rcTick_(); } catch (e) {} 1"); return x; };
+const mvr = (from, to) => { const x = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C1 + "', fromNum: '" + from + "', toCampId: '" + C1 + "', toNum: '" + to + "', date: todayText_() }, false)"); s.ev("rcApplyDue_(); 1"); return x; };
 const wipe = (num) => s.ev("(function () { const L = readAll_(SH.PRICES).filter(function (o) { return o.campId === '" + C1 + "' && String(o.num) === '" + num + "'; }); L.sort(function (a, b) { return b._row - a._row; }).forEach(function (o) { sheet_(SH.PRICES).deleteRow(o._row); }); })(); 1");
 const add = (r) => s.J("adm_routeSave(" + T + ", { campId: '" + C1 + "', code: '" + r + "' })");
 const skip = (r) => /구분이 .*바뀜/.test(JSON.stringify([r.msg, r.skipped]));
@@ -57,4 +57,5 @@ go([row(C1, '701', 3, 'A', '1100'), row(C1, '702', 2, 'A', '1300')]);
 ok(p1l('703', 'A', 2) === '1300' && p1l('703', 'A', 3) === '', '14 두 번 바뀐 번호도 제 구분 단가만 (' + [p1l('703', 'A', 2), p1l('703', 'A', 3)] + ')');
 ok(JSON.stringify(s.J("issUnits_('527B(D1),527B(D2)', ['D1','D2','F3'])").units) === '{"527B":["D1","D2"]}', '15 같은 노선을 회전마다 적으면 합침');
 ok(JSON.stringify(s.J("issUnits_('527B (D1), 527B (D2)', ['D1','D2','F3'])").units) === '{"527B":["D1","D2"]}' && JSON.stringify(s.J("issUnits_('527A,528B (D2)', ['D1','D2'])").units) === '{"527A":["D2"],"528B":["D2"]}', '16 띄어 적어도');
+ok(JSON.stringify(["527B(D1 D2),529A(D2)", '527B (D1 D2) , 529A (D2)', '527B(D1/D2), 529A(D2)'].map((t) => s.J("issUnits_('" + t + "', ['D1','D2','F3'])").units)) === JSON.stringify(Array(3).fill({ '527B': ['D1', 'D2'], '529A': ['D2'] })), '17 괄호 안에서 회전을 띄어 적어도');
 ok.end();

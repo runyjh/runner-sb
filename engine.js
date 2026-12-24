@@ -16779,7 +16779,7 @@ function issUnits_(text, defRots) {
   const mc = s.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s*/);
   if (mc) { camp = mc[1]; s = s.slice(mc[0].length).trim(); }
   const per = {};
-  if (/^\d+[A-Za-z]+\s*\([^)]*\)(\s*,\s*\d+[A-Za-z]+\s*\([^)]*\))+$/.test(s)) s = s.replace(/\s+/g, ''); // (S962) 노선마다 회전을 띄어 적은 칸(527B (D1),529A (D2))도 노선마다 제 회전으로 (예전: 첫 회전이 모든 노선에)
+  if (/^\d+[A-Za-z]+\s*\([^)]*\)(\s*,\s*\d+[A-Za-z]+\s*\([^)]*\))+$/.test(s)) s = s.replace(/\s+\(/g, '(').replace(/\)\s*,\s*/g, '),'); // (S962) 노선마다 회전을 띄어 적은 칸(527B (D1),529A (D2))도 노선마다 제 회전으로 (예전: 첫 회전이 모든 노선에)
   s = s.replace(/(\d+[A-Za-z]+)\(([^)]*)\)/g, function (m0, rt, ro) {
     const rr = normRot_(ro); if (!rr.length) return m0;
     issExpand_(rt).forEach(function (x) { per[x] = per[x] ? normRot_(per[x].concat(rr).join(',')) : rr; }); return rt; // (S962) 같은 노선을 회전마다 따로 적으면(527B(D1),527B(D2)) 합침

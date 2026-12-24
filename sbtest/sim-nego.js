@@ -13,7 +13,7 @@ while (Date.now() - t0 < (+process.argv[4] || 60) * 1000) {
   s.J("adm_routeSave(" + T + ", { campId: '" + C + "', code: '" + nums[0] + "A' })");
   const setP = (num, L) => { s.ev("(function () { readAll_(SH.PRICES).filter(function (o) { return o.campId === '" + C + "' && String(o.num) === '" + num + "'; }).sort(function (a, b) { return b._row - a._row; }).forEach(function (o) { sheet_(SH.PRICES).deleteRow(o._row); }); })(); 1"); s.J("adm_priceSave(" + T + ", '" + C + "', " + JSON.stringify(L.map((l) => ({ num, level: l, value: 'A', p1: String(++val), p2: '900' }))) + ")"); };
   const LV = [lv()]; setP(nums[0], LV[0]);
-  for (let i = 0; i < hop; i++) { const r = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C + "', fromNum: '" + nums[i] + "', toCampId: '" + C + "', toNum: '" + nums[i + 1] + "', date: todayText_() }, false)"); s.ev("try { rcTick_(); } catch (e) {} 1"); if (!r.ok) log.push('이관 ' + r.msg); if (R() < .6) { LV.push(lv()); setP(nums[i + 1], LV[i + 1]); } else LV.push(LV[i]); }
+  for (let i = 0; i < hop; i++) { const r = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C + "', fromNum: '" + nums[i] + "', toCampId: '" + C + "', toNum: '" + nums[i + 1] + "', date: todayText_() }, false)"); s.ev("rcApplyDue_(); 1"); if (!r.ok) log.push('이관 ' + r.msg); if (R() < .6) { LV.push(lv()); setP(nums[i + 1], LV[i + 1]); } else LV.push(LV[i]); }
   if (R() < .4) nums.slice(0, hop).forEach((x) => { if (R() < .6) setP(x, R() < .5 ? [] : [pk([2, 3])]); }); // 옛 번호 단가 지움
   const N = []; nums.forEach((num, i) => LV[i].forEach((l) => { if (R() < .5) N.push({ campId: C, num, level: l, value: 'A', newP1: String(5000 + i * 10 + l), fee: '' }); }));
   if (!N.length) continue;
