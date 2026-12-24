@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-476e2f43","vat":1798155507825,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-688c56e1","vat":1798155876797,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -6722,6 +6722,16 @@
   }
   let tkT = 0; function tkSoon() { clearTimeout(tkT); tkT = setTimeout(tkRun, 0); }
   try { const mo = new MutationObserver(tkSoon); TK_ROWS.forEach(([id]) => { const r = document.getElementById(id); if (r) mo.observe(r, { childList: true }); }); } catch (e) { /* 무시 */ }
+  /* (S989-24) 날짜 · 시각 · 달 칸을 글쇠로 치면 브라우저가 한 글자마다 「바뀜」을 알려 → 덜 친 값(18:30 → 18:03)이 저장되거나 칸이 다시 그려져 이어 칠 수 없던 것.
+   *  글쇠로 친 「바뀜」은 1.2초 쉬거나 칸을 나가거나 Enter 를 누를 때 한 번만 알림. 달력에서 고르는 것은 예전처럼 바로 */
+  (() => {
+    let el = null, t = 0, at = 0; const isD = (x) => !!x && x.tagName === 'INPUT' && /^(date|time|month)$/.test(x.type);
+    const fire = () => { clearTimeout(t); const x = el; el = null; if (x && x.isConnected) x.dispatchEvent(new Event('change', { bubbles: true })); };
+    const soon = () => { clearTimeout(t); t = setTimeout(() => { if (el && !el.validity.badInput && !/^0/.test(el.type === 'time' ? '' : el.value)) fire(); }, 1200); }; // 덜 친 날짜(0002년)는 칸을 나갈 때까지 기다림
+    window.addEventListener('keydown', (e) => { if (!isD(e.target)) return; at = Date.now(); if (el) { if (e.key === 'Enter') fire(); else soon(); } }, true);
+    window.addEventListener('change', (e) => { if (!e.isTrusted || !isD(e.target)) return; if (Date.now() - at > 300) { el = null; clearTimeout(t); return; } e.stopImmediatePropagation(); el = e.target; soon(); }, true);
+    window.addEventListener('focusout', (e) => { if (el && e.target === el) fire(); }, true);
+  })();
   function switchView(v) {
     // 수행률 · SLA 메뉴는 노선관리 안의 탭이 됐다 — 예전 이름('perf' · 'sla')으로 오면 노선관리의 알맞은 탭으로
     if (v === 'sla') { RP.tab = 'sla'; v = 'perf'; }
@@ -6746,7 +6756,7 @@
     if (v === 'einv') { if (EY.mode === 'year') loadEinvYear(); else loadEinv(); }
     $('#view-insrep').classList.toggle('hidden', v !== 'insrep');
     $('#view-payroll').classList.toggle('hidden', v !== 'payroll'); // (S643)
-    if (v === 'payroll') prLoad();
+    if (v === 'payroll') prLoad('keep'); // (S989-23) 다른 메뉴에 다녀와도 친 금액은 그대로 (예전: 묻지 않고 지워짐)
     $('#view-applog').classList.toggle('hidden', v !== 'applog');
     if (v === 'applog') loadAppLog();
     $('#view-cafead').classList.toggle('hidden', v !== 'cafead'); // (S621)
@@ -8727,7 +8737,7 @@
       // (S328) 고칠 때는 기사를 못 바꿈 — 바꿔 저장하면 새 기사 칸만 바뀌고 예전 기사 칸은 이슈 값(미입차 등)으로 남아 되돌릴 길이 없었음 (지우고 새로 등록)
       $('#isMDrv').disabled = !!x; $('#isMDrv').title = x ? '기사를 바꾸려면 이 이슈를 지우고 새로 등록해 주세요' : '';
       $('#isMDate').value = x ? x.date : (preset && preset.date) || isYmd(new Date());
-      $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value;
+      $('#isMEnd').value = x ? (x.end || x.date) : $('#isMDate').value; $('#isMDate')._p = $('#isMDate').value;
       ISM.res = x ? (x.result || (x.kind === '노쇼' ? '노쇼' : x.mi ? '미입차' : x.kind === '물량조율' ? '물량조율' : '')) : '';
       ISM.cut = []; ISM.cutU = []; ISM.cutRaw = '';
       ISM.pmWant = (!x && preset && preset.pmJob) || ''; // (S804) 품앗이 일감 창에서 연 이슈 등록 → 그 품앗이 노선을 미리 고름
@@ -8784,7 +8794,7 @@
   }
   $('#isAdd').addEventListener('click', () => isOpen(null));
   $('#isMDrv').addEventListener('change', () => { isFillSubWho($('#isMSubWho').value); if (ISM.pm && !ISM.pm.fixed) ISM.pm = null; ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; /* (S898-3) 기사가 바뀌면 노선이 달라지므로 뺀 물량은 다시 */ isPaintModal(); isLoadCell(); isLoadPm(); });
-  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; if (ISM.pm && !ISM.pm.fixed) { ISM.pm = null; ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; /* (S898-3) 고른 품앗이가 풀리면 노선이 달라지므로 뺀 물량은 다시 */ } IS.cellNow = ""; /* (S972) 옛 날짜 칸으로 견주지 않게 */ if (!ISM.pm && ISM.cutU.length) { const u = isUnits(isSrcRoute(isMDrvAt()), IS_ROTS) || {}; if (ISM.cutU.some((x) => !u[x])) { ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; } } /* (S969) 바꾼 날짜의 담당 노선에 없는 번호를 골라 뒀으면 다시 */ isCutFit(); isPaintModal(); isLoadCell(); isLoadPm(); });
+  $('#isMDate').addEventListener('change', () => { const d1 = $('#isMDate'), e1 = $('#isMEnd'); if (!e1.value || e1.value < d1.value || e1.value === d1._p) e1.value = d1.value; d1._p = d1.value; /* (S989-24) 하루짜리면 종료일도 같이 옮김 (예전: 지난 날짜를 고르면 그날부터 오늘까지 여러 날 이슈가 됨) */ if (ISM.pm && !ISM.pm.fixed) { ISM.pm = null; ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; /* (S898-3) 고른 품앗이가 풀리면 노선이 달라지므로 뺀 물량은 다시 */ } IS.cellNow = ""; /* (S972) 옛 날짜 칸으로 견주지 않게 */ if (!ISM.pm && ISM.cutU.length) { const u = isUnits(isSrcRoute(isMDrvAt()), IS_ROTS) || {}; if (ISM.cutU.some((x) => !u[x])) { ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; } } /* (S969) 바꾼 날짜의 담당 노선에 없는 번호를 골라 뒀으면 다시 */ isCutFit(); isPaintModal(); isLoadCell(); isLoadPm(); });
   /** (S791) 고른 기사 · 날짜에 받은 품앗이가 있으면 「어느 노선에서」 고르기 */
   function isLoadPm() {
     const id = $('#isMDrv').value, dt = $('#isMDate').value, seq = ++ISM.pmSeq;
@@ -24889,7 +24899,7 @@
   function cfgPmLoad() {
     const box = $('#cfgPm');
     if (!CPM.r) box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
-    api('adm_pmCfg').then((r) => { if (!r || !r.ok) { box.innerHTML = '<div class="sub" style="padding:30px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; } CPM.r = r; CPM.f = cfgPmTot(r.cfg); cfgPmPaint(); }).catch(() => {});
+    api('adm_pmCfg').then((r) => { if (!r || !r.ok) { box.innerHTML = '<div class="sub" style="padding:30px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; } const ed = CPM.f && CPM.r && JSON.stringify(CPM.f) !== JSON.stringify(cfgPmTot(CPM.r.cfg)); CPM.r = r; if (!ed) CPM.f = cfgPmTot(r.cfg); cfgPmPaint(); }).catch(() => {}); // (S989-23) 저장 안 한 단가 · 설정은 다른 탭에 다녀와도 그대로
   }
   /** (S792) 서버 설정(기본 + 더하는 금액) → 화면 칸(단계별 건당 합계) · 비면 그 단계 끔 */
   function cfgPmTot(c) {
@@ -25106,11 +25116,11 @@
   }
   function prLoad(ev) {
     const el = $('#prMonth'); if (!el.value) el.value = PR.month || prDefMonth();
-    const typed = prTyped(), byUser = !!(ev && ev.type), keep = ev === 'keep' && el.value === PR.month ? typed : null;
+    const typed = prTyped(), byUser = !!(ev && ev.type), keep = ev === 'keep' && el.value === PR.month ? typed || PR.held || null : null;
     if (byUser && typed && !confirm('저장하지 않은 금액이 있습니다.\n새로 불러오면 고친 금액이 지워집니다. 계속할까요?')) { el.value = PR.month; return; }
-    PR.month = el.value; const q = ++PR.seq;
+    PR.month = el.value; PR.held = keep; const q = ++PR.seq; // held = 받는 동안 (또는 못 받았을 때) 맡아 둔 친 금액
     $('#prTbl').innerHTML = '<tr><td><div class="spin"></div></td></tr>'; $('#prActs').innerHTML = ''; $('#prFiles').innerHTML = ''; $('#prInfo').innerHTML = '';
-    api('adm_payList', PR.month).then((r) => { if (q !== PR.seq) return; if (!r.ok) { $('#prTbl').innerHTML = '<tr><td>' + esc(r.msg) + '</td></tr>'; return; } PR.d = r; prPaint(); if (keep) prTypedPut(keep); }).catch(() => {});
+    api('adm_payList', PR.month).then((r) => { if (q !== PR.seq) return; if (!r.ok) { $('#prTbl').innerHTML = '<tr><td>' + esc(r.msg) + '</td></tr>'; return; } PR.d = r; prPaint(); PR.held = null; if (keep) prTypedPut(keep); }).catch(() => {});
   }
   function prPaint() {
     const r = PR.d; if (!r) return;
@@ -25688,6 +25698,7 @@
   // ── 설정 › 자료 제출
   function cfgDocLoad() {
     const box = $('#cfgDoc');
+    if (DQ.cs && DQ.cs.dirty) return cfgDocPaint(); // (S989-23) 저장 안 한 것은 다른 탭에 다녀와도 그대로 (「바뀐 내용이 있습니다」가 보임)
     if (!DQ.cs) box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
     dqCfg(true).then((c) => {
       if (!c) { box.innerHTML = '<div class="sub" style="padding:30px">불러오지 못했습니다.</div>'; return; }
@@ -25749,7 +25760,7 @@
     if (S.types.some((t) => !String(t.name || '').trim())) return toast('이름이 빈 서류 종류가 있습니다.');
     b.disabled = true;
     api('adm_docCfgSave', { types: S.types, viewers: S.viewers, issueBtn: S.issueBtn, rev: S.rev }).then((r) => {
-      if (!r || !r.ok) { b.disabled = false; return toast((r && r.msg) || '저장하지 못했습니다.'); }
+      if (!r || !r.ok) { b.disabled = false; if (/다른 관리자/.test((r && r.msg) || '')) S.dirty = false; /* (S989-23) 안내대로 탭을 다시 열면 새로 받게 */ return toast((r && r.msg) || '저장하지 못했습니다.'); }
       DQ.cfg = Object.assign({}, DQ.cfg || {}, { types: r.types, viewers: r.viewers, issueBtn: r.issueBtn, rev: r.rev, canView: r.canView });
       S.types = JSON.parse(JSON.stringify(r.types)); S.viewers = r.viewers.slice(); S.issueBtn = r.issueBtn; S.dirty = false; S.vLock = r.canView === false; S.rev = r.rev || '';
       if (!S.types.some((t) => t.id === DQ.csSel)) DQ.csSel = S.types[0].id;
