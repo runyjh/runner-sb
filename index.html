@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-3efca771","vat":1798083498712,"upd":"S943 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6b4af487","vat":1798083695013,"upd":"S944 수파베이스"};</script>
 <script src="app.js?v=ad6dea3e"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -2957,7 +2957,7 @@
       '<div class="riw"><div class="row1"><label for="riRt">' + (ed ? '✏️ 고치는 중 ·' : '✍️ 남기기 ·') + ' 노선</label><select id="riRt">' + opts + '</select></div>' +
         '<textarea id="riTx" maxlength="1000" placeholder="아파트 출입 비번, 주차·상차 위치, 엘리베이터, 주의할 집 등 이 노선을 처음 뛰는 기사님께 도움이 될 정보를 자유롭게 남겨 주세요.">' + escH(ed ? ed.text : '') + '</textarea>' +
         '<div class="riph" id="riPh"></div>' +
-        '<div class="row2"><small>러너 기사님 모두가 봅니다</small>' + (ed ? '<button type="button" class="btn ghost sm" id="riCancel">취소</button>' : '') + '<button type="button" class="btn sm" id="riGo">' + (ed ? '저장' : '올리기') + '</button></div></div>' +
+        '<div class="row2"><small>러너 기사님 모두가 봅니다</small>' + (ed ? '<button type="button" class="btn ghost sm" id="riCancel">취소</button>' : '') + '<button type="button" class="btn sm" id="riGo"' + (RI.saving ? ' disabled' : '') + '>' + (ed ? '저장' : '올리기') + '</button></div></div>' +
       (list.length ? list.map((n) => '<div class="rin' + (n.mine ? ' mine' : '') + '"><span class="rb' + (n.route ? '' : ' all') + '">' + escH(n.route || '캠프 전체') + '</span>' + (n.text ? '<div class="tx">' + escH(n.text) + '</div>' : '') +
         ((n.photos || []).length ? '<div class="rinph">' + n.photos.map((x) => '<button type="button" data-rinph="' + escH(n.id) + '|' + escH(x.f) + '"' + (x.t ? ' style="background-image:url(data:image/jpeg;base64,' + x.t + ')"' : '') + '>' + (x.t ? '' : '🖼️') + '</button>').join('') + '</div>' : '') +
         '<div class="mt"><span>' + escH(n.author) + ' · ' + escH(String(n.at || '').slice(5, 16).replace('-', '/')) + (n.edited ? ' (수정)' : '') + '</span>' + (n.mine ? '<button type="button" data-riedit="' + escH(n.id) + '">수정</button><button type="button" data-ridel="' + escH(n.id) + '">삭제</button>' : '') + '</div></div>').join('')
@@ -3064,21 +3064,22 @@
       });
     }
     if (e.target.id === 'riGo') {
-      const b = e.target, text = $('#riTx').value.trim(), route = $('#riRt').value;
+      if (RI.saving) return;
+      const text = $('#riTx').value.trim(), route = $('#riRt').value;
       if (RI.phBusy > 0) return toast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.');
       if (!text && !RI.ph.length) { toast('내용이나 사진을 넣어 주세요.'); return $('#riTx').focus(); }
-      b.disabled = true;
+      const busy = (v) => { RI.saving = v; const b = $('#riGo'); if (b) b.disabled = v; }; busy(true); // (S944) 올리는 중 노선 칩을 누르면 단추가 새로 그려져 두 번 올라가던 것
       const campId = RI.campId, id = RI.edit, photos = RI.ph.map((x) => (x.data ? { data: x.data, mime: x.mime, thumb: x.t } : { f: x.f })), up = photos.some((x) => x.data);
       if (up) loading(true, '사진 올리는 중…');
       api('api_routeNoteSave', pmTok(), { id: id || undefined, campId, route, text, photos }).then((x) => {
-        b.disabled = false; if (up) loading(false);
+        busy(false); if (up) loading(false);
         if (!pmOk(x)) return;
         RI.seq++; // (S415) 올리는 사이 받고 있던 목록(올리기 전 것)이 늦게 와서 방금 올린 글 · 고친 글을 덮지 않게
         const r = RI.cache[campId];
         if (r) { r.notes = r.notes.filter((n) => n.id !== x.note.id); r.notes.unshift(x.note); }
-        RI.edit = ''; RI.ph = []; if (RI.campId === campId) { $('#riTx').value = ''; riPaint(); }
+        if (RI.edit === id && RI.campId === campId) { RI.edit = ''; RI.ph = []; if ($('#riTx')) $('#riTx').value = ''; } if (RI.campId === campId) riPaint(); // (S944) 그 사이 화면이 바뀌었으면 입력칸이 없음 → 저장됐는데 「연결이 원활하지 않습니다」가 뜨던 것
         toast(id ? '고쳤습니다.' : '올렸습니다. 고마워요!');
-      }).catch(() => { b.disabled = false; if (up) loading(false); netErr(); });
+      }).catch(() => { busy(false); if (up) loading(false); netErr(); });
     }
   });
   /** 하루 상세 줄 (2주 보기와 같은 모양) */
@@ -5077,7 +5078,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
     const go = (f) => {
       if (!id && !offer && f.postOn === false) { pmPostOn = false; paintPostOn(); return toast('지금은 사무실에서 품앗이 일감 올리기를 잠시 멈춰 두었습니다.'); }
       if (!id && offer && f.offerOn === false) { pmOfferOn = false; paintPostOn(); return toast('지금은 사무실에서 품앗이 일감 제안을 잠시 멈춰 두었습니다.'); }
-      pmFormData = f; pmTierPaint(f.tiers || null); pmFillForm(f, id ? raw : null); // (S792) 단가 안내
+      PMG = null; /* (S944) 「일감 주기」를 열었던 뒤 [수정]하면 노선을 못 고르던 것 */ pmFormData = f; pmTierPaint(f.tiers || null); pmFillForm(f, id ? raw : null); // (S792) 단가 안내
       const ob = $('#pfOffer');
       if (pmOffer) {
         $('#pfDate').value = pmOffer.date; pmCampFill(''); if (pmOffer.kind === '주간' || pmOffer.kind === '야간') pmSetKind(pmOffer.kind);
@@ -7141,7 +7142,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   });
   // ───── 자유게시판 ─────
   /** 알림 대상 열기: 'BD-글ID' 는 게시판 글, 나머지는 품앗이 일감 */
-  function openAlertTarget(id, from) { if (String(id).indexOf('SL-') === 0) { const m = String(id).slice(3); openSettle(); setTimeout(() => { if ($('#slMonth') && [...$('#slMonth').options].some((o) => o.value === m)) { $('#slMonth').value = m; loadSlip(m); } }, 300); return; } // 정산서 금액 변경 알림 → 그 달 정산서
+  function openAlertTarget(id, from) { if (String(id).indexOf('SL-') === 0) { const m = String(id).slice(3); openSettle(); let n = 0; const go = () => { if (!$('#v-settle') || !$('#v-settle').classList.contains('on')) return; if ([...$('#slMonth').options].some((o) => o.value === m)) { $('#slMonth').value = m; loadSlip(m); } else if (++n < 50) setTimeout(go, 300); }; setTimeout(go, 300); /* (S944) 예전: 0.3초 뒤 한 번만 봐서 목록이 늦게 오면 최신 달이 열림 */ return; } // 정산서 금액 변경 알림 → 그 달 정산서
     if (String(id) === 'PM-LIST') return openPumasi();
     if (String(id).indexOf('AV-') === 0) return openPmForm('', 'tabs', null, null, String(id).slice(3)); // (S210) 쉬는 날 올림 알림 → 일감 주기 그 날짜 // (S110) 밤사이 새 일감 묶음 알림 → 품앗이 목록
     if (String(id) === 'SC-CHK') { show('home'); SEEN.last = 0; try { seenFlush(true); } catch (e) { /* 무시 */ } try { loadNotices(true); } catch (e) { /* 무시 */ } /* (S350) 켜 둔 앱에서 공지 알림을 누르면 새 공지 · 중요 공지 창도 바로 */ try { instBoot(); } catch (e) { /* 무시 */ } return; } // (S100) 확인 다시 알림 → 홈의 [확인했습니다] 를 바로 다시 받아 옴
@@ -7169,10 +7170,11 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
     if (!append) bdPage = 0; // (S227) 「더 보기」 뒤 글을 보고 돌아오면 첫 장부터 다시 (둘째 장만 남던 것)
     paintBdCats();
     if (!append) $('#bdList').innerHTML = '<div class="pmempty">불러오는 중…</div>';
-    api('api_bdList', token, { cat: bdCat, q: $('#bdQ').value.trim(), page: bdPage, mine: $('#bdMine').checked }).then((r) => {
-      if (seq !== loadBoard.seq) return;
+    const page = append ? bdPage + 1 : 0, mb = $('#bdMore'); mb.disabled = true; // (S944) 두 번 누르거나 못 받은 뒤 다시 누르면 한 쪽을 건너뛰던 것 → 받았을 때만 쪽을 올림
+    api('api_bdList', token, { cat: bdCat, q: $('#bdQ').value.trim(), page: page, mine: $('#bdMine').checked }).then((r) => {
+      if (seq !== loadBoard.seq) return; mb.disabled = false;
       if (!pmOk(r, '게시판을 불러오지 못했습니다.')) { if (!append) failBox('#bdList', r); return; }
-      bdCats = r.cats || bdCats; paintBdCats();
+      bdPage = page; bdCats = r.cats || bdCats; paintBdCats();
       bdPosts = append ? bdPosts.concat(r.posts) : r.posts;
       $('#bdBan').innerHTML = r.banned ? '<div class="pmofr">게시판 글쓰기가 정지되었습니다 (' + escH(r.banned) + '). 읽기만 할 수 있습니다.</div>' : '';
       $('#bdList').innerHTML = bdPosts.length ? bdPosts.map((p) => '<button type="button" class="bdi" data-bp="' + escH(p.id) + '">' +
@@ -7181,7 +7183,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
         '<div class="m"><span>' + escH(p.author) + (p.mine ? ' (나)' : '') + '</span><span>' + escH(bdAgo(p.at)) + '</span><span class="r"><span>' + (p.liked ? '❤️' : '🤍') + ' ' + p.likes + '</span><span>💬 ' + p.cmts + '</span></span></div></button>').join('')
         : '<div class="pmempty">' + ($('#bdQ').value.trim() || bdCat !== '전체' || $('#bdMine').checked ? '조건에 맞는 글이 없습니다.' : '아직 글이 없습니다.<br>오른쪽 위 <b>✏️ 글쓰기</b>로 첫 글을 남겨 보세요.') + '</div>';
       $('#bdMore').classList.toggle('hidden', !r.more);
-    }).catch(() => { if (!append) failBox('#bdList'); netErr(); });
+    }).catch(() => { if (seq !== loadBoard.seq) return; mb.disabled = false; if (!append) failBox('#bdList'); netErr(); });
   }
   $('#mBoard').addEventListener('click', () => openBoard('home'));
   // ───── 러너 업무스케줄 (직함자 전용): 하루씩 보기 · 추가 · 수정 · 완료 · 삭제 ─────
@@ -7405,7 +7407,7 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
   $('#bdQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); bdPage = 0; loadBoard(); } });
   $('#bdQ').addEventListener('search', () => { bdPage = 0; loadBoard(); });
   $('#bdMine').addEventListener('change', () => { bdPage = 0; loadBoard(); });
-  $('#bdMore').addEventListener('click', () => { bdPage++; loadBoard(true); });
+  $('#bdMore').addEventListener('click', () => loadBoard(true));
   $('#bdList').addEventListener('click', (e) => { const b = e.target.closest('[data-bp]'); if (b) openBdPost(b.dataset.bp, 'board'); });
   $('#bdNew').addEventListener('click', () => openBdForm(null));
 

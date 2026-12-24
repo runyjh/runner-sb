@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-3efca771","vat":1798083498712,"upd":"S943 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6b4af487","vat":1798083695013,"upd":"S944 수파베이스"};</script>
 <script src="boot.js?v=656f6ee3"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -12464,8 +12464,9 @@
   const gdHistBtn = () => { $('#gdUndo').disabled = !!GD.lock || GD.hi <= 0; $('#gdRedo').disabled = !!GD.lock || GD.hi >= GD.hist.length - 1; };
   function gdStep(d) {
     if (GD.lock) return;
-    const i = GD.hi + d; if (i < 0 || i >= GD.hist.length) return;
-    gdEndLine(); GD.hi = i; Object.assign(GD.cur, JSON.parse(GD.hist[i]));
+    gdEndLine(); // (S944) 먼저 끝냄 — 그리던 도형이 기록에 들어간 뒤 한 단계만 되돌림 (예전: 두 단계가 한 번에)
+    const i = GD.hi + d; if (i < 0 || i >= GD.hist.length) { gdPaint(); return; }
+    GD.hi = i; Object.assign(GD.cur, JSON.parse(GD.hist[i]));
     if (GD.sel >= GD.cur.pins.length) GD.sel = -1; if (GD.lsel >= GD.cur.lines.length) GD.lsel = -1; GD.cur.shapes = GD.cur.shapes || []; if (GD.ssel >= GD.cur.shapes.length) GD.ssel = -1;
     GD.dirty = true; $('#gdSave').textContent = '저장 *'; $('#gdName').value = GD.cur.name; $('#gdPub').checked = GD.cur.pub; gdLinkSync(); gdHistBtn(); gdPaint();
   }
@@ -12496,8 +12497,9 @@
   }
   window.gdWant = (w) => { GD.want = w; switchView('rtplan'); gdApplyWant(); };
   function gdOpen() {
-    if (GD.list) return gdApplyWant(); GD.list = []; gdLoad(null); gdRouteFill();
-    call('adm_gdList', store.get()).then((r) => { if (r && r.ok) { GD.list = r.list; GD.loaded = true; gdSelFill(GD.cur && GD.cur.id); gdRouteFill(); gdApplyWant(); } }).catch(() => {});
+    if (GD.list) return gdApplyWant(); GD.list = []; if (!GD.cur || !GD.dirty) gdLoad(null); gdRouteFill();
+    const fail = () => { GD.list = null; rzHint('가이드 목록을 받지 못했어요. 이 메뉴를 다시 눌러 주세요.'); }; // (S944) 예전: 빈 목록으로 남아 같은 가이드를 또 만들 수 있었음
+    call('adm_gdList', store.get()).then((r) => { if (r && r.ok) { GD.list = r.list; GD.loaded = true; gdSelFill(GD.cur && GD.cur.id); gdRouteFill(); gdApplyWant(); } else fail(); }).catch(fail);
     if (!(RT.routes || []).length) Promise.resolve(loadRoutes()).then(gdRouteFill).catch(() => {});
   }
   // (S859) 끝점에서 이어 그리기: GD.front 이면 선의 첫 점 쪽에 붙여 그림 (점 순서 · 화살표 방향은 그대로)
