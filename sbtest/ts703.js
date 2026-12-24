@@ -119,6 +119,8 @@ const kY9 = kids(PID).find((j) => j.acceptedId === D.Y), apY9 = J("readAll_(SH.P
 r = call('adm_pmAction', [tok, kY9.id, 'cancel', '']);
 const r9b = call('adm_pmAction', [tok, kY9.id, 'back', apY9]);
 rep(r.ok === false && /나누기 고치기/.test(r.msg) && r9b.ok === false && jobs().find((j) => j.id === kY9.id).status === '배차 확정', '10b', '맡긴 ID 조각이 있으면 다른 조각 하나만 취소 · 확정 풀기 막힘');
+r = call('api_pmCancelApply', [T.Y, kY9.id]);
+rep(r.ok === false && /사무실/.test(r.msg) && jobs().find((j) => j.id === kY9.id).status === '배차 확정', '10d', '(S945) 기사가 앱에서 취소해도 같은 규칙으로 막힘 ' + r.msg);
 r = call0('adm_pmSplitSave', [tok, PID, pl([['527A', 'D1', 'X', 1]])]);
 rep(r.ok === false && /다시 열어/.test(r.msg), '10c', 'ver 없이 저장 → 막힘');
 

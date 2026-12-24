@@ -1,0 +1,66 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 354f2cb..8c2b9c2 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -4787,6 +4787,21 @@ function syncCampNames_() {
+   });
+ }
+ 
++/** (S945) 캠프 이름을 바꾸면 이름으로 적어 둔 곳도 같이: 용차업체 맡은 노선 · 노선 미입차 확정 (예전: 옛 이름이 남아 업체 노선이 「담당 없음」이 되고 확정이 풀려 보임) */
++function campRenameKeep_(from, to) {
++  const f = stlShort_(from), t = stlShort_(to);
++  if (!f || !t || f === t) return;
++  if (props_().STL_DB_ID) {
++    stlFreshIn_('stl_vendors');
++    stlRead_('stl_vendors').forEach(function (r) {
++      const v = str_(r.routes).replace(/((?:^|[,\n\/·])\s*)((?:[A-Za-z]+_)?[가-힣]+\d{1,2})(?=\s|캠프)/g, function (m, p, c) { return stlShort_(c) === f ? p + t : m; });
++      if (v !== str_(r.routes)) stlSetRow_('stl_vendors', r._row, { routes: v });
++    });
++  }
++  const hit = schRmRead_().filter(function (x) { return stlShort_(x.camp) === f; });
++  if (hit.length) { const sh = schSS_().getSheetByName(SCH_RMISS.SHEET); hit.forEach(function (x) { sh.getRange(x.row, 2).setValue(t); }); }
++}
++
+ // ── 캠프 ──
+ function adm_campSave(token, f) {
+   return run_(function () {
+@@ -4856,7 +4871,7 @@ function adm_campSave(token, f) {
+         if (rotPlan !== undefined && (rotPlan || str_(o.rotPlan))) { ensureColumns_([SH.CAMPS]); cf.rotPlan = rotPlan; } // (S845)
+         writeFields_(SH.CAMPS, row, cf);
+         if (o.name !== name) {
+-          syncCampNames_();
++          syncCampNames_(); campRenameKeep_(o.name, name);
+           try { if (typeof rlnCampRename_ === 'function') rlnCampRename_(a, o.name, name); } catch (e) { softFail_('캠프 이름 변경 계보 실패', e); }
+         }
+       }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index ce97daa..1fc3d4a 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1274,6 +1274,7 @@ function pmCancelOne_(u, id, out) {
+       if (!a) fail_('지원 기록이 없습니다.');
+       const j = pmJobById_(id), row = findRow_(SH.PJOB, 'id', j.id), now = nowText_();
+       if (j.acceptedId === u.id && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)
++      if (j.parentId && j.acceptedId === u.id && j.status === PST.DONE && pmSplitGiveSib_(j)) fail_('여러 기사가 나눠 맡은 일감이라 기사앱에서 취소할 수 없습니다. 사무실에 연락해 주세요.'); // (S945) 사무실 · 맡긴 기사 쪽 취소와 같은 규칙 — 이 조각만 빠지면 맡긴 기사 아이디에 남는 칸 몫이 섞이고 나누기도 못 고침
+       writeFields_(SH.PAPP, a._row, { status: PAST.CANCEL, updatedAt: now });
+       // 확정된 기사가 취소하면 일감은 다시 모집 중
+       const offerJob = !!j.offerToId && j.offerToId === u.id; // (S137) 나에게 온 제안을 수락했다가 취소 → 제안 거절과 같이 '모집 마감' (예전: 제안 일감이 '모집 중'으로 남아 아무에게도 안 보이고 [다시 모집]도 안 됨)
+diff --git a/src/Settle.gs b/src/Settle.gs
+index ec769ec..906c60c 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -3604,6 +3604,14 @@ function stlBizDay_(ymd) {
+ const STL_TAX_BANK_ROLE = { '부가세': '부가세', '원천세': '인건비', '직원 4대보험': '인건비', '산재·고용': '산재고용', '종합소득세': '유보금', '지방소득세': '유보금' };
+ /** 조회월이 속한 해의 세금 일정 · 종합소득세 예상 */
+ function stlTax_(month) {
++  const r = stlTaxYear_(month), Y = r.year, P = String(Number(Y) - 1);
++  // (S945) 올해 내야 하는 지난해 몫(12월분 원천세 1/10 · 2기 부가세 1/25 · 5월 종합소득세)도 같이 — 예전: 해가 바뀌면 지난해 12월을 골라야만 보였음
++  const old = stlTaxYear_(P + '-12').items.filter(function (x) { return x.due.slice(0, 4) === Y && (x.est > 0 || x.amt != null || /^sinserr/.test(x.key)); });
++  old.forEach(function (x) { if (x.period.indexOf(P) < 0) x.period = P + '년 ' + x.period; });
++  if (old.length) r.items = r.items.concat(old).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
++  return r;
++}
++function stlTaxYear_(month) {
+   const Y = month.slice(0, 4), Y1 = String(Number(Y) + 1);
+   const ms = stlMonths_().withData.filter(function (m) { return m.slice(0, 4) === Y; });
+   const per = {};
