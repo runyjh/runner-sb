@@ -1,0 +1,44 @@
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index a1630e5..6a251ee 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -434,6 +434,7 @@ function issFromCells0_(a, saved, recheck) {
+     // (S120) 다른 기사 칸이 바뀌어 다시 볼 때: 뺀 회전을 이제 다른 기사가 뛰면 물량조율 이슈를 뺌
+     const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !(recheck && hit.kind !== ISS.UNSET) /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
+     if (nowCovered) cls = null;
++    if (hit && ch.pm && hit.result === '물량조율' && /^휴무$/.test(str_(ch.value))) return; // (S954) 물량조율한 날 남은 회전을 품앗이로 맡겨 칸이 휴무가 된 것: 줄인 물량 이슈는 그대로 (예전: 적어 둔 사유까지 지워지고, 품앗이를 취소하면 「사유 미정」으로 새로 생김)
+     if (hit) {
+       const expect = issCellFor_(hit, (hit.orig || {}).hasOwnProperty(ch.date) ? hit.orig[ch.date] : ch.old, ctx);
+       if (hit.result === '물량조율' && expect === ch.value && !nowCovered && (ch.value === '미입차' || (cls && cls.result === '물량조율') || (recheck && hit.kind !== ISS.UNSET))) return; // (S952) 칸이 이 이슈가 적은 글자 그대로면 둠 (뺀 회전 적는 모양이 달라도 · 회전을 모두 빼면 칸은 '미입차') (예전: 다른 기사 칸이 바뀌면 사유 적은 이슈가 지워지고 「사유 미정」 미입차가 새로 생김)
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 1fc3d4a..bb6a2ca 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2816,9 +2816,11 @@ function pmStlUsageApply_(ops) {
+ function pmSchText_(j) {
+   return (String(j.camp || '').replace(/\s*캠프$/, '') + ' ' + (str_(j.rot).replace(/\s+/g, '') || normCode_(j.route) || String(j.area || '').trim())).trim(); // (S703) 나눈 조각: '군포1 527A,527B(D1,D2)'
+ }
++/** (S954) 일감의 회전 글자: 나눈 조각의 회전 · 없으면 라우트에 직접 적은 회전('530AB(D2)') — 예전: 한 회전만 맡겨도 맡긴 기사 칸이 하루 휴무로 바뀌어 남은 회전이 미입차로 보임 */
++function pmRotOf_(j) { const t = normCode_(j.route); return str_(j.rot) || (/^\d+[A-Z]+(,\d+[A-Z]+)*\((D1|D2|F3)([,\/](D1|D2|F3))*\)$/.test(t) ? t : ''); }
+ function pmSchOp_(out, op, driverId, j) {
+   if (!driverId || !j || !j.date) return;
+-  (out.sch = out.sch || []).push({ op: op, driverId: String(driverId), date: j.date, value: pmSchText_(j), jobId: j.id || '', posterId: j.posterId || '', useId: j.useId || '', campId: j.campId || '', rot: str_(j.rot), piece: j.parentId ? pmUnits_(j.route) : null }); // (S705) piece = 나눈 조각의 노선 (정산 배분표) // (S703) rot = 회전 일부 조각 (빈칸 = 예전처럼 전 회전)
++  (out.sch = out.sch || []).push({ op: op, driverId: String(driverId), date: j.date, value: pmSchText_(j), jobId: j.id || '', posterId: j.posterId || '', useId: j.useId || '', campId: j.campId || '', rot: pmRotOf_(j), piece: j.parentId ? pmUnits_(j.route) : null }); // (S705) piece = 나눈 조각의 노선 (정산 배분표) // (S703) rot = 회전 일부 조각 (빈칸 = 예전처럼 전 회전)
+ }
+ /**
+  * 스케줄 DB 의 품앗이 줄에 쓰기. set = 칸에 그 글자를 넣음(이미 다른 글이 있으면 줄을 바꿔 덧붙임), clear = 그 글자만 지움.
+@@ -2899,12 +2901,12 @@ function pmSchApply_(ops, soft) {
+             if (o.op === 'clear' && nx !== null) {
+               try {
+                 pmData_().jobs.filter(function (j2) { return j2.id !== o.jobId && j2.status === PST.DONE && j2.posterId === o.posterId && j2.date === o.date && j2.acceptedId && j2.acceptedId !== o.posterId && !give[j2.id] && str_(j2.useId) !== '주는 기사 아이디'; }).forEach(function (j2) {
+-                  const r2 = pmGiveOffNext_({ op: 'set', jobId: j2.id, posterId: o.posterId, date: o.date, value: pmSchText_(j2), campId: j2.campId, rot: str_(j2.rot) }, nx, str_(fixed[pr - 2][F['기본노선']]), give, schLinkNow_().subsOf(o.posterId));
++                  const r2 = pmGiveOffNext_({ op: 'set', jobId: j2.id, posterId: o.posterId, date: o.date, value: pmSchText_(j2), campId: j2.campId, rot: pmRotOf_(j2) }, nx, str_(fixed[pr - 2][F['기본노선']]), give, schLinkNow_().subsOf(o.posterId));
+                   if (r2 !== null) { nx = r2; if (give[j2.id]) give[j2.id].r = prId; }
+                 });
+               } catch (e) { softFail_('남은 맡긴 일감 다시 적용', e); }
+             }
+-            if (nx !== null) { pc.setNumberFormat('@').setValue(safeText_(nx)); giveDirty = true; if (o.op === 'set' && give[o.jobId]) give[o.jobId].r = prId; if (!schExParse_(prId)) issCh.push({ row: prId, date: o.date, value: nx, old: pv }); }
++            if (nx !== null) { pc.setNumberFormat('@').setValue(safeText_(nx)); giveDirty = true; if (o.op === 'set' && give[o.jobId]) give[o.jobId].r = prId; if (!schExParse_(prId)) issCh.push({ row: prId, date: o.date, value: nx, old: pv, pm: o.op === 'set' }); }
+           }
+         }
+       });
