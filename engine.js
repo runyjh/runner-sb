@@ -12608,6 +12608,19 @@ function adm_rcMove(token, f, dry) {
         warn.push('기사 일시단가 ' + (t.name || '') + ' (' + (t.routes || '') + ')가 옛 노선 번호로 되어 있습니다. 정산관리에서 확인해 주세요.');
       });
     } catch (e) { /* 정산 DB 없음 */ }
+    // (S968) 용차 쪽에 적힌 옛 번호도 (적용 뒤에는 새 번호와 안 이어져 「담당 없음」 · 정산에서 빠짐)
+    try {
+      const re = new RegExp('(^|[^0-9])' + fromNum + '(?=[A-Za-z]|$)'), fcs = String(fromCamp.name).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '');
+      stlVendors_().list.forEach(function (v) {
+        if (v.stopped || (v.rTo && v.rTo < date)) return;
+        const L = v.routes.filter(function (r) { return r.camp === fcs && re.test(r.code); });
+        if (L.length) warn.push('용차업체 ' + v.name + ' 의 맡은 노선(' + L.map(function (r) { return r.code; }).join(', ') + ')이 옛 번호입니다. 정산관리 › 용차업체에서 바꿔 주세요.');
+      });
+      const un = schUnvRead_().filter(function (x) { return x.date >= date && x.campId === fromCamp.id && re.test(x.code); });
+      if (un.length) warn.push('담당 없음 노선의 용차업체 지정 ' + un.length + '일(' + un[0].date.slice(5).replace('-', '/') + (un.length > 1 ? '~' : '') + ')이 옛 번호입니다. 적용된 뒤 기사스케줄에서 다시 지정해 주세요.');
+      const yo = stlRead_('stl_yongcha').filter(function (y) { return stlYmd_(y.date) >= date && re.test(str_(y.route)) && drivers.some(function (d) { return d.name === str_(y.payer); }); });
+      if (yo.length) warn.push('용차 차액 청구 ' + yo.length + '건이 옛 번호입니다. 정산관리 › 품앗이/용차 지정에서 노선을 바꿔 주세요.');
+    } catch (e) { /* 정산 DB 없음 */ }
     const plan = {
       ok: true, dry: !!dry, date: date, applyNow: date <= today,
       from: { campId: fromCamp.id, camp: fromCamp.name, num: fromNum, codes: olds.map(function (r) { return r.code; }) },
