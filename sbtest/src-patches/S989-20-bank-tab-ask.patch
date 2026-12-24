@@ -1,0 +1,52 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index fd10d4f..9cc77b1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -21096,9 +21096,9 @@
+   }
+   /** 정산관리에서 저장하지 않은 표 편집·기사 정산정보가 있으면 버릴지 묻는다 */
+   function stLeaveOk() {
+-    if (!STX.edDirty && !Object.keys(STX.drvDirty).length && !fbDirty()) { FB.edit = {}; return true; }
++    if (!STX.edDirty && !Object.keys(STX.drvDirty).length && !fbDirty() && !BK.dirty()) { FB.edit = {}; return true; }
+     if (!confirm('정산관리에 저장하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return false;
+-    STX.edDirty = false; STX.drvDirty = {}; FB.edit = {}; return true;
++    STX.edDirty = false; STX.drvDirty = {}; FB.edit = {}; BK.drop(); return true;
+   }
+   // ── 정산관리 5단계 + ⚙ · 러너 손익·통장 3묶음 + ⚙ (예전 탭·편집기는 그대로 두고 들어가는 문만 재배치) ──
+   //  go 코드: tab:<정산 탭> · cfg:<정산 설정 표> · idt:drv(명의자) · pnl:<손익 탭> · btn:<버튼 id> · modal:imp
+@@ -21312,7 +21312,7 @@
+     });
+   })();
+   function stShowTab(tab, keep) {
+-    if (STX.tab !== tab && (STX.edDirty || Object.keys(STX.drvDirty).length || fbDirty()) && !stLeaveOk()) return;
++    if (STX.tab !== tab && (STX.edDirty || Object.keys(STX.drvDirty).length || fbDirty() || BK.dirty()) && !stLeaveOk()) return;
+     STX.paneSeq = (STX.paneSeq || 0) + 1; // 탭을 옮기면 이전 탭의 늦은 응답은 버린다 (표가 뒤바뀌거나 입력 중인 줄이 지워지지 않게)
+     STX.tab = tab; STX.edDirty = false;
+     $$('#stTabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.st === tab));
+@@ -21480,7 +21480,8 @@
+   }
+   // ── 손익·운영비 ──
+   function stPnlTab(name) { if (name === 'staff') name = 'cost'; /* (S741) 없앤 탭 */
+-    if (STX.pnlT !== name && STX.edDirty && !confirm('저장하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return;
++    if ((STX.pnlT !== name && STX.edDirty || BK.dirty()) && !confirm('저장하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return;
++    BK.drop(); /* (S989-20) 통장 내역에서 고친 분류가 다른 탭 · 메뉴로 가면 묻지 않고 사라지던 것 */
+     STX.paneSeq = (STX.paneSeq || 0) + 1;
+     STX.pnlT = name; STX.edDirty = false;
+     $$('#stPnlTabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.pnl === name));
+@@ -23271,6 +23272,7 @@
+     function load(want) {
+       const ps = STX.paneSeq, el = $('#stPnl');
+       el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>';
++      S.dirty = {}; // (S989-20) 목록을 새로 받으면 고친 것도 처음부터
+       const m = want || S.month || STX.month; // 위 정산월을 바꾸고 통장 탭을 열면 그 달
+       api('adm_bankList', m).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = BK_FAIL; return toast(r.msg); } S.month = r.month; S.months = r.months; S.rows = r.rows; S.cats = r.cats; S.sum = r.sum; render(); }).catch(() => { if (ps === STX.paneSeq) el.innerHTML = BK_FAIL; });
+     }
+@@ -23321,7 +23323,7 @@
+         });
+       }
+     }
+-    return { load, onFile, parseLines, parseSheets };
++    return { load, onFile, parseLines, parseSheets, dirty: () => Object.keys(S.dirty || {}).length > 0, drop: () => { S.dirty = {}; } };
+   })();
+   // ───── 세무자료 내보내기 ─────
+   $('#stTaxPack').addEventListener('click', () => {

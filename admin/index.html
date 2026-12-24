@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-ad15a830","vat":1798154923733,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-bb6a0c55","vat":1798155168621,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -21108,9 +21108,9 @@
   }
   /** 정산관리에서 저장하지 않은 표 편집·기사 정산정보가 있으면 버릴지 묻는다 */
   function stLeaveOk() {
-    if (!STX.edDirty && !Object.keys(STX.drvDirty).length && !fbDirty()) { FB.edit = {}; return true; }
+    if (!STX.edDirty && !Object.keys(STX.drvDirty).length && !fbDirty() && !BK.dirty()) { FB.edit = {}; return true; }
     if (!confirm('정산관리에 저장하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return false;
-    STX.edDirty = false; STX.drvDirty = {}; FB.edit = {}; return true;
+    STX.edDirty = false; STX.drvDirty = {}; FB.edit = {}; BK.drop(); return true;
   }
   // ── 정산관리 5단계 + ⚙ · 러너 손익·통장 3묶음 + ⚙ (예전 탭·편집기는 그대로 두고 들어가는 문만 재배치) ──
   //  go 코드: tab:<정산 탭> · cfg:<정산 설정 표> · idt:drv(명의자) · pnl:<손익 탭> · btn:<버튼 id> · modal:imp
@@ -21324,7 +21324,7 @@
     });
   })();
   function stShowTab(tab, keep) {
-    if (STX.tab !== tab && (STX.edDirty || Object.keys(STX.drvDirty).length || fbDirty()) && !stLeaveOk()) return;
+    if (STX.tab !== tab && (STX.edDirty || Object.keys(STX.drvDirty).length || fbDirty() || BK.dirty()) && !stLeaveOk()) return;
     STX.paneSeq = (STX.paneSeq || 0) + 1; // 탭을 옮기면 이전 탭의 늦은 응답은 버린다 (표가 뒤바뀌거나 입력 중인 줄이 지워지지 않게)
     STX.tab = tab; STX.edDirty = false;
     $$('#stTabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.st === tab));
@@ -21492,7 +21492,8 @@
   }
   // ── 손익·운영비 ──
   function stPnlTab(name) { if (name === 'staff') name = 'cost'; /* (S741) 없앤 탭 */
-    if (STX.pnlT !== name && STX.edDirty && !confirm('저장하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return;
+    if ((STX.pnlT !== name && STX.edDirty || BK.dirty()) && !confirm('저장하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return;
+    BK.drop(); /* (S989-20) 통장 내역에서 고친 분류가 다른 탭 · 메뉴로 가면 묻지 않고 사라지던 것 */
     STX.paneSeq = (STX.paneSeq || 0) + 1;
     STX.pnlT = name; STX.edDirty = false;
     $$('#stPnlTabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.pnl === name));
@@ -23283,6 +23284,7 @@
     function load(want) {
       const ps = STX.paneSeq, el = $('#stPnl');
       el.innerHTML = '<div style="padding:30px"><div class="spin"></div></div>';
+      S.dirty = {}; // (S989-20) 목록을 새로 받으면 고친 것도 처음부터
       const m = want || S.month || STX.month; // 위 정산월을 바꾸고 통장 탭을 열면 그 달
       api('adm_bankList', m).then((r) => { if (ps !== STX.paneSeq) return; if (!r.ok) { el.innerHTML = BK_FAIL; return toast(r.msg); } S.month = r.month; S.months = r.months; S.rows = r.rows; S.cats = r.cats; S.sum = r.sum; render(); }).catch(() => { if (ps === STX.paneSeq) el.innerHTML = BK_FAIL; });
     }
@@ -23333,7 +23335,7 @@
         });
       }
     }
-    return { load, onFile, parseLines, parseSheets };
+    return { load, onFile, parseLines, parseSheets, dirty: () => Object.keys(S.dirty || {}).length > 0, drop: () => { S.dirty = {}; } };
   })();
   // ───── 세무자료 내보내기 ─────
   $('#stTaxPack').addEventListener('click', () => {

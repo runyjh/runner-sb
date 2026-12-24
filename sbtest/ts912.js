@@ -11,7 +11,7 @@ const mk = (st) => {
   B.$ = el; B.$$ = () => [];
   B.stRenderSteps = () => { B.steps++; }; B.loadPay = () => { B.pay++; }; B.paintHelp = () => {};
   ['loadPnl', 'loadFund', 'loadBal', 'loadTaxPlan', 'loadEditor'].forEach((k) => { B[k] = () => { B.other.push(k); }; });
-  B.BK = { load: () => { B.other.push('bank'); } };
+  B.BK = { dirty: () => false, drop: () => {}, load: () => { B.other.push('bank'); } };
   F.run(src + '\nscope.stPnlTab = stPnlTab;', B); return B;
 };
 let B = mk({ pnlT: 'fund' }); B.stPnlTab('pay');
