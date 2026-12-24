@@ -1,0 +1,43 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 97c9e19..2a0913f 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -4658,9 +4658,17 @@ function normRot_(v) {
+   str_(v).toUpperCase().split(/[\s,\/]+/).forEach(function (x) { if (ROTS.indexOf(x) >= 0 && out.indexOf(x) < 0) out.push(x); });
+   return ROTS.filter(function (r) { return out.indexOf(r) >= 0; });
+ }
++/** (S966) 회전을 띄어 적은 여러 노선 「527B (D1),529A (D2),530C」 → 「527B(D1),529A(D2),530C」: 괄호 뒤에 노선이 더 있으면 그 괄호는 바로 앞 노선의 회전 (읽는 곳은 모두 붙여 적은 모양만 노선별로 읽음 · 띄면 첫 회전이 모든 노선에). 끝에 하나만 있는 「527B,529A (D1)」 은 전체 회전이라 그대로 */
++function schRotTidy_(v) {
++  return String(v == null ? '' : v).split('\n').map(function (l) {
++    const G = '\\(\\s*(?:D1|D2|F3)(?:[\\s,/]+(?:D1|D2|F3))*\\s*\\)';
++    if (!new RegExp(G + '\\s*,\\s*\\d+[A-Z]', 'i').test(l)) return l;
++    return l.replace(new RegExp('(\\d[A-Z]+)\\s+(?=' + G + ')', 'gi'), '$1').replace(new RegExp('(' + G + ')\\s*,\\s*(?=\\d+[A-Z])', 'gi'), '$1,');
++  }).join('\n');
++}
+ /** 기본노선 정리: 영문 대문자, 공백 하나 ('530ab (f3)' → '530AB (F3)') */
+ function normBaseRoute_(v) {
+-  return str_(v).replace(/\s+/g, ' ').replace(/[a-z]/g, function (ch) { return ch.toUpperCase(); });
++  return schRotTidy_(str_(v).replace(/\s+/g, ' ')).replace(/[a-z]/g, function (ch) { return ch.toUpperCase(); });
+ }
+ function routeView_(o) {
+   const g = splitCode_(o.code);
+@@ -6193,6 +6201,7 @@ function adm_schSave(token, changes) {
+     changes.forEach(function (x) {
+       x.value = String(x.value == null ? '' : x.value).replace(/\r\n?/g, '\n').trim();
+       x.old = String(x.old == null ? '' : x.old).replace(/\r\n?/g, '\n').trim();
++      if (!/^NOTE\d+$/.test(x.row) && x.row.indexOf(SCH_PM_PREFIX) !== 0) { const t = schRotTidy_(x.value); if (t !== x.value) { x.value = t; x._tidy = true; } } // (S966)
+     });
+     // (S118) 너무 긴 칸은 그 칸만 빼고 나머지는 저장 (예전: 묶음 전체 실패 → 화면이 같은 묶음을 계속 다시 보내 모든 저장이 막힘)
+     //  비고 줄은 업무스케줄 메모 여러 개를 합쳐 보이므로 길이 한도를 따로 (메모 한 개 2000자)
+@@ -6297,8 +6306,10 @@ function adm_schSave(token, changes) {
+       ok.forEach(function (x) {
+         const r = rowOf[x.row], c = h.dates[x.date] + 1;
+         const now = str_(cur ? cur[r - r0][c - c0] : sh.getRange(r, c).getValue()).replace(/\r\n?/g, '\n');
+-        if (now === x.value) { if (x._rc) rcOk.push(x); return; }
++        const tidy = function () { if (x._tidy && !x._rc) rcExtra.replaced.push({ row: x.row, date: x.date, value: x.value }); }; // (S966) 고쳐 저장한 글자를 화면에도
++        if (now === x.value) { if (x._rc) rcOk.push(x); tidy(); return; }
+         if (now !== x.old) { conflicts.push({ row: x.row, date: x.date, current: now }); return; }
++        tidy();
+         if (x._rc) rcOk.push(x);
+         saved++; savedList.push({ row: x.row, date: x.date, value: x.value, old: now, _r: r, _c: c, noIss: !!x.noIss });
+       });
