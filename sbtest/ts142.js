@@ -48,7 +48,7 @@ r = call('api_pmSave', [T.P, Object.assign({}, job, { date: '2026-11-28' })]); c
 call('api_pmApply', [T.B, j5, '']); call('api_pmDecide', [T.P, j5, call('api_pmJob', [T.P, j5]).job.apps[0].id, 'accept']);
 ev("(function(){var o=driverById_('" + D.B + "');writeFields_(SH.DRIVERS,o._row,{workStatus:'퇴사',leaveDate:'2026-11-26'});forgetDriver_(o);})(); 1");
 const hm = JSON.stringify(call('adm_home', [tok, true]));
-ok(/퇴사 처리된 기사가 맡은 품앗이/.test(hm) && /11\/28 기사B/.test(hm), '5 확정 뒤 퇴사 처리 → 사무실 홈 할 일');
+ok(/퇴사[^"]*된 기사가 맡은 품앗이/.test(hm) && /11\/28 기사B/.test(hm), '5 확정 뒤 퇴사 처리 → 사무실 홈 할 일');
 // 6) 너무 높은 단가는 먼저 확인
 call('adm_priceSave', [tok, CAMP, [{ num: '212', level: 2, value: 'A', p1: 1000, p2: 800, p3: 850, p4: 1100, p5: 1200 }]]);
 r = call('api_pmSave', [T.P, Object.assign({}, job, { date: '2026-11-29', price: 11000, okLow: false })]);

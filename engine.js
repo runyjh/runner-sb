@@ -16738,8 +16738,8 @@ function homeMain_() {
     const cl = Object.keys(cx).map(function (k) { return cx[k]; });
     todo('pmCancel', 'r', cl.length, '⚠️ 확정 기사가 취소한 품앗이 (다시 모집 중)', homeNames_(cl.map(function (j) { return j.date.slice(5).replace('-', '/') + ' ' + homeShort_(j.camp) + ' ' + str_(j.route); })), 'pumasi');
     // (S142) 확정된 품앗이인데 맡은 기사가 그날 전에 퇴사 처리됨 → 다른 기사로 바꿔야 함
-    const lv = live.filter(function (j) { return j.status === PST.DONE && j.acceptedId && pmLeaveBlock_(driverById_(j.acceptedId), j.date); });
-    todo('pmLeave', 'r', lv.length, '⚠️ 퇴사 처리된 기사가 맡은 품앗이 (다른 기사로 바꿔 주세요)', homeNames_(lv.map(function (j) { return j.date.slice(5).replace('-', '/') + ' ' + (j.accepted || '') + ' ' + homeShort_(j.camp) + ' ' + str_(j.route); })), 'pumasi');
+    const lv = live.filter(function (j) { if (j.status !== PST.DONE || !j.acceptedId) return false; const o = driverById_(j.acceptedId); return !o || pmLeaveBlock_(o, j.date); }); // (S982) 기사 명단에서 지운 기사도 (예전: 지우면 이 안내에서도 사라져 그날 아무도 안 가는 줄 모름)
+    todo('pmLeave', 'r', lv.length, '⚠️ 퇴사 · 삭제된 기사가 맡은 품앗이 (다른 기사로 바꿔 주세요)', homeNames_(lv.map(function (j) { return j.date.slice(5).replace('-', '/') + ' ' + (j.accepted || '') + ' ' + homeShort_(j.camp) + ' ' + str_(j.route); })), 'pumasi');
     todo('pmOpen', 'r', open.length, '임박한 품앗이 미확정 (모레까지)', homeNames_(open.map(function (j) { return j.date.slice(5).replace('-', '/') + ' ' + homeShort_(j.camp) + ' ' + str_(j.route); })), 'pumasi');
   });
   // ── 배번호 · 게시판
