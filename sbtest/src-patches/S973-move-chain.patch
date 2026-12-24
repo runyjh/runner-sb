@@ -1,0 +1,80 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 95c654c..a7295db 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -17876,7 +17876,7 @@
+   /** 이미 연결된 명의인데, 명의 줄(숨김)에 출근이 남아 있고 근무자 칸에는 그 아이디가 없는 날 → [{ worker, owner, n }] (그 출근이 계산에서 빠져 미입차로 잡힘) */
+   /** 노선 이관 적용일 뒤에 남은 옛 번호 수 (보는 기간 · 어림 — 실제 목록은 서버 미리보기) : 옛 번호가 적힌 칸 + 옛 번호를 아직 맡은 기사 */
+   function mvLeft() {
+-    const mvs = SD.routeMoves || []; if (!mvs.length) return 0;
++    const mvs = (SD.routeMoves || []).filter((m) => !m.re); /* (S973) 옛 번호를 다른 노선이 쓰면 셀 수 없음 */ if (!mvs.length) return 0;
+     const sc = (n) => shortCamp(n || '').replace(/\s/g, '');
+     let n = 0;
+     mvs.forEach((m) => {
+diff --git a/src/Code.gs b/src/Code.gs
+index c516453..415fad5 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6085,7 +6085,7 @@ function schRead_(sun, end) {
+   try { rcRows_().forEach(function (c) { if (c.kind === RCK.MOVE && c.status === RCS.WAIT) rcMoves.push(rcView_(c, campName)); }); } catch (e) { /* 무시 */ }
+   // 노선 이관 기록 (예약 · 적용 모두): 이관 전후로 이름만 바뀐 같은 노선 → 미입차 계산이 '옛 이름 = 새 이름'으로 본다
+   const routeMoves = [];
+-  try { rcRows_().forEach(function (c) { if (c.kind === RCK.MOVE) routeMoves.push({ date: c.date, fromCamp: campName[c.fromCampId] || c.fromCamp || '', from: str_(c.fromRoute), toCamp: campName[c.toCampId] || c.toCamp || '', to: str_(c.toRoute) }); }); } catch (e) { /* 무시 */ }
++  try { rcRows_().forEach(function (c) { if (c.kind === RCK.MOVE) routeMoves.push({ re: rcNumReused_(c) ? 1 : 0, date: c.date, fromCamp: campName[c.fromCampId] || c.fromCamp || '', from: str_(c.fromRoute), toCamp: campName[c.toCampId] || c.toCamp || '', to: str_(c.toRoute) }); }); } catch (e) { /* 무시 */ }
+   stg_('rc');
+   if (last >= 2) schSyncCopies_(sh, h, drivers, touched ? null : fixed);
+   stg_('sync');
+@@ -9686,6 +9686,14 @@ function adm_rcMove(token, f, dry) {
+     });
+     // 확인할 것: 번호를 못 바꾸는 품앗이 일감, 일시단가
+     const warn = [], mvP = { date: date, fromCampId: fromCamp.id, fromCamp: fromCamp.name, fromRoute: fromNum, toCampId: toCamp ? toCamp.id : '', toCamp: toCampLabel, toRoute: toNum };
++    // (S973) 옮겨 갈 번호를 적용일에 이미 맡은 기사 (번호를 차례로 미는 이관을 순서를 바꿔 등록하면 두 기사가 같은 노선이 되고, 다음 이관 때 둘 다 옮겨짐)
++    { const got = {}; drivers.forEach(function (x) { rcUnits_(x.to).units.forEach(function (u) { if (u.num === toNum) u.letters.split('').forEach(function (l) { got[l] = 1; }); }); });
++      const dup = !toCamp ? [] : readAll_(SH.DRIVERS).filter(function (d) {
++        if (!d.id || !d.name || str_(d.workStatus) === '퇴사' || drivers.some(function (x) { return x.id === d.id; })) return false;
++        const v = rcAt_({ campId: d.schCampId, camp: d.schCamp, baseRoute: d.baseRoute }, by[d.id], date, today), u = v.campId === toCamp.id ? rcUnits_(v.baseRoute) : { special: true };
++        return !u.special && u.units.some(function (x) { return x.num === toNum && x.letters.split('').some(function (l) { return got[l]; }); });
++      });
++      if (dup.length) warn.push(date.slice(5).replace('-', '/') + ' 에 ' + toNum + ' 노선을 이미 맡은 기사가 있습니다 (' + dup.map(function (d) { return d.name; }).join(', ') + '). 그 노선도 옮길 예정이면 ' + toNum + ' 이관을 먼저 등록해 주세요.'); }
+     let jobFix = [];
+     try {
+       const jf = rcJobFix_(mvP, true); jobFix = jf.fix;
+@@ -9961,7 +9969,7 @@ function rcMoveFix_(a, mv, dry, skipDrivers, virt) {
+ /**
+  * (S972) 노선 이관: 적용일부터의 품앗이 일감도 새 번호로 (잠금 안에서 · dry 면 목록만) — 단가 · 확정 · 받는 기사는 그대로, 번호(캠프까지 옮기면 캠프도)만.
+  *  예전: 일감에 옛 번호가 남아 확정돼도 맡긴 기사 칸이 휴무로 안 바뀌거나, 받은 기사 품앗이 줄 · 정산이 옛 번호로 남음
+- *  opt.late = 이미 등록한 이관을 나중에 다시 맞출 때: 이관보다 먼저 올린 오늘 뒤 일감만 (다른 노선이 이 번호를 이어받았으면 어느 노선인지 알 수 없어 건너뜀)
++ *  opt.late = 이미 등록한 이관을 나중에 다시 맞출 때: 이관보다 먼저 올린 오늘 뒤 일감만 (번호를 다시 쓰는 이관은 부르는 쪽에서 건너뜀)
+  *  opt.who · opt.after = 이관을 취소할 때: 그 기사들이 그 시각 뒤에 올린 일감만
+  *  → { fix: [{ id, date, from, to, name }], left: [다른 번호와 섞여 캠프를 못 바꾸는 일감] }
+  */
+@@ -9969,7 +9977,6 @@ function rcJobFix_(mv, dry, opt) {
+   opt = opt || {};
+   const out = { fix: [], left: [] }, num = str_(mv.fromRoute).replace(/[^0-9]/g, ''), to = str_(mv.toRoute).replace(/[^0-9]/g, ''), same = str_(mv.fromCampId) === str_(mv.toCampId), date = normDate_(mv.date);
+   if (!num || !to || !date || (num === to && same)) return out;
+-  if (opt.late && rcRows_().some(function (x) { return x.kind === RCK.MOVE && x.id !== mv.id && x.toCampId === mv.fromCampId && str_(x.toRoute) === num; })) return out;
+   const re = function () { return /(^|[^0-9A-Z])(\d{2,4})(?![0-9])/g; };
+   const sw = function (v) { return str_(v).toUpperCase().replace(re(), function (m, p, n) { return n === num ? p + to : m; }); };
+   const from = opt.late && date < todayText_() ? todayText_() : date, sh = [];
+@@ -10080,6 +10087,13 @@ function rcOrigUndo_(log) {
+     if (n) pmGiveSave_(st);
+   }
+ }
++/** (S973) 이관으로 비운 옛 번호를 지금 다른 노선이 쓰는가: 다른 이관이 그 번호를 이어받았거나(562→563 뒤 561→562) 적용된 뒤 같은 번호 노선을 새로 만듦
++ *  → 남은 옛 번호가 어느 노선인지 알 수 없으니 「다시 맞추기」에서 뺀다 (예전: 561→562 로 맞게 바뀐 기사를 다시 563 으로 옮겨 같은 노선 두 명) */
++function rcNumReused_(mv) {
++  const n = str_(mv.fromRoute);
++  if (rcRows_().some(function (x) { return x.kind === RCK.MOVE && x.id !== mv.id && x.toCampId === mv.fromCampId && str_(x.toRoute) === n; })) return true;
++  return mv.status === RCS.DONE && master_().routes.some(function (r) { return r.campId === mv.fromCampId && r.g1 === n && str_(r.status) !== RST.OFF; });
++}
+ /** 관리자: 이미 등록한 노선 이관 전부를 다시 맞춘다 (건너뛴 기사 · 옛 번호 칸). dry = true 면 미리보기 → { ok, moves: [{ label, date, drivers, cells }], drivers, cells } */
+ function adm_rcMoveFix(token, dry) {
+   return run_(function () {
+@@ -10088,6 +10102,7 @@ function adm_rcMoveFix(token, dry) {
+       const campName = rcCampNames_(), short = function (n) { return str_(n).replace(/\s*캠프\s*$/, ''); };
+       const virt = { base: {}, cell: {} }, moves = [];
+       rcRows_(true).filter(function (c) { return c.kind === RCK.MOVE && c.date; }).sort(rcSort_).forEach(function (mv) {
++        if (rcNumReused_(mv)) return; // (S973)
+         // (S135) 아직 적용 전인 이관은 맞춘 칸도 되돌리기 기록에 더한다 (그래야 나중에 이관을 취소하면 같이 되돌아감)
+         const keepUndo = !dry && mv.status === RCS.WAIT && mv.date > todayText_();
+         if (keepUndo) _rcCellLog = [];
