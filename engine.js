@@ -17301,7 +17301,8 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
       nso[d] = base0; nput[d] = v;
       if (now === v) return;
       if (back) left.push(back);
-      if (!(sameSub && mineP) && now && !/^(휴무|고정휴무|추가휴무|출근|백업)$/.test(now)) conflicts.push({ name: sNext.name, date: d, current: now, next: v });
+      const own = now === '출근' ? ctxOf(sNext, d) : null, ownR = own && issUnits_(own.base, own.rots) ? own.base : ''; // (S976) 「출근」 = 맡은 노선이 있는 기사면 그 노선이 비므로 물어봄 (칸에 530A 라고 적힌 날과 같게 · 백업 기사의 출근은 그대로)
+      if (!(sameSub && mineP) && now && (ownR || !/^(휴무|고정휴무|추가휴무|출근|백업)$/.test(now))) conflicts.push({ name: sNext.name, date: d, current: now + (ownR ? ' (' + ownR + ')' : ''), next: v });
       put(sNext.id, d, v);
     }
   });
