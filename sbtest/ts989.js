@@ -57,5 +57,17 @@ if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
   r = await ca('adm_schSave', [{ row: d.id, date: '2026-12-28', value: '노선변경 ' + camps[C2] + ' 311A', old: '옛 값' }, { row: d.id, date: '2026-12-30', value: '노선변경 312B', old: cu['2026-12-30'] || '' }]);
   const T2 = await ev("rcRows_().filter(function(c){return c.driverId==='" + d.id + "'&&c.status===RCS.WAIT}).map(function(c){return c.date+' '+c.toCampId})");
   ok('11 앞 칸이 빠지면 뒤 칸은 지금 캠프', T2.join() === '2026-12-30 ' + C, { T2, C, C2 });
+  // 12 회전까지 적은 노선 (받은 품앗이 물량조율 · 같은 아이디 협업 나누기가 씀)
+  const U = await ev("[pmUnits_('201AB(D1,D2),305C (F3)'),pmUnits_('201AB'),pmUnits_('201A 분당')]");
+  ok('12 회전을 적은 노선도 코드로 읽음', JSON.stringify(U) === '[["201A","201B","305C"],["201A","201B"],["201A","분당"]]', U);
+  // 13 같은 날 이관이 둘일 때 그 두 노선을 함께 넘겨받음 · 일부만 남김 · 번호 밀기
+  await undoAll(); const CL = L.filter((x) => x.c === C), X = CL.filter((x) => ![0, 1].some((i) => x.b.slice(0, 3) === nums[nums.length - 1 - i])).pop(), Y = CL[CL.length - 2], nm = nums.slice().reverse();
+  const m1 = await mv(nm[0], '851', '2027-01-08'), m2 = await mv(nm[1], '852', '2027-01-08');
+  const sx = await sv(X, '2027-01-02', nm[0] + 'E,' + nm[1] + 'F'), a1 = await at(X, '2027-01-09'); await sv(X, '2027-01-04', nm[1] + 'F'); const a2 = await at(X, '2027-01-09');
+  ok('13 같은 날 이관 둘을 다 따라감 · 한 노선만 남기면 그것만', a1 === '851E,852F' && a2 === '852F', { a1, a2, m: m1.ok && m2.ok && sx.ok });
+  await ca('adm_rcCancel', m2.moveId); ok('14 이관 하나를 취소하면 정지된 번호가 예약에 안 남음', await at(X, '2027-01-09') === nm[1] + 'F', await at(X, '2027-01-09'));
+  await undoAll(); await mv(nm[2], '899', '2027-01-08'); await mv(nm[3], nm[2], '2027-01-08'); const sy = await sv(Y, '2027-01-02', nm[2] + 'E');
+  ok('15 같은 날 번호를 차례로 밀어도 넘겨받은 노선은 옛 번호의 새 번호로', await at(Y, '2027-01-09') === '899E' && !sy.warnings.some((w) => /부터 .*바뀝니다\. 새 번호로/.test(w)), { r: await at(Y, '2027-01-09'), w: sy.warnings });
+  await undoAll();
   console.log(bad ? 'FAIL ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
 })();
