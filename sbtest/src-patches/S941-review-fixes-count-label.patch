@@ -1,0 +1,217 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index e51d83e..ef0e94f 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -15800,7 +15800,7 @@
+         if (!isBackup) return;
+         for (let d = 0; d < nDays; d++) {
+           const cellText = String(r.cells[d] || '').trim();
+-          if (!cellText || cellText === '출근' || /휴무|휴가|병가|퇴사|미입차|노쇼/.test(cellText)) continue;
++          if (!cellText || cellText === '출근' || /휴무|휴가|퇴사|미입차/.test(cellText) || /병가|노쇼/.test(cellText.replace(/\[[^\]]*]/g, ''))) continue;
+           const flat = cellText.replace(/\([^)]*\)/g, '').trim();
+           let found = false;
+           campNames.forEach((tc) => {
+@@ -15873,7 +15873,7 @@
+           if (lines.length >= 3 && lines[2].includes('업무등록') && /[A-Za-z][A-Za-z0-9_]{2,}/.test(lines[1]) && routeExpand(lines[0]).length) {
+             addPresent(baseCamp, routeExpand(lines[0]), defRotArr(baseCamp), r.key); return;
+           }
+-          if (EXCL_WORDS.some((w) => flat.includes(w))) return;
++          if (EXCL_WORDS.some((w) => (w === '노쇼' || w === '병가' ? flat.replace(/\[[^\]]*]/g, '') : flat).includes(w))) return; // (S941) 메모에만 적힌 노쇼 · 병가는 뛴 칸
+           let cell = flat;
+           const mDyn = cell.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s*/);
+           const dynCamp = mDyn ? mDyn[1] : '';
+@@ -20907,7 +20907,7 @@
+     rows.forEach((r, i) => { if (r.dataset.tso == null) r.dataset.tso = i; });
+     const fixed = rows.filter((r) => r.classList.contains('tot')), rest = rows.filter((r) => !r.classList.contains('tot'));
+     // (S940) 표 안을 눌러 다시 그린 것이면 줄 순서를 그대로 둠 — 「입금」·「발행」 칸으로 정렬해 둔 채 체크하면 줄이 옮겨 가고, 그 자리에 올라온 다른 기사가 두 번째 누름을 받았음 (S480 과 같은 일)
+-    const key = (r) => r.dataset.prow || r.dataset.acct || '', sk = st ? st.i + st.dir : '', at = st && tb._tsOrd && tb._tsOrd.sk === sk && Date.now() - (tb._tsHit || 0) < 1500 ? tb._tsOrd.at : null;
++    const key = (r) => r.dataset.prow || r.dataset.acct || '', sk = st ? st.i + st.dir : '', at = st && tb._tsOrd && tb._tsOrd.sk === sk && Date.now() - (tb._tsHit || 0) < 1500 && rest.every((r) => !key(r) || tb._tsOrd.at[key(r)] != null) /* (S941) 새 줄이 들어온 목록(필터 · 달 바꿈)은 새로 정렬 */ ? tb._tsOrd.at : null;
+     rest.sort((a, b) => {
+       if (!st) return a.dataset.tso - b.dataset.tso;
+       if (at) { const p = at[key(a)], q = at[key(b)]; if (p != null && q != null) return p - q; if (p != null || q != null) return p != null ? -1 : 1; }
+@@ -20918,6 +20918,9 @@
+       const c = nx !== null && ny !== null ? nx - ny : x.localeCompare(y, 'ko', { numeric: true });
+       return (st.dir === 'desc' ? -c : c) || a.dataset.tso - b.dataset.tso;
+     });
++    { const kids = rest.filter((r) => r.classList.contains('irkid')); // (S941) 딸린 줄(종사자)은 늘 그 기사 바로 아래
++      if (kids.length) { const by = new Map(); let p = null; rest.slice().sort((a, b) => a.dataset.tso - b.dataset.tso).forEach((r) => { if (!r.classList.contains('irkid')) p = r; else { if (!by.has(p)) by.set(p, []); by.get(p).push(r); } });
++        const o = (by.get(null) || []).slice(); rest.filter((r) => !r.classList.contains('irkid')).forEach((r) => { o.push(r); (by.get(r) || []).forEach((k) => o.push(k)); }); rest.splice(0, rest.length, ...o); } }
+     fixed.concat(rest).forEach((r) => body.appendChild(r));
+     { const o = {}; rest.forEach((r, i) => { if (key(r)) o[key(r)] = i; }); tb._tsOrd = { sk, at: o }; }
+     [...head.rows[0].cells].forEach((th, i) => {
+@@ -20928,7 +20931,7 @@
+     });
+     if (tb.id === 'stTable') { STX.slipFc = ''; STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); } // 정산서 이전·다음도 보이는 순서대로
+   }
+-  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('tbody'), tb = b && b.closest('table'); if (tb && tb.id && TSORT[tb.id]) tb._tsHit = Date.now(); }, true);
++  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('tbody'), tb = b && b.closest('table'); if (tb && tb.id && TSORT[tb.id]) tb._tsHit = Date.now(); else Object.keys(TSORT).forEach((id) => { const t = document.getElementById(id); if (t) t._tsHit = 0; }); }, true); // (S941) 표 밖(탭 · 달 · 필터)을 누르면 순서 고정을 풂
+   /** (S940) 목록을 다시 그린 바로 뒤에 골라 둔 정렬을 입힘 (공용 표 정리는 60ms 뒤라 그 사이 줄이 원래 순서로 보였음) */
+   const tsNow = (sel) => { const b = $(sel), tb = b && b.closest('table'); if (tb && tb.id && tb.dataset.tsb === '1' && TSORT[tb.id]) tsApply(tb); };
+   function tsBind(id) {
+@@ -26470,7 +26473,7 @@
+       let any = false;
+       ms.forEach((m) => {
+         const added = [...m.addedNodes].filter((n) => !skipNode(n));
+-        if (!added.length) return;
++        if (!added.length && !(m.removedNodes.length && m.target.nodeName === 'TBODY')) return; // (S941) 줄이 모두 빠져 빈 표가 되어도 「N줄」을 다시 셈 (예전: 앞 목록의 「37줄」이 남음)
+         const host = m.target.nodeType === 1 ? m.target.closest('table') : null;
+         if (host) { touched.add(host); any = true; }
+         added.forEach((n) => { if (n.matches && n.matches('table')) { touched.add(n); any = true; } if (n.querySelectorAll) n.querySelectorAll('table').forEach((t) => { touched.add(t); any = true; }); });
+diff --git a/src/Code.gs b/src/Code.gs
+index 13f1061..6c7678f 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6764,7 +6764,7 @@ function api_campSchedule(token, month, campId) {
+     // 캠프 짧은 이름 → ID (칸 글자 '강서1 527B' 에서 캠프 찾기 · 긴 이름부터)
+     const shortOf = {}; realCamps.forEach(function (c) { shortOf[String(c.name).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '')] = c.id; });
+     const shorts = Object.keys(shortOf).sort(function (a, b) { return b.length - a.length; });
+-    const campInCell = function (v) { const t = str_(v).replace(/\s+/g, ''); if (!t || /휴무|휴가|병가|미입차/.test(t)) return ''; for (var i = 0; i < shorts.length; i++) if (t.indexOf(shorts[i]) >= 0) return shortOf[shorts[i]]; return ''; };
++    const campInCell = function (v) { const t = str_(v).replace(/\s+/g, ''); if (!t || /휴무|휴가|병가|미입차|노쇼/.test(t)) return ''; /* (S941) 노쇼도 */ for (var i = 0; i < shorts.length; i++) if (t.indexOf(shorts[i]) >= 0) return shortOf[shorts[i]]; return ''; };
+     stg_('camp');
+     // 배차 확정 품앗이 (이 기간) → 캠프별 날짜 목록 · 내 달력 칸
+     let pmJobs = [];
+@@ -7951,7 +7951,7 @@ function schCellsOf_(driverId, dates) {
+ function schWorkDates_(driverId, from, to) {
+   const cells = schCellsOf_(driverId, schDateRange_(parseYmd_(from), parseYmd_(to)));
+   let subs = [];
+-  try { subs = schLinkNow_().subsOf(String(driverId)); } catch (e) { subs = []; } // (S940) 같은 근무자로 연결된 명의 아이디로 뛰는 날도 근무
++  try { subs = schLinkNow_().subsOf(String(driverId)); } catch (e) { try { subs = schSubIdsOf_(driverById_(String(driverId))); } catch (e2) { subs = []; } } // (S940) 같은 근무자로 연결된 명의 아이디로 뛰는 날도 근무
+   return Object.keys(cells).filter(function (d) { return schIsWork_(cells[d], subs); }).sort();
+ }
+ /** year = 'yyyy' 또는 'all'(스케줄 DB 전체 기간) */
+@@ -8345,7 +8345,7 @@ function schBuildUpload_(data, opt) {
+             }
+           }
+         }
+-        if (EXCL_WORDS.some(function (w) { return flat.indexOf(w) > -1; })) return;
++        if (EXCL_WORDS.some(function (w) { return (w === '노쇼' || w === '병가' ? flat.replace(/\[[^\]]*]/g, '') : flat).indexOf(w) > -1; })) return; // (S941) 「410A [병가 대체]」처럼 메모에만 적힌 노쇼 · 병가는 뛴 칸
+ 
+         let cell = flat;
+         const mDyn = cell.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s*/);
+diff --git a/src/FakeDel.gs b/src/FakeDel.gs
+index f55cb5d..0963e05 100644
+--- a/src/FakeDel.gs
++++ b/src/FakeDel.gs
+@@ -95,39 +95,49 @@ function fkWeekDrivers_(from, to) {
+     const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean);
+     let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
+     let lk = null, ctxOf = null; try { lk = schLinkNow_(); } catch (e) { lk = null; } try { ctxOf = issCtxMaker_(); } catch (e) { ctxOf = null; }
+-    const recv = {}, gave = {}, push = function (m, id, x) { (m[id] = m[id] || []).push(x); };
++    const recv = {}, gave = {}, push = function (m, id0, x) { const w = lk && lk.workerOf[id0], id = w ? String(w.id) : id0; (m[id] = m[id] || []).push(x); }; // (S941) 명의 아이디로 주고받은 품앗이도 실제 근무자에게
++    const codesIn = function (s) { return rpfBaseCodes_(String(s || '').toUpperCase().replace(/\([^)]*\)/g, ' ')).filter(function (x) { return /^\d/.test(x); }); }; // 「205C(D1),205D」의 회전 괄호는 빼고
+     try {
+       pmData_().jobs.forEach(function (j) {
+-        const dt = str_(j.date).slice(0, 10); if (j.status !== PST.DONE || !j.acceptedId || dt < from || dt > to) return;
++        const dt = pmDate_(j.date); if (j.status !== PST.DONE || !j.acceptedId || dt < from || dt > to) return;
+         const cp = rpfCamp_(j.camp), ks = rpfBaseCodes_(String(normCode_(j.route) || '')).filter(function (x) { return /^\d/.test(x); }).map(function (x) { return cp + '|' + x; });
+         push(recv, String(j.acceptedId), { d: dt, ks: ks });
+         if (j.posterId && String(j.posterId) !== String(j.acceptedId) && !str_(j.rot)) push(gave, String(j.posterId), { d: dt, ks: ks }); // 회전 일부만 넘긴 날은 둘 다 탄 것
+       });
+     } catch (e) { softFail_('허위배송 기사 찾기 · 품앗이', e); }
+-    ids.forEach(function (r, i) {
+-      const id = str_(r[0]), d = D[id]; if (!d || (lk && lk.workerOf[id])) return; // 연결된 명의 기사 숨은 줄은 빼고
+-      const subs = lk ? lk.subsOf(id) : schSubIdsOf_(d);
+-      const camp = rpfCamp_(d.schCamp || ''), base = rpfBaseCodes_(d.baseRoute || ''), rec = {};
+-      dates.forEach(function (dt) {
+-        const ci = h.dates[dt]; if (ci === undefined) return;
+-        let v = str_(block[i][ci - c0]).toUpperCase();
+-        if (!v || /비고/.test(v) || !schWorkDay_(str_(block[i][ci - c0]), subs)) return;
+-        let cp = camp, codes;
+-        if (v === '출근') { let at = null; try { at = ctxOf ? ctxOf(d, dt) : null; } catch (e) { at = null; } codes = at && at.base ? rpfBaseCodes_(at.base) : base; if (at && at.camp) cp = rpfCamp_(at.camp); }
+-        else { campShorts.forEach(function (c) { if (v.indexOf(c.toUpperCase()) >= 0) cp = c; }); codes = rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).filter(function (x) { return /^\d/.test(x); }); }
+-        codes.forEach(function (code) { const k = cp + '|' + code; (rec[k] = rec[k] || {})[dt] = 1; });
+-      });
++    const done = {}, emit = function (id, d, rec, own) {
++      done[id] = 1;
+       (gave[id] || []).forEach(function (g) { g.ks.forEach(function (k) { if (rec[k]) delete rec[k][g.d]; }); });
+       (recv[id] || []).forEach(function (g) { g.ks.forEach(function (k) { (rec[k] = rec[k] || {})[g.d] = 1; }); });
+       const put = function (k, days, isBase) { const L = out[k] = out[k] || [], x = L.filter(function (y) { return y.id === id; })[0]; if (x) { x.days += days; x.base = x.base || isBase; } else L.push({ id: id, name: d.name, days: days, base: isBase }); };
+       Object.keys(rec).forEach(function (k) {
+         const p = k.split('|'), n = Object.keys(rec[k]).length; if (!n) return;
+-        put(k, n, base.indexOf(p[1]) >= 0 && p[0] === camp);
++        put(k, n, !!own[k]);
+         // (S68) 그 뒤 개명 · 이관된 라우트면 지금 코드에도 (쿠팡 파일이 새 코드로 올 때 · 안양1 110A → 군포1 212A)
+         const h = rlnHead_(edges, p[0], p[1]), hk = h.camp + '|' + h.code;
+         if (hk !== k) put(hk, n, false);
+       });
++    };
++    ids.forEach(function (r, i) {
++      const id = str_(r[0]), d = D[id]; if (!d || (lk && lk.workerOf[id])) return; // 연결된 명의 기사 숨은 줄은 빼고
++      const subs = lk ? lk.subsOf(id) : schSubIdsOf_(d);
++      const camp = rpfCamp_(d.schCamp || ''), rec = {}, own = {};
++      dates.forEach(function (dt) {
++        const ci = h.dates[dt]; if (ci === undefined) return;
++        const v = str_(block[i][ci - c0]).toUpperCase().replace(/\[[^\]]*]/g, ' ').trim();
++        if (!v || /비고/.test(v) || !schWorkDay_(str_(block[i][ci - c0]), subs)) return;
++        let at = null; try { at = ctxOf ? ctxOf(d, dt) : null; } catch (e) { at = null; }
++        let cp = at ? rpfCamp_(at.camp) : camp, codes = [];
++        const bs = codesIn(at ? at.base : d.baseRoute), dayCp = cp; // 그날의 캠프 · 기본노선 (노선 변경 앞뒤가 다름)
++        campShorts.forEach(function (c) { if (v.indexOf(c.toUpperCase()) >= 0) cp = c; });
++        codes = codesIn(v.replace(/\([^)]*\)/g, ' ').replace(/[^0-9A-Z가-힣,\s/]/g, ' '));
++        if (!codes.length && /^출근|업무등록/.test(v)) codes = bs; // (S941) 「출근 (D1)」 · 「(서브아이디) 업무등록」 = 그날의 기본노선
++        bs.forEach(function (x) { own[dayCp + '|' + x] = 1; });
++        codes.forEach(function (code) { const k = cp + '|' + code; (rec[k] = rec[k] || {})[dt] = 1; });
++      });
++      emit(id, d, rec, own);
+     });
++    Object.keys(recv).forEach(function (id) { if (!done[id] && D[id]) emit(id, D[id], {}, {}); }); // (S941) 스케줄 줄이 없는 기사가 받은 품앗이
+     Object.keys(out).forEach(function (k) { out[k].sort(function (a, b) { return b.days - a.days; }); });
+   } catch (e) { softFail_('허위배송 기사 찾기 실패', e); }
+   return out;
+diff --git a/src/Home.gs b/src/Home.gs
+index 3f7f7c3..e714f47 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -292,7 +292,7 @@ function cmList_() {
+   if (pmErr) upErr = upErr || pmErr;
+   // (S940) 연결된 다른 명의 아이디도 따로 셈 (예전: 명의 기사는 줄이 없어 그 아이디의 신규 · 2주 미입차 복귀가 안 잡혔음)
+   const who = [];
+-  s.drivers.forEach(function (dr) { who.push(dr); if (!dr.ex) (dr.alias || []).forEach(function (a) { if (a && D[String(a.id)]) who.push(Object.assign({}, dr, { id: a.id, name: a.name })); }); });
++  s.drivers.forEach(function (dr) { who.push(dr); if (!dr.ex) (dr.alias || []).forEach(function (a) { const ao = a && D[String(a.id)]; if (ao && str_(ao.workStatus) !== '퇴사') who.push(Object.assign({}, dr, { id: a.id, name: a.name, noIdle: ao.status !== ST.ACTIVE })); }); }); // (S941) 퇴사한 명의는 빼고 · 앱을 멈춘 명의는 입차가 잡힌 날만 (장기 미입차 목록에는 안 넣음)
+   who.forEach(function (dr) {
+     const o = D[String(dr.id)] || {};
+     if (dr.ex || dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || isStaffCamp_(dr.camp) || isStaff_(o)) return;
+@@ -319,7 +319,7 @@ function cmList_() {
+         else if ((!prev && !i) || (prev && gap >= CM.GAP)) kind = 'back';
+         if (kind) items.push(Object.assign(base(), { kind: kind, date: next, last: prev || '', camp: dd[next] || campOf(next), wave: CM.WAVE, gap: gap, sentAt: sent[base().key + '|' + next] || 0 }));
+       });
+-      if (fut.length) return;
++      if (fut.length || dr.noIdle) return;
+       if (!last || dayN(last, today) > CM.GAP) {
+         idle.push(Object.assign(base(), { days: last ? dayN(last, today) : null, camp: homeShort_(dr.camp), fresh: !isSub && !last && !!o.createdAt && String(o.createdAt).slice(0, 10) >= lim, unused: isSub && !last && !upErr })); // fresh = 새로 들어와 아직 입차일이 안 잡힘 · unused = 6주 넘게 안 쓴 서브 (계산 실패면 접지 않음)
+       } else if (dayN(last, today) - 1 >= CM.WARN) {
+diff --git a/src/MailIn.gs b/src/MailIn.gs
+index d7c18e1..94f8cf3 100644
+--- a/src/MailIn.gs
++++ b/src/MailIn.gs
+@@ -15,7 +15,7 @@ function mailCfg_() { const p = props_(); return { hash: str_(p.MAIL_KEY_HASH),
+ /** xlsx(바이트) → [{ name, rows }] — 관리자앱 readXlsx 와 같은 모양 (숫자는 Number · 글자는 String · 빈칸은 '') */
+ function mailXlsx_(bytes) {
+   let files;
+-  try { files = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip', 'f.zip')); } catch (e) { throw new Error('엑셀(.xlsx) 파일이 아닙니다'); }
++  try { files = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip', 'f.zip')); } catch (e) { fail_('엑셀(.xlsx) 파일이 아닙니다'); }
+   const by = {};
+   files.forEach(function (b) { by[String(b.getName()).replace(/^\//, '')] = b; });
+   const text = function (n) { return by[n] ? by[n].getDataAsString('UTF-8') : ''; };
+@@ -26,7 +26,7 @@ function mailXlsx_(bytes) {
+   const target = {}; { const re = /<Relationship\s([^>]*)>/g; let m; const x = text('xl/_rels/workbook.xml.rels'); while ((m = re.exec(x)) !== null) target[attr(m[1], 'Id')] = attr(m[1], 'Target'); }
+   const colNum = function (ref) { let c = 0; for (let i = 0; i < ref.length; i++) { const k = ref.charCodeAt(i); if (k < 65 || k > 90) break; c = c * 26 + (k - 64); } return c - 1; };
+   const sheets = [], wb = text('xl/workbook.xml');
+-  if (!wb) throw new Error('엑셀(.xlsx) 파일이 아닙니다');
++  if (!wb) fail_('엑셀(.xlsx) 파일이 아닙니다');
+   const reS = /<sheet\s([^>]*)>/g; let ms;
+   while ((ms = reS.exec(wb)) !== null) {
+     const t = String(target[attr(ms[1], 'r:id')] || '').replace(/^\/?xl\//, '').replace(/^\//, '');
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 2420e5a..2cdb884 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -333,7 +333,7 @@ function pmWorkCell_(driverId, date) {
+     try {
+       const t = todayText_(), dates = schDateRange_(addDays_(parseYmd_(t), -1), addDays_(parseYmd_(t), 70));
+       const cells = schCellsOf_(k, dates);
+-      let subs = []; try { subs = schLinkNow_().subsOf(k); /* (S940) 명의 아이디로 뛰는 날도 근무 */ } catch (e) { subs = []; }
++      let subs = []; try { subs = schLinkNow_().subsOf(k); /* (S940) 명의 아이디로 뛰는 날도 근무 */ } catch (e) { try { subs = schSubIdsOf_(driverById_(k)); } catch (e2) { subs = []; } }
+       Object.keys(cells).forEach(function (d) { if (schIsWork_(cells[d], subs)) _pmWork[k][d] = str_(cells[d]).split(/\r?\n/)[0].slice(0, 20); });
+     } catch (e) { _pmWork[k] = {}; }
+   }

@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1f3fef5b","vat":1798080629758,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-5f426128","vat":1798081472511,"upd":"S941 수파베이스"};</script>
 <script src="boot.js?v=7d7d1686"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -15812,7 +15812,7 @@
         if (!isBackup) return;
         for (let d = 0; d < nDays; d++) {
           const cellText = String(r.cells[d] || '').trim();
-          if (!cellText || cellText === '출근' || /휴무|휴가|병가|퇴사|미입차|노쇼/.test(cellText)) continue;
+          if (!cellText || cellText === '출근' || /휴무|휴가|퇴사|미입차/.test(cellText) || /병가|노쇼/.test(cellText.replace(/\[[^\]]*]/g, ''))) continue;
           const flat = cellText.replace(/\([^)]*\)/g, '').trim();
           let found = false;
           campNames.forEach((tc) => {
@@ -15885,7 +15885,7 @@
           if (lines.length >= 3 && lines[2].includes('업무등록') && /[A-Za-z][A-Za-z0-9_]{2,}/.test(lines[1]) && routeExpand(lines[0]).length) {
             addPresent(baseCamp, routeExpand(lines[0]), defRotArr(baseCamp), r.key); return;
           }
-          if (EXCL_WORDS.some((w) => flat.includes(w))) return;
+          if (EXCL_WORDS.some((w) => (w === '노쇼' || w === '병가' ? flat.replace(/\[[^\]]*]/g, '') : flat).includes(w))) return; // (S941) 메모에만 적힌 노쇼 · 병가는 뛴 칸
           let cell = flat;
           const mDyn = cell.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s*/);
           const dynCamp = mDyn ? mDyn[1] : '';
@@ -20919,7 +20919,7 @@
     rows.forEach((r, i) => { if (r.dataset.tso == null) r.dataset.tso = i; });
     const fixed = rows.filter((r) => r.classList.contains('tot')), rest = rows.filter((r) => !r.classList.contains('tot'));
     // (S940) 표 안을 눌러 다시 그린 것이면 줄 순서를 그대로 둠 — 「입금」·「발행」 칸으로 정렬해 둔 채 체크하면 줄이 옮겨 가고, 그 자리에 올라온 다른 기사가 두 번째 누름을 받았음 (S480 과 같은 일)
-    const key = (r) => r.dataset.prow || r.dataset.acct || '', sk = st ? st.i + st.dir : '', at = st && tb._tsOrd && tb._tsOrd.sk === sk && Date.now() - (tb._tsHit || 0) < 1500 ? tb._tsOrd.at : null;
+    const key = (r) => r.dataset.prow || r.dataset.acct || '', sk = st ? st.i + st.dir : '', at = st && tb._tsOrd && tb._tsOrd.sk === sk && Date.now() - (tb._tsHit || 0) < 1500 && rest.every((r) => !key(r) || tb._tsOrd.at[key(r)] != null) /* (S941) 새 줄이 들어온 목록(필터 · 달 바꿈)은 새로 정렬 */ ? tb._tsOrd.at : null;
     rest.sort((a, b) => {
       if (!st) return a.dataset.tso - b.dataset.tso;
       if (at) { const p = at[key(a)], q = at[key(b)]; if (p != null && q != null) return p - q; if (p != null || q != null) return p != null ? -1 : 1; }
@@ -20930,6 +20930,9 @@
       const c = nx !== null && ny !== null ? nx - ny : x.localeCompare(y, 'ko', { numeric: true });
       return (st.dir === 'desc' ? -c : c) || a.dataset.tso - b.dataset.tso;
     });
+    { const kids = rest.filter((r) => r.classList.contains('irkid')); // (S941) 딸린 줄(종사자)은 늘 그 기사 바로 아래
+      if (kids.length) { const by = new Map(); let p = null; rest.slice().sort((a, b) => a.dataset.tso - b.dataset.tso).forEach((r) => { if (!r.classList.contains('irkid')) p = r; else { if (!by.has(p)) by.set(p, []); by.get(p).push(r); } });
+        const o = (by.get(null) || []).slice(); rest.filter((r) => !r.classList.contains('irkid')).forEach((r) => { o.push(r); (by.get(r) || []).forEach((k) => o.push(k)); }); rest.splice(0, rest.length, ...o); } }
     fixed.concat(rest).forEach((r) => body.appendChild(r));
     { const o = {}; rest.forEach((r, i) => { if (key(r)) o[key(r)] = i; }); tb._tsOrd = { sk, at: o }; }
     [...head.rows[0].cells].forEach((th, i) => {
@@ -20940,7 +20943,7 @@
     });
     if (tb.id === 'stTable') { STX.slipFc = ''; STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); } // 정산서 이전·다음도 보이는 순서대로
   }
-  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('tbody'), tb = b && b.closest('table'); if (tb && tb.id && TSORT[tb.id]) tb._tsHit = Date.now(); }, true);
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('tbody'), tb = b && b.closest('table'); if (tb && tb.id && TSORT[tb.id]) tb._tsHit = Date.now(); else Object.keys(TSORT).forEach((id) => { const t = document.getElementById(id); if (t) t._tsHit = 0; }); }, true); // (S941) 표 밖(탭 · 달 · 필터)을 누르면 순서 고정을 풂
   /** (S940) 목록을 다시 그린 바로 뒤에 골라 둔 정렬을 입힘 (공용 표 정리는 60ms 뒤라 그 사이 줄이 원래 순서로 보였음) */
   const tsNow = (sel) => { const b = $(sel), tb = b && b.closest('table'); if (tb && tb.id && tb.dataset.tsb === '1' && TSORT[tb.id]) tsApply(tb); };
   function tsBind(id) {
@@ -26482,7 +26485,7 @@
       let any = false;
       ms.forEach((m) => {
         const added = [...m.addedNodes].filter((n) => !skipNode(n));
-        if (!added.length) return;
+        if (!added.length && !(m.removedNodes.length && m.target.nodeName === 'TBODY')) return; // (S941) 줄이 모두 빠져 빈 표가 되어도 「N줄」을 다시 셈 (예전: 앞 목록의 「37줄」이 남음)
         const host = m.target.nodeType === 1 ? m.target.closest('table') : null;
         if (host) { touched.add(host); any = true; }
         added.forEach((n) => { if (n.matches && n.matches('table')) { touched.add(n); any = true; } if (n.querySelectorAll) n.querySelectorAll('table').forEach((t) => { touched.add(t); any = true; }); });

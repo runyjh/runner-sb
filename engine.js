@@ -9676,7 +9676,7 @@ function api_campSchedule(token, month, campId) {
     // 캠프 짧은 이름 → ID (칸 글자 '강서1 527B' 에서 캠프 찾기 · 긴 이름부터)
     const shortOf = {}; realCamps.forEach(function (c) { shortOf[String(c.name).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '')] = c.id; });
     const shorts = Object.keys(shortOf).sort(function (a, b) { return b.length - a.length; });
-    const campInCell = function (v) { const t = str_(v).replace(/\s+/g, ''); if (!t || /휴무|휴가|병가|미입차/.test(t)) return ''; for (var i = 0; i < shorts.length; i++) if (t.indexOf(shorts[i]) >= 0) return shortOf[shorts[i]]; return ''; };
+    const campInCell = function (v) { const t = str_(v).replace(/\s+/g, ''); if (!t || /휴무|휴가|병가|미입차|노쇼/.test(t)) return ''; /* (S941) 노쇼도 */ for (var i = 0; i < shorts.length; i++) if (t.indexOf(shorts[i]) >= 0) return shortOf[shorts[i]]; return ''; };
     stg_('camp');
     // 배차 확정 품앗이 (이 기간) → 캠프별 날짜 목록 · 내 달력 칸
     let pmJobs = [];
@@ -10863,7 +10863,7 @@ function schCellsOf_(driverId, dates) {
 function schWorkDates_(driverId, from, to) {
   const cells = schCellsOf_(driverId, schDateRange_(parseYmd_(from), parseYmd_(to)));
   let subs = [];
-  try { subs = schLinkNow_().subsOf(String(driverId)); } catch (e) { subs = []; } // (S940) 같은 근무자로 연결된 명의 아이디로 뛰는 날도 근무
+  try { subs = schLinkNow_().subsOf(String(driverId)); } catch (e) { try { subs = schSubIdsOf_(driverById_(String(driverId))); } catch (e2) { subs = []; } } // (S940) 같은 근무자로 연결된 명의 아이디로 뛰는 날도 근무
   return Object.keys(cells).filter(function (d) { return schIsWork_(cells[d], subs); }).sort();
 }
 /** year = 'yyyy' 또는 'all'(스케줄 DB 전체 기간) */
@@ -11257,7 +11257,7 @@ function schBuildUpload_(data, opt) {
             }
           }
         }
-        if (EXCL_WORDS.some(function (w) { return flat.indexOf(w) > -1; })) return;
+        if (EXCL_WORDS.some(function (w) { return (w === '노쇼' || w === '병가' ? flat.replace(/\[[^\]]*]/g, '') : flat).indexOf(w) > -1; })) return; // (S941) 「410A [병가 대체]」처럼 메모에만 적힌 노쇼 · 병가는 뛴 칸
 
         let cell = flat;
         const mDyn = cell.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s*/);
@@ -14686,39 +14686,49 @@ function fkWeekDrivers_(from, to) {
     const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean);
     let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
     let lk = null, ctxOf = null; try { lk = schLinkNow_(); } catch (e) { lk = null; } try { ctxOf = issCtxMaker_(); } catch (e) { ctxOf = null; }
-    const recv = {}, gave = {}, push = function (m, id, x) { (m[id] = m[id] || []).push(x); };
+    const recv = {}, gave = {}, push = function (m, id0, x) { const w = lk && lk.workerOf[id0], id = w ? String(w.id) : id0; (m[id] = m[id] || []).push(x); }; // (S941) 명의 아이디로 주고받은 품앗이도 실제 근무자에게
+    const codesIn = function (s) { return rpfBaseCodes_(String(s || '').toUpperCase().replace(/\([^)]*\)/g, ' ')).filter(function (x) { return /^\d/.test(x); }); }; // 「205C(D1),205D」의 회전 괄호는 빼고
     try {
       pmData_().jobs.forEach(function (j) {
-        const dt = str_(j.date).slice(0, 10); if (j.status !== PST.DONE || !j.acceptedId || dt < from || dt > to) return;
+        const dt = pmDate_(j.date); if (j.status !== PST.DONE || !j.acceptedId || dt < from || dt > to) return;
         const cp = rpfCamp_(j.camp), ks = rpfBaseCodes_(String(normCode_(j.route) || '')).filter(function (x) { return /^\d/.test(x); }).map(function (x) { return cp + '|' + x; });
         push(recv, String(j.acceptedId), { d: dt, ks: ks });
         if (j.posterId && String(j.posterId) !== String(j.acceptedId) && !str_(j.rot)) push(gave, String(j.posterId), { d: dt, ks: ks }); // 회전 일부만 넘긴 날은 둘 다 탄 것
       });
     } catch (e) { softFail_('허위배송 기사 찾기 · 품앗이', e); }
-    ids.forEach(function (r, i) {
-      const id = str_(r[0]), d = D[id]; if (!d || (lk && lk.workerOf[id])) return; // 연결된 명의 기사 숨은 줄은 빼고
-      const subs = lk ? lk.subsOf(id) : schSubIdsOf_(d);
-      const camp = rpfCamp_(d.schCamp || ''), base = rpfBaseCodes_(d.baseRoute || ''), rec = {};
-      dates.forEach(function (dt) {
-        const ci = h.dates[dt]; if (ci === undefined) return;
-        let v = str_(block[i][ci - c0]).toUpperCase();
-        if (!v || /비고/.test(v) || !schWorkDay_(str_(block[i][ci - c0]), subs)) return;
-        let cp = camp, codes;
-        if (v === '출근') { let at = null; try { at = ctxOf ? ctxOf(d, dt) : null; } catch (e) { at = null; } codes = at && at.base ? rpfBaseCodes_(at.base) : base; if (at && at.camp) cp = rpfCamp_(at.camp); }
-        else { campShorts.forEach(function (c) { if (v.indexOf(c.toUpperCase()) >= 0) cp = c; }); codes = rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).filter(function (x) { return /^\d/.test(x); }); }
-        codes.forEach(function (code) { const k = cp + '|' + code; (rec[k] = rec[k] || {})[dt] = 1; });
-      });
+    const done = {}, emit = function (id, d, rec, own) {
+      done[id] = 1;
       (gave[id] || []).forEach(function (g) { g.ks.forEach(function (k) { if (rec[k]) delete rec[k][g.d]; }); });
       (recv[id] || []).forEach(function (g) { g.ks.forEach(function (k) { (rec[k] = rec[k] || {})[g.d] = 1; }); });
       const put = function (k, days, isBase) { const L = out[k] = out[k] || [], x = L.filter(function (y) { return y.id === id; })[0]; if (x) { x.days += days; x.base = x.base || isBase; } else L.push({ id: id, name: d.name, days: days, base: isBase }); };
       Object.keys(rec).forEach(function (k) {
         const p = k.split('|'), n = Object.keys(rec[k]).length; if (!n) return;
-        put(k, n, base.indexOf(p[1]) >= 0 && p[0] === camp);
+        put(k, n, !!own[k]);
         // (S68) 그 뒤 개명 · 이관된 라우트면 지금 코드에도 (쿠팡 파일이 새 코드로 올 때 · 안양1 110A → 군포1 212A)
         const h = rlnHead_(edges, p[0], p[1]), hk = h.camp + '|' + h.code;
         if (hk !== k) put(hk, n, false);
       });
+    };
+    ids.forEach(function (r, i) {
+      const id = str_(r[0]), d = D[id]; if (!d || (lk && lk.workerOf[id])) return; // 연결된 명의 기사 숨은 줄은 빼고
+      const subs = lk ? lk.subsOf(id) : schSubIdsOf_(d);
+      const camp = rpfCamp_(d.schCamp || ''), rec = {}, own = {};
+      dates.forEach(function (dt) {
+        const ci = h.dates[dt]; if (ci === undefined) return;
+        const v = str_(block[i][ci - c0]).toUpperCase().replace(/\[[^\]]*]/g, ' ').trim();
+        if (!v || /비고/.test(v) || !schWorkDay_(str_(block[i][ci - c0]), subs)) return;
+        let at = null; try { at = ctxOf ? ctxOf(d, dt) : null; } catch (e) { at = null; }
+        let cp = at ? rpfCamp_(at.camp) : camp, codes = [];
+        const bs = codesIn(at ? at.base : d.baseRoute), dayCp = cp; // 그날의 캠프 · 기본노선 (노선 변경 앞뒤가 다름)
+        campShorts.forEach(function (c) { if (v.indexOf(c.toUpperCase()) >= 0) cp = c; });
+        codes = codesIn(v.replace(/\([^)]*\)/g, ' ').replace(/[^0-9A-Z가-힣,\s/]/g, ' '));
+        if (!codes.length && /^출근|업무등록/.test(v)) codes = bs; // (S941) 「출근 (D1)」 · 「(서브아이디) 업무등록」 = 그날의 기본노선
+        bs.forEach(function (x) { own[dayCp + '|' + x] = 1; });
+        codes.forEach(function (code) { const k = cp + '|' + code; (rec[k] = rec[k] || {})[dt] = 1; });
+      });
+      emit(id, d, rec, own);
     });
+    Object.keys(recv).forEach(function (id) { if (!done[id] && D[id]) emit(id, D[id], {}, {}); }); // (S941) 스케줄 줄이 없는 기사가 받은 품앗이
     Object.keys(out).forEach(function (k) { out[k].sort(function (a, b) { return b.days - a.days; }); });
   } catch (e) { softFail_('허위배송 기사 찾기 실패', e); }
   return out;
@@ -16528,7 +16538,7 @@ function cmList_() {
   if (pmErr) upErr = upErr || pmErr;
   // (S940) 연결된 다른 명의 아이디도 따로 셈 (예전: 명의 기사는 줄이 없어 그 아이디의 신규 · 2주 미입차 복귀가 안 잡혔음)
   const who = [];
-  s.drivers.forEach(function (dr) { who.push(dr); if (!dr.ex) (dr.alias || []).forEach(function (a) { if (a && D[String(a.id)]) who.push(Object.assign({}, dr, { id: a.id, name: a.name })); }); });
+  s.drivers.forEach(function (dr) { who.push(dr); if (!dr.ex) (dr.alias || []).forEach(function (a) { const ao = a && D[String(a.id)]; if (ao && str_(ao.workStatus) !== '퇴사') who.push(Object.assign({}, dr, { id: a.id, name: a.name, noIdle: ao.status !== ST.ACTIVE })); }); }); // (S941) 퇴사한 명의는 빼고 · 앱을 멈춘 명의는 입차가 잡힌 날만 (장기 미입차 목록에는 안 넣음)
   who.forEach(function (dr) {
     const o = D[String(dr.id)] || {};
     if (dr.ex || dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || isStaffCamp_(dr.camp) || isStaff_(o)) return;
@@ -16555,7 +16565,7 @@ function cmList_() {
         else if ((!prev && !i) || (prev && gap >= CM.GAP)) kind = 'back';
         if (kind) items.push(Object.assign(base(), { kind: kind, date: next, last: prev || '', camp: dd[next] || campOf(next), wave: CM.WAVE, gap: gap, sentAt: sent[base().key + '|' + next] || 0 }));
       });
-      if (fut.length) return;
+      if (fut.length || dr.noIdle) return;
       if (!last || dayN(last, today) > CM.GAP) {
         idle.push(Object.assign(base(), { days: last ? dayN(last, today) : null, camp: homeShort_(dr.camp), fresh: !isSub && !last && !!o.createdAt && String(o.createdAt).slice(0, 10) >= lim, unused: isSub && !last && !upErr })); // fresh = 새로 들어와 아직 입차일이 안 잡힘 · unused = 6주 넘게 안 쓴 서브 (계산 실패면 접지 않음)
       } else if (dayN(last, today) - 1 >= CM.WARN) {
@@ -17563,7 +17573,7 @@ function mailCfg_() { const p = props_(); return { hash: str_(p.MAIL_KEY_HASH), 
 /** xlsx(바이트) → [{ name, rows }] — 관리자앱 readXlsx 와 같은 모양 (숫자는 Number · 글자는 String · 빈칸은 '') */
 function mailXlsx_(bytes) {
   let files;
-  try { files = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip', 'f.zip')); } catch (e) { throw new Error('엑셀(.xlsx) 파일이 아닙니다'); }
+  try { files = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip', 'f.zip')); } catch (e) { fail_('엑셀(.xlsx) 파일이 아닙니다'); }
   const by = {};
   files.forEach(function (b) { by[String(b.getName()).replace(/^\//, '')] = b; });
   const text = function (n) { return by[n] ? by[n].getDataAsString('UTF-8') : ''; };
@@ -17574,7 +17584,7 @@ function mailXlsx_(bytes) {
   const target = {}; { const re = /<Relationship\s([^>]*)>/g; let m; const x = text('xl/_rels/workbook.xml.rels'); while ((m = re.exec(x)) !== null) target[attr(m[1], 'Id')] = attr(m[1], 'Target'); }
   const colNum = function (ref) { let c = 0; for (let i = 0; i < ref.length; i++) { const k = ref.charCodeAt(i); if (k < 65 || k > 90) break; c = c * 26 + (k - 64); } return c - 1; };
   const sheets = [], wb = text('xl/workbook.xml');
-  if (!wb) throw new Error('엑셀(.xlsx) 파일이 아닙니다');
+  if (!wb) fail_('엑셀(.xlsx) 파일이 아닙니다');
   const reS = /<sheet\s([^>]*)>/g; let ms;
   while ((ms = reS.exec(wb)) !== null) {
     const t = String(target[attr(ms[1], 'r:id')] || '').replace(/^\/?xl\//, '').replace(/^\//, '');
@@ -19862,7 +19872,7 @@ function pmWorkCell_(driverId, date) {
     try {
       const t = todayText_(), dates = schDateRange_(addDays_(parseYmd_(t), -1), addDays_(parseYmd_(t), 70));
       const cells = schCellsOf_(k, dates);
-      let subs = []; try { subs = schLinkNow_().subsOf(k); /* (S940) 명의 아이디로 뛰는 날도 근무 */ } catch (e) { subs = []; }
+      let subs = []; try { subs = schLinkNow_().subsOf(k); /* (S940) 명의 아이디로 뛰는 날도 근무 */ } catch (e) { try { subs = schSubIdsOf_(driverById_(k)); } catch (e2) { subs = []; } }
       Object.keys(cells).forEach(function (d) { if (schIsWork_(cells[d], subs)) _pmWork[k][d] = str_(cells[d]).split(/\r?\n/)[0].slice(0, 20); });
     } catch (e) { _pmWork[k] = {}; }
   }
