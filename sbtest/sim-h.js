@@ -3,6 +3,9 @@ module.exports=async function(){const fdb=makeFakeDb({lag:0}),D=fdb.DB;const L0=
 // EVICT=0.1: 임시 저장(캐시)을 읽을 때 10% 는 비워진 것으로 (비워져도 결과가 같아야 함)
 let eng=fs.readFileSync((process.env.ENG||'/tmp/o940')+'/engine.js','utf8');if(process.env.EVICT)eng=eng.replace('function cache_()',()=>`function cache_() { const c = cache0_(); return { get: function (k) { if (Math.random() < ${+process.env.EVICT}) { c.remove(k); return null; } return c.get(k); }, getAll: function (k) { return c.getAll(k); }, put: function (k, v, t) { return c.put(k, v, t); }, putAll: function (m, t) { return c.putAll(m, t); }, remove: function (k) { return c.remove(k); }, removeAll: function (k) { return c.removeAll(k); } }; }
 function cache0_()`);
+// NOCACHE=1: 전역 NC 가 켜진 동안은 캐시를 하나도 못 읽음 (로그인 빼고)
+if(process.env.NOCACHE)eng=eng.replace('function cache_()',()=>`function cache_() { const c = cache0_(), G = new Function('return this')(); if (!G.NC) return c; const ok = function (k) { return /^ss:|^lk:|^rt:/.test(k); }; return { get: function (k) { return ok(k) ? c.get(k) : null; }, getAll: function () { return {}; }, put: function () {}, putAll: function () {}, remove: function (k) { return c.remove(k); }, removeAll: function (k) { return c.removeAll(k); } }; }
+function cache0_()`);
 const m=new Function(eng+'\n;return { sbMakeServer, sbMakeKDate, __ENGINE, __GAS_NAMES };')();
 const KD=m.sbMakeKDate();
 const PW=process.env.PW,W=new Set(),PWL=[]; // PW=1: 「안 됩니다」인데 이미 일부가 저장된 호출 찾기 (한 칸씩 망가뜨린 값도 보내 봄)

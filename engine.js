@@ -14917,13 +14917,13 @@ function fkSummary_() {
 function api_myFake(token) {
   return run_(function () {
     const u = pmUser_(token);
-    const ck = cache_(), key = 'myfk4:' + u.id + ':' + rpfVer_(), hit = ck.get(key);
+    const ck = cache_(), o = driverById_(u.id) || {}, key = 'myfk4:' + u.id + ':' + rpfVer_() + ':' + o.schCampId + ':' + o.baseRoute /* (S961) */, hit = ck.get(key);
     if (hit) { try { return JSON.parse(hit); } catch (e) { /* 다시 */ } }
     const all = fkAll_(), lim = ymd_(addDays_(parseYmd_(todayText_()), -90));
     const out = { ok: true, weeks: [], routes: [], cases: fcAll_().filter(function (o) { return String(o.driverId) === String(u.id) && o.date >= lim; }).map(function (o) { return { date: o.date, camp: o.camp, route: o.route, doneAt: o.doneAt, photo: o.photo }; }).sort(function (x, y) { return x.doneAt < y.doneAt ? 1 : -1; }) };
     if (!all.length) { try { ck.put(key, JSON.stringify(out), 1800); } catch (e) { /* 무시 */ } return out; }
     const weeks = Object.keys(all.reduce(function (m, o) { m[o.week] = 1; return m; }, {})).sort().slice(-4), lw = weeks[weeks.length - 1];
-    const o = driverById_(u.id) || {}, camp = rpfCamp_(o.schCamp || ''), base = rpfBaseCodes_(o.baseRoute || '');
+    const camp = rpfCamp_(o.schCamp || ''), base = rpfBaseCodes_(o.baseRoute || '');
     let keys = base.map(function (c) { return camp + '|' + c; });
     if (!keys.length) {
       const L = all.filter(function (r) { return r.week === lw; })[0];
@@ -16171,7 +16171,7 @@ function frFind_(date) {
       let fresh = t.r.units.filter(function (u) { return !been(camp, u); });
       // (S960) 번호만 바뀐 노선(이관 · 개명 — 안양1 723 → 209)은 옛 번호로 간 적이 있으면 처음이 아님 (예전: 번호가 바뀐 날 늘 다니던 기사에게 「처음 가는 노선」 알림이 감)
       if (fresh.length) {
-        try { if (!edges) edges = rlnEdgesSoon_(); fresh = fresh.filter(function (u) { return !rlnChain_(edges, rpfCamp_(campNameOf[camp] || camp), u).some(function (x) { return been(frCampKey_(x.camp), x.code); }); }); } catch (e) { softFail_('처음 가는 노선 · 옛 번호 확인 실패', e); }
+        try { if (!edges) edges = rlnEdgesSoon_().filter(function (e) { return !(str_(e.date) > date); }); /* (S961) 그날 뒤에 적용할 개명은 뺌 */ fresh = fresh.filter(function (u) { return !rlnChain_(edges, rpfCamp_(campNameOf[camp] || camp), u).some(function (x) { return been(frCampKey_(x.camp), x.code); }); }); } catch (e) { softFail_('처음 가는 노선 · 옛 번호 확인 실패', e); }
       }
       if (!newCamp && !fresh.length) return;
       out.push({ id: id, name: o.name, camp: camp, campName: campNameOf[camp] || camp, units: fresh, all: t.r.units, newCamp: newCamp, cell: t.cell });
@@ -16963,9 +16963,11 @@ function issSubIs_(d, iss, mctx, sctx, src, now) {
   const full = issSubCell_(iss, mctx, sctx, src);
   if (full === null || now === full) return full !== null;
   // (S960) 넣은 글자를 안 적어 둔 예전 이슈(S959 전): 원래 기사가 그날 품앗이를 맡긴 적이 있으면 그만큼 빠진 칸도 이 이슈가 넣은 것으로 (예전: 옛 이슈를 지우면 대신 뛴 기사 칸에 노선이 남아 두 명)
-  if (!pmData_().jobs.some(function (j) { return j.posterId === String(iss.driverId) && j.date === d; })) return false;
+  //  (S961) 빠진 회전이 모두 확정했던 품앗이(확정 · 취소)의 것일 때만 (모집만 해 둔 날 사람이 고친 칸은 덮지 않음)
+  const gave = {}; pmData_().jobs.forEach(function (j) { if (j.posterId !== String(iss.driverId) || j.date !== d || (j.status !== PST.DONE && j.status !== PST.CANCEL)) return; const u = pmPieceUnits_(j, mctx.rots); Object.keys(u).forEach(function (rt) { (u[rt] || []).forEach(function (r) { gave[rt + '|' + r] = 1; }); }); });
   const a = issUnits_(now, mctx.rots), b = issUnits_(full, mctx.rots);
-  return !!a && !!b && a.camp === b.camp && Object.keys(a.units).every(function (rt) { return b.units[rt] && a.units[rt].every(function (r) { return b.units[rt].indexOf(r) >= 0; }); });
+  return !!a && !!b && a.camp === b.camp && Object.keys(a.units).every(function (rt) { return b.units[rt] && a.units[rt].every(function (r) { return b.units[rt].indexOf(r) >= 0; }); })
+    && Object.keys(b.units).every(function (rt) { return b.units[rt].every(function (r) { return (a.units[rt] || []).indexOf(r) >= 0 || gave[rt + '|' + r]; }); });
 }
 /** (S957) 그날 칸(now)이 이슈가 넣은 값(was)에서 품앗이 확정으로 빠진 칸 그대로인지 (사람이 고친 칸이면 false) */
 function issGaveFrom_(driverId, date, was, now) {
@@ -20425,7 +20427,8 @@ function pmPriceCampOk_(driverId, campId) {
  *  평균 수량은 전월 정산서 기준이라 몇 시간 늦게 바뀌어도 됨
  */
 function pmVolMap_() {
-  const key = 'pm:vol3:' + rvVer_(); // (S181) 정산서를 새로 올리면 바로 새 수량 · (S211) 요일별 평균(w)도 같이
+  const key = 'pm:vol3:' + rvVer_() + ':' + rpfVer_(); // (S961) 노선 번호가 바뀌면(계보 · 이관) 바로 새 번호로 (예전: 최대 6시간 예상 수량이 빈칸)
+  // (S181) 정산서를 새로 올리면 바로 새 수량 · (S211) 요일별 평균(w)도 같이
   let v = null;
   try { v = stlCGet_(key); } catch (e) { v = null; }
   if (v && typeof v === 'object') return v;
@@ -21734,7 +21737,7 @@ function pmAlerts0_(u, ver) {
   {
     // 끈 메뉴(정산서 · 품앗이)의 알림은 앱에도 안 보이게 — 메뉴를 켜고 끄면 버전도 바뀜
     const off = typeof appMenuOffFor_ === 'function' ? appMenuOffFor_(u.id) : [];
-    const v = pmAlertVer_(u.id) + (off.length ? '~' + off.join('.') : '');
+    const dv = str_(cache_().get('pm:del')), v = pmAlertVer_(u.id) + (off.length ? '~' + off.join('.') : '') + (dv ? '~' + dv : ''); // (S961) 일감을 지우면 알림의 「지워짐」도 바로
     if (ver && ver === v) return { ok: true, same: true, ver: v };
     // 같은 버전이면 결과가 같다 → 기사별로 10분 캐시 (앱을 열 때마다 알림 탭 전체를 읽지 않게 · 버전이 바뀌면 키도 바뀜)
     const ck = 'pml:' + u.id + ':' + v, hit = cache_().get(ck);
@@ -23207,7 +23210,8 @@ function pmSplitRots_(campId, date) {
 }
 /** 일감(조각)이 맡은 { 코드: [회전] } */
 function pmPieceUnits_(j, rots) {
-  if (str_(j.rot)) { try { const u = issUnits_(j.rot, rots); if (u && Object.keys(u.units).length) return u.units; } catch (e) { /* 아래 */ } }
+  const rt = pmRotOf_(j); // (S961) 노선 칸에 회전을 적은 일감(527B (D2))도
+  if (rt) { try { const u = issUnits_(rt, rots); if (u && Object.keys(u.units).length) return u.units; } catch (e) { /* 아래 */ } }
   const o = {}; pmUnits_(j.route).forEach(function (c) { o[c] = rots.slice(); });
   return o;
 }
@@ -23667,6 +23671,7 @@ function adm_pmDelete(token, ids) {
       });
       delRows_(sheet_(SH.PAPP), apps.map(function (x) { return x._row; }));
       delRows_(sheet_(SH.PJOB), jobs.map(function (j) { return j._row; }));
+      try { cache_().put('pm:del', Date.now().toString(36), CFG.CACHE_MAX); } catch (e) { /* 무시 */ }
       n = jobs.length;
       pmAlertAdd_(out);
       pmTouch_();
@@ -24690,9 +24695,8 @@ function api_myPerf(token) {
   return run_(function () {
     const u = pmUser_(token);
     if (!perfDrvOn_()) return { ok: true, on: false, routes: [] };
-    const ck = cache_(), key = 'myperf3:' + u.id + ':' + rpfVer_(), hit = ck.get(key);
+    const ck = cache_(), o = driverById_(u.id) || {}, key = 'myperf3:' + u.id + ':' + rpfVer_() + ':' + o.schCampId + ':' + o.baseRoute /* (S961) 담당 캠프 · 노선이 바뀌면 바로 */, hit = ck.get(key);
     if (hit) { try { return JSON.parse(hit); } catch (e) { /* 다시 */ } }
-    const o = driverById_(u.id) || {};
     const camp = rpfCamp_(o.schCamp || '');
     const base = rpfBaseCodes_(o.baseRoute || '');
     const all = rpfAll_();
@@ -25317,7 +25321,7 @@ function adm_fbSave(token, p) {
 function adm_fbList(token) {
   return run_(function () {
     requireAdmin_(token);
-    const ck = cache_(), key = 'fb:l2:' + rpfVer_(), hit = ck.get(key);
+    const ck = cache_(), key = 'fb:l2:' + rpfVer_() + ':' + rvVer_() /* (S961) 정산서를 새로 올리면 물량도 바로 */, hit = ck.get(key);
     if (hit) { try { const o = JSON.parse(hit); o.set = fbSettings_(); o.campEnded = campEndedNames_(); return o; } catch (e) { /* 다시 */ } }
     const all = fbLive_().map(fbView_);
     const days = Object.keys(all.filter(function (o) { return o.kind === FBK.DAY; }).reduce(function (m, o) { m[o.date] = 1; return m; }, {})).sort().slice(-21);
@@ -25362,9 +25366,8 @@ function api_myFb(token) {
     const u = pmUser_(token);
     const set = fbSettings_();
     if (!set.drvOn) return { ok: true, on: false, routes: [] };
-    const ck = cache_(), key = 'myfb4:' + u.id + ':' + rpfVer_(), hit = ck.get(key);
+    const ck = cache_(), o = driverById_(u.id) || {}, key = 'myfb4:' + u.id + ':' + rpfVer_() + ':' + o.schCampId + ':' + o.baseRoute /* (S961) */, hit = ck.get(key);
     if (hit) { try { return JSON.parse(hit); } catch (e) { /* 다시 */ } }
-    const o = driverById_(u.id) || {};
     const camp = rpfCamp_(o.schCamp || ''), base = rpfBaseCodes_(o.baseRoute || '');
     const all = fbLive_().map(fbView_);
     const out = { ok: true, on: true, set: { th1: set.th1, th2: set.th2, won1: set.won1, won2: set.won2 }, routes: [] };
@@ -32661,18 +32664,22 @@ function negoYear_(y) { y = String(y == null ? '' : y).replace(/\D/g, '').slice(
 function negoNow_(rows) {
   let edges = []; try { const t = todayText_(); edges = rlnEdges_().filter(function (e) { return !(str_(e.date) > t); }); } catch (e) { edges = []; } // (S960) 앞날 날짜로 적어 둔 개명은 그날부터
   if (!edges.length) return rows;
-  const camps = campMap_(), idOf = {}, act = {}, have = {};
+  const camps = campMap_(), idOf = {}, act = {}, have = {}, price = readAll_(SH.PRICES);
   Object.keys(camps).forEach(function (id) { idOf[rpfCamp_(camps[id].name)] = id; });
   const codeOf = function (o) { return normCode_(o.num) + normCode_(o.value); };
-  const lvOf = function (o) { return '|' + normLevel_(o.level); }; // (S960) 구분이 둘인 노선은 구분마다 따로 · 구분은 바꾸지 않음 (예전: 둘째 구분은 옛 번호에 남고, 새 번호의 다른 구분 단가를 덮어쓸 수 있었음)
+  const lvOf = function (o) { return '|' + normLevel_(o.level); }; // (S960) 구분이 둘인 노선은 구분마다 따로 (예전: 둘째 구분은 옛 번호에 남고, 새 번호의 다른 구분 단가를 덮어쓸 수 있었음)
   rows.forEach(function (o) { have[o.campId + '|' + codeOf(o) + lvOf(o)] = 1; });
   return rows.map(function (o) {
     const c = camps[o.campId]; if (!c) return o;
     const on = act[o.campId] || (act[o.campId] = rnRoutes_(o.campId)), code = codeOf(o); if (on.indexOf(code) >= 0) return o;
     const h = rlnHead_(edges, rpfCamp_(c.name), code), id = idOf[h.camp], m = String(h.code).match(/^(\d+)([A-Z]+)$/);
     if (!id || !m || (id === o.campId && h.code === code) || have[id + '|' + h.code + lvOf(o)]) return o;
-    have[id + '|' + h.code + lvOf(o)] = 1;
-    return Object.assign({}, o, { campId: id, campName: camps[id].name, code: h.code, num: m[1], value: m[2] });
+    // (S961) 이관하면서 구분이 바뀐 노선(새 번호가 다른 구분 하나로만 단가표에 있고, 협상안에도 그 노선이 한 줄)은 그 구분으로 (S960: 옛 구분으로 새 단가 줄이 하나 더 생김)
+    const lvs = {}; price.forEach(function (p) { if (p.campId === id && codeOf(p) === h.code) lvs[normLevel_(p.level)] = 1; });
+    const ks = Object.keys(lvs), only = ks.length === 1 && !lvs[normLevel_(o.level)] && rows.filter(function (x) { return x.campId === o.campId && codeOf(x) === code; }).length === 1 ? ks[0] : '';
+    const n = Object.assign({}, o, { campId: id, campName: camps[id].name, code: h.code, num: m[1], value: m[2] }); if (only) n.level = '구분' + only;
+    if (have[id + '|' + h.code + lvOf(n)]) return o;
+    have[id + '|' + h.code + lvOf(n)] = 1; return n;
   });
 }
 /** 협상안 읽기: { year, rows: [{ campId, num, level, value, code, base, baseMonth, newP1, fee }], meta } */
