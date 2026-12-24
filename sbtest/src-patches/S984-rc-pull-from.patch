@@ -1,0 +1,15 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 5200058..5b14179 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -9431,7 +9431,9 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
+   const later = date < today ? list.filter(function (c) { return c !== same && c.date > date && (c.status === RCS.DONE || c.date <= today); }) : [];
+   later.forEach(function (c) { writeFields_(SH.RCHG, c._row, { status: RCS.OFF, memo: (c.memo ? c.memo + ' / ' : '') + date + '부터 새 변경으로 지움' }); });
+   if (same) {
+-    if (date < same.date) { writeFields_(SH.RCHG, same._row, { date: date }); same.date = date; if (date <= today) rcApply_(same, now); /* (S983) 오늘 · 지난 날짜로 앞당기면 바로 적용 (새로 넣을 때와 같게) */ rcTouch_(); rcIssResync_(a, [o.id], date); } // (S120) 적용일을 앞당겨도 이슈 다시 맞춤
++    if (date < same.date) {
++      const pv = rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, list.filter(function (c) { return c !== same; }), ymd_(addDays_(parseYmd_(date), -1)), today); // (S984) 앞당긴 날 앞의 캠프 · 노선으로 「이전」 칸도 고침 (예전: 예약할 때의 값이 남아 그 앞 날짜들이 틀린 노선으로 보임)
++      writeFields_(SH.RCHG, same._row, { date: date, fromCampId: pv.campId, fromCamp: campName[pv.campId] || pv.camp || '', fromRoute: pv.baseRoute }); same.date = date; if (date <= today) rcApply_(same, now); /* (S983) 오늘 · 지난 날짜로 앞당기면 바로 적용 (새로 넣을 때와 같게) */ rcTouch_(); rcIssResync_(a, [o.id], date); } // (S120) 적용일을 앞당겨도 이슈 다시 맞춤
+     return { change: same, dup: true, dropped: later.length };
+   }
+   const prev = rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, list, ymd_(addDays_(parseYmd_(date), -1)), today);
