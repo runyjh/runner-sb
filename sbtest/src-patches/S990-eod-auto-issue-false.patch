@@ -1,0 +1,128 @@
+diff --git a/src/Eod.gs b/src/Eod.gs
+index 79d602b..c38f69c 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -458,6 +458,7 @@ function adm_eodAdjSet(token, itemId, act) {
+  *  5분마다(cafeAdTick): 근무일 20:00 마감이 지난 「처리 대기」 물량조율 줄을 이슈로 등록 (= [이슈 만들기] 저장과 같음 · 처리한 사람 「자동(마감보고)」)
+  *  - 뺀 물량 = 그 노선의 첫 회전 (러너 결정 12-22: 어느 회전인지 몰라도 됨 · 조율만 한 것)
+  *  - 품앗이로 받은 노선이면 그 품앗이 이슈 + 「미수행 표시」(금액 미정 · 정산 보류 → 품앗이 일감 창에서 건당)
++ *  - (S990) 같은 날 두 줄이면 이슈 하나에 더함 · 다른 캠프 노선 칸도 노선만 적혀 있으면 등록
+  *  - 스케줄 칸에 특별한 값이 있어 덮어쓰기 확인이 필요하거나 · 그날 다른 이슈가 있거나 · 회전이 하나뿐인 노선 하나(빼면 미입차)면 자동으로 하지 않고 「확인 필요」로 남김
+  *  - 켠 날(EOD_AUTO_FROM, 처음 돈 날 = 올린 뒤 5분 안) 이후 · 오늘 포함 최근 7일 근무일만 · 한 번에 30줄까지 · 한 번 본 줄(auto 칸)은 다시 하지 않음 ([되돌리기] 한 줄 포함)
+  *  - 등록 · 확인 필요가 생기면 관리자 알림 한 번 (마감보고 종류)
+@@ -469,7 +470,7 @@ function eodAutoFrom_() {
+   return from;
+ }
+ /** 자동 등록할 뺀 물량 · 품앗이 일감 — 못 정하면 fail_ (→ 확인 필요) */
+-function eodAutoPlan_(drv, x) {
++function eodAutoPlan_(drv, x, ov) { // ov = (S990) 같은 날 앞서 자동 등록한 이 기사의 이슈 → 그 이슈에 이 노선을 더함
+   const route = normCode_(x.route);
+   if (!route) fail_('노선 코드가 없음');
+   const pm = pmGotOf_(String(drv.id), x.date).filter(function (j) { return pmUnits_(str_(j.rot).replace(/\([^)]*\)/g, '') || j.route).indexOf(route) >= 0; });
+@@ -484,20 +485,41 @@ function eodAutoPlan_(drv, x) {
+   const w = eodWorkOf_(drv, x.date);
+   if (!w || w.pmOnly) fail_('그날 스케줄 칸에 근무가 없음');
+   const ctx = issCtxMaker_()(drv, x.date);
+-  const uu = issUnits_(w.cell, ctx.rots) || issUnits_(ctx.base, ctx.rots), rr = uu && uu.units[route];
++  const src = ov ? str_((ov.orig || {})[x.date]) : w.cell; // 빼기 전 칸
++  if (ov && (!src || issCellFor_(ov, src, ctx) !== w.cell)) fail_('앞서 자동 등록한 이슈와 스케줄 칸이 다름');
++  const own = issUnits_(src, ctx.rots), uu = own || issUnits_(ctx.base, ctx.rots), rr = uu && uu.units[route];
+   if (!rr || !rr.length) fail_('스케줄 칸에서 ' + route + ' 회전을 못 찾음');
+-  // 이슈의 뺀 물량은 칸 글자 규칙(issClassify_)과 같은 모양으로 — 다른 칸이 바뀌어 다시 볼 때 「다른 물량조율」로 보고 바꿔 버리지 않게
++  const was = ov ? issUnits_(w.cell, ctx.rots) : null;
++  if (was && (was.units[route] || []).length < rr.length) return { cut: ov.cut, pmJob: '', ov: ov }; // 이미 뺀 노선 (같은 노선을 두 번 적음) → 그 이슈에 잇기만
+   const left = issApplyCut_(w.cell, ctx.base, ctx.rots, route + ' (' + rr[0] + ')');
+   if (!left || /미입차/.test(left)) fail_('회전이 하나뿐이라 빼면 미입차가 됨');
+-  const cls = issClassify_(left, ctx.base, ctx.rots, ctx.camp);
++  // (S990) 뺀 물량 = 그날 뛰기로 했던 칸에서 빠진 것만 (칸 글자 규칙 issClassify_ 와 같은 모양) — 예전: 담당 노선 전체와 견줘, 408AB 기사가 408A 만 뛰는 날 408A(D1)를 빼면 「408A(D1),408B」 로 적힘
++  const cls = issClassify_(left, own ? src : ctx.base, ctx.rots, own ? own.camp || ctx.camp : ctx.camp);
+   if (!cls || cls.result !== '물량조율' || !cls.cut) fail_('뺀 회전을 칸 글자로 못 맞춤 (' + left + ')');
+-  return { cut: cls.cut, pmJob: '' };
++  // 담당 노선 일부만 뛰는 날은 회전만(「D1」) 적지 않고 노선까지 적음 — 회전만 적으면 수행률이 그날 안 뛰기로 한 노선의 D1 까지 뺀 것으로 셈
++  let cut = cls.cut; const bu = issUnits_(ctx.base, ctx.rots);
++  if (own && bu && !/\d{3}/.test(cut) && Object.keys(bu.units).sort().join() !== Object.keys(own.units).sort().join()) {
++    const rs = normRot_(cut), lost = {}; Object.keys(own.units).forEach(function (rt) { lost[rt] = own.units[rt].filter(function (q) { return rs.indexOf(q) >= 0; }); });
++    cut = issCompose_(lost, ctx.rots, '');
++  }
++  // (S990) 백업 기사 · 다른 캠프 노선 칸(「안양1 724ABCD」)은 이슈 저장이 덮어쓰기를 물어봄 → 노선 · 회전만 적힌 칸이고 그 캠프 회전이 같으면 물어보지 않고 등록
++  const camp = master_().camps.filter(function (c) { return c.id === w.campId; })[0];
++  const force = !!own && !!camp && campRotOn_(camp, x.date).join(',') === ctx.rots.join(',') && /^[\dA-Za-z,\s]+$/.test(src.replace(/^(?:[A-Za-z]+_)?[가-힣]+\d{1,2}\s*/, '').replace(/\((?:[DF]\d[\s,]*)+\)/g, ''));
++  return { cut: cut, pmJob: '', ov: ov || null, force: force };
++}
++const EOD_AUTO_WHY = '마감보고 물량조율 (기사 보고 · 자동 등록)';
++/** (S990) 앞서 자동 등록한 그대로인(사람이 고치지 않은) 그 하루짜리 이슈인지 — 같은 날 물량조율을 두 줄 적으면 여기에 더함 (예전: 둘째 줄은 「그날 다른 이슈가 있음」으로 멈춤) */
++function eodAutoMine_(i, date) {
++  return !!i && i.by === EOD_AUTO.BY && i.link === 'Y' && i.result === '물량조율' && !i.pm && i.kind === '물량조율' && i.reason === EOD_AUTO_WHY && !str_(i.sub) && !str_(i.action) && i.date === date && (i.end || i.date) === date;
+ }
+ /** 그날 이 기사의 다른 이슈 (겹치면 자동 저장이 날짜를 잘라 내므로 사람에게 남김) */
+ function eodAutoOverlap_(drvId, date) {
++  return eodAutoOverlaps_(drvId, date)[0] || null;
++}
++function eodAutoOverlaps_(drvId, date) {
+   return schIssues_().filter(function (i) {
+     return i.driverId === drvId && i.kind !== '지시' && i.date <= date && date <= (i.end || i.date); // (S847 검토) 내 노선 · 품앗이 · 결과 없는 기록 모두
+-  })[0] || null;
++  });
+ }
+ function eodAdjAutoTick_() {
+   if (!eodMenuOn_()) return { n: 0 };
+@@ -517,16 +539,16 @@ function eodAdjAutoTick_() {
+       try {
+         drv = driverById_(x.driverId);
+         if (!drv) fail_('기사를 찾을 수 없음');
+-        plan = eodAutoPlan_(drv, x);
+-        const ov = eodAutoOverlap_(String(drv.id), x.date);
+-        if (ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || (ov.mi ? '미입차' : '기록')) + (ov.cut ? ' ' + ov.cut : '') + ')');
++        const ovs = eodAutoOverlaps_(String(drv.id), x.date), ov = ovs[0], mine = ovs.length === 1 && eodAutoMine_(ov, x.date);
++        plan = eodAutoPlan_(drv, x, mine ? ov : null);
++        if (ov && !plan.ov) fail_('그날 다른 이슈가 있음 (' + (ov.result || (ov.mi ? '미입차' : '기록')) + (ov.cut ? ' ' + ov.cut : '') + ')');
+       } catch (e) { msg = (e && e.message) ? String(e.message) : String(e); }
+       if (!msg) {
+         // (S847 3차 검토) 저장 전에 「처리 중」 표식부터: 저장 · 다시 읽기 · 표식 쓰기 중 어디서 멈춰도 이 표식이 남아 다시 자동으로 하지 않고 화면에 경고가 보임
+         writeFields_(SH.EODI, x._row, { auto: EOD_AUTO.NEED + '처리 중 멈춤 · 이슈 관리에 자동 이슈가 생겼는지 먼저 확인' });
+         try {
+-          const r = schIssueSave_(a, { driverId: String(drv.id), date: x.date, end: x.date, result: '물량조율', cut: plan.cut, kind: '물량조율', qty: str_(x.qty),
+-            reason: '마감보고 물량조율 (기사 보고 · 자동 등록)', eodItem: x.id, pmJob: plan.pmJob, pmNopay: plan.pmJob ? 'mark' : '' });
++          const r = schIssueSave_(a, { id: plan.ov ? plan.ov.id : '', force: !!plan.force, driverId: String(drv.id), date: x.date, end: x.date, result: '물량조율', cut: plan.cut, kind: '물량조율', qty: str_(x.qty) || (plan.ov ? str_(plan.ov.qty) : ''),
++            reason: EOD_AUTO_WHY, eodItem: x.id, pmJob: plan.pmJob, pmNopay: plan.pmJob ? 'mark' : '' });
+           if (r && r.need === 'confirm') msg = '스케줄 칸 덮어쓰기 확인 (' + (r.conflicts || []).slice(0, 2).map(function (c) { return '"' + c.current + '"'; }).join(', ') + ')';
+         } catch (e) {
+           const m = (e && e.message) ? String(e.message) : String(e);
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index fc1050a..9a9e623 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -630,7 +630,9 @@ function issFromCells0_(a, saved, recheck) {
+     }
+     if (!cls) return;
+     // 물량조율인데 뺀 회전을 같은 캠프 다른 기사가 그날 뛰기로 되어 있으면 (205C(D1),205D + 205C (D2,F3) 처럼 나눠 뛰는 날) 이슈 아님
+-    if (cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf)) return;
++    // (S990) 뺀 회전을 뛰기로 했던 다른 기사가 그날 물량조율로 뺀 것도 이슈 아님 — 빠진 물량은 그 기사 이슈 하나로 셈 (노쇼 · 미입차 · 병가는 예전 S120 규칙 그대로)
++    //   (예전: 408A 를 맡은 기사가 물량조율로 408A(D1)를 빼면, 원래 408B 만 뛰던 날인 다른 기사에게 「408A (D1) 물량조율 · 사유 미정」이 새로 생김)
++    if (cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf, issues)) return;
+     const old0 = ch.pm || ch.pmc ? ch.old : issBeforeGive_(o.id, ch.date, ch.old); // (S959) 맡긴 뒤 칸에 병가 등을 직접 넣은 날도 맡기기 전 칸을 기억
+     // 전날 같은 결과의 연동 이슈가 있으면 기간을 늘림
+     const prevDay = schAddDays_(ch.date, -1);
+@@ -652,9 +654,9 @@ function issFromCells0_(a, saved, recheck) {
+   });
+   return out;
+ }
+-/** 그날 같은 캠프의 다른 기사 칸이 뺀 물량을 모두 뛰는지 */
++/** 그날 같은 캠프의 다른 기사 칸이 뺀 물량을 모두 뛰는지 · issues 를 주면 (S990) 다른 기사가 물량조율로 빼기 전에 뛰기로 했던 칸도 셈 */
+ const _issCol = {};
+-function issCoveredByOthers_(myId, date, ctx, cut, drv, ctxOf) {
++function issCoveredByOthers_(myId, date, ctx, cut, drv, ctxOf, issues) {
+   if (!_issCol[date]) {
+     const h = schHeader_(), sh = schSheet_(), last = sh.getLastRow(), c = h.dates[date];
+     _issCol[date] = c === undefined || last < 2 ? [] : (function () {
+@@ -671,7 +673,9 @@ function issCoveredByOthers_(myId, date, ctx, cut, drv, ctxOf) {
+   else { const cu = issUnits_(cut, ctx.rots); if (!cu) return false; Object.keys(cu.units).forEach(function (rt) { cu.units[rt].forEach(function (r) { need.push(rt + '|' + r); }); }); }
+   if (!need.length) return false;
+   const have = {};
+-  _issCol[date].forEach(function (x) {
++  const plan = (issues || []).filter(function (x) { return x.driverId !== myId && x.link === 'Y' && x.result === '물량조율' && !x.pm && x.date <= date && date <= (x.end || x.date) && str_((x.orig || {})[date]); })
++    .map(function (x) { return { id: x.driverId, v: str_(x.orig[date]) }; });
++  _issCol[date].concat(plan).forEach(function (x) {
+     if (!x.v || x.id === myId) return;
+     const pid = x.id.indexOf(SCH_PM_PREFIX) === 0 ? x.id.slice(SCH_PM_PREFIX.length) : x.id.split('~')[0];
+     const od = drv[pid];
