@@ -17,7 +17,7 @@ const clock = (t) => KDate.__setClock(() => Date.parse(t + '+09:00'));
 clock('2026-11-20T10:00:00');
 fresh().ensureColumns_();
 ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
-const tok = fresh().__sbLogin('boss', true).token;
+let tok = fresh().__sbLogin('boss', true).token;
 call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2,F3' }]);
 const C1 = call('adm_routeAll', [tok]).camps.find((x) => /군포/.test(x.name)).id;
 ['527A', '527B', '530A'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
@@ -78,4 +78,26 @@ iss('W', DD[6], DD[6], '노쇼', 'P'); const pc = cell(D.P, DD[6]); const wc = c
 r = call('adm_schSave', [tok, [{ row: D.W, date: DD[6], value: '휴무', old: wc }]]);
 rep(/530A/.test(pc) && cell(D.P, DD[6]) === '527A' && p0.length === 1 && pi(DD[6]).length === 1, '7', '대체로 뛰던 기사가 원래 칸으로 돌아오면 그 기사 이슈도 다시 ' + JSON.stringify([p0, pc, cell(D.P, DD[6]), pi(DD[6])]));
 const sy = r.issueSync || {}; rep(!(sy.created || []).concat(sy.changed || []).some((x) => (sy.removed || []).indexOf(x.id) >= 0), '8', '지운 이슈가 새 이슈 목록에 같이 오지 않음');
+// 9 대체 기사가 있는 물량조율 이슈 + 노선 이관 (검토에서 나온 것) — 이슈 · 대체 · 기억해 둔 원래 칸이 모두 새 번호로 남고, 지우면 새 번호 원래 칸으로
+const EE = ['2026-12-21', '2026-12-22', '2026-12-23'], c3 = [];
+EE.forEach((dt) => { c3.push({ row: D.P, date: dt, value: '527AB', old: '' }, { row: D.X, date: dt, value: '휴무', old: '' }); }); call('adm_schSave', [tok, c3]);
+iss('P', EE[0], EE[2], '물량조율', 'X', '527B'); const xs = EE.map((d) => cell(D.X, d));
+call('adm_schSave', [tok, [{ row: D.X, date: EE[2], value: '530A', old: xs[2] }]]); // 사람이 고친 대체 기사 칸
+r = call('adm_rcMove', [tok, { fromCampId: C1, fromNum: '527', toNum: '727', date: EE[1], toCampId: C1 }, false]);
+const I9 = () => J("schIssues_().filter(function (x) { return x.driverId === '" + D.P + "' && x.date >= '" + EE[0] + "' && x.date <= '" + EE[2] + "'; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).map(function (x) { return [x.date, x.end || x.date, x.cut, x.reason, x.subWho]; })");
+b = I9(); rep(r.ok && b.length === 2 && b[1][0] === EE[1] && b[1][1] === EE[2] && /^727B/.test(b[1][2]) && b.every((x) => x[3] === 'r' && x[4]) && cell(D.X, EE[2]) === '530A' && /727B/.test(cell(D.X, EE[1])), '9a', '대체 기사까지 그대로 · 사람이 고친 칸은 안 덮음 ' + JSON.stringify([b, EE.map((d) => cell(D.X, d))]));
+J("schIssues_().filter(function (x) { return x.driverId === '" + D.P + "' && x.date >= '" + EE[0] + "' && x.date <= '" + EE[2] + "'; }).map(function (x) { return x.id; })").forEach((i) => call('adm_schIssueDel', [tok, i]));
+rep(JSON.stringify(EE.map((d) => cell(D.P, d))) === '["527AB","727AB","727AB"]' && cell(D.X, EE[1]) === '휴무', '9b', '지우면 이관 뒤 번호의 원래 칸 ' + JSON.stringify(EE.map((d) => cell(D.P, d))));
+// 10 품앗이로 맡긴 뒤 이관 → 취소하면 새 번호 원래 칸
+clock('2026-12-20T10:00:00'); tok = fresh().__sbLogin('boss', true).token; ['P', 'Z'].forEach((k) => { T[k] = ev("createSession_('" + D[k] + "', true).token"); }); call('adm_schSave', [tok, [{ row: D.P, date: '2026-12-28', value: '727AB', old: '' }]]);
+r = call('api_pmGive', [T.P, { date: '2026-12-28', codes: ['727A', '727B'], price: 1100, pick: '선착순' }]); id = r.ids && r.ids[0]; if (!id) console.log(JSON.stringify(r)); call('adm_schSave', [tok, [{ row: D.Z, date: '2026-12-28', value: '휴무', old: '' }]]);
+const c10 = cell(D.P, '2026-12-28');
+if (id) { call('api_pmApply', [T.Z, id, '']); }
+call('adm_rcMove', [tok, { fromCampId: C1, fromNum: '727', toNum: '827', date: '2026-12-27', toCampId: C1 }, false]);
+if (id) call('adm_pmAction', [tok, id, 'cancel', '']);
+rep(!!id && cell(D.P, '2026-12-28') === '827AB', '10', '맡긴 뒤 이관하고 품앗이를 취소 → 새 번호 원래 칸 「' + c10 + ' → ' + cell(D.P, '2026-12-28') + '」');
+// 11 병가 사유를 적은 기사를 대체로 넣어도 그 병가 이슈는 남음
+const F1 = '2026-12-29'; call('adm_schSave', [tok, [{ row: D.W, date: F1, value: '530A', old: '' }, { row: D.X, date: F1, value: '출근', old: '' }]]);
+r = iss('X', F1, F1, '병가', ''); iss('W', F1, F1, '노쇼', 'X');
+rep(J("schIssues_().filter(function (x) { return x.driverId === '" + D.X + "' && x.date === '" + F1 + "'; }).map(function (x) { return x.result + x.reason; })").join() === '병가r', '11', '사유 적은 병가 이슈는 다른 기사 이슈 때문에 지워지지 않음');
 console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음'); process.exit(R.every(Boolean) ? 0 : 1);
