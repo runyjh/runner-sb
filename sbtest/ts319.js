@@ -7,7 +7,7 @@ const END = () => { console.log(bad ? "문제 " + bad + "가지" : "모두 통�
 const lineOf = (sig) => { const a = ix.indexOf(sig); return a < 0 ? "" : ix.slice(a, ix.indexOf("\n", a)); };
 const fnSrc = (sig) => { const a = ix.indexOf(sig); if (a < 0) return ""; let d = 0, b = ix.indexOf("{", a + sig.length - 1); for (; b < ix.length; b++) { if (ix[b] === "{") d++; else if (ix[b] === "}") { d--; if (!d) break; } } return ix.slice(a, b + 1); };
 const src = ["const ROT_FULL = 'D1,D2,F3';", "let CAMP_ROTS = {};", lineOf("const fullRot = (camp) =>"), lineOf("const brAt = (r, d) =>"), lineOf("const cpAt = (r, d) =>"), lineOf("const SCH_OFFV ="),
-  fnSrc("function schParts(v, baseRoute)"), fnSrc("function schParse(v, baseRoute, homeCamp)"), lineOf("const schIdsOf = (x) =>"), lineOf("const schCellIds = (v) =>"), lineOf("const schRegId = (v, ids) =>"), lineOf("const schOwn = (v, ids) =>"),
+  fnSrc("function schParts(v, baseRoute)"), fnSrc("function schParse(v, baseRoute, homeCamp)"), lineOf("const schMemoCut = (v) =>"), lineOf("const schIdsOf = (x) =>"), lineOf("const schCellIds = (v) =>"), lineOf("const schRegId = (v, ids) =>"), lineOf("const schOwn = (v, ids) =>"),
   fnSrc("function instRt(r, d)")].join("\n");
 ok(/function instRt\(r, d\)/.test(src), "1 제목 노선 글자를 만드는 함수가 있음");
 let instRt = null; try { instRt = new Function(src + "\n return typeof instRt === 'function' ? instRt : null;")(); } catch (e) { instRt = null; }

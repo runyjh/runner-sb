@@ -207,8 +207,7 @@ r = call('api_pmCancelApply', [tokY, kY.id]);
 const left = split();
 SM = call('adm_stlMonth', [tok, '2026-11', true]);
 const w6 = W('pmSplit');
-rep(w6 && w6.acts[0].pms.list.some((x) => /명의자/.test(x.name)) && w6.acts[0].pms.list.some((x) => x.driverId === D.X), '6b', '(S705-2) 한 명이 취소해 미배정이 남으면 남은 기사 + 명의자로 다시 건수 넣기 ' + JSON.stringify(w6 && w6.acts[0].pms.list.map((x) => x.name)));
-rep(!w6.acts[0].pms.list.some((x) => x.driverId === D.Y), '6', 'Y 조각 취소되면 Y 는 건수 대상에서 빠짐 (' + (r.msg || r.ok) + ') ' + JSON.stringify(left.map((u) => u.name + ':' + u.route)));
+rep(r.ok === false && /사무실/.test(r.msg || '') && !w6 && left.some((u) => u.driverId === D.Y), '6', '(S945) 맡긴 기사 아이디 칸이 함께 있는 나눈 일감은 기사앱에서 조각 하나만 취소할 수 없음 (' + (r.msg || r.ok) + ')');
 
 console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음 ' + R.filter(Boolean).length + ' / ' + R.length);
 process.exit(R.every(Boolean) ? 0 : 1);

@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path');
 const ix = fs.readFileSync(path.join(process.argv[2], 'src', 'Index.html'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
-const a0 = ix.indexOf('  const SCH_OFFV'), b0 = ix.indexOf('  function schParse(v, baseRoute, homeCamp) {');
+const a0 = Math.min(ix.indexOf('  const SCH_OFFV'), ix.indexOf('  const schMemoCut')), b0 = ix.indexOf('  function schParse(v, baseRoute, homeCamp) {');
 let d = 0, b = ix.indexOf('{', b0); for (; b < ix.length; b++) { if (ix[b] === '{') d++; else if (ix[b] === '}') { d--; if (!d) break; } }
 let P = null; try { P = new Function("const CAMP_ROTS = {}, ROT_FULL = 'D1,D2,F3', fullRot = () => ROT_FULL;\n" + ix.slice(a0 > 0 ? a0 : b0, b + 1) + '\nreturn { parts: typeof schParts === "function" ? schParts : null, parse: schParse };')(); } catch (e) { P = { parts: null }; }
 ok(!!P.parts, '0 캠프별로 나눠 읽는 기능이 있음');

@@ -1,0 +1,137 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 993b805..5c0c663 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8573,6 +8573,8 @@
+     SD.issues = SD.issues.filter((x) => x.id !== (delId || (iss && iss.id)));
+     if (iss) SD.issues.push(iss);
+   }
++  /** (S952) 이 이슈 때문에 같은 날 다른 기사 이슈가 생기거나 없어진 것도 스케줄 화면에 반영 */
++  function isOthers(o) { if (!o) return 0; (o.removed || []).forEach((id) => isSyncSched(null, id)); (o.issues || []).forEach((x) => isSyncSched(x)); return (o.removed || []).length + (o.issues || []).length; }
+   function isApplyCells(cells) {
+     if (!cells || !cells.length || typeof SD === 'undefined' || !SD || !SD.cells) return;
+     cells.forEach((c) => {
+@@ -8846,6 +8848,7 @@
+       if (r.pmClosed && r.pmClosed.length) toast('품앗이 모집 중이던 일감 ' + r.pmClosed.length + '건을 닫았습니다 (' + r.pmClosed.slice(0, 3).map((c) => (c.name ? c.name + ' ' : '') + Number(String(c.date).slice(5, 7)) + '/' + Number(String(c.date).slice(8, 10)) + ' ' + c.route).join(' · ') + ') — 미입차 · 노쇼 · 병가 · 용차로 바뀐 날이라 지원한 기사에게 마감을 알렸습니다.'); /* (S511) */
+       isSyncSched(r.issue); isApplyCells(r.cells);
+       if (r.trimmed) { (r.trimmed.removed || []).forEach((id) => isSyncSched(null, id)); (r.trimmed.changed || []).forEach((x) => isSyncSched(x)); const n = (r.trimmed.removed || []).length + (r.trimmed.changed || []).length; if (n) toast('겹치는 날의 다른 이슈 ' + n + '건은 그 날짜를 뺐습니다.'); } // (S118 #23)
++      isOthers(r.others);
+       return r;
+     });
+   }
+@@ -8886,7 +8889,7 @@
+     if (!confirm(x.name + ' ' + isMd(x.date) + ' ' + (x.result || x.kind) + ' 이슈를 지울까요?' + (x.link === 'Y' ? '\n(기사스케줄 칸은 이슈를 넣기 전 값으로 돌아갑니다)' : ''))) return;
+     api('adm_schIssueDel', x.id).then((r) => {
+       if (!r.ok) return toast(r.msg);
+-      isSyncSched(null, x.id); isApplyCells(r.cells); if (IS.cur === x) isClose(); /* (S589) 지우는 사이 창을 닫고 다른 이슈를 열었으면 그 창은 닫지 않음 */ (r.reIssues || []).forEach((y) => isSyncSched(y)); toast('이슈를 지웠습니다' + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 되돌림' : '') + ((r.reIssues || []).length ? ' · 되돌린 칸의 이슈 ' + r.reIssues.length + '건 다시 생김' : '') + (r.pmNopay === 'cleared' ? ' · 품앗이 「금액 미정」도 풀었습니다' : r.pmNopay === 'kept' ? ' · 미수행 금액은 이미 정해서 그대로 둡니다 (품앗이 일감 창에서 바꿈)' : '') + '.'); /* (S791-2) */ IS.list = IS.list.filter((i) => i.id !== x.id); if ((r.reIssues || []).length) loadIssue(); else renderIssue();
++      isSyncSched(null, x.id); isApplyCells(r.cells); if (IS.cur === x) isClose(); /* (S589) 지우는 사이 창을 닫고 다른 이슈를 열었으면 그 창은 닫지 않음 */ (r.reIssues || []).forEach((y) => isSyncSched(y)); toast('이슈를 지웠습니다' + (r.cells && r.cells.length ? ' · 기사스케줄 ' + r.cells.length + '칸 되돌림' : '') + ((r.reIssues || []).length ? ' · 되돌린 칸의 이슈 ' + r.reIssues.length + '건 다시 생김' : '') + (r.pmNopay === 'cleared' ? ' · 품앗이 「금액 미정」도 풀었습니다' : r.pmNopay === 'kept' ? ' · 미수행 금액은 이미 정해서 그대로 둡니다 (품앗이 일감 창에서 바꿈)' : '') + '.'); /* (S791-2) */ IS.list = IS.list.filter((i) => i.id !== x.id); if (isOthers(r.others) || (r.reIssues || []).length) loadIssue(); else renderIssue();
+     }).catch(() => {});
+   });
+   // ── 기사스케줄 칸에서 이슈가 자동으로 생겼을 때: 사유 묻기 ──
+diff --git a/src/Code.gs b/src/Code.gs
+index 8c2b9c2..a624d69 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7706,9 +7706,9 @@ function schIssueSave_(a, o) {
+       // 이슈 → 칸 (덮어쓸 특별한 칸이 있으면 먼저 확인)
+       let sync = { cells: [], orig: next.orig, conflicts: [] };
+       if (next.link === 'Y' || (hit && hit.link === 'Y')) {
+-        sync = issSyncCells_(a, drv, hit && hit.link === 'Y' ? hit : null, next.link === 'Y' ? next : null, !o.force);
++        sync = issSyncQuiet_(a, drv, hit && hit.link === 'Y' ? hit : null, next.link === 'Y' ? next : null, !o.force);
+         if (!o.force && sync.conflicts.length) return { ok: true, need: 'confirm', conflicts: sync.conflicts };
+-        if (!o.force) sync = issSyncCells_(a, drv, hit && hit.link === 'Y' ? hit : null, next.link === 'Y' ? next : null, false);
++        if (!o.force) sync = issSyncQuiet_(a, drv, hit && hit.link === 'Y' ? hit : null, next.link === 'Y' ? next : null, false);
+         next.orig = sync.orig;
+       }
+       // (S118 #23) 같은 기사 · 겹치는 날의 다른 이슈는 그 날짜를 뺀다: 앞 · 뒤만 남기고(가운데면 둘로 나눔) · 다 덮이면 지움
+@@ -7735,11 +7735,12 @@ function schIssueSave_(a, o) {
+       // (S118 #24) 기간을 줄여 되돌린 날 칸이 다시 이슈 칸이면 이슈를 다시 만듦
+       const re = hit ? issReMake_(a, issSpanCells_(drv.id, issDates_(hit.date, hit.end || hit.date).filter(function (d) { return d < date || d > end; })), drv.id) : { issues: [], cells: [] };
+       if (re.issues.length) { trim.changed = trim.changed.concat(re.issues); sync.cells = (sync.cells || []).concat(re.cells); }
++      const oth = issRecheckOthers_(a, sync.cells, drv.id); sync.cells = (sync.cells || []).concat(oth.cells || []); // (S952) 다른 기사 칸 다시 보기는 이슈 줄을 다 적은 뒤에 (issSyncQuiet_)
+       // (S714) 마감보고 물량조율 승인 연결은 이슈 · 칸 쓰기를 다 마친 맨 끝에 (같은 날 앞서 승인한 줄의 이슈가 바뀌거나 지워졌으면 그 줄도 이 이슈로)
+       if (eodIt) eodAdjLink_(eodIt, a, next.id, trim.removed.concat(trim.changed.filter(function (c) { return !(c.date <= date && date <= (c.end || c.date)); }).map(function (c) { return c.id; }))); // (S714-3) 기간만 줄어 이 날이 빠진 이슈도
+       if (trim.changed.length || trim.removed.length) logAdmin_(a, '스케줄 이슈 겹침 정리', drv.name + ' ' + date + (end !== date ? '~' + end : ''), '줄임 ' + trim.changed.length + ' · 지움 ' + trim.removed.length);
+       logAdmin_(a, hit ? '스케줄 이슈 수정' : '스케줄 이슈 기록', drv.name + ' ' + date + (end !== date ? '~' + end : ''), (result ? result + (cut ? '(' + cut + ')' : '') + ' · ' : '') + kind + (reason ? ' · ' + reason : '') + (sync.cells.length ? ' · 스케줄 ' + sync.cells.length + '칸' : ''));
+-      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, pmClosed: pmClosedTake_(a), pmNopay: pmNopay, pmJob: pmIt ? pmIt.pm.j : '' }; /* (S511) · (S791) */
++      return { ok: true, issue: issView_(next), cells: sync.cells, trimmed: trim, others: { issues: oth.created.concat(oth.changed).map(issView_), removed: oth.removed }, pmClosed: pmClosedTake_(a), pmNopay: pmNopay, pmJob: pmIt ? pmIt.pm.j : '' }; /* (S511) · (S791) */
+     } finally { lock.releaseLock(); }
+   }
+ }
+@@ -7826,14 +7827,15 @@ function adm_schIssueDel(token, id, keepCell) {
+       if (hit.pm) return issPmDel_(a, sh, hit); // (S791) 품앗이 노선 이슈: 칸은 안 건드렸으니 줄만 지움 (+ 이 이슈로 건 「금액 미정」 풀기)
+       if (hit.link === 'Y' && !keepCell) {
+         const drv = readAll_(SH.DRIVERS).filter(function (x) { return x.id === hit.driverId; })[0];
+-        if (drv) cells = issSyncCells_(a, drv, hit, null, false).cells;
++        if (drv) cells = issSyncQuiet_(a, drv, hit, null, false).cells;
+       }
+       { const now = schIssues_().filter(function (x) { return x.id === hit.id; })[0]; if (now && now.row) sh.deleteRow(now.row); } // (S122) 칸을 되돌리며 다른 이슈 줄이 지워졌을 수 있어 줄 번호를 다시 찾음 (예전: 엉뚱한 이슈를 지움)
+       const span = issSpanCells_(hit.driverId, issDates_(hit.date, hit.end || hit.date));
+       if (keepCell) schNoIssAdd_(span); // (S120) '이슈 아님': 그 칸 글자가 그대로인 동안 다시 만들지 않음
+       const re = keepCell ? { issues: [], cells: [] } : issReMake_(a, span, hit.driverId); // (S118 #24) 되돌린 칸 · 원래 값이 이슈 칸이라 그대로인 칸 모두
++      const oth = issRecheckOthers_(a, cells, hit.driverId); re.cells = re.cells.concat(oth.cells || []); // (S952)
+       logAdmin_(a, '스케줄 이슈 삭제', hit.name + ' ' + hit.date, (hit.result ? hit.result + ' · ' : '') + hit.kind + ' · ' + hit.reason + (cells.length ? ' · 스케줄 ' + cells.length + '칸 되돌림' : '') + (keepCell ? ' · 이슈 아님 (칸 그대로)' : ''));
+-      return { ok: true, cells: cells.concat(re.cells), reIssues: re.issues };
++      return { ok: true, cells: cells.concat(re.cells), reIssues: re.issues, others: { issues: oth.created.concat(oth.changed).map(issView_), removed: oth.removed } };
+     } finally { lock.releaseLock(); }
+   });
+ }
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index 3ea5e12..a1630e5 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -314,6 +314,15 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly) {
+   Object.keys(want).forEach(function (id) { cells = cells.concat(issWriteCells_(a, id, want[id])); });
+   return { cells: cells, orig: orig, conflicts: conflicts };
+ }
++/**
++ * (S952) 이슈 저장 · 삭제가 칸을 바꾸는 동안에는 「다른 기사 칸 다시 보기」를 미룸 (이슈 줄을 다 적은 뒤 부른 쪽이 issRecheckOthers_ 를 한 번)
++ *  예전: 대신 뛴 기사 칸을 적을 때 이 기사의 바뀐 칸(예: 노쇼)을 아직 안 고친 옛 이슈 줄과 견줘 이슈를 하나 더 만들고, 그 이슈의 '원래 칸 = 노쇼'가
++ *  진짜 원래 값(출근 등)을 덮어 → 이슈를 지워도 칸이 돌아오지 않고 「사유 미정」 이슈가 남았음
++ */
++function issSyncQuiet_(a, drv, prev, next, dry) {
++  _issReDepth++;
++  try { return issSyncCells_(a, drv, prev, next, dry); } finally { _issReDepth--; }
++}
+ 
+ /**
+  * 기사스케줄 칸 저장 뒤 (adm_schSave 잠금 안): 칸 → 이슈
+@@ -357,7 +366,7 @@ function issFromCells_(a, saved, recheck) {
+   return out;
+ }
+ /** (S120) 바뀐 칸과 같은 날 · 다른 기사의 노선 칸 물량조율 다시 보기 (칸 저장 · 이슈가 칸을 바꿀 때 · 품앗이 줄이 바뀔 때) */
+-function issRecheckOthers_(a, saved) {
++function issRecheckOthers_(a, saved, skipId) { // skipId = (S952) 방금 이슈를 저장 · 삭제한 기사 (그 기사 이슈는 이미 맞춰졌음)
+   const out = { created: [], changed: [], removed: [] };
+   if (_issReDepth > 0) return out; // 다시 보기 안에서 또 다시 보지 않음
+   _issReDepth++;
+@@ -367,6 +376,7 @@ function issRecheckOthers_(a, saved) {
+     const route = function (v) { return isRt(v) || /^출근$/.test(str_(v)) || String(v || '').indexOf('\n') >= 0; };
+     const days = {};
+     (saved || []).forEach(function (ch) { if (ch.date >= ISS.RULE_FROM && ch.row && !/^NOTE\d+$/.test(ch.row) && (route(ch.value) || route(ch.old))) (days[ch.date] = days[ch.date] || {})[String(ch.row).replace(SCH_PM_PREFIX, '').split('~')[0]] = 1; });
++    if (skipId) Object.keys(days).forEach(function (d) { days[d][skipId] = 1; });
+     if (!Object.keys(days).length) return out;
+     const issues = schIssues_(), hitOf = function (id, d) { return issues.some(function (x) { return x.driverId === id && x.link !== 'N' && x.result === '물량조율' && x.kind !== '지시' && x.date <= d && d <= (x.end || x.date); }); };
+     const L2 = [];
+@@ -422,10 +432,11 @@ function issFromCells0_(a, saved, recheck) {
+     // 그날 걸친 연동 이슈
+     const hit = hitOf(o.id, ch.date);
+     // (S120) 다른 기사 칸이 바뀌어 다시 볼 때: 뺀 회전을 이제 다른 기사가 뛰면 물량조율 이슈를 뺌
+-    const nowCovered = hit && hit.result === '물량조율' && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
++    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !(recheck && hit.kind !== ISS.UNSET) /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
+     if (nowCovered) cls = null;
+     if (hit) {
+       const expect = issCellFor_(hit, (hit.orig || {}).hasOwnProperty(ch.date) ? hit.orig[ch.date] : ch.old, ctx);
++      if (hit.result === '물량조율' && expect === ch.value && !nowCovered && (ch.value === '미입차' || (cls && cls.result === '물량조율') || (recheck && hit.kind !== ISS.UNSET))) return; // (S952) 칸이 이 이슈가 적은 글자 그대로면 둠 (뺀 회전 적는 모양이 달라도 · 회전을 모두 빼면 칸은 '미입차') (예전: 다른 기사 칸이 바뀌면 사유 적은 이슈가 지워지고 「사유 미정」 미입차가 새로 생김)
+       if (expect !== null && expect === ch.value && !recheck && !nowCovered && hit.result !== '물량조율') return; // (S120) 물량조율은 칸이 사람이 적은 글자라 규칙(뺀 회전 · 다른 기사가 메움)으로만 판단 // 그대로 (다시 볼 때는 아래에서 규칙으로 맞는지 봄)
+       if (cls && cls.result === hit.result && (cls.result !== '물량조율' || cls.cut === hit.cut)) return;
+       // 그날을 이슈에서 뺀다 (하루짜리면 이슈 삭제, 처음·끝이면 줄이고, 가운데면 둘로 나눔) · 대신 뛴 기사 칸도 같이 맞춤
+@@ -660,7 +671,7 @@ function adm_schCellApply(token, o) {
+         kind: str_(iss.kind) || hit.kind || ISS.UNSET, reason: iss.reason === undefined ? (hit.reason || '') : str_(iss.reason), sub: str_(iss.sub), subWho: issOurs_(str_(iss.sub)) ? str_(iss.subWho) : '',
+         qty: iss.qty === undefined ? (hit.qty || '') : str_(iss.qty), action: iss.action === undefined ? (hit.action || '') : str_(iss.action), force: true });
+       if (!r2.ok) { altDirect(); out.warn = (out.warn ? out.warn + ' ' : '') + '이슈 저장 실패: ' + r2.msg; }
+-      else { out.issues = out.issues.filter(function (x) { return x.id !== r2.issue.id; }).concat([r2.issue]); out.cells = out.cells.concat(r2.cells || []); }
++      else { out.issues = out.issues.filter(function (x) { return x.id !== r2.issue.id; }).concat([r2.issue], (r2.others || {}).issues || []); out.removed = out.removed.concat((r2.others || {}).removed || []); out.cells = out.cells.concat(r2.cells || []); }
+     }
+   }
+   // 3) 지시사항 (이슈 '지시')

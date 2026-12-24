@@ -20,7 +20,7 @@ const fnSrc = (sig) => { const a = ad.indexOf(sig); if (a < 0) return ""; let d 
   ok(a > 0 && b > a, "S273-0 정렬 코드를 찾음");
   if (!(a > 0 && b > a)) return;
   const TSORT = {};
-  const M = new Function("TSORT", "tsVal", "tsNum", "STX", ad.slice(a, b) + "\nreturn { tsApply: tsApply, tsCol: tsCol };")(TSORT, (c) => String(c ? c.textContent : ""), (t) => (/^-?\d+$/.test(t) ? Number(t) : null), {});
+  const M = new Function("TSORT", "tsVal", "tsNum", "STX", "document", ad.slice(a, b) + "\nreturn { tsApply: tsApply, tsCol: tsCol };")(TSORT, (c) => String(c ? c.textContent : ""), (t) => (/^-?\d+$/.test(t) ? Number(t) : null), {}, { addEventListener() {}, getElementById() { return null; } });
   // 「열」로 칸을 바꾼 표: 화면 순서 = [수, 이름] · 원래 번호 = 이름 0 · 수 1 → 「수」(원래 1)로 정렬
   head.rows[0].cells = mk(["수", "이름"], [1, 0]);
   TSORT.t1 = { i: M.tsCol(head.rows[0].cells[0]), dir: "asc" };

@@ -10,7 +10,7 @@ const sent = [], el = () => ({ innerHTML: '', value: '', checked: false, classLi
 const $ = (q) => els[q] || (els[q] = el());
 const api = (fn, tok, o) => { sent.push(o.page); return { then: (f) => { f({ ok: true, posts: all.slice(o.page * 20, o.page * 20 + 20), more: o.page * 20 + 20 < all.length }); return { catch() {} }; } }; };
 const M = new Function('$', 'api', 'pmTok', 'pmOk', 'paintBdCats', 'escH', 'bdAgo', 'pmFail',
-  "let bdCat = '전체', bdPage = 0, bdPosts = [], bdCats = [];\n" + ix.slice(a, b) + "\nreturn { load: loadBoard, more: () => { bdPage++; loadBoard(true); }, ids: () => bdPosts.map((p) => p.id), page: () => bdPage };")(
+  "let bdCat = '전체', bdPage = 0, bdPosts = [], bdCats = [];\n" + ix.slice(a, b) + "\nreturn { load: loadBoard, more: () => loadBoard(true), ids: () => bdPosts.map((p) => p.id), page: () => bdPage };")(
   $, api, () => 't', (r) => r && r.ok, () => {}, (x) => String(x), () => '', () => {});
 M.load(); ok(M.ids().length === 20 && M.ids()[0] === 'P0', '1 처음 열면 첫 장 20개');
 M.more(); ok(M.ids().length === 40 && sent[sent.length - 1] === 1, '2 더 보기 → 40개');
