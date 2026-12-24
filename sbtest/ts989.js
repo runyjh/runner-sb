@@ -45,5 +45,12 @@ if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
   ok('6 옮겨 갈 번호로 예약하면 알림', s1.ok && s1.warnings.some((w) => /01\/04부터 .*831로 바뀝니다/.test(w)), s1.warnings || s1.msg);
   const dr = await ca('adm_rcMoveFix', true); await ca('adm_rcMoveFix', false); const m6 = await rt(d); await undoAll();
   ok('7 다시 맞추기가 예약도 바꾸고 · 이관을 취소하면 처음대로', /831E/.test(m6) && dr.moves.some((x) => x.drivers.some((y) => /예약/.test(y.name))) && await rt(d) === a0, { a0, m6, a1: await rt(d) });
+  // 9 이관을 등록한 뒤 그 노선을 다른 기사에게 넘김 → 넘긴 기사는 새 번호로 안 돌아가고 받은 기사가 새 번호로 · 넘긴 것을 취소하면 처음대로
+  const at = (x, t) => ev("rcHome_(driverById_('" + x.id + "'),'" + t + "').baseRoute"), A = L.find((x) => x.c === C && x.b.slice(0, 3) === nums[3]), B = L.filter((x) => x.c === C && x.b.slice(0, 3) !== nums[3])[12];
+  r = await mv(nums[3], '841', '2027-01-08'); const h0 = [await at(A, '2027-01-09'), await at(B, '2027-01-09')];
+  const q1 = await sv(A, '2027-01-02', '901A'), q2 = await sv(B, '2027-01-02', A.b), h1 = [await at(A, '2027-01-09'), await at(B, '2027-01-09')];
+  ok('9 넘긴 기사 · 받은 기사 모두 맞음', h1.join() === '901A,841' + A.b.slice(3) && q1.warnings.concat(q2.warnings).filter((w) => /이관 때/.test(w)).length === 2, { h0, h1, w: q1.warnings.concat(q2.warnings) });
+  await ca('adm_rcCancel', q1.change.id); await ca('adm_rcCancel', q2.change.id); const h2 = [await at(A, '2027-01-09'), await at(B, '2027-01-09')];
+  ok('10 넘긴 예약을 취소하면 처음대로', h2.join() === h0.join(), { h0, h2 });
   console.log(bad ? 'FAIL ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
 })();
