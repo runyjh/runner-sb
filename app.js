@@ -9,7 +9,9 @@
   var CFG = window.SB_CFG, API = 'https://sb.invalid/exec', FN = CFG.url + '/functions/v1/api';
   // (S653) 서버 함수를 DB 가 있는 서울(ap-northeast-2)에서 돌게 고정 — 가끔 미국 지역에서 돌아 DB 를 태평양 건너 읽느라 5~8초 걸렸음 · 서울 쪽이 안 닿으면(망 오류) 한 번은 고정 없이 다시
   var FNR = /\.supabase\.co$/.test((CFG.url.match(/^https?:\/\/([^/]+)/) || [])[1] || '') ? FN + '?forceFunctionRegion=ap-northeast-2' : FN;
-  var fnFetch = function (opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted)) throw e; return realFetch(FN, opt); }); };
+  // (S942) 다시 보내도 되는 것 = 읽기만 하는 기능 (예전: 저장 답이 오다 끊기면 저장을 한 번 더 보내 두 번 저장될 수 있었음) · 모르는 이름은 다시 보내지 않음
+  function canRetry(opt) { var fn = ''; try { fn = String(JSON.parse(opt.body).fn || ''); } catch (e) { fn = ''; } return /^(api|adm)_/.test(fn) && /(List|Lists|Month|Week|Range|View|Home|HomeStl|Live|Session|Mine|Schedule|mySettle|Slip|State|Notices|Recent|Map|listDrivers|getDriver|routeAll|uiText|_live|_home|_batch|myProfile|myInfo|myPerf|myPeak|myVol|myFb|myFake|stlTable|stlPnl|stlFund|stlBank|schUploadTable|schYear)$/.test(fn); }
+  var fnFetch = function (opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted) || !canRetry(opt)) throw e; return realFetch(FN, opt); }); };
   var realLS = null, realSS = null;
   try { realLS = window.localStorage; realSS = window.sessionStorage; } catch (e) { /* 막혀 있으면 메모리로 */ }
   function fence(real, pre) {
