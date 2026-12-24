@@ -61,7 +61,7 @@
   // (S653) 서버 함수를 DB 가 있는 서울(ap-northeast-2)에서 돌게 고정 (기사앱 app.js 와 같음) · 서울 쪽이 안 닿으면(망 오류) 한 번은 고정 없이 다시
   var FNR = /\.supabase\.co$/.test((CFG.url.match(/^https?:\/\/([^/]+)/) || [])[1] || '') ? FN + '?forceFunctionRegion=ap-northeast-2' : FN;
   // (S942) 다시 보내도 되는 것 = 읽기만 하는 기능 (예전: 저장 답이 오다 끊기면 저장을 한 번 더 보내 두 번 저장될 수 있었음) · 모르는 이름은 다시 보내지 않음
-  function canRetry(opt) { var fn = ''; try { fn = String(JSON.parse(opt.body).fn || ''); } catch (e) { fn = ''; } return /^(api|adm)_/.test(fn) && /(List|Lists|Month|Week|Range|View|Home|HomeStl|Live|Session|Mine|Schedule|mySettle|Slip|_notices|homeStl|_check|pmAlerts|pmJob|Recent|Map|listDrivers|getDriver|routeAll|uiText|_live|_home|_batch|myProfile|myInfo|myPerf|myPeak|myVol|myFb|myFake|stlTable|stlPnl|stlFund|stlBank|schUploadTable|schYear)$/.test(fn); }
+  function canRetry(opt) { var fn = ''; try { fn = String(JSON.parse(opt.body).fn || ''); } catch (e) { fn = ''; } return /^(api|adm)_/.test(fn) && /(List|Lists|Month|Week|Range|View|Home|HomeStl|Live|Session|Mine|Schedule|mySettle|Slip|_notices|homeStl|_check|pmAlerts|pmJob|Recent|Map|listDrivers|getDriver|routeAll|uiText|_live|_home|_batch|myProfile|myInfo|myPerf|myPeak|myVol|myFb|myFake|stlTable|stlPnl|stlFund|stlBank|schUploadTable|schYear|teamsReport)$/.test(fn); }
   // (S947) 저장 단추를 빠르게 두 번 눌러 똑같은 저장이 1초 안에 또 오면 한 번만 보내고 같은 답을 씀 (예전: 두 줄로 저장될 수 있었음) · 읽기는 그대로
   //  같은 기능의 바로 앞 저장과 똑같을 때만 합침 (켬 → 끔 → 켬을 빨리 누르면 세 번째도 보냄)
   var SAME = {};
@@ -71,7 +71,14 @@
     var p = go(), o = SAME[fn] = { at: Date.now(), p: p, body: body }, end = function () { if (SAME[fn] === o) delete SAME[fn]; };
     p.then(end, end); return p;
   }
-  function fnFetch(opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted) || !canRetry(opt)) throw e; return realFetch(FN, opt); }); }
+  function fnFetch1(opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted) || !canRetry(opt)) throw e; return realFetch(FN, opt); }); }
+  // (S951) 서버가 순간 멈춤(계산 한도 546 · 502~504)이면 읽기만 0.7초 뒤 한 번 더 (예전: 하루 한 번쯤 화면 몇 칸이 「서버 546」으로 비었음) · 저장은 다시 보내지 않음
+  function fnFetch(opt) {
+    return fnFetch1(opt).then(function (r) {
+      if ([502, 503, 504, 546].indexOf(r.status) < 0 || !canRetry(opt) || (opt.signal && opt.signal.aborted)) return r;
+      return new Promise(function (ok) { setTimeout(ok, 700); }).then(function () { return fnFetch1(opt); });
+    });
+  }
   var LOG = window.__sbLog = []; // 최근 호출 기록 (속도 창 · 확인용)
   var PQ = [], ST = { last: '', lastMs: 0, srv: null, ready: false, err: '' };
   var readyOk, readyP = new Promise(function (ok) { readyOk = ok; });

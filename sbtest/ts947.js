@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'); let bad = 0; const ok = (c, m) => { console.log((c ? '통과 ' : '문제 ') + m); if (!c) bad++; };
 (async () => {
   for (const f of ['app.js', 'boot.js']) {
-    const s = fs.readFileSync(path.join(__dirname, f), 'utf8'), a = s.indexOf('  function canRetry('), b = s.indexOf(f === 'app.js' ? '  var fnFetch = ' : '  function fnFetch(', a), once = new Function(s.slice(a, b) + '\nreturn once;')();
+    const s = fs.readFileSync(path.join(__dirname, f), 'utf8'), a = s.indexOf('  function canRetry('), b = s.indexOf(f === 'app.js' ? '  var fnFetch1 = ' : '  function fnFetch1(', a), once = new Function(s.slice(a, b) + '\nreturn once;')();
     let n = 0; const send = (fn, args, ms, err) => once(JSON.stringify({ fn, args }), () => { n++; const k = n; return new Promise((y, x) => setTimeout(() => (err ? x(new Error('끊김')) : y(k)), ms || 30)); });
     let r = await Promise.all([send('adm_lineageSave', ['t', 1]), send('adm_lineageSave', ['t', 1])]); ok(n === 1 && r[0] === r[1], f + ' 1 같은 저장 두 번 = 한 번');
     n = 0; await Promise.all([send('adm_lineageSave', ['t', 1]), send('adm_lineageSave', ['t', 2])]); ok(n === 2, f + ' 2 내용이 다르면 둘 다');
