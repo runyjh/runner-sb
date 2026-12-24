@@ -1,0 +1,47 @@
+diff --git a/src/Perf.gs b/src/Perf.gs
+index 7fa3cb4..7ffacbc 100644
+--- a/src/Perf.gs
++++ b/src/Perf.gs
+@@ -32,7 +32,7 @@ function perfTrim_(sh, c) {
+     const rows = readAll_(SH.PERF);
+     let k = 0; while (k < rows.length && rows[k].at && str_(rows[k].at) < cut) k++; // 기록은 시각 순서로 쌓임 → 앞에서부터 하루 지난 줄 수
+     k = Math.min(rows.length, Math.max(k, rows.length - PERF_MAX));
+-    if (k <= 0) return 0;
++    if (k < 500) return 0; // (S946) 조금씩 자주 지우지 않고 모아서 한 번에 — 예전: 10분마다 몇 줄 지우려고 하루 요약(perf_daily) 4만 줄을 통째로 읽어 기록 보내기가 1.4초씩 걸리고 그동안 다른 요청이 기다림
+     // 지우기 전에 날짜 · 앱 · 함수별 합계(perf_daily)로 남긴다 (매일 새벽 정리 perfRollup_ 과 같은 모양 · 같은 날이 두 줄이 될 수 있음 = 더해서 봄)
+     const by = {};
+     rows.slice(0, k).forEach(function (r) {
+@@ -476,6 +476,25 @@ function errRows_(errs, app, who) {
+   const KIND = { client: '화면 오류', timeout: '시간 초과', badresp: '응답 오류', pushdiag: '알림 상태', net: '연결 실패' };
+   errs.slice(0, 10).forEach(function (e) { if (e && KIND[e.k]) errLog_(KIND[e.k], e.f, e.m, { app: app, view: e.v, upd: e.u, who: who }); });
+ }
++/** (S946) 하루 요약(perf_daily): 같은 날 · 앱 · 함수가 여러 줄이면 한 줄로 더함 (합계 그대로) · 한 번에 1만 줄까지 (며칠에 나눠 정리) */
++function perfDayMerge_() {
++  const rows = readAll_(SH.PDAY), key = function (o) { return o.day + '|' + o.app + '|' + o.fn; }, seen = {};
++  let i = 0; while (i < rows.length && !seen[key(rows[i])]) seen[key(rows[i++])] = 1;
++  if (i >= rows.length) return 0;
++  let a = 0; while (rows[a].day !== rows[i].day) a++; // 겹친 날의 첫 줄부터
++  const blk = rows.slice(a, a + 10000), by = {}, out = [];
++  blk.forEach(function (x) {
++    const k = key(x); let o = by[k];
++    if (!o) { o = by[k] = { day: x.day, app: x.app, fn: x.fn, n: 0, rt: 0, rtMax: 0, srv: 0 }; out.push(o); }
++    o.n += +x.n || 0; o.rt += +x.rt || 0; o.srv += +x.srv || 0; o.rtMax = Math.max(o.rtMax, +x.rtMax || 0);
++  });
++  const cut = blk.length - out.length, top = blk[0]._row;
++  if (cut < 200 || blk[blk.length - 1]._row !== top + blk.length - 1) return 0; // 줄이 이어져 있을 때만
++  const c = cols_(SH.PDAY, true), sh = sheet_(SH.PDAY);
++  sh.getRange(top, 1, out.length, c.__w).setNumberFormat('@').setValues(out.map(function (o) { const v = new Array(c.__w).fill(''); Object.keys(o).forEach(function (k) { v[c[k]] = safeText_(o[k]); }); return v; }));
++  sh.deleteRows(top + out.length, cut);
++  return cut;
++}
+ /**
+  * 매일 새벽: 7일 지난 속도 기록(perf_log)을 날짜·앱·함수별 합계(perf_daily)로 줄여 남기고 상세 줄은 지운다 · 60일 지난 오류 기록도 지운다.
+  * perf_log 는 시간순으로 쌓이므로 위에서부터 기준일 이전인 줄만 한 덩어리로 지운다 (요약을 먼저 적고 나서 지움 — 중간에 실패하면 상세가 남는다).
+@@ -503,6 +522,7 @@ function perfRollup_() {
+     let m = 0;
+     while (m < er.length && er[m].at && str_(er[m].at).slice(0, 10) < cut2) m++;
+     if (m) sheet_(SH.ERR).deleteRows(2, m);
++    perfDayMerge_();
+   } finally { lock.releaseLock(); }
+ }
+ /**
