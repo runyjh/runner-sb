@@ -13268,10 +13268,12 @@ function adm_insRepCfg(token, o) {
   return run_(function () {
     const a = requireAdmin_(token);
     o = o || {};
+    /* (S927) 검사를 모두 통과한 뒤에 한꺼번에 저장 (뒤 칸 검사에서 막히면 앞 칸만 저장되던 것) */
+    const puts = [], put = function (k, v, m) { puts.push([k, v, m]); };
     const job = str_(o.jobCode).replace(/\D/g, '').slice(0, 3);
     if (job && job.length !== 3) fail_('직종부호는 숫자 3자리입니다 (예: 944).');
-    if (o.jobCode !== undefined) appSetPut_('insJobCode', job || DOC_JOB_DEFAULT, '산재/고용 신고: 노무제공자 직종부호 (944 택배기사)');
-    if (o.bizMgmtNo !== undefined) appSetPut_('insBizMgmtNo', str_(o.bizMgmtNo).replace(/[^\d-]/g, '').slice(0, 20), '산재/고용 신고: 사업장관리번호');
+    if (o.jobCode !== undefined) put('insJobCode', job || DOC_JOB_DEFAULT, '산재/고용 신고: 노무제공자 직종부호 (944 택배기사)');
+    if (o.bizMgmtNo !== undefined) put('insBizMgmtNo', str_(o.bizMgmtNo).replace(/[^\d-]/g, '').slice(0, 20), '산재/고용 신고: 사업장관리번호');
     // 공단 엑셀 양식 (토탈서비스에서 받은 파일의 머리글 줄만): { file, sheet, top[[]], h, head[] }
     if (o.tpl !== undefined) {
       let t = '';
@@ -13281,7 +13283,7 @@ function adm_insRepCfg(token, o) {
           head: o.tpl.head.slice(0, 60).map(function (v) { return str_(v).slice(0, 60); }) });
         if (t.length > 40000) fail_('양식 머리글이 너무 깁니다.');
       }
-      appSetPut_('insTpl', t, '산재/고용 신고: 공단 엑셀 양식 머리글 (관리자 화면에서 올림)');
+      put('insTpl', t, '산재/고용 신고: 공단 엑셀 양식 머리글 (관리자 화면에서 올림)');
     }
     // 토탈서비스 양식에 이미 들어 있는 노무제공자 성명 = 입직신고된 사람 (없으면 입직신고 대상)
     if (o.enrolled !== undefined) {
@@ -13297,7 +13299,7 @@ function adm_insRepCfg(token, o) {
         t2 = JSON.stringify({ file: str_(o.enrolled.file).slice(0, 80), at: todayText_(), names: names, info: info });
         if (t2.length > 90000) fail_('양식의 성명이 너무 많습니다.');
       }
-      appSetPut_('insEnrolled', t2, '산재/고용 신고: 토탈서비스 양식에 들어 있는 노무제공자 성명 (입직신고 여부 판단)');
+      put('insEnrolled', t2, '산재/고용 신고: 토탈서비스 양식에 들어 있는 노무제공자 성명 (입직신고 여부 판단)');
     }
     // 하위 기사 합치기: { child, parent } — parent 비우면 풀기
     if (o.merge !== undefined) {
@@ -13310,8 +13312,9 @@ function adm_insRepCfg(token, o) {
         if (Object.keys(mg).some(function (k) { return mg[k] === ch; })) fail_('이 기사 밑에 하위 기사가 있습니다. 하위를 먼저 풀어 주세요.');
         mg[ch] = pa;
       } else delete mg[ch];
-      appSetPut_('insMerge', Object.keys(mg).length ? JSON.stringify(mg) : '', '산재/고용 신고: 하위 기사 → 상위 기사 합산 신고 { 하위 정산ID: 상위 정산ID }');
+      put('insMerge', Object.keys(mg).length ? JSON.stringify(mg) : '', '산재/고용 신고: 하위 기사 → 상위 기사 합산 신고 { 하위 정산ID: 상위 정산ID }');
     }
+    puts.forEach(function (p) { appSetPut_(p[0], p[1], p[2]); });
     const c = docInsCfg_();
     logAdmin_(a, '산재·고용 신고 설정', '', '직종부호 ' + c.jobCode + ' · 관리번호 ' + c.bizMgmtNo + (c.tpl ? ' · 양식 ' + c.tpl.file : ''));
     return { ok: true, cfg: docInsCfg_() };
