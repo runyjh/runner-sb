@@ -14839,7 +14839,7 @@ function eodAutoPlan_(drv, x, ov) { // ov = (S991) 같은 날 앞서 자동 등�
   const own = issUnits_(src, ctx.rots), uu = own || issUnits_(ctx.base, ctx.rots), rr = uu && uu.units[route];
   if (!rr || !rr.length) fail_('스케줄 칸에서 ' + route + ' 회전을 못 찾음');
   const was = ov ? issUnits_(w.cell, ctx.rots) : null;
-  if (was && (was.units[route] || []).length < rr.length) return { cut: ov.cut, pmJob: '', ov: ov }; // 이미 뺀 노선 (같은 노선을 두 번 적음) → 그 이슈에 잇기만
+  if (was && (was.units[route] || []).length < rr.length) return { cut: ov.cut, pmJob: '', ov: ov, force: true }; // 이미 뺀 노선 (같은 노선을 두 번 적음) → 그 이슈에 잇기만 (칸은 위에서 이 이슈가 적은 그대로인 것을 확인함)
   const left = issApplyCut_(w.cell, ctx.base, ctx.rots, route + ' (' + rr[0] + ')');
   if (!left || /미입차/.test(left)) fail_('회전이 하나뿐이라 빼면 미입차가 됨');
   // (S991) 뺀 물량 = 그날 뛰기로 했던 칸에서 빠진 것만 (칸 글자 규칙 issClassify_ 와 같은 모양) — 예전: 담당 노선 전체와 견줘, 408AB 기사가 408A 만 뛰는 날 408A(D1)를 빼면 「408A(D1),408B」 로 적힘
@@ -14847,13 +14847,17 @@ function eodAutoPlan_(drv, x, ov) { // ov = (S991) 같은 날 앞서 자동 등�
   if (!cls || cls.result !== '물량조율' || !cls.cut) fail_('뺀 회전을 칸 글자로 못 맞춤 (' + left + ')');
   // 담당 노선 일부만 뛰는 날은 회전만(「D1」) 적지 않고 노선까지 적음 — 회전만 적으면 수행률이 그날 안 뛰기로 한 노선의 D1 까지 뺀 것으로 셈
   let cut = cls.cut; const bu = issUnits_(ctx.base, ctx.rots);
-  if (own && bu && !/\d{3}/.test(cut) && Object.keys(bu.units).sort().join() !== Object.keys(own.units).sort().join()) {
+  const uk = function (u) { return Object.keys(u.units).sort().map(function (k) { return k + ':' + u.units[k].join('.'); }).join(); };
+  if (own && !/\d{3}/.test(cut) && (!bu || uk(bu) !== uk(own))) { // 담당 노선이 없는 백업 기사 · 노선은 같고 회전만 다른 날도
     const rs = normRot_(cut), lost = {}; Object.keys(own.units).forEach(function (rt) { lost[rt] = own.units[rt].filter(function (q) { return rs.indexOf(q) >= 0; }); });
     cut = issCompose_(lost, ctx.rots, '');
   }
   // (S991) 백업 기사 · 다른 캠프 노선 칸(「안양1 724ABCD」)은 이슈 저장이 덮어쓰기를 물어봄 → 노선 · 회전만 적힌 칸이고 그 캠프 회전이 같으면 물어보지 않고 등록
   const camp = master_().camps.filter(function (c) { return c.id === w.campId; })[0];
-  const force = !!own && !!camp && campRotOn_(camp, x.date).join(',') === ctx.rots.join(',') && /^[\dA-Za-z,\s]+$/.test(src.replace(/^(?:[A-Za-z]+_)?[가-힣]+\d{1,2}\s*/, '').replace(/\((?:[DF]\d[\s,]*)+\)/g, ''));
+  const flat = function (v) { return str_(v).replace(/\s+/g, ''); }, short = camp ? flat(String(camp.name).replace(/\s*캠프\s*$/, '')) : '';
+  //   다른 글자(메모 · 모르는 캠프 이름)가 섞인 칸은 예전처럼 「확인 필요」: 읽은 노선 · 회전을 다시 적었을 때 원래 글자와 같아야 함
+  const force = !!own && !!camp && campRotOn_(camp, x.date).join(',') === ctx.rots.join(',') && (!own.camp || own.camp === short || own.camp.replace(/^[A-Za-z]+_/, '') === short)
+    && flat(issCompose_(own.units, ctx.rots, own.camp)) === flat(src).split('(' + ctx.rots.join(',') + ')').join('');
   return { cut: cut, pmJob: '', ov: ov || null, force: force };
 }
 const EOD_AUTO_WHY = '마감보고 물량조율 (기사 보고 · 자동 등록)';

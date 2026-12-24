@@ -59,5 +59,20 @@ t(call('adm_schIssueSave', [tok, { driverId: D['임정'], date: '2026-12-29', re
 call('adm_schSave', [tok, [put('이용', '출근', '2026-12-30')]]);
 call('adm_schSave', [tok, [{ row: D['이용'], date: '2026-12-30', value: '408B', old: '출근' }]]);
 t(iss('이용', '2026-12-30').length === 1 && iss('이용', '2026-12-30')[0].cut === '408A (D1)', '11 아무도 안 맡은 날 스스로 줄이면 예전처럼 이슈');
+// (검토 고침) 백업 기사 노선 · 메모 섞인 칸 · 칸을 직접 고친 경우
+const d2 = '2026-12-28', d3 = '2026-12-31', rep2 = (n, d, L) => { const x = call('api_eodSave', [TK[n], { date: d, qty: 200, items: L.map((y) => ({ kind: '물량조율', route: y[0], qty: y[1] })) }]); if (!x.ok) t(false, '보고 ' + n + ' ' + x.msg); };
+const its2 = (n, d) => call('adm_eodDay', [tok, d]).items.filter((x) => x.name === n), tick = () => JSON.parse(ev('JSON.stringify(eodAdjAutoTick_())'));
+clock(d2 + 'T08:00:00');
+call('adm_schSave', [tok, [put('정순', '출근', d2), put('임동', '안양1 724A', d2), put('정유', '723A OK', d2)]]);
+rep2('정순', d2, [['306C', 30], ['306D', 20]]); rep2('임동', d2, [['724A', 15]]); rep2('정유', d2, [['723A', 5]]);
+clock(d2 + 'T20:00:00'); tick();
+const J2 = iss('정순', d2), B2 = iss('임동', d2);
+t(J2.length === 1 && J2[0].cut === 'D1' && cell('정순', d2) === '306CD (D2,F3)', '12 두 줄 → 이슈 하나 ' + JSON.stringify(J2.map((x) => x.cut)));
+t(B2.length === 1 && B2[0].cut === '724A (D1)' && cell('임동', d2) === '안양1 724A (D2,F3)', '13 백업 기사는 노선 하나여도 노선까지 적음 ' + JSON.stringify([B2.map((x) => [x.cut, x.qty]), cell('임동', d2)]));
+t(B2.length === 1 && its2('임동', d2).every((x) => x.status === '승인' && x.issueId === B2[0].id), '14 보고 줄이 그 이슈에 이어짐 ' + JSON.stringify(its2('임동', d2).map((x) => [x.status, x.auto])));
+t(!iss('정유', d2).some((x) => x.kind === '물량조율') && cell('정유', d2) === '723A OK' && /^확인 필요/.test(its2('정유', d2)[0].auto), '15 메모가 섞인 칸은 덮지 않고 확인 필요 ' + its2('정유', d2).map((x) => x.auto) + ' · ' + cell('정유', d2));
+call('adm_schSave', [tok, [put('임정', '408A', d3), put('이용', '408B', d3)]]);
+call('adm_schSave', [tok, [{ row: D['임정'], date: d3, value: '408A (D2,F3)', old: '408A' }]]);
+t(iss('임정', d3).length === 1 && !iss('이용', d3).length, '16 스케줄 칸을 직접 고쳐 줄여도 다른 기사에게 이슈가 안 생김 ' + JSON.stringify([iss('임정', d3).map((x) => x.cut), iss('이용', d3).map((x) => [x.kind, x.cut])]));
 console.log(bad ? '문제 ' + bad + '개' : '모두 통과');
 process.exit(bad ? 1 : 0);
