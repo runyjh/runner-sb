@@ -1,0 +1,21 @@
+// 미리 본 다음 주 = 그날이 됐을 때의 그 주: 노선 변경 예약 · 이관 · 품앗이 · 이슈 · 퇴사예정을 넣고, 날짜만 지나게 한 뒤 다시 봄
+//  ENG=<빌드> node sbtest/sim-predict.js <씨앗> <초>
+(async()=>{const make=require('./sim-h.js');let sd=+process.argv[2]||1;const R=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff},pk=a=>a[R()*a.length|0];
+const end=Date.now()+(+process.argv[3]||50)*1000;let rnd=0,bad=0;
+while(Date.now()<end&&bad<10){rnd++;const H=await make();const {ca,ev,raw,KD}=H;let now=Date.parse('2026-12-23T10:00:00+09:00');KD.__setClock(()=>now);const ds=n=>new Date(now+9*3600e3+n*864e5).toISOString().slice(0,10);
+ const drv=await ev("readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]$/.test(o.baseRoute)&&!titleOf_(o)}).map(function(o){return {id:o.id,name:o.name,b:o.baseRoute,c:o.schCampId}})");
+ const wk='2026-12-27',D=[...Array(7)].map((_,i)=>new Date(Date.parse(wk+'T00:00:00Z')+i*864e5).toISOString().slice(0,10));await ca('adm_schWeek',wk);const camps=[...new Set(drv.map(d=>d.c))].slice(0,2),U=drv.filter(d=>camps.includes(d.c));
+ await ca('adm_schSave',U.flatMap(d=>D.map(x=>({row:d.id,date:x,value:R()<.4?'출근':R()<.6?d.b:R()<.5?'휴무':d.b+' (D1)',old:''}))));
+ const log=[];const L=(m,r)=>log.push(m+(r.ok?'':' ✗ '+String(r.msg).slice(0,80)));
+ for(let i=0;i<8;i++){const d=pk(U),x=R(),dt=pk(['2026-12-24','2026-12-25','2026-12-26','2026-12-27','2026-12-28','2026-12-30']);
+  if(x<.3){const c=pk(camps),b=pk(['311A','312B',pk(U).b]);L('변경 '+d.name+' '+d.b+' '+dt+' → '+camps.indexOf(c)+' '+b,await ca('adm_rcSave',{driverId:d.id,date:dt,toCampId:c,toRoute:b}))}
+  else if(x<.5){const to=String(600+(R()*300|0));L('이관 '+camps.indexOf(d.c)+' '+d.b.slice(0,3)+'→'+to+' '+dt,await ca('adm_rcMove',{fromCampId:d.c,fromNum:d.b.slice(0,3),toNum:to,date:dt,toCampId:R()<.8?d.c:pk(camps),copyPrice:true,backups:[]},false))}
+  else if(x<.7){const z=pk(U),q=pk(D);L('품앗이 '+q+' '+d.name+'→'+z.name,await ca('adm_pmCreate',{posterId:d.id,date:q,kind:'야간',campId:d.c,route:d.b,price:'1100',mode:'confirm',toId:z.id,okLow:true,force:true}))}
+  else if(x<.85){const q=pk(D);L('이슈 '+q+' '+d.name,await ca('adm_schIssueSave',{driverId:d.id,date:q,end:q,result:pk(['노쇼','병가','물량조율']),cut:d.b+' (D1)',kind:'차량고장',reason:'r',sub:pk(['','업체백업']),subWho:pk(U).id,qty:'',force:true}))}
+  else L('퇴사예정 '+d.name+' '+dt,await ca('adm_updateDriver',d.id,{leavePlan:dt},null))}
+ const look=async()=>{const g=await look0();const u=g.up;g.up={};(u.weeks||[]).forEach(w=>(w.rows||w).forEach(r=>{g.up[JSON.stringify(r)]=1}));g.upx={};for(const k in u)if(!/weeks|target|over7/.test(k))g.upx[k]=u[k];const w=g.week;g.week={};for(const k in w)if(!/^(drivers|routes|today|rcMoves|pmRows)$/.test(k))g.week[k]=w[k];g.wd={};(w.drivers||[]).forEach(d=>{const o={...d};['campId','camp','baseRoute','segs','changes','workStatus','leaveDate'].forEach(q=>delete o[q]);g.wd[d.id||d.name]=o});return g};
+ const look0=async()=>({home:await ev("(function(){var by=rcByDriver_(),o={};readAll_(SH.DRIVERS).forEach(function(d){"+JSON.stringify(D)+".forEach(function(x){var h=rcHome_(d,x,by);o[d.name+' '+x]=h.campId+' '+h.camp+' '+h.baseRoute})});return o})()"),up:await ca('adm_schUploadTable',wk,''),cells:await ev("(function(){var o={};"+JSON.stringify(U.map(d=>[d.id,d.name]))+".forEach(function(d){var c=schCellsOf_(d[0],"+JSON.stringify(D)+");for(var k in c)o[d[1]+' '+k]=c[k]});return o})()"),week:await ca('adm_schWeek',wk),run:await ca('adm_schRunMarks',D[0],D[6])});
+ const VOL=/^(_ms|ver|sig|at|now|today|stamp|hash|rev|genAt|updatedAt|v|appliedAt|status|ms|asOf)$/;const df=(a,b,p,o)=>{if(o.length>6)return o;if(!a||!b||typeof a!=='object'||typeof b!=='object'){if(a!==b)o.push(p+': '+String(JSON.stringify(a)).slice(0,120)+' → '+String(JSON.stringify(b)).slice(0,120));return o}for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(!VOL.test(k))df(a[k],b[k],p+'.'+k,o);return o};
+ const A=await look();for(let i=0;i<4;i++){now+=864e5;await ev("(function(){rcApplyDue_();cafeAdTick();return 1})()");if(ds(0)==='2026-12-26')break}now=Date.parse('2026-12-26T08:00:00+09:00');const B=await look();
+ for(const k in A){const o=df(A[k],B[k],k,[]);if(o.length){bad++;console.log('■ '+k,o.join('\n    '),'\n  '+log.join('\n  '))}}}
+console.log('판',rnd,'bad',bad);process.exit(0)})();
