@@ -9416,23 +9416,29 @@ function schNoteSave_(a, changes) {
     const cat = n.label;
     gaps.forEach(function (g) {
       const eds = g.olds.filter(function (b) { if (!b.ed) keep++; return b.ed; });
-      // (S989-18) 보기만인 메모의 줄에 ✓ · 시각만 바뀐 것은 그 메모의 줄로 보고 버림 (예전: 옆의 다른 메모가 그 글자로 덮이거나 같은 메모가 하나 더 생김)
-      const ro = []; g.olds.forEach(function (b) { if (!b.ed) b.t.split('\n').forEach(function (l) { ro.push({ b: b, l: schNoteParseLine_(l).content }); }); });
-      const news = g.news.filter(function (t) {
-        if (String(t).trim() === '') return false;
-        const c = schNoteParseLine_(t).content;
-        for (let q = 0; q < ro.length; q++) if (ro[q].l === c) { ro[q].b.hit = 1; ro.splice(q, 1); return false; }
-        return true;
+      // (S989-18) ✓ · 시각만 바뀐 줄은 글이 같은 메모의 줄로 봄: 고칠 수 있는 메모면 그 메모를 고치고, 보기만인 메모면 버림 (예전: 옆의 다른 메모가 그 글자로 덮이거나 같은 메모가 하나 더 생김)
+      //   시각까지 같은 것을 먼저 (반복 「09:00 점검」 옆의 보통 메모 「15:00 점검」에 ✓ 를 붙인 때)
+      const news = g.news.filter(function (t) { return String(t).trim() !== ''; }).map(function (t) { return { v: schNoteParseLine_(t), to: null, drop: false }; }), used = [];
+      const ro = []; g.olds.forEach(function (b) { if (!b.ed) b.t.split('\n').forEach(function (l) { ro.push({ b: b, v: schNoteParseLine_(l) }); }); });
+      const edv = eds.map(function (b) { return { b: b, v: schNoteParseLine_(b.t) }; });
+      [true, false].forEach(function (tm) {
+        const same = function (p, q) { return p.content === q.content && (!tm || p.time === q.time); };
+        news.forEach(function (w) {
+          if (w.to || w.drop) return;
+          for (let q = 0; q < edv.length; q++) if (same(edv[q].v, w.v)) { w.to = edv[q].b; used.push(w.to); edv.splice(q, 1); return; }
+          for (let q = 0; q < ro.length; q++) if (same(ro[q].v, w.v)) { w.drop = true; used.push(ro[q].b); ro.splice(q, 1); return; }
+        });
       });
-      const rest = g.olds.filter(function (b) { return !b.hit; }), side = news.length === rest.length; // 줄 수가 같으면 자리끼리 짝 (보기만인 메모 자리의 새 글 = 새 메모)
-      const pair = news.map(function (t, j) { return side ? (rest[j].ed ? rest[j] : null) : eds[j] || null; });
-      news.forEach(function (t, j) {
-        const v = schNoteParseLine_(t);
-        if (pair[j]) { writeFields_(SH.MEMO, pair[j].o._row, { time: v.time, content: v.content, done: v.done, updatedAt: now }); }
+      const left = news.filter(function (w) { return !w.to && !w.drop; }), rest = g.olds.filter(function (b) { return used.indexOf(b) < 0; }), side = left.length === rest.length, er = rest.filter(function (b) { return b.ed; });
+      left.forEach(function (w, j) { w.to = side ? (rest[j].ed ? rest[j] : null) : er[j] || null; }); // 줄 수가 같으면 자리끼리 짝 (보기만인 메모 자리의 새 글 = 새 메모)
+      news.forEach(function (w) {
+        if (w.drop) return;
+        const v = w.v;
+        if (w.to) { writeFields_(SH.MEMO, w.to.o._row, { time: v.time, content: v.content, done: v.done, updatedAt: now }); }
         else { const o = { id: newMemoId_(), date: x.date, time: v.time, content: v.content, done: v.done, cat: cat, author: a.name, createdAt: now, updatedAt: now }; o._row = appendObj_(SH.MEMO, o); all.push(o); }
         changed++;
       });
-      eds.filter(function (b) { return pair.indexOf(b) < 0; }).forEach(function (b) { b.o._gone = 1; dels.push(b.o._row); changed++; });
+      eds.filter(function (b) { return !news.some(function (w) { return w.to === b; }); }).forEach(function (b) { b.o._gone = 1; dels.push(b.o._row); changed++; });
     });
     if (changed) saved++;
     if (changed || keep) done.push(x);
