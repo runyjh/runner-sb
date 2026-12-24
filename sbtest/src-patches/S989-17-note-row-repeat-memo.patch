@@ -1,0 +1,61 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 432e3a2..569eb2a 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6387,13 +6387,24 @@ function schNoteMemos_(notes, from, to) {
+   if (!notes.length) return {};
+   return rcvGet_('memo', 'note|' + from + '|' + to + '|' + notes.map(function (n) { return n.id + '=' + n.label; }).join(','), 600, function () { return schNoteMemos0_(notes, from, to); });
+ }
++/** (S989-17) 메모 1건이 비고 줄에 보일 날들 (from~to). 반복 메모는 걸리는 날짜마다 · 완료(✓)도 그 날짜 것만 (예전: 반복 시작일 하루에만 보이고 다음 달부터 안 보였음) */
++function schNoteDays_(o0, from, to) {
++  const date = normDate_(o0.date) || o0.date, out = [];
++  if (!o0.id || !date) return out;
++  if (!memoRepOk_(o0.rep)) { if (date >= from && date <= to) { o0.date = date; out.push(o0); } return out; }
++  const until = normDate_(o0.until) || '', done = ',' + str_(o0.repDone) + ',';
++  for (let ym = (date > from ? date : from).slice(0, 7); ym <= to.slice(0, 7); ym = stlAddMonth_(ym, 1)) memoRepDates_(str_(o0.rep), date, until, ym).forEach(function (d) {
++    if (d >= from && d <= to) out.push(Object.assign({}, o0, { date: d, done: done.indexOf(',' + d + ',') >= 0 ? 'Y' : '' }));
++  });
++  return out;
++}
+ function schNoteMemos0_(notes, from, to) {
+   const out = {};
+-  readAll_(SH.MEMO).forEach(function (o) {
+-    o.date = normDate_(o.date) || o.date;
+-    if (!o.id || !o.date || o.date < from || o.date > to) return;
+-    const nid = schNoteOf_(notes, o.cat);
+-    ((out[nid] = out[nid] || {})[o.date] = out[nid][o.date] || []).push(memoView_(o));
++  readAll_(SH.MEMO).forEach(function (o0) {
++    schNoteDays_(o0, from, to).forEach(function (o) {
++      const nid = schNoteOf_(notes, o.cat);
++      ((out[nid] = out[nid] || {})[o.date] = out[nid][o.date] || []).push(memoView_(o));
++    });
+   });
+   Object.keys(out).forEach(function (k) { Object.keys(out[k]).forEach(function (d) { out[k][d].sort(memoSort_); }); });
+   return out;
+@@ -6440,6 +6451,7 @@ function schNoteParseLine_(t) {
+   return { time: time, content: content.slice(0, 2000), done: done };
+ }
+ function schNoteEditable_(notes, n, o) {
++  if (memoRepOk_(o.rep)) return false; // (S989-17) 반복 메모는 보기만 (한 날을 지우거나 고치면 모든 날짜가 바뀜 → 업무스케줄에서)
+   const c = str_(o.cat);
+   if (n !== notes[0]) return c === n.label;
+   if (o.author === SCH_NOTE_AUTHOR) return c === '' || c === n.label;
+@@ -6454,7 +6466,7 @@ function schNoteSave_(a, changes) {
+   changes.forEach(function (x) {
+     const n = byId[x.row];
+     if (!n) return;
+-    const list = all.filter(function (o) { return (normDate_(o.date) || o.date) === x.date && schNoteOf_(notes, o.cat) === n.id && !o._gone; });
++    let list = []; all.forEach(function (o) { if (!o._gone && schNoteOf_(notes, o.cat) === n.id) list = list.concat(schNoteDays_(o, x.date, x.date)); });
+     list.sort(function (p, q) { return memoSort_(memoView_(p), memoView_(q)); });
+     const cur = schNoteText_(list.map(memoView_));
+     if (cur === x.value) return;
+@@ -6500,7 +6512,8 @@ function schNoteSave_(a, changes) {
+   if (kept.length || done.length) {
+     const left = readAll_(SH.MEMO);
+     const textOf = function (row, date) {
+-      const l = left.filter(function (o) { return (normDate_(o.date) || o.date) === date && schNoteOf_(notes, o.cat) === row; }).sort(function (p, q) { return memoSort_(memoView_(p), memoView_(q)); });
++      let l = []; left.forEach(function (o) { if (schNoteOf_(notes, o.cat) === row) l = l.concat(schNoteDays_(o, date, date)); });
++      l = l.sort(function (p, q) { return memoSort_(memoView_(p), memoView_(q)); });
+       return schNoteText_(l.map(memoView_));
+     };
+     kept.forEach(function (k) { k.current = textOf(k.row, k.date); });
