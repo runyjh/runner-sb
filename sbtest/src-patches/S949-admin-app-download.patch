@@ -1,0 +1,44 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 6deda88..239ae4e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -5026,10 +5026,10 @@
+   const AN = { nat: false, q: {}, n: 0, st: null, reged: '', unreged: '', me: null };
+   try { AN.nat = !!window.RunnerApp && /RunnerAdmin\//.test(navigator.userAgent || '') && typeof window.RunnerApp.postMessage === 'function'; } catch (e) { AN.nat = false; }
+   AN.ver = ((navigator.userAgent || '').match(/RunnerAdmin\/([\d.]+)/) || [])[1] || '';
+-  function natA(c, a) {
++  function natA(c, a, ms) {
+     return new Promise((res) => {
+       if (!AN.nat) return res(null);
+-      const id = 'a' + (++AN.n), tm = setTimeout(() => { delete AN.q[id]; res(null); }, 4000);
++      const id = 'a' + (++AN.n), tm = setTimeout(() => { delete AN.q[id]; res(null); }, ms || 4000);
+       AN.q[id] = (r) => { clearTimeout(tm); res(r); };
+       try { window.RunnerApp.postMessage(JSON.stringify({ c: c, id: id, a: a || null })); } catch (e) { clearTimeout(tm); delete AN.q[id]; res(null); }
+     });
+@@ -5044,6 +5044,26 @@
+         else if (ev === 'token' || ev === 'resume') { if (store.get()) anSync(); }
+       };
+     } catch (e) { /* 무시 */ }
++    // (S949) 앱에서 만든 파일(엑셀 · 그림 · PDF) 받기: 앱 화면은 blob 주소를 못 내려받아 눌러도 아무 일이 없었음 → 앱의 「다운로드에 저장」으로 넘김
++    try {
++      const BL = new Map(), mk = URL.createObjectURL.bind(URL), rv = URL.revokeObjectURL.bind(URL), ck = HTMLAnchorElement.prototype.click, op = window.open.bind(window);
++      const XT = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', txt: 'text/plain' };
++      URL.createObjectURL = (b) => { const u = mk(b); if (b instanceof Blob) BL.set(u, b); return u; };
++      URL.revokeObjectURL = (u) => { BL.delete(u); rv(u); };
++      const save = (blob, name) => {
++        const ty = String(blob.type || '').split(';')[0].toLowerCase(), ext = (/\.([a-z0-9]+)$/i.exec(name) || [])[1], mime = XT[String(ext || '').toLowerCase()] || (Object.values(XT).includes(ty) ? ty : '');
++        if (!mime) return toast('이 파일은 앱에서 받을 수 없습니다. 크롬이나 PC에서 받아 주세요.');
++        if (blob.size > 20 * 1024 * 1024) return toast('파일이 너무 큽니다. PC에서 받아 주세요.');
++        const fr = new FileReader(), bad = () => toast('파일을 저장하지 못했습니다.');
++        fr.onerror = bad;
++        fr.onload = () => { const d = String(fr.result || ''); natA('save', { d: 'data:' + mime + ';base64,' + d.slice(d.indexOf(',') + 1), n: name }, 60000).then((r) => { if (r !== 'ok') bad(); }); };
++        fr.readAsDataURL(blob);
++      };
++      const take = (a) => { const b = a && a.hasAttribute('download') && BL.get(a.href); if (b) save(b, a.download || '러너'); return !!b; };
++      HTMLAnchorElement.prototype.click = function () { if (!take(this)) ck.call(this); };
++      document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[download]'); if (a && take(a)) e.preventDefault(); });
++      window.open = function (u) { const b = BL.get(String(u || '')); if (!b) return op.apply(null, arguments); save(b, '러너_파일'); return window; };
++    } catch (e) { /* 무시 */ }
+     ['#anOpen', '#anSep', '#anMm'].forEach((q) => { const b = $(q); if (b) b.classList.remove('hidden'); });
+     try { if (!store.get()) natA('reg', null); } catch (e) { /* 무시 */ } // (S765-3) 열었을 때 로그인이 없으면 앱이 기억한 예전 로그인도 지움 (이 줄 전에 로그인 화면이 먼저 뜬 경우 포함)
+   }

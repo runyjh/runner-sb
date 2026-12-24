@@ -1,0 +1,23 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index d21000d..6deda88 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -20396,11 +20396,13 @@
+     }
+     if (!Object.keys(f).length && !rc && !redate) return $('#sdModal').classList.add('hidden');
+     const b = $('#sdSave'); b.disabled = true;
+-    const step1 = rc ? api('adm_rcSave', rc) : redate ? api('adm_rcSetDate', redate).then((r0) => (r0 && r0.need === 'merge' ? (confirm(r0.msg) ? api('adm_rcSetDate', Object.assign({ force: true }, redate)) : { ok: false, msg: '적용일을 바꾸지 않았습니다.' }) : r0)) : Promise.resolve(null);
+-    step1.then((rr) => {
+-      if (rr && !rr.ok) { toast(rr.msg); return; }
+-      return (Object.keys(f).length ? api('adm_updateDriver', d.id, f, null) : Promise.resolve({ ok: true })).then((r) => {
+-        if (!r.ok) return toast(r.msg);
++    const step1 = () => rc ? api('adm_rcSave', rc) : redate ? api('adm_rcSetDate', redate).then((r0) => (r0 && r0.need === 'merge' ? (confirm(r0.msg) ? api('adm_rcSetDate', Object.assign({ force: true }, redate)) : { ok: false, msg: '적용일을 바꾸지 않았습니다.' }) : r0)) : Promise.resolve(null);
++    // (S948) 휴무·메모를 먼저 저장하고 캠프·노선 (예전: 캠프·노선은 바뀌었는데 휴무 글자가 잘못되면 그 안내만 떠서 안 바뀐 줄 알게 됨)
++    const nf = Object.keys(f).length;
++    (nf ? api('adm_updateDriver', d.id, f, null) : Promise.resolve({ ok: true })).then((r) => {
++      if (!r.ok) { toast(r.msg); return; }
++      return step1().then((rr) => {
++        if (rr && !rr.ok) { toast((nf ? '캠프·노선 말고는 저장했습니다. ' : '') + rr.msg); return; }
+         return fetchSched(SD.start).then((w) => {
+           if (w.ok) { SD.drivers = w.drivers; }
+           $('#sdModal').classList.add('hidden'); renderSched();

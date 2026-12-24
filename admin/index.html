@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-eaefd7c4","vat":1798091787730,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-cda4f515","vat":1798092275081,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=48619ef7"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5038,10 +5038,10 @@
   const AN = { nat: false, q: {}, n: 0, st: null, reged: '', unreged: '', me: null };
   try { AN.nat = !!window.RunnerApp && /RunnerAdmin\//.test(navigator.userAgent || '') && typeof window.RunnerApp.postMessage === 'function'; } catch (e) { AN.nat = false; }
   AN.ver = ((navigator.userAgent || '').match(/RunnerAdmin\/([\d.]+)/) || [])[1] || '';
-  function natA(c, a) {
+  function natA(c, a, ms) {
     return new Promise((res) => {
       if (!AN.nat) return res(null);
-      const id = 'a' + (++AN.n), tm = setTimeout(() => { delete AN.q[id]; res(null); }, 4000);
+      const id = 'a' + (++AN.n), tm = setTimeout(() => { delete AN.q[id]; res(null); }, ms || 4000);
       AN.q[id] = (r) => { clearTimeout(tm); res(r); };
       try { window.RunnerApp.postMessage(JSON.stringify({ c: c, id: id, a: a || null })); } catch (e) { clearTimeout(tm); delete AN.q[id]; res(null); }
     });
@@ -5055,6 +5055,26 @@
         if (ev === 'open') anOpenView();
         else if (ev === 'token' || ev === 'resume') { if (store.get()) anSync(); }
       };
+    } catch (e) { /* 무시 */ }
+    // (S949) 앱에서 만든 파일(엑셀 · 그림 · PDF) 받기: 앱 화면은 blob 주소를 못 내려받아 눌러도 아무 일이 없었음 → 앱의 「다운로드에 저장」으로 넘김
+    try {
+      const BL = new Map(), mk = URL.createObjectURL.bind(URL), rv = URL.revokeObjectURL.bind(URL), ck = HTMLAnchorElement.prototype.click, op = window.open.bind(window);
+      const XT = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', txt: 'text/plain' };
+      URL.createObjectURL = (b) => { const u = mk(b); if (b instanceof Blob) BL.set(u, b); return u; };
+      URL.revokeObjectURL = (u) => { BL.delete(u); rv(u); };
+      const save = (blob, name) => {
+        const ty = String(blob.type || '').split(';')[0].toLowerCase(), ext = (/\.([a-z0-9]+)$/i.exec(name) || [])[1], mime = XT[String(ext || '').toLowerCase()] || (Object.values(XT).includes(ty) ? ty : '');
+        if (!mime) return toast('이 파일은 앱에서 받을 수 없습니다. 크롬이나 PC에서 받아 주세요.');
+        if (blob.size > 20 * 1024 * 1024) return toast('파일이 너무 큽니다. PC에서 받아 주세요.');
+        const fr = new FileReader(), bad = () => toast('파일을 저장하지 못했습니다.');
+        fr.onerror = bad;
+        fr.onload = () => { const d = String(fr.result || ''); natA('save', { d: 'data:' + mime + ';base64,' + d.slice(d.indexOf(',') + 1), n: name }, 60000).then((r) => { if (r !== 'ok') bad(); }); };
+        fr.readAsDataURL(blob);
+      };
+      const take = (a) => { const b = a && a.hasAttribute('download') && BL.get(a.href); if (b) save(b, a.download || '러너'); return !!b; };
+      HTMLAnchorElement.prototype.click = function () { if (!take(this)) ck.call(this); };
+      document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[download]'); if (a && take(a)) e.preventDefault(); });
+      window.open = function (u) { const b = BL.get(String(u || '')); if (!b) return op.apply(null, arguments); save(b, '러너_파일'); return window; };
     } catch (e) { /* 무시 */ }
     ['#anOpen', '#anSep', '#anMm'].forEach((q) => { const b = $(q); if (b) b.classList.remove('hidden'); });
     try { if (!store.get()) natA('reg', null); } catch (e) { /* 무시 */ } // (S765-3) 열었을 때 로그인이 없으면 앱이 기억한 예전 로그인도 지움 (이 줄 전에 로그인 화면이 먼저 뜬 경우 포함)
@@ -20408,11 +20428,13 @@
     }
     if (!Object.keys(f).length && !rc && !redate) return $('#sdModal').classList.add('hidden');
     const b = $('#sdSave'); b.disabled = true;
-    const step1 = rc ? api('adm_rcSave', rc) : redate ? api('adm_rcSetDate', redate).then((r0) => (r0 && r0.need === 'merge' ? (confirm(r0.msg) ? api('adm_rcSetDate', Object.assign({ force: true }, redate)) : { ok: false, msg: '적용일을 바꾸지 않았습니다.' }) : r0)) : Promise.resolve(null);
-    step1.then((rr) => {
-      if (rr && !rr.ok) { toast(rr.msg); return; }
-      return (Object.keys(f).length ? api('adm_updateDriver', d.id, f, null) : Promise.resolve({ ok: true })).then((r) => {
-        if (!r.ok) return toast(r.msg);
+    const step1 = () => rc ? api('adm_rcSave', rc) : redate ? api('adm_rcSetDate', redate).then((r0) => (r0 && r0.need === 'merge' ? (confirm(r0.msg) ? api('adm_rcSetDate', Object.assign({ force: true }, redate)) : { ok: false, msg: '적용일을 바꾸지 않았습니다.' }) : r0)) : Promise.resolve(null);
+    // (S948) 휴무·메모를 먼저 저장하고 캠프·노선 (예전: 캠프·노선은 바뀌었는데 휴무 글자가 잘못되면 그 안내만 떠서 안 바뀐 줄 알게 됨)
+    const nf = Object.keys(f).length;
+    (nf ? api('adm_updateDriver', d.id, f, null) : Promise.resolve({ ok: true })).then((r) => {
+      if (!r.ok) { toast(r.msg); return; }
+      return step1().then((rr) => {
+        if (rr && !rr.ok) { toast((nf ? '캠프·노선 말고는 저장했습니다. ' : '') + rr.msg); return; }
         return fetchSched(SD.start).then((w) => {
           if (w.ok) { SD.drivers = w.drivers; }
           $('#sdModal').classList.add('hidden'); renderSched();
