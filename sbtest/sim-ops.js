@@ -1,8 +1,8 @@
 // 가상 운영 시험: 품앗이 · 이슈 · 칸 수정 · 노선 이관을 섞어 3주치 돌리고 매번 어긋남을 봄 · ENG=<빌드 폴더> node sbtest/sim-ops.js <씨앗> <초>
 (async()=>{const H=await require('./sim-h.js')();let {ca,ev,snap,diff,KD}=H,RAW=H.raw;
 let sd=+process.argv[2]||1;const R=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff},pk=a=>a[R()*a.length|0];
-let now=Date.parse('2026-12-24T10:00:00+09:00');KD.__setClock(()=>now);const day=(n)=>new Date(now+9*3600e3+n*864e5).toISOString().slice(0,10);
-await ca('adm_schWeek','2026-12-27');
+let now=Date.parse(process.env.NOW||'2026-12-24T10:00:00+09:00');KD.__setClock(()=>now);const day=(n)=>new Date(now+9*3600e3+n*864e5).toISOString().slice(0,10);
+await ca('adm_schWeek',day(3));
 const drv=await ev("readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]+$/.test(o.baseRoute)&&!titleOf_(o)&&!o.workerId}).map(function(o){return {id:o.id,name:o.name,b:o.baseRoute,c:o.schCampId}})");
 const use=drv.slice(0,16);for(const d of use)d.tok=await ev("createSession_('"+d.id+"',true).token");
 const fill=async(n0,n1)=>{const L=[];for(const d of use)for(let n=n0;n<n1;n++)L.push({row:d.id,date:day(n),value:R()<.65?d.b:pk(['휴무','출근',d.b+' (D1)']),old:null});for(const x of L)delete x.old;const c=await ev("(function(){var o={};"+JSON.stringify(use.map(d=>d.id))+".forEach(function(i){o[i]=schCellsOf_(i,"+JSON.stringify([...Array(n1-n0)].map((_,i)=>day(n0+i)))+")});return o})()");await ca('adm_schSave',L.filter(x=>!c[x.row][x.date]).map(x=>Object.assign(x,{old:''})))};
