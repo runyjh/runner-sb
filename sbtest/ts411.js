@@ -56,5 +56,5 @@ const adm = call('adm_stlSlip', [tok, '2026-11', (call('adm_stlMonth', [tok, '20
 ok(adm.adv && a.adv && adm.adv.left === a.adv.left && adm.adv.now === a.adv.now, '6 관리자 정산서와 같은 값');
 const I = fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8'), G2 = fs.readFileSync(path.join(SRC, 'Settle.gs'), 'utf8');
 ok(/<div>가불금 잔여<\/div><b>' \+ slWon\(av\.left\)/.test(I) && /slWon\(dedSum\) \+ '<\/b><\/div><\/div>' \+ advCard \+/.test(I) && /상환 예정 ' \+ escH\(x\.due\)/.test(I), '7 기사앱 화면: 차감 · 공제 아래에 가불금 잔여 카드');
-ok(/'stl:my3:' \+ month/.test(G2), '8 마감된 달의 기억해 둔 정산서도 새 모양으로 다시 만듦');
+ok(/'stl:my4:' \+ month/.test(G2), '8 마감된 달의 기억해 둔 정산서도 새 모양으로 다시 만듦');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

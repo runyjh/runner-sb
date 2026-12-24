@@ -1,0 +1,58 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index d1f2312..1580aed 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -4244,7 +4244,8 @@ function adm_stlPaySet(token, month, list) {
+     const a = requireAdmin_(token);
+     if (!stlMonthOk_(month) || !Array.isArray(list) || !list.length || list.length > 500) fail_('입금 정보를 확인해 주세요.');
+     let pre = null; // (S718) 체크하는 순간 어느 통장에서 나갔는지 남김 → 나중에 선지급 기사 · 용차업체 설정을 바꿔도 지난 잔액이 안 바뀜
+-    try { pre = stlPrepayIds_(stlResult_(month, false).summary, month); } catch (e) { pre = null; }
++    const inSum = {}; // (S985) 그 달 정산에 있는 아이디 (마감 뒤 쿠팡 아이디를 바꾸면 지금 아이디 목록에는 없음 → 예전: 「정산 아이디를 찾을 수 없습니다」로 입금체크가 막힘)
++    try { const sm = stlResult_(month, false).summary; ((sm || {}).drivers || []).forEach(function (d) { inSum[stlLogin_(d.id)] = d; }); pre = stlPrepayIds_(sm, month); } catch (e) { pre = null; }
+     const lock = scriptLock_();
+     lock.waitLock(20000);
+     try {
+@@ -4255,9 +4256,9 @@ function adm_stlPaySet(token, month, list) {
+       const today = todayText_(), add = [];
+       list.forEach(function (x) {
+         const id = stlLogin_(x.id);
+-        if (!X.groups[id]) fail_('정산 아이디를 찾을 수 없습니다. 새로고침해 주세요.');
++        if (!X.groups[id] && !inSum[id]) fail_('정산 아이디를 찾을 수 없습니다. 새로고침해 주세요.');
+         const cur = by[id], r = cur ? Object.assign({}, cur) : { month: month, acct: id };
+-        r.name = stlAcctLabel_(X, D, id);
++        r.name = X.groups[id] ? stlAcctLabel_(X, D, id) : str_(inSum[id].name) + ' (' + id + ')';
+         if (x.checked !== undefined) {
+           const was = cur && stlYes_(cur.checked);
+           r.checked = x.checked ? 'TRUE' : 'FALSE'; if (x.checked && !r.date) r.date = today; if (!x.checked) r.date = '';
+@@ -5326,7 +5327,7 @@ function mySlip_(u, month) {
+     if (!stlAppMonths_(cfg, pv).some(function (x) { return x.month === month; })) fail_('이 달 정산서는 기사 앱에서 보여 주지 않습니다.');
+     // 마감된 달: 기사 한 명 몫의 결과를 서버에 기억 (달 전체 고정본을 꺼내 푸는 데 2초 남짓) — 열쇠에 정산 버전이 들어 있어
+     //  마감 풀기 · 정산 자료 · 기사 정보 · 아이디가 바뀌면 열쇠가 달라져 새로 만든다. 세금계산서 목록·회사 정보는 매번 새로.
+-    const ckey = closed ? 'stl:my3:' + month + ':' + u.id + ':' + stlVer_() : ''; // my3 = (S411) 가불금 잔여가 들어간 모양
++    const ckey = closed ? 'stl:my4:' + month + ':' + u.id + ':' + stlVer_() : ''; // my4 = (S411) 가불금 잔여가 들어간 모양 · (S985) 명의자 확인
+     let core = ckey ? stlCGet_(ckey) : null;
+     if (!core) { core = mySlipCore_(u, month); if (ckey) stlCPut_(ckey, core, 21600); }
+     if (!core.slips.length) fail_('이 달 정산 기록이 없습니다.');
+@@ -5351,15 +5352,19 @@ function stlHasP1_(sl) {
+ }
+ function mySlipCore_(u, month) {
+   {
+-    const r = stlResult_(month, false), XD = stlIds_(stlDrivers_()), groups = stlMyGroups_(u.id, XD); // 기사·아이디 표는 한 번만 읽음
++    const r = stlResult_(month, false), D0 = stlDrivers_(), XD = stlIds_(D0), groups = stlMyGroups_(u.id, XD); // 기사·아이디 표는 한 번만 읽음
+     // 내 묶음 키로 찾고, 없으면 내 아이디가 들어 있는 정산서 (기존 정산 이식 달은 정산서 키가 그때 아이디라 다를 수 있음)
+     const X = XD, mine = {}, seen = {};
+     groups.forEach(function (g) { ((X.groups[g] || {}).cids || []).forEach(function (c) { mine[stlLogin_(c)] = 1; }); });
+-    const found = groups.map(function (g) { return r.slips[g]; }).filter(Boolean);
++    // (S985) 마감된 달의 정산서는 그때의 명의자 것: 쿠팡 아이디를 바꿔도 지난 정산서가 그대로 보이고, 그 아이디를 물려받은 다른 기사에게는 보이지 않는다
++    //  (명의자 기사 정보가 지워졌고 이름이 나와 같으면 다시 등록한 같은 사람으로 본다)
++    const nm = function (v) { return str_(v).replace(/\s+/g, ''); }, meD = D0.byId, myNm = nm((meD[u.id] || {}).name);
++    const others = function (row) { return !!row.ownerId && row.ownerId !== u.id && (!!meD[row.ownerId] || nm(row.name) !== myNm); };
++    const found = groups.map(function (g) { return r.slips[g]; }).filter(function (sl) { return sl && !others(sl.row || {}); });
+     found.forEach(function (sl) { seen[sl.row.id] = 1; });
+     Object.keys(r.slips).forEach(function (k) {
+       const sl = r.slips[k], row = sl && sl.row;
+-      if (!row || seen[row.id] || row.legacyNote || row.vendor || !(r.summary && r.summary.legacy)) return; // 기존 정산 이식 달만 (아이디가 다른 사람에게 넘어간 보통 달의 정산서가 보이지 않게)
++      if (!row || seen[row.id] || row.legacyNote || row.vendor || !(r.summary && r.summary.legacy || row.ownerId === u.id)) return; // (S985) 내 명의로 마감된 것은 모든 달 · 기존 정산 이식 달만 (아이디가 다른 사람에게 넘어간 보통 달의 정산서가 보이지 않게)
+       if (row.ownerId ? row.ownerId === u.id : (row.cids || []).some(function (c) { return mine[stlLogin_(c)]; })) { found.push(sl); seen[row.id] = 1; } // 명의자가 있으면 명의자만
+     });
+     // 대표인데 마감 기록에 계산값(ceoView)이 없는 달 (기존 정산 이식 때 '쿠팡 매출만' 줄로 들어간 2·5·7·9월):
