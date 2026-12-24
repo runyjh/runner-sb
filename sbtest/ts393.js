@@ -1,7 +1,7 @@
 // (S393) 올인원 세금계산서 [+ 직접 작성] · 고치기 창: 작성일자를 바꿔도 품목의 「월-일」이 처음 날짜 그대로 남던 것 → 작성일자와 같던 줄은 따라감 (정산서에서 만들기도 월-일 = 작성일자 · 손으로 다르게 적은 줄은 그대로)
 //  사용: node sbtest/ts393.js <runner-allinone 폴더>
 const F = require("./_fakedom.js"), ad = F.read(process.argv[2], "Admin.html"), ok = F.report();
-const src = F.fnSrc(ad, "function tiSet(") + "\n scope.tiSet = tiSet;";
+const src = (ad.match(/\n  const tiN = [^\n]*/) || [""])[0] + "\n" + F.fnSrc(ad, "function tiSet(") + "\n scope.tiSet = tiSet;";
 const TX = { dirty: false, cur: { date: "2026-12-01", pub: true, cash: 0, sup: { name: "" }, items: [{ md: "12-01", name: "용역비" }, { md: "11-15", name: "손으로 적음" }, { md: "", name: "" }] } };
 const base = { TX }; F.run(src, base);
 base.tiSet("date", "2026-11-30");
