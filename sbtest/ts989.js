@@ -52,5 +52,10 @@ if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
   ok('9 넘긴 기사 · 받은 기사 모두 맞음', h1.join() === '901A,841' + A.b.slice(3) && q1.warnings.concat(q2.warnings).filter((w) => /이관 때/.test(w)).length === 2, { h0, h1, w: q1.warnings.concat(q2.warnings) });
   await ca('adm_rcCancel', q1.change.id); await ca('adm_rcCancel', q2.change.id); const h2 = [await at(A, '2027-01-09'), await at(B, '2027-01-09')];
   ok('10 넘긴 예약을 취소하면 처음대로', h2.join() === h0.join(), { h0, h2 });
+  // 11 앞 칸이 다른 사람이 먼저 고쳐 충돌로 빠지면 뒤 칸은 지금 캠프로
+  d = L.filter((x) => x.c === C)[14]; const cu = await ev("schCellsOf_('" + d.id + "',['2026-12-28','2026-12-30'])");
+  r = await ca('adm_schSave', [{ row: d.id, date: '2026-12-28', value: '노선변경 ' + camps[C2] + ' 311A', old: '옛 값' }, { row: d.id, date: '2026-12-30', value: '노선변경 312B', old: cu['2026-12-30'] || '' }]);
+  const T2 = await ev("rcRows_().filter(function(c){return c.driverId==='" + d.id + "'&&c.status===RCS.WAIT}).map(function(c){return c.date+' '+c.toCampId})");
+  ok('11 앞 칸이 빠지면 뒤 칸은 지금 캠프', T2.join() === '2026-12-30 ' + C, { T2, C, C2 });
   console.log(bad ? 'FAIL ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
 })();

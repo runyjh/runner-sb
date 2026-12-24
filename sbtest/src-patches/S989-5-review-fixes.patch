@@ -1,0 +1,86 @@
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index 8cde543..e02494a 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -57,7 +57,7 @@ function bkClassify_(r, ctx) {
+   };
+   const payName = isIn ? '' : Object.keys(ctx.payNets || {}).filter(function (n) { return n && m0.indexOf(n) >= 0 && ctx.payNets[n].some(function (v) { return Math.abs(v - amt) <= 10; }); })[0];
+   /* (S989) 직원 탭에 적은 월급의 실지급과 같은 돈도 */
+-  const stPay = isIn ? '' : Object.keys(ctx.staff || {}).filter(function (n) { if (!n || m0.indexOf(n) < 0) return false; const p = stlR0_(stlNum_(ctx.staff[n].pay)); return p > 0 && Math.abs(p - stlWht_(p, ctx.staff[n].taxRate) - amt) <= 10; })[0];
++  const stPay = isIn ? '' : Object.keys(ctx.staff || {}).filter(function (n) { if (!n || !new RegExp('(^|[^가-힣])' + n.replace(/[^가-힣A-Za-z0-9]/g, '.')).test(m0)) return false; /* 「김철수」를 「철수」로 보지 않게 */ const p = stlR0_(stlNum_(ctx.staff[n].pay)); return p > 0 && Math.abs(p - stlWht_(p, ctx.staff[n].taxRate) - amt) <= 10; })[0];
+   if (rule) return ((payName || stPay) && out('직원 급여', '', payName || stPay, '자동')) || drvHit() || out(rule.cat, '', rule.refName, '자동');
+   // 3) 직원 급여
+   const stName = Object.keys(ctx.staff).filter(function (n) { return n && m0.indexOf(n) >= 0; })[0];
+diff --git a/src/Code.gs b/src/Code.gs
+index bf851b3..1062c8d 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6218,20 +6218,20 @@ function adm_schSave(token, changes) {
+     const rcExtra = { replaced: [], routeChanges: [], routeWarn: [], tooLong: tooLong };
+     const rcCh = changes.filter(function (x) { return x.value && !/^NOTE\d+$/.test(x.row) && x.row.indexOf(SCH_PM_PREFIX) !== 0 && !schExParse_(x.row) && /노선\s*변경/.test(x.value); });
+     // (S118) 예약은 칸이 실제로 저장될 때만 만든다 (충돌 · 품앗이 막힘으로 저장 안 된 칸은 예약도 안 만듦) → 여기서는 알아보기만
+-    const rcLast = {}; // (S989) 한 번에 여러 칸을 저장할 때 캠프를 안 적은 뒤 칸은 앞 칸에서 옮긴 캠프로 (예전: 옛 캠프 노선으로 예약됨)
+-    rcCh.slice().sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; }).forEach(function (x) {
++    rcCh.forEach(function (x) {
+       const o = driverById_(x.row);
+       if (!o) return;
+       const at = rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, rcByDriver_()[o.id], x.date);
+-      const lc = rcLast[o.id], pr = rcParseCell_(x.value, lc && !(at.change && at.change.date > lc.date) ? lc.campId : at.campId);
++      const pr = rcParseCell_(x.value, at.campId);
+       const day = x.date.slice(5).replace('-', '/');
+       if (!pr || pr.err) { rcExtra.routeWarn.push(o.name + ' ' + day + ': ' + (pr ? pr.err : '알아볼 수 없음') + ' — 칸 글자는 그대로 저장했습니다.'); return; }
+-      x._rc = { o: o, pr: pr, raw: x.value }; rcLast[o.id] = { date: x.date, campId: pr.campId };
++      x._rc = { o: o, pr: pr, raw: x.value };
+       x.value = '출근';
+     });
+     const rcMake = function (list) {
+       list.slice().sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; }).forEach(function (x) { // (S986) 이른 날부터 (늦은 날부터 하면 방금 적용한 뒤 날짜 기록을 지움) · 기사 정보는 방금 바뀐 것까지 다시 읽음
+-        const o = driverById_(x._rc.o.id) || x._rc.o, pr = x._rc.pr;
++        const o = driverById_(x._rc.o.id) || x._rc.o;
++        rcTouch_(); const p2 = rcParseCell_(x._rc.raw, rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, rcByDriver_()[o.id], x.date).campId), pr = p2 && !p2.err ? p2 : x._rc.pr; // (S989) 캠프를 안 적은 뒤 칸은 앞 칸에서 실제로 옮긴 캠프로 (예전: 옛 캠프 노선으로 예약됨)
+         const r = rcAddDriver_(a, o, x.date, pr.campId, pr.route, '기사스케줄 칸: ' + x._rc.raw.slice(0, 60), '');
+         const c = r.change;
+         rcExtra.routeChanges.push({ name: o.name, date: c.date, dup: r.dup, applied: c.status === RCS.DONE, text: (rcCampNames_()[c.toCampId] || c.toCamp) + ' ' + c.toRoute,
+@@ -9431,6 +9431,7 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
+   const today = todayText_(), now = nowText_();
+   const list = rcByDriver_()[o.id] || [];
+   const same = list.filter(function (c) {
++    if (c.parentId && !parentId && c.date !== date) return false; // 이관이 만든 예약은 앞당기지 않음 (따로 만들고 rcKids_ 가 이관 예약을 다시 맞춤)
+     if (parentId && date < c.date) return false; // (S989) 이관은 뒤에 있는 예약을 앞당기지 않고 따로 만듦 (예전: 앞당긴 것은 이관을 취소해도 안 돌아오고, 그날 있던 다른 예약도 사라짐)
+     if (!(c.status === RCS.WAIT && c.toCampId === toCampId && normBaseRoute_(c.toRoute) === toRoute && Math.abs((parseYmd_(c.date) - parseYmd_(date)) / 864e5) <= 14)) return false;
+     // (S120) 그 사이에 다른 예약이 끼어 있으면 같은 예약이 아님 (예: 25일 301AB · 26일 212AB 가 있는데 26일부터 301AB → 예전엔 '이미 있음'으로 보고 아무것도 안 함)
+@@ -9446,7 +9447,7 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
+       writeFields_(SH.RCHG, same._row, { date: date, fromCampId: pv.campId, fromCamp: campName[pv.campId] || pv.camp || '', fromRoute: pv.baseRoute }); same.date = date; same.fromCampId = pv.campId; same.fromCamp = campName[pv.campId] || pv.camp || ''; same.fromRoute = pv.baseRoute;
+       list.filter(function (c) { return c !== same && c.date === date; }).forEach(function (c) { writeFields_(SH.RCHG, c._row, { status: RCS.OFF, memo: (c.memo ? c.memo + ' / ' : '') + '같은 날 새 변경으로 바뀜' }); }); // (S986) 앞당긴 날에 이미 있던 변경 · 예약은 지움 (예전: 같은 날 둘이 남아 옛 노선이 이길 수 있었음)
+       if (date <= today) rcApply_(same, now); /* (S983) 오늘 · 지난 날짜로 앞당기면 바로 적용 (새로 넣을 때와 같게) */ rcTouch_(); rcIssResync_(a, [o.id], date); }
+-    else if (same.date <= today) { rcApply_(same, now); rcTouch_(); rcIssResync_(a, [o.id], same.date); } // (S989) 오늘이 적용일인데 아직 적용 전이면 바로 적용 · (S120) 적용일을 앞당겨도 이슈 다시 맞춤
++    else if (same.date <= today && !same.parentId) { rcApply_(same, now); rcTouch_(); rcIssResync_(a, [o.id], same.date); } // (S989) 오늘이 적용일인데 아직 적용 전이면 바로 적용 · (S120) 적용일을 앞당겨도 이슈 다시 맞춤
+     return { change: same, dup: true, dropped: later.length };
+   }
+   const prev = rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, list, ymd_(addDays_(parseYmd_(date), -1)), today);
+@@ -9631,7 +9632,7 @@ function adm_rcCancel(token, id) {
+         const key = function (z) { return z.r || z.g || z.v || z.j ? JSON.stringify([z.r, z.g, z.v, z.j, z.d]) : ''; }; // 기사 예약 기록은 뺌
+         const hit = function (x, y) { // x 가 y 위에 덧바꿨나
+           const X = rcLog_(x.id), by = {}; rcLog_(y.id).forEach(function (z) { const k = key(z); if (k) (by[k] = by[k] || []).push(JSON.stringify(z.n)); });
+-          if (X.some(function (z) { return z.w && (pOf[z.w] === y.id || rcLog_(y.id).some(function (q) { return q.u === z.w; })) || z.u && pOf[z.u] === y.id || z.u && rcLog_(y.id).some(function (q) { return q.u === z.u && str_(q.n) === str_(z.o); }); })) return true; // (S986) y 가 만든(바꾼) 기사 예약을 x 가 갈음했거나 또 바꿨으면 x 부터 (예전: 두 노선 기사의 예약이 이관을 모두 취소해도 새 번호로 남음)
++          if (X.some(function (z) { return z.w && (pOf[z.w] === y.id || rcLog_(y.id).some(function (q) { return q.u === z.w; })) || z.u && pOf[z.u] === y.id || z.u && rcLog_(y.id).some(function (q) { return q.u === z.u && str_(q.n) === str_(z.o) && (!q.nc || !z.oc || q.nc === z.oc); }); })) return true; // (S986) y 가 만든(바꾼) 기사 예약을 x 가 갈음했거나 또 바꿨으면 x 부터 (예전: 두 노선 기사의 예약이 이관을 모두 취소해도 새 번호로 남음)
+           return X.some(function (z) { return (by[key(z)] || []).indexOf(JSON.stringify(z.o)) >= 0; }) || (x.fromCampId === y.fromCampId && x.toCampId === y.toCampId && str_(x.fromRoute) !== str_(y.fromRoute) && X.some(function (z) { return z.j && z.o.campId !== z.n.campId && new RegExp('(^|[^0-9A-Z])' + str_(y.fromRoute) + '(?![0-9])').test(str_(z.o.route).toUpperCase()); }));
+         };
+         // (S980) 먼저 풀 수 있는 이관을 알려 줌 · 돌고 돌아 서로 막으면(101→102→103→101) 나중에 등록한 것부터 (예전: 셋 다 서로 먼저 취소하라고 해서 못 풂)
+@@ -9805,6 +9806,7 @@ function adm_rcMove(token, f, dry) {
+       // 옮겨 가는 기사 노선의 글자도 (옛 캠프 노선이 지워졌거나 다른 예약으로 오는 기사 · 무작위 시험에서 찾음)
+       const needL = letters.slice();
+       drivers.forEach(function (x) { rcUnits_(x.to).units.forEach(function (u) { if (u.num === toNum) u.letters.split('').forEach(function (ch) { if (needL.indexOf(ch) < 0) needL.push(ch); }); }); });
++      rcLaterFix_({ id: '', date: date, fromCampId: fromCamp.id, fromRoute: fromNum, toCampId: toCamp.id, toRoute: toNum }).fix.forEach(function (x) { rcUnits_(x.to).units.forEach(function (u) { if (u.num === toNum) u.letters.split('').forEach(function (ch) { if (needL.indexOf(ch) < 0) needL.push(ch); }); }); }); // (S989) 뒤 날짜 예약의 글자도
+       const revL = routeExists ? rcRouteRevive_(toCamp.id, toNum, needL, fromCamp.name + ' ' + fromNum + '에서 이관 (' + date + ')', now) : []; // (S779) 취소한 이관 때문에 정지된 같은 노선을 다시 예약하면 옮겨 오는 글자만 '사용'으로 (예: 안양1 723→209 취소 뒤 다시 예약 — 209ABCD 가 정지로 남던 것)
+       revL.forEach(function (ch) { haveL[ch] = 1; });
+       const missL = needL.filter(function (ch) { return !haveL[ch]; });
+@@ -10135,7 +10137,7 @@ function rcLaterFix_(mv) {
+ function rcLaterDo_(mv) {
+   const L = rcLaterFix_(mv).fix;
+   L.forEach(function (x) {
+-    if (_rcCellLog) _rcCellLog.push(Object.assign({ u: x.id, o: x.raw, n: x.to, m: x.memo }, mv.toCampId === mv.fromCampId ? {} : { oc: mv.fromCampId, on: x.camp }));
++    if (_rcCellLog) _rcCellLog.push(Object.assign({ u: x.id, o: x.raw, n: x.to, m: x.memo }, mv.toCampId === mv.fromCampId ? {} : { oc: mv.fromCampId, on: x.camp, nc: mv.toCampId }));
+     writeFields_(SH.RCHG, x.row, { toCampId: mv.toCampId, toCamp: mv.toCamp, toRoute: x.to, memo: (x.memo ? x.memo + ' / ' : '') + str_(mv.fromRoute) + ' → ' + str_(mv.toRoute) + ' 이관도 반영' });
+   });
+   if (L.length) rcTouch_();

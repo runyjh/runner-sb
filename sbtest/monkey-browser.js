@@ -16,6 +16,8 @@ const CLK = process.env.CLK || '', PORT = process.env.PORT || '8765', [, , APP =
   // FAIL=0.2: 서버 호출 5번에 한 번 꼴로 실패시킴(끊김 · 500 · 거절) → 화면 오류와 「저장 중…」에서 멈춘 단추를 찾음
   const FAILP = +process.env.FAIL || 0; let ready = false;
   if (FAILP) await q.route(/functions\/v1\/api/, (r) => { if (!ready || R() >= FAILP) return r.continue(); FN['실패시킴'] = (FN['실패시킴'] || 0) + 1; const k = R(); return k < .4 ? r.abort() : k < .7 ? r.fulfill({ status: 500, contentType: 'text/plain', body: 'boom' }) : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"out":{"ok":false,"msg":"시험 거절"}}' }); });
+  // SLOW=3000: 답을 0~3초 늦춤 → 표가 오기 전에 누르거나 늦은 답이 새 화면을 덮는 곳을 찾음
+  if (+process.env.SLOW) await q.route(/functions\/v1\/api/, async (r) => { if (ready) await new Promise((ok) => setTimeout(ok, R() * +process.env.SLOW)); return r.fallback().catch(() => {}); });
   q.on('popup', (p) => p.close().catch(() => {}));
   await q.goto('http://127.0.0.1:' + PORT + '/runner-sb/' + (APP === 'admin' ? 'admin/' : ''));
   const logSb = async () => { if (await q.locator('#sbEm').isVisible().catch(() => false)) { await q.fill('#sbEm', 'me@x'); await q.fill('#sbPw', 'pw'); await q.click('#sbBox button.pri'); await q.waitForTimeout(3000); } };
