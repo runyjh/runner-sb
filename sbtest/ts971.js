@@ -32,7 +32,7 @@ mk('G', '571A'); call('adm_routeSave', [tok, { campId: C1, code: '730C' }]); { c
   rep(cell(D.G, d5) === c0 && c0 !== '휴무', '4 다른 노선(730C)으로 바뀐 날은 안 비움', c0 + ' → ' + cell(D.G, d5)); }
 // 5 겹침 검사: 수정 · 사무실 대행 등록 · 칸 저장
 mk('H', '581AB'); { const id = post('H', d4), id6 = post('H', DAYS[6]); mv(C1, '581', '681', d2);
-  const nj = call('adm_pmCreate', [tok, { posterId: D.H, date: d4, kind: '야간', campId: C1, route: '681AB', price: 1100, time: '20:00', pay: '러너 정산서', useId: '받는 기사 아이디' }]);
+  clock('2026-11-20T10:05:00'); const nj = call('adm_pmCreate', [tok, { posterId: D.H, date: d4, kind: '야간', campId: C1, route: '681AB', price: 1100, time: '20:00', pay: '러너 정산서', useId: '받는 기사 아이디' }]);
   rep(!nj.ok && /이미/.test(nj.msg || ''), '5a 사무실이 새 번호로 또 등록하면 막음', nj.msg);
   const d6 = DAYS[6]; setc('H', d6, '530A'); take('Y', id6); const c1 = cell(D.H, d6), r = setc('H', d6, '출근'); rep(c1 === '530A' && cell(D.H, d6) === '530A' && (r.pmLocked || []).length === 1, '5b 맡긴 노선을 도로 적으면 막음', c1 + ' → ' + cell(D.H, d6)); }
 // 6 한 기사를 네 이슈가 차례로 (첫째 → 셋째가 같은 노선) : 가운데를 지워도 남은 이슈의 값이 살아 있음
