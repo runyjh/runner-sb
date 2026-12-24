@@ -100,4 +100,22 @@ rep(!!id && cell(D.P, '2026-12-28') === '827AB', '10', '맡긴 뒤 이관하고 
 const F1 = '2026-12-29'; call('adm_schSave', [tok, [{ row: D.W, date: F1, value: '530A', old: '' }, { row: D.X, date: F1, value: '출근', old: '' }]]);
 r = iss('X', F1, F1, '병가', ''); iss('W', F1, F1, '노쇼', 'X');
 rep(J("schIssues_().filter(function (x) { return x.driverId === '" + D.X + "' && x.date === '" + F1 + "'; }).map(function (x) { return x.result + x.reason; })").join() === '병가r', '11', '사유 적은 병가 이슈는 다른 기사 이슈 때문에 지워지지 않음');
+// 12 (S957) 물량조율 이슈가 있는 날 남은 회전을 품앗이로 맡긴 뒤 다른 기사 칸을 고쳐도 뺀 회전에 맡긴 회전이 섞이지 않음
+const G1 = '2026-12-30', G2 = '2026-12-31', pmTo = (dt, route, k) => call('adm_pmCreate', [tok, { posterId: D.P, date: dt, kind: '주간', time: '', campId: C1, route, area: '', qty: '', top: '', price: '1100', pay: '', useId: '', desc: '', secret: '', mode: 'confirm', toId: D[k], memo: '' }]);
+const cuts = (dt) => J("schIssues_().filter(function (x) { return x.driverId === '" + D.P + "' && x.date <= '" + dt + "' && (x.end || x.date) >= '" + dt + "'; }).map(function (x) { return x.cut + '/' + x.reason; })").join();
+[G1, G2].forEach((dt) => call('adm_schSave', [tok, [{ row: D.P, date: dt, value: '827AB', old: '' }, { row: D.X, date: dt, value: '휴무', old: '' }, { row: D.Z, date: dt, value: '휴무', old: '' }, { row: D.W, date: dt, value: '530A', old: '' }]]));
+const i12 = iss('P', G1, G1, '물량조율', 'X', '827B'), k0 = cuts(G1); r = pmTo(G1, '827A(D1)', 'Z');
+call('adm_schSave', [tok, [{ row: D.W, date: G1, value: '휴무', old: '530A' }]]); const k1 = cuts(G1);
+call('adm_schIssueDel', [tok, i12.issue.id]);
+rep(r.ok && k0 === '827B/r' && k1 === k0 && cell(D.X, G1) === '휴무' && /^827A ?\(D2,F3\),827B$/.test(cell(D.P, G1)), '12a', '대신 뛴 기사가 있는 이슈 「' + k0 + ' → ' + k1 + '」 · 지우면 대신 뛴 기사 칸 ' + cell(D.X, G1) + ' · 맡긴 기사 칸 ' + cell(D.P, G1));
+call('adm_pmAction', [tok, r.id || (r.job || {}).id, 'cancel', '']); rep(cell(D.P, G1) === '827AB', '12c', '이슈를 지운 뒤 품앗이도 취소하면 처음 칸 ' + cell(D.P, G1));
+iss('P', G2, G2, '물량조율', '', '827AB(D1)'); const k2 = cuts(G2); r = pmTo(G2, '827AB(D2)', 'Z');
+call('adm_schSave', [tok, [{ row: D.W, date: G2, value: '휴무', old: '530A' }]]);
+rep(r.ok && !!k2 && cuts(G2) === k2, '12b', '한 회전을 뺀 날 다른 회전을 맡김 「' + k2 + ' → ' + cuts(G2) + '」 ' + (r.msg || ''));
+// 13 (S957) 한 회전을 맡긴 날 노쇼를 등록하고 품앗이부터 취소 → 이슈를 지우면 맡겼던 회전까지 처음대로 · 그 뒤 다시 맡겼다 취소해도 처음대로
+const G3 = '2026-12-28'; call('adm_schSave', [tok, [{ row: D.P, date: G3, value: '827AB', old: cell(D.P, G3) }, { row: D.Z, date: G3, value: '휴무', old: cell(D.Z, G3) }]]);
+r = pmTo(G3, '827AB(D2)', 'Z'); const g0 = cell(D.P, G3), i13 = iss('P', G3, G3, '노쇼', ''); call('adm_pmAction', [tok, r.id, 'cancel', '']); call('adm_schIssueDel', [tok, i13.issue.id]);
+rep(/D1/.test(g0) && cell(D.P, G3) === '827AB', '13a', '맡김 「' + g0 + '」 → 노쇼 → 품앗이 취소 → 이슈 삭제 「' + cell(D.P, G3) + '」');
+r = pmTo(G3, '827AB(D2)', 'Z'); const g1 = cell(D.P, G3); call('adm_pmAction', [tok, r.id, 'cancel', '']);
+rep(g1 === g0 && cell(D.P, G3) === '827AB', '13b', '같은 날 다시 맡겼다 취소 「' + g1 + ' → ' + cell(D.P, G3) + '」');
 console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음'); process.exit(R.every(Boolean) ? 0 : 1);

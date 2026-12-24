@@ -1,0 +1,220 @@
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index 09d3c74..a325ca6 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -177,19 +177,8 @@ function issWriteCells_(a, driverId, map) {
+     let v = map[d];
+     // (S121) 품앗이로 맡긴 날(배차 확정)에 이슈가 칸을 되돌려 맡긴 노선 근무가 되면 맡긴 노선은 빼고 적음 (같은 노선 두 명 방지 · 확정이 풀리면 그 값으로 돌아감)
+     try {
+-      if (v && schWorkDay_(v, [])) {
+-        const js = pmData_().jobs.filter(function (j) { return j.status === PST.DONE && j.posterId === String(driverId) && j.date === d && j.acceptedId && j.acceptedId !== j.posterId && str_(j.useId) !== '주는 기사 아이디'; }); // (S178) 주는 기사 아이디 일감은 맡긴 칸 그대로
+-        if (js.length) {
+-          const store = pmGiveLoad_(), d0 = driverById_(String(driverId)) || {};
+-          let changed = false;
+-          js.forEach(function (j) {
+-            const tmp = {}; Object.keys(store).forEach(function (k) { if (k !== j.id) tmp[k] = store[k]; });
+-            const nx = pmGiveOffNext_({ op: 'set', jobId: j.id, posterId: j.posterId, date: d, value: pmSchText_(j), campId: j.campId, rot: pmRotOf_(j) /* (S955) 회전만 맡긴 일감이면 그 회전만 뺌 */ }, v, str_(d0.baseRoute), tmp, schLinkNow_().subsOf(j.posterId));
+-            if (nx !== null) { store[j.id] = Object.assign({}, tmp[j.id], { r: (store[j.id] || {}).r || String(driverId) }); v = nx; changed = true; }
+-          });
+-          if (changed) pmGiveSave_(store);
+-        }
+-      }
++      const store = pmGiveLoad_(), g = issLessGives_(driverId, d, v, store);
++      if (g.changed) { v = g.v; pmGiveSave_(store); }
+     } catch (e) { softFail_('이슈 칸 · 맡긴 날 맞추기', e); }
+     if (old === v) return;
+     rg.setNumberFormat('@').setValue(safeText_(v));
+@@ -208,6 +197,42 @@ function issWriteCells_(a, driverId, map) {
+   }
+   return out;
+ }
++/** 칸 글자(v)에서 그날 품앗이로 맡긴(배차 확정) 노선 · 회전을 뺀 글자 · store(맡긴 기록)는 여기서 고침 (적을 때만 저장) → { v, changed } */
++function issLessGives_(driverId, d, v, store) {
++  let changed = false;
++  if (!v || !schWorkDay_(v, [])) return { v: v, changed: changed };
++  const js = pmData_().jobs.filter(function (j) { return j.status === PST.DONE && j.posterId === String(driverId) && j.date === d && j.acceptedId && j.acceptedId !== j.posterId && str_(j.useId) !== '주는 기사 아이디'; }); // (S178) 주는 기사 아이디 일감은 맡긴 칸 그대로
++  const d0 = js.length ? driverById_(String(driverId)) || {} : null;
++  js.forEach(function (j) {
++    const tmp = {}; Object.keys(store).forEach(function (k) { if (k !== j.id) tmp[k] = store[k]; });
++    const nx = pmGiveOffNext_({ op: 'set', jobId: j.id, posterId: j.posterId, date: d, value: pmSchText_(j), campId: j.campId, rot: pmRotOf_(j) /* (S955) 회전만 맡긴 일감이면 그 회전만 뺌 */ }, v, str_(d0.baseRoute), tmp, schLinkNow_().subsOf(j.posterId));
++    if (nx !== null) { store[j.id] = Object.assign({}, tmp[j.id], { r: (store[j.id] || {}).r || String(driverId) }); v = nx; changed = true; }
++  });
++  return { v: v, changed: changed };
++}
++/** (S957) 그날 칸이 품앗이로 맡겨 빠진 칸 그대로면 맡기기 전 칸 · 아니면 그 칸 (이슈가 맡긴 뒤 칸을 원래 값으로 기억하면, 품앗이를 취소한 뒤 이슈를 지울 때 맡겼던 회전이 안 돌아옴) */
++function issBeforeGive_(driverId, date, now) {
++  const st = pmGiveLoad_(), g = Object.keys(st).filter(pmGiveLive_()).map(function (k) { return st[k]; }).filter(function (x) { return x && x.p === String(driverId) && x.d === date && x.root && (x.next || PM_GIVE.OFF) === now; })[0];
++  return g ? g.root : now;
++}
++/** (S957) 대신 뛴 기사가 뛸 몫의 바탕 = 원래 기사 칸에서 품앗이로 맡긴 것을 뺀 것 (다 맡겼으면 null) */
++function issSubSrc_(driverId, d, src) {
++  try { const v = issLessGives_(driverId, d, src, pmGiveLoad_()).v; return v === PM_GIVE.OFF && src !== PM_GIVE.OFF ? null : v; } catch (e) { return src; }
++}
++/** (S957) 대신 뛴 기사 칸(now)이 이 이슈가 넣은 칸인지 · 그날 원래 기사가 맡긴 품앗이가 있었으면(취소 포함) 그 몫의 일부여도 */
++function issSubIs_(driverId, d, iss, mctx, sctx, src, now) {
++  const full = issSubCell_(iss, mctx, sctx, src);
++  if (full === null || !now) return false;
++  if (now === full) return true;
++  if (!pmData_().jobs.some(function (j) { return j.posterId === String(driverId) && j.date === d; })) return false;
++  const a = issUnits_(now, mctx.rots), b = issUnits_(full, mctx.rots);
++  return !!a && !!b && a.camp === b.camp && Object.keys(a.units).every(function (rt) { return b.units[rt] && a.units[rt].every(function (r) { return b.units[rt].indexOf(r) >= 0; }); });
++}
++/** (S957) 그날 칸(now)이 이슈가 넣은 값(was)에서 품앗이 확정으로 빠진 칸 그대로인지 (사람이 고친 칸이면 false) */
++function issGaveFrom_(driverId, date, was, now) {
++  const st = pmGiveLoad_(), L = Object.keys(st).filter(pmGiveLive_()).map(function (k) { return st[k]; }).filter(function (g) { return g && g.p === String(driverId) && g.d === date; });
++  return L.some(function (g) { return (g.root || g.old) === was; }) && L.some(function (g) { return (g.next || PM_GIVE.OFF) === now; });
++}
+ /** 대신 뛴 우리 기사(업체백업·품앗이) */
+ function issOurs_(sub) { return sub === '업체백업' || sub === '품앗이'; }
+ function issSubDrv_(x) {
+@@ -261,11 +286,11 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+       const had = pd.indexOf(d) >= 0, has = nd.indexOf(d) >= 0;
+       const o0 = had && orig.hasOwnProperty(d) ? orig[d] : now; // 이슈가 넣기 전 값
+       const putPrev = had ? issCellFor_(prev, o0, ctx) : null;
+-      const mine = had && putPrev !== null && now === putPrev; // 칸이 아직 이 이슈가 넣은 값
++      const mine = had && putPrev !== null && (now === putPrev || issGaveFrom_(drv.id, d, putPrev, now)); // 칸이 아직 이 이슈가 넣은 값 · (S957) 그 값에서 품앗이로 맡긴 만큼만 빠진 칸도 (issWriteCells_ 가 맡긴 것은 다시 빼고 적음)
+       if (has) {
+-        let base0 = had ? (mine ? o0 : now) : now, ov = false;
++        let base0 = had && mine ? o0 : issBeforeGive_(drv.id, d, now), ov = false;
+         // (S955) 옛 이슈가 넣은 칸(노쇼 등)이면 그 이슈가 넣기 전 값에서 시작 (예전: 노쇼 날에 물량조율을 새로 등록하면 칸이 노쇼로 남고, 지워도 안 돌아옴)
+-        (over || []).forEach(function (x) { if (!ov && !(had && mine) && live(x) && (x.orig || {}).hasOwnProperty(d) && x.date <= d && d <= (x.end || x.date) && issCellFor_(x, x.orig[d], ctx) === now) { base0 = x.orig[d]; ov = true; } });
++        (over || []).forEach(function (x) { if (!ov && !(had && mine) && live(x) && (x.orig || {}).hasOwnProperty(d) && x.date <= d && d <= (x.end || x.date) && [now, issBeforeGive_(drv.id, d, now)].indexOf(issCellFor_(x, x.orig[d], ctx)) >= 0) { base0 = x.orig[d]; ov = true; } });
+         const v = issCellFor_(next, base0, ctx);
+         if (v === null) { if ((had && mine) || ov) want[d] = base0; delete orig[d]; return; }
+         if (now === v) { if (!orig.hasOwnProperty(d)) orig[d] = base0; return; }
+@@ -296,13 +321,12 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+     const mctx = ctxOf(drv, d);
+     let mineP = false;
+     if (sPrev && ssPrev.indexOf(d) >= 0) {
+-      const now = curP[d] || '', vp = issSubCell_(prev, mctx, ctxOf(sPrev, d), (prev.orig || {})[d]);
+-      mineP = vp !== null && now === vp;
++      mineP = issSubIs_(drv.id, d, prev, mctx, ctxOf(sPrev, d), (prev.orig || {})[d], curP[d] || '');
+       const stay = sameSub && ssNext.indexOf(d) >= 0;
+       if (!stay && mineP && so.hasOwnProperty(d)) put(sPrev.id, d, so[d]);
+     }
+     if (sNext && ssNext.indexOf(d) >= 0) {
+-      const now = curN[d] || '', v = issSubCell_(next, mctx, ctxOf(sNext, d), orig.hasOwnProperty(d) ? orig[d] : (prev && prev.orig || {})[d]);
++      const now = curN[d] || '', src = issSubSrc_(drv.id, d, orig.hasOwnProperty(d) ? orig[d] : (prev && prev.orig || {})[d]), v = src === null ? null : issSubCell_(next, mctx, ctxOf(sNext, d), src);
+       if (v === null) return;
+       const base0 = sameSub && mineP && so.hasOwnProperty(d) ? so[d] : now;
+       nso[d] = base0;
+@@ -332,9 +356,9 @@ function issSubBackPlan_(drv, next, back) {
+     if (!o || !days.length) return;
+     const cur = schCellsOf_(o.id, days);
+     days.forEach(function (d) {
+-      const v = issSubCell_(b.x, ctxOf(drv, d), ctxOf(o, d), b.x.orig[d]);
+-      if (ns && ns.id === o.id && ns.cells && ns.cells.hasOwnProperty(d)) { if (ns.cells[d] === v) ns.cells[d] = so[d]; return; } // 그 사이 사람이 고친 칸(휴가 등)이면 그 값을 원래 값으로
+-      if (v !== null && (cur[d] || '') === v) (want[o.id] = want[o.id] || {})[d] = so[d];
++      const is = function (t) { return issSubIs_(drv.id, d, b.x, ctxOf(drv, d), ctxOf(o, d), b.x.orig[d], t); };
++      if (ns && ns.id === o.id && ns.cells && ns.cells.hasOwnProperty(d)) { if (is(ns.cells[d])) ns.cells[d] = so[d]; return; } // 그 사이 사람이 고친 칸(휴가 등)이면 그 값을 원래 값으로
++      if (is(cur[d] || '')) (want[o.id] = want[o.id] || {})[d] = so[d];
+     });
+   });
+   return want;
+@@ -429,6 +453,13 @@ function issRecheckOthers_(a, saved, skipId, also) { // also = (S955) 이슈가
+   finally { _issReDepth--; }
+   return issTidy_(out);
+ }
++/** (S957) 뺀 회전 글자에서 노선 번호만 바뀐 것인지: '527B' → '627B' 처럼 없어진 번호 하나 · 새 번호 하나면 옛 글자의 번호만 새것으로 · 아니면 '' */
++function issNewNum_(was, now) {
++  const nums = function (t) { return (str_(t).match(/\d+(?=[A-Za-z])/g) || []).filter(function (x, i, L) { return L.indexOf(x) === i; }); };
++  const w = nums(was), n = nums(now), gone = w.filter(function (x) { return n.indexOf(x) < 0; }), come = n.filter(function (x) { return w.indexOf(x) < 0; });
++  if (gone.length !== 1 || come.length !== 1) return '';
++  return str_(was).replace(new RegExp('(^|[^0-9])' + gone[0] + '(?=[A-Za-z])', 'g'), '$1' + come[0]);
++}
+ /** (S955) 물량조율 이슈의 그날 뺀 회전 이름만 바꿈. 여러 날이면 그날부터 나눔(앞날에 같은 이름의 같은 이슈가 있으면 거기에 이음) */
+ function issRelabel_(hit, d, cut, issues, save, out) {
+   const s = hit.date, e = hit.end || hit.date, o0 = hit.orig || {}, sub0 = o0['@sub'] || null;
+@@ -494,14 +525,18 @@ function issFromCells0_(a, saved, recheck) {
+     // 그날 걸친 연동 이슈
+     const hit = hitOf(o.id, ch.date);
+     // (S120) 다른 기사 칸이 바뀌어 다시 볼 때: 뺀 회전을 이제 다른 기사가 뛰면 물량조율 이슈를 뺌
+-    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !(recheck && hit.kind !== ISS.UNSET) /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
++    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !((recheck || ch.pmc) && hit.kind !== ISS.UNSET) /* (S957) 품앗이 취소로 돌아온 칸도 · */ /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
+     if (nowCovered) cls = null;
+     // (S955) 담당 노선 · 다른 기사 칸이 바뀌어 다시 볼 때 (이 기사 칸을 사람이 고친 것이 아님):
+     //  · 뺀 회전 이름만 달라졌으면(노선 이관) 그 줄의 이름만 바꿈 — 사유 · 대신 뛴 기사 · 기억해 둔 원래 칸은 그대로 · 칸은 쓰지 않음
+     //  · 사람이 사유를 적은 이슈는 지우거나 줄이지 않음
+     if (recheck && hit && hit.result === '물량조율' && cls && cls.result === '물량조율' && cls.cut !== hit.cut) {
+       if (issCellFor_(hit, (hit.orig || {}).hasOwnProperty(ch.date) ? hit.orig[ch.date] : ch.old, ctx) === ch.value) return; // 적는 모양만 다름 (S952)
+-      issues = issRelabel_(hit, ch.date, cls.cut, issues, save, out); return;
++      // (S957) 노선 번호가 바뀐 것일 때만 이름을 바꿈 — 뺀 양이 달라 보이는 것은 그사이 맡긴 품앗이 때문이라 섞지 않음 (예전 S955: 맡긴 회전까지 뺀 회전에 들어가, 이슈를 지울 때 대신 뛴 기사 칸이 안 돌아옴)
++      let nc = issNewNum_(hit.cut, cls.cut);
++      if (!nc && hit.kind === ISS.UNSET && !pmData_().jobs.some(function (j) { return j.posterId === o.id && j.status === PST.DONE && pmDate_(j.date) === ch.date; })) nc = cls.cut; // 자동 이슈는 담당 노선이 늘고 준 것도 따라감
++      if (nc && nc !== hit.cut) issues = issRelabel_(hit, ch.date, nc, issues, save, out);
++      return;
+     }
+     if (recheck && hit && hit.kind !== ISS.UNSET) return;
+     // (S954) 물량조율한 날 남은 회전을 품앗이로 맡긴 것: 줄인 물량 이슈는 그대로 (예전: 적어 둔 사유까지 지워지고, 품앗이를 취소하면 「사유 미정」으로 새로 생김) · 「사유 미정」이고 뺀 회전까지 다른 기사가 다 뛰면 아래에서 지움
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 91bd094..79d5711 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2896,7 +2896,9 @@ function pmSchApply_(ops, soft) {
+           if (pr) {
+             if (!give) give = pmGiveLoad_();
+             const pc = sh.getRange(pr, col + 1), pv = str_(pc.getValue());
+-            let nx = pmGiveOffNext_(o, pv, str_(fixed[pr - 2][F['기본노선']]), give, schLinkNow_().subsOf(o.posterId)); // (S118) 서브 · 명의 아이디 칸도 근무로
++            const gave = !!give[o.jobId];
++            let nx = pmGiveOffNext_(o, pv, str_(fixed[pr - 2][F['기본노선']]), give, schLinkNow_().subsOf(o.posterId));
++            if (gave && !give[o.jobId]) giveDirty = true; // (S957) 칸을 못 돌린 취소(그사이 노쇼 등)도 맡긴 기록은 지움 (예전: 기록이 남아 같은 날 다시 맡겼다 취소하면 그 회전이 안 돌아옴) // (S118) 서브 · 명의 아이디 칸도 근무로
+             // (S124) 같은 날 맡긴 다른 확정 일감이 남아 있으면 되돌린 칸에 그 일감도 다시 적용 (예: 야간 212AB · 주간 212A 를 둘 다 맡겼는데 하나를 취소 → 예전엔 '출근'으로 되돌아가 남은 일감과 같은 노선 두 명)
+             if (o.op === 'clear' && nx !== null) {
+               try {
+@@ -2906,7 +2908,7 @@ function pmSchApply_(ops, soft) {
+                 });
+               } catch (e) { softFail_('남은 맡긴 일감 다시 적용', e); }
+             }
+-            if (nx !== null) { pc.setNumberFormat('@').setValue(safeText_(nx)); giveDirty = true; if (o.op === 'set' && give[o.jobId]) give[o.jobId].r = prId; if (!schExParse_(prId)) issCh.push({ row: prId, date: o.date, value: nx, old: pv, pm: o.op === 'set' }); }
++            if (nx !== null) { pc.setNumberFormat('@').setValue(safeText_(nx)); giveDirty = true; if (o.op === 'set' && give[o.jobId]) give[o.jobId].r = prId; if (!schExParse_(prId)) issCh.push({ row: prId, date: o.date, value: nx, old: pv, pm: o.op === 'set', pmc: o.op === 'clear' }); }
+           }
+         }
+       });
+@@ -2999,9 +3001,11 @@ function pmGiveSave_(m) {
+  *  set  : 칸이 근무이고 그 칸의 노선이 모두 일감 노선 안에 있을 때만 휴무로 (하루에 여러 노선을 뛰는데 일부만 맡긴 날은 그대로 둔다)
+  *  clear: 우리가 휴무로 바꾼 칸이 아직 '휴무' 그대로면 원래 값으로
+  */
++/** (S957) 맡긴 기록(PM_GIVE_OFF) 중 지금도 배차 확정인 일감만 고르는 함수 */
++function pmGiveLive_() { const m = {}; pmData_().jobs.forEach(function (j) { if (j.status === PST.DONE) m[j.id] = 1; }); return function (k) { return !!m[k]; }; }
+ /** (S169) 같은 날 같은 기사가 이미 맡긴 일감이 있으면 그 원래 칸 · 없으면 지금 칸 */
+ function pmGiveRoot_(store, o, cur) {
+-  const k = Object.keys(store).filter(function (x) { return store[x] && store[x].p === o.posterId && store[x].d === o.date && store[x].root; })[0];
++  const k = Object.keys(store).filter(function (x) { return store[x] && store[x].p === o.posterId && store[x].d === o.date && store[x].root; }).filter(pmGiveLive_())[0]; // (S957) 취소됐는데 기록만 남은 일감은 빼고
+   return k ? store[k].root : cur;
+ }
+ /** (S169) 원래 칸에서 gone 코드를 뺀 값 (다 빠지면 휴무) */
+@@ -3092,18 +3096,23 @@ function pmGiveOffNext_(o, cur, base, store, subs) {
+     if (g.p !== o.posterId || g.d !== o.date) return null;
+     // (S169) 같은 날 여러 코드를 나눠 맡긴 경우: 원래 칸(root)에서 아직 맡겨진 코드만 빼서 다시 만든다
+     //  (예전: 한 단계 전 값으로만 돌아가 212AB 를 A · B 로 나눠 맡긴 뒤 하나를 풀면 칸이 휴무로 남거나 212B 로 잘못 돌아감)
+-    const sib = Object.keys(store).filter(function (k) { const x = store[k]; return x && x.p === o.posterId && x.d === o.date; });
++    const sibs = Object.keys(store).filter(function (k) { const x = store[k]; return x && x.p === o.posterId && x.d === o.date; });
+     if (!g.root || !g.u) return cur === (g.next || PM_GIVE.OFF) ? g.old : null; // 예전 기록 (S169 전): 예전 그대로
+-    if (sib.some(function (k) { return !store[k].u || !store[k].root; })) return null;
+-    const gone = {}; sib.forEach(function (k) { pmGoneAdd_(gone, store[k]); }); // (S703) 회전 일부 조각은 그 회전만
+-    // 그 사이 사람이 칸을 직접 고쳤으면 건드리지 않는다 (예전과 같은 기준: 지금 칸이 우리가 만든 값일 때만)
+-    const was = pmGoneAdd_(JSON.parse(JSON.stringify(gone)), g); if (gone._rots && !was._rots) Object.defineProperty(was, '_rots', { value: gone._rots, enumerable: false });
+-    const exp = pmGiveCompose_(o, g.root, was, base);
+-    if (exp !== null && str_(cur).replace(/\s+/g, '') !== str_(exp).replace(/\s+/g, '')) return null;
+-    if (!sib.length) return g.root;
+-    const nx = pmGiveCompose_(o, g.root, gone, base);
+-    sib.forEach(function (k) { store[k].next = nx; });
+-    return nx;
++    // (S957) 지금도 확정인 일감만으로 먼저 맞춰 보고 · 안 맞으면 (둘을 한꺼번에 취소하는 중) 남은 기록 모두로
++    const live = sibs.filter(pmGiveLive_()), tries = live.length === sibs.length ? [sibs] : [live, sibs];
++    for (let i = 0; i < tries.length; i++) {
++      const sib = tries[i];
++      if (sib.some(function (k) { return !store[k].u || !store[k].root; })) continue;
++      const gone = {}; sib.forEach(function (k) { pmGoneAdd_(gone, store[k]); }); // (S703) 회전 일부 조각은 그 회전만
++      // 그 사이 사람이 칸을 직접 고쳤으면 건드리지 않는다 (예전과 같은 기준: 지금 칸이 우리가 만든 값일 때만)
++      const was = pmGoneAdd_(JSON.parse(JSON.stringify(gone)), g); if (gone._rots && !was._rots) Object.defineProperty(was, '_rots', { value: gone._rots, enumerable: false });
++      const exp = pmGiveCompose_(o, g.root, was, base);
++      if (exp !== null && str_(cur).replace(/\s+/g, '') !== str_(exp).replace(/\s+/g, '')) continue;
++      if (!sib.length) return g.root;
++      const nx = pmGiveCompose_(o, g.root, gone, base);
++      sib.forEach(function (k) { store[k].next = nx; });
++      return nx;
++    }
+   }
+   return null;
+ }
