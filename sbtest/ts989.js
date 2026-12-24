@@ -1,0 +1,42 @@
+// (S989) S980~S986 두 번째 검토에서 나온 것: 이관이 뒤 예약을 앞당긴 뒤 취소 · 고친 예약을 다른 이관이 갈음한 뒤 취소 · 한 번에 저장한 칸의 캠프 · 월급 분류
+//  사용: node sbtest/ts989.js  (ENG=<빌드 폴더> 로 다른 묶음)
+if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
+(async () => {
+  const { ca, ev, KD } = await require('./sim-h.js')(); let bad = 0;
+  const ok = (n, c, x) => { console.log((c ? 'OK ' : 'FAIL ') + n + (c ? '' : ' ' + JSON.stringify(x))); if (!c) bad++; };
+  let now = Date.parse('2026-12-24T10:00:00+09:00'); KD.__setClock(() => now);
+  const L = await ev("readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]$/.test(o.baseRoute)&&!titleOf_(o)}).map(function(o){return {id:o.id,b:o.baseRoute,c:o.schCampId}})");
+  const C = L[0].c, nums = [...new Set(L.filter((x) => x.c === C).map((x) => x.b.slice(0, 3)))];
+  const sv = (x, date, r, c) => ca('adm_rcSave', { driverId: x.id, date, toCampId: c || x.c, toRoute: r, force: true });
+  const mv = (n, to, date) => ca('adm_rcMove', { fromCampId: C, fromNum: n, toNum: to, date, toCampId: C, copyPrice: true, backups: [] }, false);
+  const rt = (d) => ev("rcRows_().filter(function(c){return c.driverId==='" + d.id + "'&&c.kind===RCK.DRV&&c.status===RCS.WAIT}).map(function(c){return c.date+' '+c.toRoute}).sort().join(' | ')");
+  const mvs = () => ev("rcRows_().filter(function(c){return c.kind===RCK.MOVE&&c.status===RCS.WAIT}).map(function(c){return c.id})");
+  const undoAll = async () => { for (let i = 0; i < 4; i++) for (const id of await mvs()) await ca('adm_rcCancel', id); }; // 먼저 등록한 것부터
+
+  // 1 이관이 만들 노선과 같은 예약이 뒤에 있음
+  let d = L.find((x) => x.c === C && x.b.slice(0, 3) === nums[0]), a0, r;
+  await sv(d, '2026-12-30', '811' + d.b.slice(3)); a0 = await rt(d);
+  r = await mv(nums[0], '811', '2026-12-26'); const mid = await rt(d); await undoAll();
+  ok('1 이관을 취소하면 뒤 예약이 원래 날짜로', r.ok && await rt(d) === a0, { a0, mid, a1: await rt(d), m: r.msg });
+
+  // 2 y 가 고친 예약을 x 가 같은 날 갈음 → y 부터 취소해도 x 를 먼저 취소하라고 함 · 다 취소하면 처음대로
+  d = L.find((x) => x.c === C && x.b.slice(0, 3) === nums[1]); const two = nums[2] + 'D,' + d.b;
+  await sv(d, '2026-12-28', two); a0 = await rt(d);
+  r = await mv(nums[1], '822', '2026-12-25'); const r2 = await mv(nums[2], '821', '2026-12-28'); const mid2 = await rt(d); await undoAll();
+  ok('2 이관 둘을 등록한 차례로 취소해도 예약이 처음대로', r.ok && r2.ok && await rt(d) === a0 && !(await mvs()).length, { a0, mid2, a1: await rt(d), m: r.msg, m2: r2.msg });
+
+  // 5 이관 적용일 뒤로 잡아 둔 예약의 옛 번호도 새 번호로
+  ok('5 뒤 예약의 옛 번호도 바뀜', /2026-12-28 821D,822/.test(mid2), mid2);
+  // 3 한 번에 저장: 앞 칸에서 캠프를 옮기고 뒤 칸에는 캠프를 안 적음
+  const camps = await ev("rcCampNames_()"), C2 = L.find((x) => x.c !== C).c; d = L.filter((x) => x.c === C)[9]; await ca('adm_schWeek', '2026-12-27');
+  const cur = await ev("schCellsOf_('" + d.id + "',['2026-12-28','2026-12-30'])");
+  r = await ca('adm_schSave', [{ row: d.id, date: '2026-12-30', value: '노선변경 312B', old: cur['2026-12-30'] || '' }, { row: d.id, date: '2026-12-28', value: '노선변경 ' + camps[C2] + ' 311A', old: cur['2026-12-28'] || '' }]);
+  const T = await ev("rcRows_().filter(function(c){return c.driverId==='" + d.id + "'&&c.status===RCS.WAIT}).map(function(c){return c.date+' '+c.toCampId+' '+c.toRoute}).sort()");
+  ok('3 뒤 칸은 앞 칸에서 옮긴 캠프로', T.join() === ['2026-12-28 ' + C2 + ' 311A', '2026-12-30 ' + C2 + ' 312B'].join(), { T, C2, r: r.msg || r.routeWarn });
+
+  // 4 직원 탭 월급과 같은 돈은 예전에 고른 분류보다 먼저
+  const cl = (amt) => ev("(function(){var c={rules:{},names:{},nets:{},payNets:{},staff:{'박매니저':{pay:'2000000',taxRate:'3.3'}},deposits:[]};c.rules[bkNorm_('박매니저')]={cat:'운영비',refName:''};return bkClassify_({memo:'박매니저',io:'출금',amt:" + amt + ",date:'2026-12-10'},c).cat})()");
+  const net = await ev("2000000-stlWht_(2000000,'3.3')");
+  ok('4 월급 실지급과 같으면 직원 급여', await cl(net) === '직원 급여' && await cl(50000) === '운영비', [net, await cl(net), await cl(50000)]);
+  console.log(bad ? 'FAIL ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
+})();
