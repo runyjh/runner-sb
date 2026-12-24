@@ -38,5 +38,12 @@ if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
   const cl = (amt) => ev("(function(){var c={rules:{},names:{},nets:{},payNets:{},staff:{'박매니저':{pay:'2000000',taxRate:'3.3'}},deposits:[]};c.rules[bkNorm_('박매니저')]={cat:'운영비',refName:''};return bkClassify_({memo:'박매니저',io:'출금',amt:" + amt + ",date:'2026-12-10'},c).cat})()");
   const net = await ev("2000000-stlWht_(2000000,'3.3')");
   ok('4 월급 실지급과 같으면 직원 급여', await cl(net) === '직원 급여' && await cl(50000) === '운영비', [net, await cl(net), await cl(50000)]);
+  // 8 은 sim-move 씨앗 14 (다시 맞추기로 두 번 바뀐 맡긴 기록)
+  // 6 이관을 등록한 뒤 옛 번호로 넣은 예약: 알려 주고 · 「다시 맞추기」가 새 번호로 · 취소하면 처음대로
+  d = L.filter((x) => x.c === C)[10]; r = await mv(nums[1], '831', '2027-01-04');
+  const s1 = await sv(d, '2027-01-06', nums[1] + 'E'); a0 = await rt(d);
+  ok('6 옮겨 갈 번호로 예약하면 알림', s1.ok && s1.warnings.some((w) => /01\/04부터 .*831로 바뀝니다/.test(w)), s1.warnings || s1.msg);
+  const dr = await ca('adm_rcMoveFix', true); await ca('adm_rcMoveFix', false); const m6 = await rt(d); await undoAll();
+  ok('7 다시 맞추기가 예약도 바꾸고 · 이관을 취소하면 처음대로', /831E/.test(m6) && dr.moves.some((x) => x.drivers.some((y) => /예약/.test(y.name))) && await rt(d) === a0, { a0, m6, a1: await rt(d) });
   console.log(bad ? 'FAIL ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
 })();

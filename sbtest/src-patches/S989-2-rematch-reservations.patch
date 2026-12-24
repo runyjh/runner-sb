@@ -1,0 +1,78 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 6e11eeb..c56cf55 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -9381,6 +9381,10 @@ function rcWarnings_(o, date, toCampId, toRoute, fromCampId, fromRoute, skipVaca
+   u.units.forEach(function (x) {
+     const rts = m.routes.filter(function (r) { return r.campId === toCampId && r.g1 === x.num; });
+     if (!rts.length) { out.push(short(toCampId) + ' ' + x.num + ' 노선이 노선관리에 없습니다.'); return; }
++    // 그 번호가 적용일 전에 다른 번호로 옮겨 가면 알림 (그대로 두면 없어진 옛 번호를 맡게 됨)
++    const mvs = rcRows_().filter(function (y) { return y.kind === RCK.MOVE && y.date <= date; }), gone = mvs.filter(function (y) { return y.status === RCS.WAIT && y.fromCampId === toCampId && str_(y.fromRoute) === x.num; }).pop();
++    if (gone && !mvs.some(function (y) { return y.toCampId === toCampId && str_(y.toRoute) === x.num && y.date > gone.date; })) out.push(short(toCampId) + ' ' + x.num + ' 노선은 ' + gone.date.slice(5).replace('-', '/') + '부터 ' + short(gone.toCampId) + ' ' + josaRo_(str_(gone.toRoute)) + ' 바뀝니다. 새 번호로 다시 넣어 주세요.');
++    else if (rts.every(function (r) { return str_(r.status) === RST.OFF; })) out.push(short(toCampId) + ' ' + x.num + ' 노선은 정지된 노선입니다.');
+     String(x.letters || '').split('').forEach(function (ch) {
+       if (!rts.some(function (r) { return [r.g2, r.g3, r.g4, r.g5].indexOf(ch) >= 0; })) { out.push(short(toCampId) + ' ' + x.num + ch + ' 노선이 노선관리에 없습니다.'); return; }
+       const p = m.prices.filter(function (pr) { return pr.campId === toCampId && pr.num === x.num && pr.value === ch && Number(pr[tk]) > 0; });
+@@ -9834,10 +9838,7 @@ function adm_rcMove(token, f, dry) {
+         made.push(x.name);
+       });
+       // (S989) 적용일 뒤로 이미 잡아 둔 기사 예약(12/28 부터 201A)의 옛 번호도 새 번호로 (예전: 12/25 에 201→822 로 옮긴 뒤 12/28 에 없어진 201A 로 돌아감) · 취소하면 되돌림
+-      rcLaterFix_(mv).fix.forEach(function (x) {
+-        _rcCellLog.push(Object.assign({ u: x.id, o: x.raw, n: x.to, m: x.memo }, mv.toCampId === mv.fromCampId ? {} : { oc: mv.fromCampId, on: x.camp }));
+-        writeFields_(SH.RCHG, x.row, { toCampId: mv.toCampId, toCamp: mv.toCamp, toRoute: x.to, memo: (x.memo ? x.memo + ' / ' : '') + fromNum + ' → ' + toNum + ' 이관도 반영' }); rcTouch_();
+-      });
++      rcLaterDo_(mv);
+       // 고른 백업 기사도 같은 날 새 캠프로 (기본노선 '백업' 그대로). 적용일부터 그 기사 칸의 옛 캠프 노선은 '옛캠프 노선' 으로 적어 뜻을 지킨다
+       const movedBk = [];
+       withBk.forEach(function (x) {
+@@ -9888,7 +9889,7 @@ function rcUndoRun_(mvId) {
+   const ups = log.filter(function (x) { return x.u || x.w; }), cells = log.filter(function (x) { return x.r; });
+   if (ups.length) {
+     const rows = rcRows_(true);
+-    ups.forEach(function (x) {
++    ups.reverse().forEach(function (x) {
+       if (x.u) { const c = rows.filter(function (r) { return r.id === x.u && r.status === RCS.WAIT; })[0]; if (c && str_(c.toRoute) === str_(x.n)) writeFields_(SH.RCHG, c._row, Object.assign({ toRoute: x.o, memo: x.m }, x.oc ? { toCampId: x.oc, toCamp: x.on } : {})); return; }
+       // 이관이 같은 날 예약으로 갈음해 끈 기사 예약 → 다시 켠다 (그날 다른 예약이 새로 없을 때만)
+       const c = readAll_(SH.RCHG).filter(function (r) { return r.id === x.w && r.status === RCS.OFF; })[0]; // 꺼진 줄은 rcRows_ 에 없다
+@@ -10126,6 +10127,16 @@ function rcLaterFix_(mv) {
+   });
+   return out;
+ }
++/** 위의 fix 를 실제로 바꿈 (되돌리기 기록이 열려 있으면 적음) → 바꾼 것 */
++function rcLaterDo_(mv) {
++  const L = rcLaterFix_(mv).fix;
++  L.forEach(function (x) {
++    if (_rcCellLog) _rcCellLog.push(Object.assign({ u: x.id, o: x.raw, n: x.to, m: x.memo }, mv.toCampId === mv.fromCampId ? {} : { oc: mv.fromCampId, on: x.camp }));
++    writeFields_(SH.RCHG, x.row, { toCampId: mv.toCampId, toCamp: mv.toCamp, toRoute: x.to, memo: (x.memo ? x.memo + ' / ' : '') + str_(mv.fromRoute) + ' → ' + str_(mv.toRoute) + ' 이관도 반영' });
++  });
++  if (L.length) rcTouch_();
++  return L;
++}
+ function rcLog_(id) { try { return JSON.parse(props_()[RC_UNDO + id] || '[]') || []; } catch (e) { return []; } }
+ /** (S975) 이 이관(mv)보다 나중 날짜에 그 번호를 이어받기로 한 기사 (404→204 가 12/30 인데 204→304 를 12/25 로 나중에 등록): 이어받은 날부터는 그 기사 것이라 바꾸지 않음 → (기사ID, 날짜) → 참 */
+ function rcInherit_(mv) {
+@@ -10191,13 +10202,13 @@ function rcOrigFix_(date, fix, fromNum, toNum) {
+ }
+ /** (S956) 이관 취소: rcOrigFix_ 가 바꾼 것 되돌리기 (그 뒤 달라진 것은 그대로) */
+ function rcOrigUndo_(log) {
+-  const L = log.filter(function (x) { return x.g; }), P = log.filter(function (x) { return x.v; });
++  const L = log.filter(function (x) { return x.g; }).reverse(), P = log.filter(function (x) { return x.v; }).reverse(); // 「다시 맞추기」로 두 번 바뀐 것은 나중 것부터 되돌림 (예전: 한 번만 되돌아가 새 번호가 남음)
+   if (L.length) {
+     const by = {}; L.forEach(function (x) { const k = x.g + '|' + x.d; (by[k] = by[k] || []).push(x); }); // (S974) 같은 기사 · 같은 날을 두 이슈가 기억하면 둘 다 (예전: 하나만 되돌림)
+     const sh = schIssueSheet_();
+     schIssues_().filter(function (x) { return x.link === 'Y' && x.orig; }).forEach(function (x) {
+       let ch = false;
+-      const go = function (id, map) { Object.keys(map || {}).forEach(function (d) { const y = (by[id + '|' + d] || []).filter(function (z) { return map[d] === z.n; })[0]; if (y) { map[d] = y.o; ch = true; } }); };
++      const go = function (id, map) { Object.keys(map || {}).forEach(function (d) { (by[id + '|' + d] || []).forEach(function (z) { if (map[d] === z.n) { map[d] = z.o; ch = true; } }); }); };
+       go(x.driverId, x.orig);
+       if (x.orig['@sub'] && x.orig['@sub'].id) { go(x.orig['@sub'].id, x.orig['@sub'].cells); go(x.orig['@sub'].id + '#put', x.orig['@sub'].put); }
+       if (ch) issWriteRow_(sh, x);
+@@ -10232,7 +10243,7 @@ function adm_rcMoveFix(token, dry) {
+         const keepUndo = !dry && mv.status === RCS.WAIT && mv.date > todayText_();
+         if (keepUndo) _rcCellLog = [];
+         let r;
+-        try { const jf = rcJobFix_(mv, !!dry, { late: true, until: mv.until }); r = rcMoveFix_(a, mv, !!dry, false, virt); jf.fix.forEach(function (x) { r.cells.push({ date: x.date, name: x.name + ' 품앗이', old: x.from, value: x.to }); }); } // (S972)
++        try { const jf = rcJobFix_(mv, !!dry, { late: true, until: mv.until }); r = rcMoveFix_(a, mv, !!dry, false, virt); (dry ? rcLaterFix_(mv).fix : rcLaterDo_(mv)).forEach(function (x) { r.drivers.push({ name: x.name + ' ' + x.date.slice(5).replace('-', '/') + ' 예약', from: x.from, to: x.to }); }); /* 이관을 등록한 뒤 옛 번호로 넣은 예약도 */ jf.fix.forEach(function (x) { r.cells.push({ date: x.date, name: x.name + ' 품앗이', old: x.from, value: x.to }); }); } // (S972)
+         finally {
+           if (keepUndo) { const add = _rcCellLog || []; _rcCellLog = null; if (add.length) { let prev = []; try { prev = JSON.parse(props_()[RC_UNDO + mv.id] || '[]') || []; } catch (e) { prev = []; } rcUndoSave_(mv.id, prev.concat(add)); } }
+         }
