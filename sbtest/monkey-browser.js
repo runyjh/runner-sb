@@ -1,9 +1,10 @@
 // 아무 데나 눌러 보기: 화면을 무작위로 누르고 적으면서 ① 화면 오류(pageerror) ② 「서버 오류」 답 ③ 화면에 보이는 undefined · NaN · [object Object] 를 모음
 //  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: node sbtest/monkey-browser.js <admin|app> <폭> <씨앗> <초>
 const { chromium } = require('playwright');
-const [, , APP = 'admin', W = '1280', SD = '1', SEC = '50'] = process.argv; let sd = +SD * 7919 % 2147483647;
+const CLK = process.env.CLK || '', PORT = process.env.PORT || '8765', [, , APP = 'admin', W = '1280', SD = '1', SEC = '50'] = process.argv; let sd = +SD * 7919 % 2147483647;
 (async () => {
-  const b = await chromium.launch(), m = +W < 700, ctx = await b.newContext({ viewport: { width: +W, height: 820 }, isMobile: m, hasTouch: m, locale: 'ko-KR' });
+  const b = await chromium.launch(), m = +W < 700, ctx = await b.newContext({ viewport: { width: +W, height: 820 }, isMobile: m, hasTouch: m, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  if (CLK) { await fetch('http://127.0.0.1:' + PORT + '/__clock', { method: 'POST', body: CLK }); await ctx.addInitScript((off) => { const D = Date, now = () => D.now() + off; class F extends D { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } } window.Date = F; }, Date.parse(CLK) - Date.now()); } // CLK=2026-12-31T23:57:00+09:00 처럼 시계를 옮김 (서버 · 화면 같이)
   const q = await ctx.newPage(), T0 = Date.now(), seen = {}, trail = []; let n = 0, view = '';
   const FN = {}, R = () => { sd = (sd * 48271) % 2147483647; return sd / 2147483647; };
   const bug = (k, x) => { const key = k + String(x).slice(0, 90).replace(/\d+/g, '#'); if (seen[key]) { seen[key]++; return; } seen[key] = 1; console.log('■ ' + k, String(x).slice(0, 420).replace(/\n/g, ' ⏎ '), '\n    ← ' + trail.slice(-5).join(' › ')); };
@@ -12,10 +13,10 @@ const [, , APP = 'admin', W = '1280', SD = '1', SEC = '50'] = process.argv; let 
   q.on('dialog', (d) => (R() < .6 ? d.accept(d.type() === 'prompt' ? ['1100', '2026-12-28', '테스트', ''][R() * 4 | 0] : undefined) : d.dismiss()).catch(() => {}));
   q.on('response', async (r) => { if (!/functions\/v1\/api/.test(r.url())) return; try { const fn0 = (JSON.parse(r.request().postData() || '{}').fn); FN[fn0] = (FN[fn0] || 0) + 1; const t = await r.text(); const i = t.indexOf('서버 오류'); if (i >= 0) { const j = JSON.parse(r.request().postData() || '{}'); if (!/adm_log|adm_err|Diag|adm_feed/.test(j.fn)) bug('서버 오류 ' + j.fn, t.slice(i, i + 160) + ' ← ' + JSON.stringify(j.args || '').slice(0, 260)); } } catch (e) { /* 닫힘 */ } });
   q.on('popup', (p) => p.close().catch(() => {}));
-  await q.goto('http://127.0.0.1:8765/runner-sb/' + (APP === 'admin' ? 'admin/' : ''));
+  await q.goto('http://127.0.0.1:' + PORT + '/runner-sb/' + (APP === 'admin' ? 'admin/' : ''));
   const logSb = async () => { if (await q.locator('#sbEm').isVisible().catch(() => false)) { await q.fill('#sbEm', 'me@x'); await q.fill('#sbPw', 'pw'); await q.click('#sbBox button.pri'); await q.waitForTimeout(3000); } };
   if (APP === 'admin') { await q.waitForSelector('#sbEm', { state: 'visible' }); await logSb(); await q.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await q.fill('#lgId', 'boss'); await q.fill('#lgPw', 'anything1'); await q.click('#lgBtn'); await q.waitForTimeout(5000); }
-  else { const tok = await (await fetch('http://127.0.0.1:8765/__eval', { method: 'POST', body: "(function(){var L=readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]/.test(o.baseRoute)});return createSession_(L[" + (+SD % 60) + "].id,true).token})()" })).json(); const key = process.env.TOKKEY || 'runner_token'; await q.evaluate(([k, t]) => { try { localStorage.setItem(k, t); } catch (e) { /**/ } }, [key, typeof tok === 'string' ? tok.replace(/^"|"$/g, '') : tok]); await q.reload(); await q.waitForTimeout(4000); }
+  else { const tok = await (await fetch('http://127.0.0.1:' + PORT + '/__eval', { method: 'POST', body: "(function(){var L=readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]/.test(o.baseRoute)});return createSession_(L[" + (+SD % 60) + "].id,true).token})()" })).json(); const key = process.env.TOKKEY || 'runner_token'; await q.evaluate(([k, t]) => { try { localStorage.setItem(k, t); } catch (e) { /**/ } }, [key, typeof tok === 'string' ? tok.replace(/^"|"$/g, '') : tok]); await q.reload(); await q.waitForTimeout(4000); }
   const nav = await q.evaluate(() => [...new Set([...document.querySelectorAll('[data-view]')].map((e) => e.dataset.view))]);
   while (Date.now() - T0 < +SEC * 1000) {
     if (n % 25 === 0 && nav.length) { view = nav[R() * nav.length | 0]; trail.push('【' + view + '】'); await q.evaluate((v) => { document.querySelectorAll('.modal:not(.hidden)').forEach((x) => x.classList.add('hidden')); const e = document.querySelector('[data-view="' + v + '"]'); e && e.click(); }, view).catch(() => {}); await q.waitForTimeout(500); }
