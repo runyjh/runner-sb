@@ -62,6 +62,14 @@
   var FNR = /\.supabase\.co$/.test((CFG.url.match(/^https?:\/\/([^/]+)/) || [])[1] || '') ? FN + '?forceFunctionRegion=ap-northeast-2' : FN;
   // (S942) 다시 보내도 되는 것 = 읽기만 하는 기능 (예전: 저장 답이 오다 끊기면 저장을 한 번 더 보내 두 번 저장될 수 있었음) · 모르는 이름은 다시 보내지 않음
   function canRetry(opt) { var fn = ''; try { fn = String(JSON.parse(opt.body).fn || ''); } catch (e) { fn = ''; } return /^(api|adm)_/.test(fn) && /(List|Lists|Month|Week|Range|View|Home|HomeStl|Live|Session|Mine|Schedule|mySettle|Slip|_notices|homeStl|_check|pmAlerts|pmJob|Recent|Map|listDrivers|getDriver|routeAll|uiText|_live|_home|_batch|myProfile|myInfo|myPerf|myPeak|myVol|myFb|myFake|stlTable|stlPnl|stlFund|stlBank|schUploadTable|schYear)$/.test(fn); }
+  // (S947) 저장 단추를 빠르게 두 번 눌러 똑같은 저장이 1초 안에 또 오면 한 번만 보내고 같은 답을 씀 (예전: 두 줄로 저장될 수 있었음) · 읽기는 그대로
+  var SAME = {};
+  function once(body, go) {
+    if (canRetry({ body: body })) return go();
+    var h = SAME[body]; if (h && Date.now() - h.at < 1000) return h.p;
+    var p = go(), o = SAME[body] = { at: Date.now(), p: p }, end = function () { if (SAME[body] === o) delete SAME[body]; };
+    p.then(end, end); return p;
+  }
   function fnFetch(opt) { return realFetch(FNR, opt).catch(function (e) { if (FNR === FN || (opt.signal && opt.signal.aborted) || !canRetry(opt)) throw e; return realFetch(FN, opt); }); }
   var LOG = window.__sbLog = []; // 최근 호출 기록 (속도 창 · 확인용)
   var PQ = [], ST = { last: '', lastMs: 0, srv: null, ready: false, err: '' };
@@ -110,7 +118,8 @@
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     if (url !== API) return realFetch(input, init);
     var req = {}; try { req = JSON.parse((init && init.body) || '{}'); } catch (e) { req = {}; }
-    return readyP.then(function () { return call(String(req.fn || ''), Array.isArray(req.args) ? req.args : []); })
+    var fn = String(req.fn || ''), args = Array.isArray(req.args) ? req.args : [];
+    return once(JSON.stringify({ fn: fn, args: args }), function () { return readyP.then(function () { return call(fn, args); }); })
       .then(function (out) { return new Response(JSON.stringify(out === undefined ? null : out), { status: 200, headers: { 'Content-Type': 'application/json' } }); });
   };
   // ── 화면 (알림 줄 · 로그인 · 가져오기) ──
