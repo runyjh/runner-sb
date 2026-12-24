@@ -16436,7 +16436,8 @@ function homeMain_() {
     drv.forEach(function (o) { if (isStaff_(o)) staffNo[o.id] = 1; });
     s.dates.forEach(function (d) {
       const c = by[d] = { date: d, work: 0, off: 0, sick: 0, mi: 0, yong: 0, empty: 0, holiday: s.holidays[d] || '', miL: [], miId: [], yongL: [], emptyBy: {} };
-      s.drivers.forEach(function (dr) {
+      s.drivers.forEach(function (dr0) {
+        const sg = (dr0.segs || []).filter(function (x) { return d >= x.from && d <= x.to; })[0], dr = sg ? Object.assign({}, dr0, { campId: sg.campId, camp: sg.camp, baseRoute: sg.baseRoute }) : dr0; // (S970) 이관 · 노선 변경 앞뒤 날짜는 그날의 캠프 · 노선으로
         const v = (s.cells[dr.id] || {})[d];
         if (dr.ex) { const k0 = homeKind_(v); if (k0) c[k0]++; return; }
         if (isStaffCamp_(dr.camp) || (!dr.campId && staffNo[dr.id])) return; // (S152) 캠프 없는 직함자 = 예전 운영자 캠프
