@@ -1,0 +1,247 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 06ef117..97c9e19 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1017,6 +1017,12 @@ function writeByKey_(name, key, value, row, fields) {
+     return r;
+   } finally { lock.releaseLock(); }
+ }
++/** (S959) 맨 아래 새로 적을 줄 번호 · 시트에 빈 줄이 모자라면 늘림 (예전: 이슈 · 노선 미입차 · 용차 · 문구 기록은 1,000줄이 차면 '범위가 시트 크기를 벗어났습니다'로 저장이 막혔음) */
++function nextRow_(sh, n) {
++  const r = sh.getLastRow() + 1, max = sh.getMaxRows();
++  if (r + (n || 1) - 1 > max) sh.insertRowsAfter(max, (n || 1) + 500);
++  return r;
++}
+ /** 잠금 안에서만 호출: 마지막 행 다음 줄에 객체를 한 번에 쓴다 */
+ function appendObj_(name, obj) {
+   if (name === SH.MEMO && typeof rcvBump_ === 'function') rcvBump_('memo');
+@@ -5884,7 +5890,7 @@ function schSwapAssign_(o, f, from) {
+     // 예전 소속 캠프 → 새 추가 배정 줄
+     let rNewEx = rowOf(schExId_(o.id, o.schCampId));
+     if (!rNewEx && vMain.some(function (v, i) { return on[i] && v; })) {
+-      rNewEx = sh.getLastRow() + 1;
++      rNewEx = nextRow_(sh);
+       const line = new Array(5).fill('');
+       line[h.fixed['행ID']] = schExId_(o.id, o.schCampId); line[h.fixed['구분']] = SCH.KIND_DRIVER;
+       line[h.fixed['캠프']] = o.schCamp || ''; line[h.fixed['이름']] = o.name; line[h.fixed['기본노선']] = o.baseRoute || '';
+@@ -9909,9 +9915,9 @@ function rcOrigFix_(date, fix, fromNum, toNum) {
+   const sh = schIssueSheet_();
+   schIssues_().filter(function (x) { return x.link === 'Y' && (x.end || x.date) >= date && x.orig; }).forEach(function (x) {
+     let ch = false;
+-    const go = function (id, map) { Object.keys(map || {}).forEach(function (d) { if (d < date || !/^\d{4}-/.test(d) || !map[d]) return; const n = fix(id, d, map[d]); if (n === map[d]) return; if (_rcCellLog) _rcCellLog.push({ g: id, d: d, o: map[d], n: n }); map[d] = n; ch = true; }); };
++    const go = function (id, map, tag) { Object.keys(map || {}).forEach(function (d) { if (d < date || !/^\d{4}-/.test(d) || !map[d]) return; const n = fix(id, d, map[d]); if (n === map[d]) return; if (_rcCellLog) _rcCellLog.push({ g: id + (tag || ''), d: d, o: map[d], n: n }); map[d] = n; ch = true; }); };
+     go(x.driverId, x.orig);
+-    if (x.orig['@sub'] && x.orig['@sub'].id) go(x.orig['@sub'].id, x.orig['@sub'].cells);
++    if (x.orig['@sub'] && x.orig['@sub'].id) { go(x.orig['@sub'].id, x.orig['@sub'].cells); go(x.orig['@sub'].id, x.orig['@sub'].put, '#put'); }
+     if (ch) issWriteRow_(sh, x);
+   });
+   const st = pmGiveLoad_(), sw = function (u) { return str_(u).replace(new RegExp('^' + fromNum + '(?=[A-Z]|$)'), toNum); };
+@@ -9942,7 +9948,7 @@ function rcOrigUndo_(log) {
+       let ch = false;
+       const go = function (id, map) { Object.keys(map || {}).forEach(function (d) { const y = by[id + '|' + d]; if (y && map[d] === y.n) { map[d] = y.o; ch = true; } }); };
+       go(x.driverId, x.orig);
+-      if (x.orig['@sub'] && x.orig['@sub'].id) go(x.orig['@sub'].id, x.orig['@sub'].cells);
++      if (x.orig['@sub'] && x.orig['@sub'].id) { go(x.orig['@sub'].id, x.orig['@sub'].cells); go(x.orig['@sub'].id + '#put', x.orig['@sub'].put); }
+       if (ch) issWriteRow_(sh, x);
+     });
+   }
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index a325ca6..8c5728e 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -203,11 +203,14 @@ function issLessGives_(driverId, d, v, store) {
+   if (!v || !schWorkDay_(v, [])) return { v: v, changed: changed };
+   const js = pmData_().jobs.filter(function (j) { return j.status === PST.DONE && j.posterId === String(driverId) && j.date === d && j.acceptedId && j.acceptedId !== j.posterId && str_(j.useId) !== '주는 기사 아이디'; }); // (S178) 주는 기사 아이디 일감은 맡긴 칸 그대로
+   const d0 = js.length ? driverById_(String(driverId)) || {} : null;
++  // (S959) 그날 맡긴 기록을 모두 비우고 이 칸(v)을 원래 칸으로 처음부터 다시 셈 (예전: 일감이 둘이면 다른 일감에 남은 옛 원래 칸이 섞여, 이슈를 지워도 칸이 안 돌아옴)
++  const was = {}; js.forEach(function (j) { if (store[j.id]) { was[j.id] = store[j.id]; delete store[j.id]; } });
+   js.forEach(function (j) {
+-    const tmp = {}; Object.keys(store).forEach(function (k) { if (k !== j.id) tmp[k] = store[k]; });
++    const tmp = {}; Object.keys(store).forEach(function (k) { tmp[k] = store[k]; });
+     const nx = pmGiveOffNext_({ op: 'set', jobId: j.id, posterId: j.posterId, date: d, value: pmSchText_(j), campId: j.campId, rot: pmRotOf_(j) /* (S955) 회전만 맡긴 일감이면 그 회전만 뺌 */ }, v, str_(d0.baseRoute), tmp, schLinkNow_().subsOf(j.posterId));
+-    if (nx !== null) { store[j.id] = Object.assign({}, tmp[j.id], { r: (store[j.id] || {}).r || String(driverId) }); v = nx; changed = true; }
++    if (nx !== null) { store[j.id] = Object.assign({}, tmp[j.id], { r: (was[j.id] || {}).r || String(driverId) }); v = nx; changed = true; }
+   });
++  js.forEach(function (j) { if (!store[j.id] && was[j.id]) store[j.id] = was[j.id]; }); // 이 칸에 없는 노선을 맡긴 기록은 그대로
+   return { v: v, changed: changed };
+ }
+ /** (S957) 그날 칸이 품앗이로 맡겨 빠진 칸 그대로면 맡기기 전 칸 · 아니면 그 칸 (이슈가 맡긴 뒤 칸을 원래 값으로 기억하면, 품앗이를 취소한 뒤 이슈를 지울 때 맡겼던 회전이 안 돌아옴) */
+@@ -219,20 +222,25 @@ function issBeforeGive_(driverId, date, now) {
+ function issSubSrc_(driverId, d, src) {
+   try { const v = issLessGives_(driverId, d, src, pmGiveLoad_()).v; return v === PM_GIVE.OFF && src !== PM_GIVE.OFF ? null : v; } catch (e) { return src; }
+ }
+-/** (S957) 대신 뛴 기사 칸(now)이 이 이슈가 넣은 칸인지 · 그날 원래 기사가 맡긴 품앗이가 있었으면(취소 포함) 그 몫의 일부여도 */
+-function issSubIs_(driverId, d, iss, mctx, sctx, src, now) {
+-  const full = issSubCell_(iss, mctx, sctx, src);
+-  if (full === null || !now) return false;
+-  if (now === full) return true;
+-  if (!pmData_().jobs.some(function (j) { return j.posterId === String(driverId) && j.date === d; })) return false;
+-  const a = issUnits_(now, mctx.rots), b = issUnits_(full, mctx.rots);
+-  return !!a && !!b && a.camp === b.camp && Object.keys(a.units).every(function (rt) { return b.units[rt] && a.units[rt].every(function (r) { return b.units[rt].indexOf(r) >= 0; }); });
++/** (S957 · S959) 대신 뛴 기사 칸(now)이 이 이슈가 넣은 칸 그대로인지: 넣은 글자를 '@sub'.put 에 적어 둠 (맡긴 품앗이만큼 빠진 칸도 정확히 알아봄 · 사람이 고친 칸은 덮지 않음) · 적어 둔 것이 없는 예전 이슈는 다시 셈 */
++function issSubIs_(d, iss, mctx, sctx, src, now) {
++  if (!now) return false;
++  const put = ((iss.orig || {})['@sub'] || {}).put || {};
++  if (put.hasOwnProperty(d)) return now === put[d] || issGaveFrom_(iss.orig['@sub'].id, d, put[d], now); // 대신 뛴 기사가 그 몫을 다시 품앗이로 맡긴 칸도
++  return now === issSubCell_(iss, mctx, sctx, src);
+ }
+ /** (S957) 그날 칸(now)이 이슈가 넣은 값(was)에서 품앗이 확정으로 빠진 칸 그대로인지 (사람이 고친 칸이면 false) */
+ function issGaveFrom_(driverId, date, was, now) {
+   const st = pmGiveLoad_(), L = Object.keys(st).filter(pmGiveLive_()).map(function (k) { return st[k]; }).filter(function (g) { return g && g.p === String(driverId) && g.d === date; });
+   return L.some(function (g) { return (g.root || g.old) === was; }) && L.some(function (g) { return (g.next || PM_GIVE.OFF) === now; });
+ }
++/** (S959) 이슈를 지워 대신 뛴 기사 칸이 쉬는 칸(v)으로 돌아가면, 그 몫을 다시 맡겼던 기록은 잊음 (그 품앗이를 취소할 때 노선이 되살아나지 않게) */
++function issGiveForget_(driverId, d, v) {
++  if (v && schWorkDay_(v, [])) return;
++  const st = pmGiveLoad_(), L = Object.keys(st).filter(function (k) { return st[k] && st[k].p === String(driverId) && st[k].d === d; });
++  if (!L.length) return;
++  L.forEach(function (k) { delete st[k]; }); pmGiveSave_(st);
++}
+ /** 대신 뛴 우리 기사(업체백업·품앗이) */
+ function issOurs_(sub) { return sub === '업체백업' || sub === '품앗이'; }
+ function issSubDrv_(x) {
+@@ -265,7 +273,7 @@ function issSubCell_(iss, mctx, sctx, src) {
+  * prev: 고치기 전 이슈(없으면 새 이슈) · next: 고친 뒤 이슈(없으면 삭제)
+  * 1) 그 기사 칸: 미입차 / 노쇼 / 병가 / 뛴 회전만 남긴 노선 (11/1 이후)
+  * 2) 대신 뛴 우리 기사(업체백업·품앗이) 칸: PDD(내일)부터 그 노선 (오늘까지는 이미 배송했거나 배송 중인 실제 기록이라 건드리지 않음)
+- * 원래 값은 '원래 칸'에 { 날짜: 값, '@sub': { id, cells: { 날짜: 값 } } } 로 보관 → 지우거나 바꾸면 (칸이 그대로일 때) 되돌림
++ * 원래 값은 '원래 칸'에 { 날짜: 값, '@sub': { id, cells: { 날짜: 값 }, put: { 날짜: 넣은 값 } } } 로 보관 → 지우거나 바꾸면 (칸이 그대로일 때) 되돌림
+  * dry: 덮어쓸 특별한 칸만 돌려 줌 · subOnly: 대신 뛴 기사 칸만 맞춤 (칸에서 이슈를 고쳤을 때)
+  */
+ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955) 새 이슈가 밀어낼 같은 기사의 옛 이슈들 (그 이슈가 넣은 칸은 원래 값으로 보고 셈)
+@@ -316,26 +324,27 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+   const sAll = ssPrev.concat(ssNext.filter(function (d) { return ssPrev.indexOf(d) < 0; }));
+   const curP = sPrev && ssPrev.length ? schCellsOf_(sPrev.id, ssPrev) : {};
+   const curN = sNext && ssNext.length ? (sameSub ? Object.assign({}, curP, schCellsOf_(sNext.id, ssNext.filter(function (d) { return !curP.hasOwnProperty(d); }))) : schCellsOf_(sNext.id, ssNext)) : {};
+-  const nso = {};
++  const nso = {}, nput = {};
+   sAll.forEach(function (d) {
+     const mctx = ctxOf(drv, d);
+     let mineP = false;
+     if (sPrev && ssPrev.indexOf(d) >= 0) {
+-      mineP = issSubIs_(drv.id, d, prev, mctx, ctxOf(sPrev, d), (prev.orig || {})[d], curP[d] || '');
++      mineP = issSubIs_(d, prev, mctx, ctxOf(sPrev, d), (prev.orig || {})[d], curP[d] || '');
+       const stay = sameSub && ssNext.indexOf(d) >= 0;
+-      if (!stay && mineP && so.hasOwnProperty(d)) put(sPrev.id, d, so[d]);
++      if (!stay && mineP && so.hasOwnProperty(d)) { put(sPrev.id, d, so[d]); if (!dry) issGiveForget_(sPrev.id, d, so[d]); }
+     }
+     if (sNext && ssNext.indexOf(d) >= 0) {
+       const now = curN[d] || '', src = issSubSrc_(drv.id, d, orig.hasOwnProperty(d) ? orig[d] : (prev && prev.orig || {})[d]), v = src === null ? null : issSubCell_(next, mctx, ctxOf(sNext, d), src);
+-      if (v === null) return;
++      // (S959) 맡긴 것 · 뺀 것을 빼면 대신 뛸 몫이 없음: 이 이슈가 넣었던 칸만 되돌리고 기억은 남김 (예전: 기억만 지워져, 이슈를 지워도 대신 뛴 기사 칸에 노선이 남음)
++      if (v === null) { if (sameSub && mineP && so.hasOwnProperty(d)) { nso[d] = nput[d] = so[d]; if (now !== so[d]) put(sNext.id, d, so[d]); } return; }
+       const base0 = sameSub && mineP && so.hasOwnProperty(d) ? so[d] : now;
+-      nso[d] = base0;
++      nso[d] = base0; nput[d] = v;
+       if (now === v) return;
+       if (!(sameSub && mineP) && now && !/^(휴무|고정휴무|추가휴무|출근|백업)$/.test(now)) conflicts.push({ name: sNext.name, date: d, current: now, next: v });
+       put(sNext.id, d, v);
+     }
+   });
+-  if (sNext && Object.keys(nso).length) orig['@sub'] = { id: sNext.id, name: sNext.name, cells: nso }; else delete orig['@sub'];
++  if (sNext && Object.keys(nso).length) orig['@sub'] = { id: sNext.id, name: sNext.name, cells: nso, put: nput }; else delete orig['@sub'];
+   if (dry) return { cells: [], orig: orig, conflicts: conflicts };
+   Object.keys(want).forEach(function (id) { cells = cells.concat(issWriteCells_(a, id, want[id])); });
+   return { cells: cells, orig: orig, conflicts: conflicts };
+@@ -356,7 +365,7 @@ function issSubBackPlan_(drv, next, back) {
+     if (!o || !days.length) return;
+     const cur = schCellsOf_(o.id, days);
+     days.forEach(function (d) {
+-      const is = function (t) { return issSubIs_(drv.id, d, b.x, ctxOf(drv, d), ctxOf(o, d), b.x.orig[d], t); };
++      const is = function (t) { return issSubIs_(d, b.x, ctxOf(drv, d), ctxOf(o, d), b.x.orig[d], t); };
+       if (ns && ns.id === o.id && ns.cells && ns.cells.hasOwnProperty(d)) { if (is(ns.cells[d])) ns.cells[d] = so[d]; return; } // 그 사이 사람이 고친 칸(휴가 등)이면 그 값을 원래 값으로
+       if (is(cur[d] || '')) (want[o.id] = want[o.id] || {})[d] = so[d];
+     });
+@@ -473,7 +482,7 @@ function issRelabel_(hit, d, cut, issues, save, out) {
+   if (near) { // 앞날에 이어 붙임
+     const p = part(hit, d, d), o = Object.assign({}, near.orig || {});
+     Object.keys(p.orig).forEach(function (k) { if (k !== '@sub') o[k] = p.orig[k]; });
+-    if (p.orig['@sub']) o['@sub'] = Object.assign({}, p.orig['@sub'], { cells: Object.assign({}, (o['@sub'] || {}).cells || {}, p.orig['@sub'].cells) });
++    if (p.orig['@sub']) o['@sub'] = Object.assign({}, p.orig['@sub'], { cells: Object.assign({}, (o['@sub'] || {}).cells || {}, p.orig['@sub'].cells), put: Object.assign({}, (o['@sub'] || {}).put || {}, p.orig['@sub'].put) });
+     near.end = d; near.orig = o;
+     if (s === e) { save(near); schIssueSheet_().deleteRow(hit.row); out.removed.push(hit.id); out.changed.push(near); return schIssues_(); }
+     const y = part(hit, schAddDays_(d, 1), e); save(near); save(y); out.changed.push(near, y); return schIssues_();
+@@ -525,7 +534,7 @@ function issFromCells0_(a, saved, recheck) {
+     // 그날 걸친 연동 이슈
+     const hit = hitOf(o.id, ch.date);
+     // (S120) 다른 기사 칸이 바뀌어 다시 볼 때: 뺀 회전을 이제 다른 기사가 뛰면 물량조율 이슈를 뺌
+-    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !((recheck || ch.pmc) && hit.kind !== ISS.UNSET) /* (S957) 품앗이 취소로 돌아온 칸도 · */ /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
++    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !((recheck || ch.pmc || ch.pm) && hit.kind !== ISS.UNSET) /* (S957 · S959) 품앗이 확정 · 취소로 바뀐 칸도 · */ /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
+     if (nowCovered) cls = null;
+     // (S955) 담당 노선 · 다른 기사 칸이 바뀌어 다시 볼 때 (이 기사 칸을 사람이 고친 것이 아님):
+     //  · 뺀 회전 이름만 달라졌으면(노선 이관) 그 줄의 이름만 바꿈 — 사유 · 대신 뛴 기사 · 기억해 둔 원래 칸은 그대로 · 칸은 쓰지 않음
+@@ -538,7 +547,7 @@ function issFromCells0_(a, saved, recheck) {
+       if (nc && nc !== hit.cut) issues = issRelabel_(hit, ch.date, nc, issues, save, out);
+       return;
+     }
+-    if (recheck && hit && hit.kind !== ISS.UNSET) return;
++    if ((recheck || ch.pm || ch.pmc) && hit && hit.kind !== ISS.UNSET) return; // (S959) 품앗이 확정 · 취소로 바뀐 칸도 (예전: 품앗이 둘 중 하나만 취소하면 사유 적은 이슈가 지워짐)
+     // (S954) 물량조율한 날 남은 회전을 품앗이로 맡긴 것: 줄인 물량 이슈는 그대로 (예전: 적어 둔 사유까지 지워지고, 품앗이를 취소하면 「사유 미정」으로 새로 생김) · 「사유 미정」이고 뺀 회전까지 다른 기사가 다 뛰면 아래에서 지움
+     if (hit && ch.pm && hit.result === '물량조율' && (/^휴무$/.test(str_(ch.value)) || (cls && cls.result === '물량조율')) && !(hit.kind === ISS.UNSET && !issOurs_(hit.sub) && issCoveredByOthers_(o.id, ch.date, ctx, hit.cut, allDrv(), ctxOf))) return;
+     if (hit) {
+@@ -571,18 +580,19 @@ function issFromCells0_(a, saved, recheck) {
+     if (!cls) return;
+     // 물량조율인데 뺀 회전을 같은 캠프 다른 기사가 그날 뛰기로 되어 있으면 (205C(D1),205D + 205C (D2,F3) 처럼 나눠 뛰는 날) 이슈 아님
+     if (cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf)) return;
++    const old0 = ch.pm || ch.pmc ? ch.old : issBeforeGive_(o.id, ch.date, ch.old); // (S959) 맡긴 뒤 칸에 병가 등을 직접 넣은 날도 맡기기 전 칸을 기억
+     // 전날 같은 결과의 연동 이슈가 있으면 기간을 늘림
+     const prevDay = schAddDays_(ch.date, -1);
+     const near = issues.filter(function (x) { return x.driverId === o.id && x.link !== 'N' && x.result === cls.result && (cls.result !== '물량조율' || x.cut === cls.cut) && (x.end || x.date) === prevDay; })[0];
+     if (near) {
+       const before = JSON.parse(JSON.stringify(near));
+-      near.end = ch.date; near.orig = near.orig || {}; near.orig[ch.date] = ch.old;
++      near.end = ch.date; near.orig = near.orig || {}; near.orig[ch.date] = old0;
+       if (issOurs_(near.sub)) { const r = issSyncCells_(a, o, before, near, false, true); out.cells = (out.cells || []).concat(r.cells); if (r.orig['@sub']) near.orig['@sub'] = r.orig['@sub']; }
+       save(near); out.changed.push(near);
+     } else {
+       const x = { id: issNewId_(), row: 0, date: ch.date, end: ch.date, driverId: o.id, name: o.name, kind: ISS.UNSET, reason: '', action: '', by: a.name + ' (스케줄 칸)', at: nowText_(),
+         result: cls.result, cut: cls.cut, sub: '', subWho: '', qty: '', link: 'Y', orig: {} };
+-      x.orig[ch.date] = ch.old;
++      x.orig[ch.date] = old0;
+       save(x); out.created.push(x);
+     }
+     issues = schIssues_();
+@@ -645,7 +655,7 @@ function issWriteRow_(sh, x) {
+   };
+   const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(str_);
+   const row = head.map(function (h) { return vals.hasOwnProperty(h) ? safeText_(vals[h]) : null; });
+-  const at = x.row || sh.getLastRow() + 1;
++  const at = x.row || nextRow_(sh);
+   if (x.row) {
+     const cur = sh.getRange(at, 1, 1, head.length).getValues()[0];
+     row.forEach(function (v, i) { if (v === null) row[i] = cur[i]; });
+diff --git a/src/SchYong.gs b/src/SchYong.gs
+index b895ba5..0299e4e 100644
+--- a/src/SchYong.gs
++++ b/src/SchYong.gs
+@@ -119,7 +119,7 @@ function adm_schUnVendor(token, o) {
+       const hit = schUnvRead_().filter(function (x) { return x.date === date && x.campId === campId && x.code === code; });
+       // 같은 날 · 같은 노선은 한 줄만: 아래에서부터 지우고 새로 적는다
+       hit.map(function (x) { return x.row; }).sort(function (p, q) { return q - p; }).forEach(function (r) { sh.deleteRow(r); });
+-      if (vendor) sh.getRange(sh.getLastRow() + 1, 1, 1, SCH_UNV.HEAD.length).setValues([[date, campId, code, vendor, a.name || a.loginId || '', nowText_()]]);
++      if (vendor) sh.getRange(nextRow_(sh), 1, 1, SCH_UNV.HEAD.length).setValues([[date, campId, code, vendor, a.name || a.loginId || '', nowText_()]]);
+     } finally { lock.releaseLock(); }
+     try { fsMark_('sch', { by: a.loginId }); } catch (e) { /* 사본 표시는 실패해도 저장은 됨 */ }
+     return { ok: true, days: schUnvRead_().map(function (x) { return { date: x.date, campId: x.campId, code: x.code, name: x.vendor }; }) };
+@@ -164,7 +164,7 @@ function adm_schRouteMiss(token, o) {
+       if (result) {
+         const now = nowText_(), by = a.name || a.loginId || '';
+         const rows = keys.map(function (k) { const w = want[k]; return [w.date, w.camp, w.unit, result, reason, memo, by, now]; });
+-        sh.getRange(sh.getLastRow() + 1, 1, rows.length, SCH_RMISS.HEAD.length).setValues(rows);
++        sh.getRange(nextRow_(sh, rows.length), 1, rows.length, SCH_RMISS.HEAD.length).setValues(rows);
+       }
+     } finally { lock.releaseLock(); }
+     try { fsMark_('sch', { by: a.loginId }); } catch (e) { /* 사본 표시는 실패해도 저장은 됨 */ }
+diff --git a/src/UiText.gs b/src/UiText.gs
+index 4193be8..a4a91bf 100644
+--- a/src/UiText.gs
++++ b/src/UiText.gs
+@@ -92,7 +92,7 @@ function adm_uiTextSave(token, list) {
+       del.sort(function (x, y) { return y - x; }).forEach(function (r) { sh.deleteRow(r); });
+       if (logs.length) {
+         const lg = uitSheet_(UIT.LOG, UIT.LHEAD, '화면 문구 변경 기록');
+-        lg.getRange(lg.getLastRow() + 1, 1, logs.length, UIT.LHEAD.length).setValues(logs);
++        lg.getRange(nextRow_(lg, logs.length), 1, logs.length, UIT.LHEAD.length).setValues(logs);
+       }
+       cache_().remove(UIT.CACHE);
+     } finally { lock.releaseLock(); }

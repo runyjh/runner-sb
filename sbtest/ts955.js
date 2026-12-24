@@ -118,4 +118,29 @@ r = pmTo(G3, '827AB(D2)', 'Z'); const g0 = cell(D.P, G3), i13 = iss('P', G3, G3,
 rep(/D1/.test(g0) && cell(D.P, G3) === '827AB', '13a', '맡김 「' + g0 + '」 → 노쇼 → 품앗이 취소 → 이슈 삭제 「' + cell(D.P, G3) + '」');
 r = pmTo(G3, '827AB(D2)', 'Z'); const g1 = cell(D.P, G3); call('adm_pmAction', [tok, r.id, 'cancel', '']);
 rep(g1 === g0 && cell(D.P, G3) === '827AB', '13b', '같은 날 다시 맡겼다 취소 「' + g1 + ' → ' + cell(D.P, G3) + '」');
+// 14 (S959) 노선을 품앗이 둘로 나눠 맡긴 날 물량조율 이슈 → 지우면 뺀 회전이 돌아오고 · 품앗이를 다 취소하면 처음 칸
+const G4 = '2027-01-04'; ['P', 'X', 'Z', 'W', 'Y'].forEach((k) => call('adm_schSave', [tok, [{ row: D[k], date: G4, value: k === 'P' ? '827ABCD' : '휴무', old: cell(D[k], G4) }]]));
+const ja = pmTo(G4, '827A', 'Z'), jb = pmTo(G4, '827B', 'X'), h0 = cell(D.P, G4), i14 = iss('P', G4, G4, '물량조율', '', '827D'), h1 = cell(D.P, G4); call('adm_schIssueDel', [tok, i14.issue.id]);
+const h2 = cell(D.P, G4), n14 = cuts(G4); [ja, jb].forEach((x) => call('adm_pmAction', [tok, x.id, 'cancel', '']));
+rep(ja.ok && jb.ok && h0 === '827CD' && h1 === '827C' && h2 === '827CD' && !n14 && cell(D.P, G4) === '827ABCD', '14', [h0, h1, h2, n14, cell(D.P, G4)].join(' → '));
+// 15 (S959) 품앗이를 올렸다 취소한 날 · 대신 뛴 기사 칸을 손으로 고쳤으면 이슈를 지워도 그대로
+const G5 = '2027-01-05'; [['P', '827AB'], ['X', '휴무'], ['Z', '휴무']].forEach(([k, v]) => call('adm_schSave', [tok, [{ row: D[k], date: G5, value: v, old: cell(D[k], G5) }]]));
+r = pmTo(G5, '827A', 'Z'); call('adm_pmAction', [tok, r.id, 'cancel', '']); const i15 = iss('P', G5, G5, '병가', 'X'), x15 = cell(D.X, G5);
+call('adm_schSave', [tok, [{ row: D.X, date: G5, value: '827A', old: x15 }]]); call('adm_schIssueDel', [tok, i15.issue.id]);
+rep(/827AB/.test(x15) && cell(D.X, G5) === '827A' && cell(D.P, G5) === '827AB', '15', '대신 뛴 기사 칸 「' + x15 + ' → 손으로 827A → ' + cell(D.X, G5) + '」');
+// 16 (S959) 사유 적은 물량조율 이슈: 뺀 회전을 다른 기사가 뛰고 있어도, 남은 회전을 품앗이로 맡겼다고 이슈가 지워지지 않음
+const G6 = '2027-01-06'; [['P', '827AB'], ['Y', '827B(D2)'], ['Z', '휴무']].forEach(([k, v]) => call('adm_schSave', [tok, [{ row: D[k], date: G6, value: v, old: cell(D[k], G6) }]]));
+iss('P', G6, G6, '물량조율', '', '827B(D2)'); const k6 = cuts(G6); r = pmTo(G6, '827A(D1)', 'Z');
+rep(r.ok && /\/r/.test(k6) && cuts(G6) === k6, '16', '「' + k6 + ' → ' + cuts(G6) + '」 ' + (r.msg || ''));
+// 17~21 (S959) 이슈를 고쳐 저장 · 같은 날 품앗이 두 건 · 대신 뛴 기사가 다시 맡긴 날 — 다 되돌리면 처음 칸
+const pmX = (dt, route, k) => call('adm_pmCreate', [tok, { posterId: D.X, date: dt, kind: '주간', time: '', campId: C1, route, area: '', qty: '', top: '', price: '1100', pay: '', useId: '', desc: '', secret: '', mode: 'confirm', toId: D[k], memo: '' }]);
+const edit = (I, o) => call('adm_schIssueSave', [tok, Object.assign({ id: I.id, driverId: I.driverId, date: I.date, end: I.end || I.date, result: I.result, cut: I.cut, kind: '차량고장', reason: 'r', sub: I.sub, subWho: I.subWho, force: true }, o)]);
+const gone = (x) => call('adm_pmAction', [tok, x.id, 'cancel', '']), del = (id) => call('adm_schIssueDel', [tok, id]);
+const day0 = (d, v) => [['P', v], ['X', '휴무'], ['Z', '휴무'], ['W', '휴무']].forEach(([k, x]) => call('adm_schSave', [tok, [{ row: D[k], date: d, value: x, old: cell(D[k], d) }]]));
+const both = (d) => cell(D.P, d) + '/' + cell(D.X, d);
+{ const d = '2027-01-11'; day0(d, '827AB'); const I = iss('P', d, d, '병가', 'X').issue, j = pmTo(d, '827AB', 'Z'); edit(I, { reason: 'r2' }); const a = both(d); del(I.id); gone(j); rep(j.ok && a === '병가/휴무' && both(d) === '827AB/휴무', '17', '병가 + 대체 → 품앗이 → 사유만 고침 「' + a + '」 → 다 되돌리면 ' + both(d)); }
+{ const d = '2027-01-12'; day0(d, '827AB'); const I = iss('P', d, d, '물량조율', 'X', '827A').issue, j = pmTo(d, '827B', 'Z'); edit(I, { cut: '827B' }); const a = both(d); del(I.id); gone(j); rep(j.ok && a === '827A/휴무' && both(d) === '827AB/휴무', '18', '뺀 노선을 맡긴 노선으로 고침 「' + a + '」 → 다 되돌리면 ' + both(d)); }
+{ const d = '2027-01-13'; day0(d, '827ABCD'); const j = pmTo(d, '827A', 'Z'), j2 = pmTo(d, '827B', 'W'), I = iss('P', d, d, '물량조율', 'X', '827D').issue; gone(j); const a = both(d), k = cuts(d); del(I.id); gone(j2); rep(j.ok && j2.ok && a === '827AC/827D' && k === '827D/r' && both(d) === '827ABCD/휴무', '19', '품앗이 둘 중 하나만 취소 「' + a + ' · ' + k + '」 → 다 되돌리면 ' + both(d)); }
+{ const d = '2027-01-14'; day0(d, '827AB'); const j = pmTo(d, '827A', 'Z'); call('adm_schSave', [tok, [{ row: D.P, date: d, value: '병가', old: cell(D.P, d) }]]); gone(j); J("schIssues_().filter(function (x) { return x.driverId === '" + D.P + "' && x.date === '" + d + "'; }).map(function (x) { return x.id; })").forEach(del); rep(j.ok && both(d) === '827AB/휴무' && !cuts(d), '20', '맡긴 날 칸에 병가를 직접 넣음 → 다 되돌리면 ' + both(d)); }
+{ const d = '2027-01-15'; day0(d, '827AB'); const I = iss('P', d, d, '병가', 'X').issue, j = pmX(d, '827A', 'Z'); const a = both(d); del(I.id); const b1 = both(d); gone(j); rep(j.ok && a === '병가/827B' && b1 === '827AB/휴무' && both(d) === b1, '21', '대신 뛴 기사가 다시 맡긴 날 「' + a + ' → ' + b1 + ' → ' + both(d) + '」'); }
 console.log(R.every(Boolean) ? '\n모두 정상 / ' + R.length : '\n문제 있음'); process.exit(R.every(Boolean) ? 0 : 1);
