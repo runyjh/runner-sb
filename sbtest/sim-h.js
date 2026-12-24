@@ -1,5 +1,5 @@
 const fs=require('fs'),T=__dirname+'/';const { makeFakeDb } = require(T+'fake-db.js');process.chdir(T);
-module.exports=async function(){const fdb=makeFakeDb({lag:0}),D=fdb.DB;const L0=console.log;console.log=()=>{};{const {seed}=require(T+'seed-big.js');fdb.seed(seed.S)}console.log=L0;
+module.exports=async function(){const fdb=makeFakeDb({lag:+process.env.LAG||0}),D=fdb.DB;const L0=console.log;console.log=()=>{};{const {seed}=require(T+'seed-big.js');fdb.seed(seed.S)}console.log=L0;
 // EVICT=0.1: 임시 저장(캐시)을 읽을 때 10% 는 비워진 것으로 (비워져도 결과가 같아야 함)
 let eng=fs.readFileSync((process.env.ENG||'/tmp/o940')+'/engine.js','utf8');if(process.env.EVICT)eng=eng.replace('function cache_()',()=>`function cache_() { const c = cache0_(); return { get: function (k) { if (Math.random() < ${+process.env.EVICT}) { c.remove(k); return null; } return c.get(k); }, getAll: function (k) { return c.getAll(k); }, put: function (k, v, t) { return c.put(k, v, t); }, putAll: function (m, t) { return c.putAll(m, t); }, remove: function (k) { return c.remove(k); }, removeAll: function (k) { return c.removeAll(k); } }; }
 function cache0_()`);
@@ -31,4 +31,6 @@ const diff=(a,b)=>{const out=[];for(const k of new Set([...Object.keys(a),...Obj
  D2.forEach(d=>{const i=A2.findIndex(x=>x&&x[0]===d[0]);if(i>=0){const x=A2[i];A2[i]=null;const s1=d.filter(y=>!x.includes(y)),s2=x.filter(y=>!d.includes(y));u.push(d[0]+': '+s1.join(',').slice(0,220)+' → '+s2.join(',').slice(0,220))}else u.push('− '+d.join(',').slice(0,260))});A2.forEach(x=>x&&u.push('+ '+x.join(',').slice(0,260)));
  out.push(k+' ['+u.length+'] '+u.slice(0,4).join('\n       '))}return out};
 if(PW)process.on('exit',()=>{const m={};PWL.forEach(x=>{const k=x.split(' | ').slice(0,3).join(' | ');m[k]=m[k]||[0,x];m[k][0]++});Object.values(m).forEach(x=>console.log('부분저장',x[0],x[1]))});
-return {ca,ev,snap,diff,D,KD,tok:lg.token,raw:async(f,a)=>un(await c.call(f,a))}};
+// two() = 같은 DB 를 보는 다른 서버 (실제로는 서버가 여러 대)
+const two=()=>{const c2=m.sbMakeServer({engine:m.__ENGINE,gasNames:m.__GAS_NAMES,db:{sync:fdb.sync,commit:fdb.commit,cachePut:fdb.cachePut,perf:async()=>{}},storage:fdb.storage,secrets:{},Date:KD});return {ca:async(f,...a)=>un(await c2.call(f,[lg.token,...a])),ev:async(q)=>un(await c2.call('',['JSON.stringify('+q+')'],'eval')),raw:async(f,a)=>un(await c2.call(f,a))}};
+return {ca,ev,snap,diff,D,KD,two,tok:lg.token,raw:async(f,a)=>un(await c.call(f,a))}};

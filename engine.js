@@ -16781,7 +16781,7 @@ function issUnits_(text, defRots) {
   const per = {};
   s = s.replace(/(\d+[A-Za-z]+)\(([^)]*)\)/g, function (m0, rt, ro) {
     const rr = normRot_(ro); if (!rr.length) return m0;
-    issExpand_(rt).forEach(function (x) { per[x] = rr; }); return rt;
+    issExpand_(rt).forEach(function (x) { per[x] = per[x] ? normRot_(per[x].concat(rr).join(',')) : rr; }); return rt; // (S962) 같은 노선을 회전마다 따로 적으면(527B(D1),527B(D2)) 합침
   });
   let rot = null;
   const mR = s.match(/\(([^)]*)\)/);
@@ -16963,8 +16963,8 @@ function issSubIs_(d, iss, mctx, sctx, src, now) {
   const full = issSubCell_(iss, mctx, sctx, src);
   if (full === null || now === full) return full !== null;
   // (S960) 넣은 글자를 안 적어 둔 예전 이슈(S959 전): 원래 기사가 그날 품앗이를 맡긴 적이 있으면 그만큼 빠진 칸도 이 이슈가 넣은 것으로 (예전: 옛 이슈를 지우면 대신 뛴 기사 칸에 노선이 남아 두 명)
-  //  (S961) 빠진 회전이 모두 확정했던 품앗이(확정 · 취소)의 것일 때만 (모집만 해 둔 날 사람이 고친 칸은 덮지 않음)
-  const gave = {}; pmData_().jobs.forEach(function (j) { if (j.posterId !== String(iss.driverId) || j.date !== d || (j.status !== PST.DONE && j.status !== PST.CANCEL)) return; const u = pmPieceUnits_(j, mctx.rots); Object.keys(u).forEach(function (rt) { (u[rt] || []).forEach(function (r) { gave[rt + '|' + r] = 1; }); }); });
+  //  (S961) 빠진 회전이 모두 확정했던 품앗이(확정 · 취소)의 것일 때만 · (S962) 대신 뛴 기사가 다시 맡긴 것도 (모집만 해 둔 날 사람이 고친 칸은 덮지 않음)
+  const gave = {}; pmData_().jobs.forEach(function (j) { if ([String(iss.driverId), String(((iss.orig || {})['@sub'] || {}).id || '')].indexOf(String(j.posterId)) < 0 || j.date !== d || (j.status !== PST.DONE && j.status !== PST.CANCEL)) return; const u = pmPieceUnits_(j, mctx.rots); Object.keys(u).forEach(function (rt) { (u[rt] || []).forEach(function (r) { gave[rt + '|' + r] = 1; }); }); });
   const a = issUnits_(now, mctx.rots), b = issUnits_(full, mctx.rots);
   return !!a && !!b && a.camp === b.camp && Object.keys(a.units).every(function (rt) { return b.units[rt] && a.units[rt].every(function (r) { return b.units[rt].indexOf(r) >= 0; }); })
     && Object.keys(b.units).every(function (rt) { return b.units[rt].every(function (r) { return (a.units[rt] || []).indexOf(r) >= 0 || gave[rt + '|' + r]; }); });
@@ -32664,22 +32664,35 @@ function negoYear_(y) { y = String(y == null ? '' : y).replace(/\D/g, '').slice(
 function negoNow_(rows) {
   let edges = []; try { const t = todayText_(); edges = rlnEdges_().filter(function (e) { return !(str_(e.date) > t); }); } catch (e) { edges = []; } // (S960) 앞날 날짜로 적어 둔 개명은 그날부터
   if (!edges.length) return rows;
-  const camps = campMap_(), idOf = {}, act = {}, have = {}, price = readAll_(SH.PRICES);
+  const camps = campMap_(), idOf = {}, act = {}, have = {};
   Object.keys(camps).forEach(function (id) { idOf[rpfCamp_(camps[id].name)] = id; });
   const codeOf = function (o) { return normCode_(o.num) + normCode_(o.value); };
   const lvOf = function (o) { return '|' + normLevel_(o.level); }; // (S960) 구분이 둘인 노선은 구분마다 따로 (예전: 둘째 구분은 옛 번호에 남고, 새 번호의 다른 구분 단가를 덮어쓸 수 있었음)
   rows.forEach(function (o) { have[o.campId + '|' + codeOf(o) + lvOf(o)] = 1; });
+  // 줄의 지금 번호 '캠프ID|코드' (안 바뀌었으면 제 번호 그대로)
+  const memo = {}, headOf = function (o) {
+    const k = o.campId + '|' + codeOf(o); if (memo[k]) return memo[k];
+    const c = camps[o.campId]; if (!c) return memo[k] = k;
+    const on = act[o.campId] || (act[o.campId] = rnRoutes_(o.campId)); if (on.indexOf(codeOf(o)) >= 0) return memo[k] = k;
+    const h = rlnHead_(edges, rpfCamp_(c.name), codeOf(o)), id = idOf[h.camp];
+    return memo[k] = id && /^\d+[A-Z]+$/.test(h.code) ? id + '|' + h.code : k;
+  };
+  // (S961 · S962) 이관하면서 구분이 바뀐 노선은 새 번호의 구분으로 (S960: 옛 구분으로 새 단가 줄이 하나 더 생김)
+  //  단가표에 옛 번호가 이 구분 하나 · 새 번호가 다른 구분 하나뿐이고, 새 번호로 모이는 협상안도 한 줄일 때만 (S961: 협상안에 안 적은 구분이나 두 번 바뀐 번호가 있으면 다른 구분 단가를 덮어씀)
+  const cnt = {}; rows.forEach(function (o) { const k = headOf(o); cnt[k] = (cnt[k] || 0) + 1; });
+  let nowLv = null, oldLv = null;
+  const only = function (o, head) {
+    if (cnt[head] !== 1) return '';
+    if (!nowLv) { nowLv = {}; oldLv = {}; readAll_(SH.PRICES).forEach(function (p) { const k = p.campId + '|' + codeOf(p), h = headOf(p), t = k === h ? nowLv : oldLv; (t[h] = t[h] || {})[normLevel_(p.level)] = 1; }); }
+    const n = Object.keys(nowLv[head] || {}), w = Object.keys(oldLv[head] || {}), me = String(normLevel_(o.level));
+    return n.length === 1 && n[0] !== me && w.length === 1 && w[0] === me ? n[0] : '';
+  };
   return rows.map(function (o) {
-    const c = camps[o.campId]; if (!c) return o;
-    const on = act[o.campId] || (act[o.campId] = rnRoutes_(o.campId)), code = codeOf(o); if (on.indexOf(code) >= 0) return o;
-    const h = rlnHead_(edges, rpfCamp_(c.name), code), id = idOf[h.camp], m = String(h.code).match(/^(\d+)([A-Z]+)$/);
-    if (!id || !m || (id === o.campId && h.code === code) || have[id + '|' + h.code + lvOf(o)]) return o;
-    // (S961) 이관하면서 구분이 바뀐 노선(새 번호가 다른 구분 하나로만 단가표에 있고, 협상안에도 그 노선이 한 줄)은 그 구분으로 (S960: 옛 구분으로 새 단가 줄이 하나 더 생김)
-    const lvs = {}; price.forEach(function (p) { if (p.campId === id && codeOf(p) === h.code) lvs[normLevel_(p.level)] = 1; });
-    const ks = Object.keys(lvs), only = ks.length === 1 && !lvs[normLevel_(o.level)] && rows.filter(function (x) { return x.campId === o.campId && codeOf(x) === code; }).length === 1 ? ks[0] : '';
-    const n = Object.assign({}, o, { campId: id, campName: camps[id].name, code: h.code, num: m[1], value: m[2] }); if (only) n.level = '구분' + only;
-    if (have[id + '|' + h.code + lvOf(n)]) return o;
-    have[id + '|' + h.code + lvOf(n)] = 1; return n;
+    const head = headOf(o); if (head === o.campId + '|' + codeOf(o) || have[head + lvOf(o)]) return o;
+    const i = head.indexOf('|'), id = head.slice(0, i), code = head.slice(i + 1), m = code.match(/^(\d+)([A-Z]+)$/), lv = only(o, head);
+    const n = Object.assign({}, o, { campId: id, campName: camps[id].name, code: code, num: m[1], value: m[2] }); if (lv) n.level = '구분' + lv;
+    if (have[head + lvOf(n)]) return o;
+    have[head + lvOf(n)] = 1; return n;
   });
 }
 /** 협상안 읽기: { year, rows: [{ campId, num, level, value, code, base, baseMonth, newP1, fee }], meta } */

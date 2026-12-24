@@ -55,7 +55,9 @@ const G=new Function('return this')();
 const VOL=/^(at|now|ms|time|t|ver|v|sig|hash|stamp|eng|srv|serverAt|updated|gen|genAt|took|cached|fresh|ts|asOf|seen|rev|lease|token|exp|key|online|act|dirtyAt|computedAt|dataAt|moved)$/i;
 const norm=o=>JSON.parse(JSON.stringify(o,(k,v)=>VOL.test(k)?undefined:v));
 const df=(a,b,p,o)=>{if(o.length>4)return o;if(!a||!b||typeof a!=='object'||typeof b!=='object'){if(a!==b)o.push(p+': '+String(JSON.stringify(a)).slice(0,90)+' ≠ '+String(JSON.stringify(b)).slice(0,90));return o}for(const k of new Set([...Object.keys(a),...Object.keys(b)]))df(a[k],b[k],p+'.'+k,o);return o};
-const rd=async(x)=>{const [f,...a]=x;try{return norm(f[0]==='@'?await raw(f.slice(1),[u.tok,...a]):await ca(f,...a))}catch(e){return {err:String(e).slice(0,200)}}};
+// TWO=1: 저장은 이 서버, 읽기는 다른 서버에서
+const Q=process.env.TWO?H.two():{ca,raw};
+const rd=async(x)=>{const [f,...a]=x;try{return norm(f[0]==='@'?await Q.raw(f.slice(1),[u.tok,...a]):await Q.ca(f,...a))}catch(e){return {err:String(e).slice(0,200)}}};
 const BADR={};for(const x of RD){const r=await rd(x);if(!r||r.ok===false||r.err)BADR[x[0]]=(r&&(r.msg||r.err))||'?';G.NC=1;const z=await rd(x),z2=await rd(x);G.NC=0;const d=df(z,z2,'',[]);if(d.length)BADR[x[0]]='늘 다름 '+d[0]}
 console.log('못 읽거나 늘 다른 것',JSON.stringify(BADR));const L=RD.filter(x=>!BADR[x[0]]);
 let n=0,bad=0;const seen={},st={},t0=Date.now();

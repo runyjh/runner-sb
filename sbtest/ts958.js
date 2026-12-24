@@ -39,7 +39,20 @@ save([row(C1, '723', 2, 'A', '1400'), row(C1, '723', 3, 'A', '1450')], { start: 
 ok(p1l('209', 'A', 2) === '1400' && p1l('209', 'A', 3) === '1450', '10 구분이 둘이면 구분마다 새 번호로 (' + [p1l('209', 'A', 2), p1l('209', 'A', 3)] + ')');
 save([row(C1, '723', 2, 'A', '1600')], { start: '', auto: false }); s.J("adm_negoApply(" + T + ", '2027')");
 ok(p1l('209', 'A', 2) === '1600' && p1l('209', 'A', 3) === '1450', '11 다른 구분 단가는 안 바뀜 (' + [p1l('209', 'A', 2), p1l('209', 'A', 3)] + ')');
-// (S961) 새 번호가 단가표에 다른 구분 하나로만 있으면 그 구분으로
-s.J("adm_priceSave(" + T + ", '" + C1 + "', [{ num: '209', level: 3, value: 'B', p1: '1000', p2: '900' }])"); save([row(C1, '723', 2, 'B', '1700')], { start: '', auto: false }); s.J("adm_negoApply(" + T + ", '2027')");
-ok(p1l('209', 'B', 3) === '1700' && p1l('209', 'B', 2) === '', '12 구분이 바뀐 새 번호는 그 구분 단가가 바뀜 (' + [p1l('209', 'B', 3), p1l('209', 'B', 2)] + ')');
+// (S961 · S962) 옛 번호가 구분 하나 · 새 번호가 다른 구분 하나뿐이면 그 구분으로
+const px = (rows) => s.J("adm_priceSave(" + T + ", '" + C1 + "', " + JSON.stringify(rows.map(([num, level, v, p]) => ({ num: String(num), level, value: v, p1: String(p), p2: '900' }))) + ")");
+const go = (rows) => { save(rows, { start: '', auto: false }); return s.J("adm_negoApply(" + T + ", '2027')"); };
+const mvr = (from, to) => { const x = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C1 + "', fromNum: '" + from + "', toCampId: '" + C1 + "', toNum: '" + to + "', date: todayText_() }, false)"); s.ev("try { rcTick_(); } catch (e) {} 1"); return x; };
+const wipe = (num) => s.ev("(function () { const L = readAll_(SH.PRICES).filter(function (o) { return o.campId === '" + C1 + "' && String(o.num) === '" + num + "'; }); L.sort(function (a, b) { return b._row - a._row; }).forEach(function (o) { sheet_(SH.PRICES).deleteRow(o._row); }); })(); 1");
+const add = (r) => s.J("adm_routeSave(" + T + ", { campId: '" + C1 + "', code: '" + r + "' })");
+add('741A'); px([[741, 2, 'A', 1000]]); let q = mvr('741', '742'); wipe('742'); px([[742, 3, 'A', 1000]]); go([row(C1, '741', 2, 'A', '1700')]);
+ok(p1l('742', 'A', 3) === '1700' && p1l('742', 'A', 2) === '', '12 구분이 바뀐 새 번호는 그 구분 단가가 바뀜 (' + [q.ok, p1l('742', 'A', 3), p1l('742', 'A', 2)] + ')');
+// (S962) 협상안에는 한 줄뿐이지만 옛 번호가 구분 둘이던 노선 → 다른 구분 단가는 그대로
+add('751A'); px([[751, 3, 'A', 1000], [751, 2, 'A', 1000]]); q = mvr('751', '752'); wipe('752'); px([[752, 2, 'A', 1000]]); go([row(C1, '751', 3, 'A', '1200')]);
+ok(p1l('752', 'A', 2) === '1000' && p1l('752', 'A', 3) === '1200', '13 옛 번호가 구분 둘이면 다른 구분 단가를 안 덮음 (' + [q.ok, p1l('752', 'A', 2), p1l('752', 'A', 3)] + ')');
+// (S962) 번호가 두 번 바뀌고 협상안에 옛 번호 둘 다 있으면 구분마다 제 단가
+add('701A'); px([[701, 3, 'A', 1000]]); mvr('701', '702'); wipe('702'); px([[702, 2, 'A', 1000]]); mvr('702', '703'); wipe('703'); px([[703, 2, 'A', 1000]]);
+go([row(C1, '701', 3, 'A', '1100'), row(C1, '702', 2, 'A', '1300')]);
+ok(p1l('703', 'A', 2) === '1300' && p1l('703', 'A', 3) === '1100', '14 두 번 바뀐 번호도 구분마다 제 단가 (' + [p1l('703', 'A', 2), p1l('703', 'A', 3)] + ')');
+ok(JSON.stringify(s.J("issUnits_('527B(D1),527B(D2)', ['D1','D2','F3'])").units) === '{"527B":["D1","D2"]}', '15 같은 노선을 회전마다 적으면 합침');
 ok.end();

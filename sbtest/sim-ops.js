@@ -1,5 +1,5 @@
 // 가상 운영 시험: 품앗이 · 이슈 · 칸 수정 · 노선 이관을 섞어 3주치 돌리고 매번 어긋남을 봄 · ENG=<빌드 폴더> node sbtest/sim-ops.js <씨앗> <초>
-(async()=>{const H=await require('./sim-h.js')();const {ca,ev,snap,diff,KD}=H;
+(async()=>{const H=await require('./sim-h.js')();let {ca,ev,snap,diff,KD}=H,RAW=H.raw;
 let sd=+process.argv[2]||1;const R=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff},pk=a=>a[R()*a.length|0];
 let now=Date.parse('2026-12-24T10:00:00+09:00');KD.__setClock(()=>now);const day=(n)=>new Date(now+9*3600e3+n*864e5).toISOString().slice(0,10);
 await ca('adm_schWeek','2026-12-27');
@@ -15,7 +15,15 @@ const CHK="(function(){var bad=[],T='"+"__T"+"',by={};readAll_(SH.DRIVERS).forEa
 "var SUB={};schIssues_().forEach(function(x){var s=x.orig&&x.orig['@sub'];if(s)Object.keys(s.cells||{}).forEach(function(d){SUB[s.id+'|'+d]=1})});schIssues_().filter(function(x){return x.link==='Y'&&!x.pm&&x.result&&x.result!=='물량조율'&&(x.end||x.date)>=T}).forEach(function(x){var o=by[x.driverId];if(!o)return;issDates_(x.date>T?x.date:T,x.end||x.date).forEach(function(d){var c=schCellsOf_(o.id,[d])[d]||'',ctx=issCtxMaker_()(o,d),k=issClassify_(c,ctx.base,ctx.rots,ctx.camp);if((!k||k.result!==x.result)&&!(x.kind!==ISS.UNSET&&SUB[o.id+'|'+d]))bad.push('이슈와 칸 다름 @'+o.name+'@ '+x.id+' '+d+' '+x.result+' '+x.cut+' '+x.kind+' 칸 '+c+' → '+(k&&k.result))})});return bad})()";
 const log=[],MV=[];let bad=0,seen={},n=0;const t0=Date.now(),sk={};
 const jobs=async()=>ev("pmData_().jobs.filter(function(j){return j.date>='"+day(0)+"'&&j.status!==PST.CANCEL}).map(function(j){return {id:j.id,s:j.status,p:j.posterId,d:j.date}})");
-while(Date.now()-t0<(+process.argv[3]||45)*1000){n++;const x=R(),d=pk(use);let r,m='';
+// TWO=1: 다른 서버에서 같은 때에 품앗이 · 이슈 · 칸을 함께 바꿈 (LAG=3 처럼 DB 가 느릴 때) · 끝나길 기다렸다가 어긋남을 봄
+const S2=process.env.TWO?H.two():null;let side=null;const other=async()=>{const d=pk(use),x=R(),dt=day(1+(R()*6|0));const J=(await S2.ev("pmData_().jobs.filter(function(j){return j.date>='"+day(0)+"'&&j.status!==PST.CANCEL}).map(function(j){return {id:j.id,p:j.posterId,d:j.date}})"));let r;
+ if(x<.35&&J.length){const j=pk(J);r=await S2.raw('api_pmApply',[pk(use.filter(u=>u.id!==j.p)).tok,j.id,''])}
+ else if(x<.55&&J.length)r=await S2.ca('adm_pmAction',pk(J).id,pk(['cancel','close','reopen']),'');
+ else if(x<.75){const c=(await S2.ev("schCellsOf_('"+d.id+"',['"+dt+"'])"))[dt]||'';r=await S2.ca('adm_schSave',[{row:d.id,date:dt,value:pk([d.b,'휴무','노쇼']),old:c}])}
+ else r=await S2.ca('adm_schIssueSave',{driverId:d.id,date:dt,end:dt,result:pk(['노쇼','병가']),cut:'',kind:'차량고장',reason:'r',sub:'',subWho:'',qty:'',force:true});
+ log.push('  [다른 서버] '+d.name+' '+dt+' '+(r&&(r.ok||r.msg)))};
+while(Date.now()-t0<(+process.argv[3]||45)*1000){n++;if(side){await side;side=null}const x=R(),d=pk(use);let r,m='';
+ if(S2&&x>=.12)side=other();
  if(x<.12){now+=(1+R()*8)*3600e3;await ev('(function(){try{cafeAdTick()}catch(e){return String(e)}return 1})()');m='시간 '+new Date(now+9*3600e3).toISOString().slice(0,16)+' tick';r={ok:true};if(R()<.4)await fill(0,10)}
  else if(x<.32){const dt=day(1+(R()*6|0)),L=(d.b.match(/[A-Z]/g)||[]).map(l=>d.b.slice(0,3)+l),cs=R()<.7?L:[pk(L)];const o={date:dt,codes:cs,price:1100,pick:pk(['선착순','둘 다','직접 선택'])};r=await ca2('api_pmGive',d.tok,o);m='맡기기 '+d.name+' '+JSON.stringify(o)+' '+JSON.stringify(r.ids||'')}
  else if(x<.55){const J=(await jobs()).filter(j=>!/확정/.test(j.s));if(!J.length)continue;const j=pk(J);const q=pk(use.filter(u=>u.id!==j.p));r=await ca2('api_pmApply',q.tok,j.id,'');m='지원 '+q.name+' → '+j.id+' '+j.d+(r.confirmed?' 확정':'')}
@@ -26,6 +34,7 @@ while(Date.now()-t0<(+process.argv[3]||45)*1000){n++;const x=R(),d=pk(use);let r
  else{const dt=day(1+(R()*6|0)),c=(await ev("schCellsOf_('"+d.id+"',['"+dt+"'])"))[dt]||'',v=pk([d.b,'휴무','노쇼',d.b+' (D1)','출근']);r=await ca('adm_schSave',[{row:d.id,date:dt,value:v,old:c}]);m='칸 '+d.name+' '+dt+' '+c+' → '+v+((r.pmLocked||[]).length?' 잠김':'')}
  log.push(m+(r.ok?'':' ✗ '+r.msg));if(!r.ok)sk[String(r.msg).slice(0,60)]=(sk[String(r.msg).slice(0,60)]||0)+1;
  if(MV.length&&n%5===0){const T=await ev("(function(){var h=schHeader_(),L=schSheet_().getDataRange().getValues().slice(1),by={};readAll_(SH.DRIVERS).forEach(function(o){by[o.id]=o});var o=[];L.forEach(function(r){var id=String(r[h.fixed['행ID']]),d=by[id.replace(/^PM/,'')];if(!d)return;Object.keys(h.dates).forEach(function(k){if(k>='"+day(0)+"'&&/\\d{3}[A-Z]/.test(r[h.dates[k]]))o.push([id,d.name,d.schCampId,k,String(r[h.dates[k]])])})});return o})()");for(const [c,num,dt] of MV)for(const t of T)if(t[2]===c&&t[3]>=dt&&!/^PM/.test(t[0])&&new RegExp('(^|[^0-9])'+num+'[A-Z]').test(t[4])&&!/캠프|[가-힣]\d/.test(t[4])){const b='이관 뒤 옛 번호 @'+t[1]+'@ '+num+' '+t[3]+' '+t[4];if(!seen[b]){seen[b]=1;bad++;if(bad<=8)console.log('■',b,'\n   ',log.filter(l=>l.includes(t[1])||l.includes('이관')).slice(-10).join('\n    '))}}}
+ if(S2){if(side)await side;side=null}
  const B=(await ev(CHK.replace('__T',day(1)))).filter(b=>!seen[b]);for(const b of B){seen[b]=1;bad++;if(bad<=8)console.log('■',b,'\n   ',log.filter(l=>l.includes(b.split('@')[1]+' ')||l.includes(b.split('@')[1]+'"')||new RegExp(b.split('@')[1]+'$').test(l)||l.includes('시간')).slice(-12).join('\n    '))}
 }
 console.log('ops',n,'bad',bad,JSON.stringify(sk).slice(0,900));process.exit();
