@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e0c45a7d","vat":1798093390881,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-0620beb3","vat":1798093440662,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -977,7 +977,7 @@
   .m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(25,31,40,.92); color: #fff;
-    padding: 10px 16px; border-radius: 10px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); }
+    padding: 10px 16px; border-radius: 10px; z-index: 10050; /* (S953) 미리보기 · 큰 창(9000대) 뒤에 가려 안 보이던 것 */ opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); }
   .toast.on { opacity: 1; }
   .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--brand-weak); border-top-color: var(--brand); animation: sp .8s linear infinite; margin: 0 auto; }
   @keyframes sp { to { transform: rotate(360deg); } }
@@ -5063,7 +5063,8 @@
       URL.createObjectURL = (b) => { const u = mk(b); if (b instanceof Blob) BL.set(u, b); return u; };
       URL.revokeObjectURL = (u) => { BL.delete(u); rv(u); };
       const save = (blob, name) => {
-        const ty = String(blob.type || '').split(';')[0].toLowerCase(), ext = (/\.([a-z0-9]+)$/i.exec(name) || [])[1], mime = XT[String(ext || '').toLowerCase()] || (Object.values(XT).includes(ty) ? ty : '');
+        const ty = String(blob.type || '').split(';')[0].toLowerCase(), ext = (/\.([a-z0-9]+)$/i.exec(name) || [])[1], mime = Object.values(XT).includes(ty) ? ty : XT[String(ext || '').toLowerCase()] || ''; /* (S953) 실제 형식이 먼저 (이름만 보면 PNG 가 .jpg 로) */
+        if (mime.indexOf('image/') === 0 && XT[String(ext || '').toLowerCase()] !== mime) name = (ext && XT[ext.toLowerCase()] ? name.slice(0, -ext.length - 1) : name) + (mime === 'image/png' ? '.png' : '.jpg');
         if (!mime) return toast('이 파일은 앱에서 받을 수 없습니다. 크롬이나 PC에서 받아 주세요.');
         if (blob.size > 20 * 1024 * 1024) return toast('파일이 너무 큽니다. PC에서 받아 주세요.');
         const fr = new FileReader(), bad = () => toast('파일을 저장하지 못했습니다.');
@@ -10892,6 +10893,7 @@
     const b = e.target.closest('[data-bact]'); if (!b || !bcur) return;
     const act = b.dataset.bact, a = bcur.app;
     if ((act === 'print' || act === 'preview') && Object.keys(bdirty).length) return toast('바뀐 내용을 먼저 저장해 주세요.');
+    if (act === 'print' && AN.nat) return void window.print(); /* (S953) 앱은 인쇄가 안 되는데 상태만 「출력」으로 바뀌던 것 */
     if (act === 'print' || act === 'preview') {
       const pages = {};
       $$('[data-page]', $('#bBody')).forEach((c) => { pages[c.dataset.page] = c.checked; });
@@ -10921,7 +10923,7 @@
       if (confirm(a.name + ' 기사님 최종 서류 3종을 쿠팡에 메일로 보냈나요?\n오늘 날짜로 허가완료 처리합니다.')) bibStatus('sent', '', '허가완료로 바꿨습니다.');
     } else if (act === 'docview' || act === 'docdl') {
       b.disabled = true;
-      bibDocGet(a.id, b.dataset.k).then((f) => { if (!f) return; if (act === 'docdl') bibDocSave(f); else { const u = URL.createObjectURL(f.blob); const w = window.open(u, '_blank'); if (!w) bibDocSave(f); setTimeout(() => URL.revokeObjectURL(u), 60000); } }).finally(() => { b.disabled = false; });
+      bibDocGet(a.id, b.dataset.k).then((f) => { if (!f) return; if (act === 'docdl' || AN.nat) bibDocSave(f); /* (S953) 앱은 새 창이 없음 → 제 이름으로 저장 */ else { const u = URL.createObjectURL(f.blob); const w = window.open(u, '_blank'); if (!w) bibDocSave(f); setTimeout(() => URL.revokeObjectURL(u), 60000); } }).finally(() => { b.disabled = false; });
     } else if (act === 'docall') {
       b.disabled = true;
       BDOC3.reduce((p, x) => p.then(() => bibDocGet(a.id, x[0])).then((f) => { if (f) bibDocSave(f); return new Promise((res) => setTimeout(res, 500)); }), Promise.resolve()).then(() => toast('3종을 내려받았습니다. 메일에 붙여 보내 주세요.')).finally(() => { b.disabled = false; });
@@ -20438,8 +20440,9 @@
     const nf = Object.keys(f).length;
     (nf ? api('adm_updateDriver', d.id, f, null) : Promise.resolve({ ok: true })).then((r) => {
       if (!r.ok) { toast(r.msg); return; }
-      return step1().then((rr) => {
-        if (rr && !rr.ok) { toast((nf ? '캠프·노선 말고는 저장했습니다. ' : '') + rr.msg); return; }
+      Object.keys(f).forEach((k) => { d[{ schCampId: 'campId', schMemo: 'memo', schOrder: 'order' }[k] || k] = f[k]; }); // (S953) 캠프·노선이 막혀 창이 남아도 다음 저장은 방금 저장한 값과 견줌 (예전: 원래 값으로 되돌려 저장하면 「바뀐 것 없음」으로 안 보내짐)
+      return step1().catch((e) => { if (nf) toast('캠프·노선 말고는 저장했습니다. 연결을 확인하고 다시 눌러 주세요.'); throw e; }).then((rr) => {
+        if (rr && !rr.ok) { if (nf) fetchSched(SD.start).then((w) => { if (!w.ok) return; SD.drivers = w.drivers; if (sdEdit === d) sdEdit = w.drivers.find((x) => x.id === d.id) || d; renderSched(); }).catch(() => {}); toast((nf ? '캠프·노선 말고는 저장했습니다. ' : '') + rr.msg); return; }
         return fetchSched(SD.start).then((w) => {
           if (w.ok) { SD.drivers = w.drivers; }
           $('#sdModal').classList.add('hidden'); renderSched();
