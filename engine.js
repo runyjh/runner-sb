@@ -1664,15 +1664,16 @@ function bkClassify_(r, ctx) {
   if (/사회보험|산재|고용보험|근로복지공단|건강보험공단/.test(m0) && !isIn) return out('산재·고용 납부');
   if (/부가세|부가가치세/.test(m0) && !isIn && /고지|납부|신고/.test(m0)) return out('부가세 납부');
   if (/종합소득세|소득세|지방세|국세|세무서/.test(m0) && !isIn && !/세무사|세무회계/.test(m0)) return out('세금 납부');
-  if ((payName || stPay) && /인건비/.test(m0)) return out('직원 급여', '', payName || stPay, '자동'); // (S989-13) 「인건비박매니저」처럼 적고 보낸 월급 (예전: 통장 사이 이체로 봄)
+  if ((payName || stPay) && /인건비/.test(m0) && !/추정치|기사정산금이체|유보금/.test(m0)) return out('직원 급여', '', payName || stPay, '자동'); // (S989-13) 「인건비박매니저」처럼 적고 보낸 월급 (예전: 통장 사이 이체로 봄)
   if (/추정치|^운영비$|^운영비\d*$|기사정산금이체|유보금|인건비/.test(m0)) return out('내부 이체', '', m0, '자동', '올인원 통장 사이 이체');
   // 2) 규칙(사용자가 전에 고른 것)
   /* (S981) 기사에게 보낸 돈을 한 번 「가불 지급」 · 「사업 무관」 등으로 고르면 그 이름의 규칙이 먼저라, 다음 달 정산금까지 그 분류로 들어가 입금확인이 안 되던 것 → 금액이 그 기사의 정산 실입금(1,000원 이내) · 급여 실지급과 같으면 규칙보다 먼저 */
   const far = function (x) { const t = parseYmd_(stlDates_(x.month, ctx.cfg || stlCfg_()).pay), q = parseYmd_(stlYmd_(r.date)); return t && q ? Math.abs(t - q) : 0; }; // (S989-13) 두 달 실입금이 똑같으면 지급일이 가까운 달로 (예전: 늘 앞 달)
   const drvHit = function () {
-    let hit = null;
+    let hit = null, two = false;
     if (!isIn) (ctx.names[bkName_(m0)] || []).forEach(function (id) { (ctx.nets[id] || []).forEach(function (x) { if (x.net > 0 && Math.abs(x.net - amt) <= 1000 && (!hit || Math.abs(x.net - amt) < Math.abs(hit.net - amt) || Math.abs(x.net - amt) === Math.abs(hit.net - amt) && far(x) < far(hit))) hit = x; }); });
-    return hit && out('기사 정산', hit.month + '|' + hit.id, hit.name + ' ' + bkYm_(hit.month) + ' 정산', '자동', hit.net !== amt ? '실입금 ' + won_(hit.net) + '원 (차이 ' + won_(amt - hit.net) + ')' : '');
+    if (hit) (ctx.names[bkName_(m0)] || []).forEach(function (id) { (ctx.nets[id] || []).forEach(function (x) { if (x.id !== hit.id && x.net > 0 && Math.abs(x.net - amt) === Math.abs(hit.net - amt)) two = true; }); }); // (S989-13) 이름이 같은 다른 기사도 같은 금액이면 확인하게
+    return hit && out('기사 정산', hit.month + '|' + hit.id, hit.name + ' ' + bkYm_(hit.month) + ' 정산', two ? '확인' : '자동', two ? '이름이 같은 다른 기사도 실입금이 같음 — 누구 것인지 확인' : hit.net !== amt ? '실입금 ' + won_(hit.net) + '원 (차이 ' + won_(amt - hit.net) + ')' : '');
   };
   if (rule) return ((payName || stPay) && out('직원 급여', '', payName || stPay, '자동')) || drvHit() || out(rule.cat, '', rule.refName, '자동');
   // 3) 직원 급여
@@ -12370,7 +12371,13 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
   // (S989-11) 지난 날짜로 이관을 등록할 때, 그 뒤에 따로 다른 노선으로 옮긴 기사는 그 기록 · 지금 노선을 그대로 두고 그 사이 날짜만 새 번호로 (예전: 12/15 에 303A 로 옮긴 기사가 12/10 자 201→822 이관으로 지금도 822A 가 됨)
   const mvP = parentId && later.length ? rcRows_(true).filter(function (c) { return c.id === parentId; })[0] : null, lz = later[later.length - 1];
   const past = !!mvP && !(lz.toCampId === mvP.fromCampId && rcUnits_(lz.toRoute).units.some(function (x) { return x.num === str_(mvP.fromRoute); }));
-  if (past) later.length = 0;
+  if (past) {
+    later.forEach(function (c) { // (S989-13) 그 사이 옛 번호를 다른 글자로 맡은 기록(12/12 201B)도 새 번호로
+      const u = rcUnits_(c.toRoute); if (u.special || c.toCampId !== mvP.fromCampId || !u.units.some(function (x) { return x.num === str_(mvP.fromRoute); }) || !(mvP.toCampId === mvP.fromCampId || u.units.every(function (x) { return x.num === str_(mvP.fromRoute); }))) return;
+      writeFields_(SH.RCHG, c._row, { toCampId: mvP.toCampId, toCamp: mvP.toCamp, toRoute: normBaseRoute_(str_(c.toRoute).replace(new RegExp('(^|[^0-9])' + mvP.fromRoute + '(?=[A-Za-z])', 'g'), '$1' + mvP.toRoute)) });
+    });
+    later.length = 0;
+  }
   later.forEach(function (c) { writeFields_(SH.RCHG, c._row, { status: RCS.OFF, memo: (c.memo ? c.memo + ' / ' : '') + date + '부터 새 변경으로 지움' }); });
   if (same) {
     if (date < same.date) {
@@ -12633,8 +12640,8 @@ function adm_rcMove(token, f, dry) {
     const olds = m.routes.filter(function (r) { return r.campId === fromCamp.id && r.g1 === fromNum; });
     if (!olds.length) fail_(fromCamp.name + '에 ' + fromNum + ' 노선이 없습니다.');
     // (S989-11) 같은 번호를 더 뒤 날짜에 옮기는 이관이 이미 있으면 먼저 취소하게 (예전: 12/30 201→822 를 넣어 둔 뒤 12/26 201→500 을 넣으면 기사가 12/30 에 822 로 또 바뀜) · 그 사이 다른 이관이 이 번호를 새로 만들면 괜찮음
-    { const R = rcRows_().filter(function (x) { return x.kind === RCK.MOVE && x.status === RCS.WAIT && x.date >= date; });
-      const nx = R.filter(function (x) { return x.fromCampId === fromCamp.id && str_(x.fromRoute) === fromNum && !R.some(function (y) { return y.toCampId === fromCamp.id && str_(y.toRoute) === fromNum && y.date <= x.date; }); })[0];
+    { const R = rcRows_().filter(function (x) { return x.kind === RCK.MOVE && x.date >= date; });
+      const nx = R.filter(function (x) { return x.status === RCS.WAIT && x.fromCampId === fromCamp.id && str_(x.fromRoute) === fromNum && !R.some(function (y) { return y.toCampId === fromCamp.id && str_(y.toRoute) === fromNum && y.date <= x.date; }); })[0];
       if (nx) fail_(nx.date.slice(5).replace('-', '/') + ' 에 ' + nx.fromRoute + ' → ' + (nx.toCampId === nx.fromCampId ? '' : nx.toCamp + ' ') + nx.toRoute + ' 이관이 이미 등록되어 있습니다. 그 예약을 먼저 취소해 주세요.'); }
     const letters = [];
     // (S940) 지금 쓰는 줄의 글자만 옮김 (예전: 정지한 410CD 의 C · D 까지 새 캠프에 「사용」으로 생겨 담당 없음 미입차로 잡힘) · 쓰는 줄이 하나도 없으면 예전처럼 모두
@@ -12654,7 +12661,7 @@ function adm_rcMove(token, f, dry) {
         // 같은 날 앞선 이관으로 이미 새 캠프로 가기로 한 기사(예: 404D,405AB → 404 이관 뒤 '204D,405AB'): 그 예약에 남은 이 번호도 같이 바꾼다 (2026-11-18 S13)
         if (!toCamp || v.campId !== toCamp.id) return;
         const pend = (by[d.id] || []).filter(function (c) { return c.status === RCS.WAIT && c.date === date && c.toCampId === toCamp.id && c.fromCampId === fromCamp.id; }).pop();
-        if (!pend && v.change && v.change.parentId && v.change.fromCampId === fromCamp.id && rcUnits_(v.baseRoute).units.some(function (x) { return x.num === fromNum; })) { drivers.push({ id: d.id, name: d.name, status: d.status, from: v.baseRoute, to: swap(v.baseRoute) }); return; } // (S989-11) 앞 날짜 이관으로 먼저 새 캠프로 간 기사의 남은 번호도
+        if (!pend && v.change && v.change.parentId && v.change.fromCampId === fromCamp.id && rcUnits_(v.change.fromRoute).units.some(function (x) { return x.num === fromNum; }) && rcUnits_(v.baseRoute).units.some(function (x) { return x.num === fromNum; })) { drivers.push({ id: d.id, name: d.name, status: d.status, from: v.baseRoute, to: swap(v.baseRoute) }); return; } // (S989-11) 앞 날짜 이관으로 먼저 새 캠프로 간 기사의 남은 번호도
         if (!pend || !rcUnits_(pend.toRoute).units.some(function (x) { return x.num === fromNum; })) return;
         drivers.push({ id: d.id, name: d.name, status: d.status, from: pend.toRoute, to: swap(pend.toRoute), upd: pend.id });
         return;
@@ -13103,7 +13110,7 @@ function rcKids_(a, driverId) {
     let camp = str_(v.campId), rt = str_(v.baseRoute), own = null, last = null, dim = false;
     M.forEach(function (mv) {
       const num = str_(mv.fromRoute), u = rcUnits_(rt); if (u.special || !u.units.some(function (x) { return x.num === num; })) return;
-      const at = camp === mv.fromCampId; if (!at && !(last && camp === mv.toCampId && str_(v.campId) === mv.fromCampId) && !(!last && camp === mv.toCampId && v.change && v.change.parentId && v.change.fromCampId === mv.fromCampId)) return; // 같은 날 앞선 이관으로 새 캠프로 간 기사의 남은 번호도
+      const at = camp === mv.fromCampId; if (!at && !(last && camp === mv.toCampId && str_(v.campId) === mv.fromCampId) && !(!last && camp === mv.toCampId && v.change && v.change.parentId && v.change.fromCampId === mv.fromCampId && rcUnits_(v.change.fromRoute).units.some(function (x) { return x.num === num; }))) return; // 같은 날 앞선 이관으로 새 캠프로 간 기사의 남은 번호도
       if (mvAll.some(function (x) { return x !== mv && x.toCampId === mv.fromCampId && str_(x.toRoute) === num && x.date < mv.date && x._row > mv._row; })) { dim = true; return; } // 그 사이 다른 이관(이미 적용한 것도 · S989-9)이 이 번호를 새로 만듦 → 어느 노선인지 알 수 없음
       rt = norm(rt.replace(new RegExp('(^|[^0-9])' + num + '(?=[A-Za-z])', 'g'), '$1' + mv.toRoute)); camp = mv.toCampId; last = mv; if (at || !own) own = mv;
     });
@@ -13152,7 +13159,8 @@ function rcPriceUndo_(log) {
   const E = log.filter(function (x) { return x.p; }); if (!E.length) return;
   const ids = {}; E.forEach(function (x) { x.p.forEach(function (id) { ids[id] = 1; }); });
   const L = readAll_(SH.PRICES).filter(function (p) { return ids[p.id] && str_(p.createdAt) === str_(p.updatedAt); }); if (!L.length) return;
-  const nx = rcRows_(true).filter(function (c) { return c.kind === RCK.MOVE && c.status === RCS.WAIT && c.toCampId === L[0].campId && str_(c.toRoute) === normCode_(L[0].num); })[0];
+  const M = rcRows_(true).filter(function (c) { return c.kind === RCK.MOVE && c.toCampId === L[0].campId && str_(c.toRoute) === normCode_(L[0].num); }); if (M.some(function (c) { return c.status === RCS.DONE; })) return; // (S989-13) 이미 적용된 이관이 쓰는 단가는 그대로
+  const nx = M[0];
   if (nx) { rcUndoSave_(nx.id, rcLog_(nx.id).concat(E)); return; }
   L.sort(function (p, q) { return q._row - p._row; }).forEach(function (p) { sheet_(SH.PRICES).deleteRow(p._row); });
   bumpMaster_();
@@ -21001,7 +21009,7 @@ function api_pmSave(token, job) {
     f.route = normCode_(t(job.route, 20, '노선'));
     if (!f.route) fail_('노선을 골라 주세요. (러너 정산서로 정산할 때 노선으로 물량을 찾습니다)'); // (S139) 예전: 라우트 없이 올라가 확정돼도 정산에서 말없이 빠짐
     { const om = job.id ? '' : rcOldNumMsg_(f.campId, f.route, f.date); if (om) fail_(om); } // (S975)
-    if (!job.id && !ext && f.date) { const rv = pmRecvUnits_(u.id, f.date, pmData_().jobs, f.campId); const hit = pmUnits_(f.route).filter(function (x) { return rv[x]; }); if (hit.length) fail_(josa_(hit.join(','), '은', '는') + ' 그날 품앗이로 받은 코드라 다시 맡길 수 없습니다. 못 하게 되면 그 품앗이의 [확정 취소]를 눌러 주세요.'); } // (S171)
+    if (!job.id && !ext && f.date) { const wq = pmWorkDays_(driverById_(u.id) || {})[f.date], rv = pmRecvUnits_(u.id, f.date, pmData_().jobs, wq && wq.campId === f.campId ? f.campId : ''); const hit = pmUnits_(f.route).filter(function (x) { return rv[x]; }); if (hit.length) fail_(josa_(hit.join(','), '은', '는') + ' 그날 품앗이로 받은 코드라 다시 맡길 수 없습니다. 못 하게 되면 그 품앗이의 [확정 취소]를 눌러 주세요.'); } // (S171)
     if (!job.id && !ext && f.date) { // (S207) 예전 '일감 올리기' 화면으로도 코드 일부만 맡기기 막기 — 그날 내 스케줄 노선 통째로만 (S205 와 같은 기준)
       const me = driverById_(u.id) || {}, w0 = pmWorkDays_(me)[f.date], d0 = pmData_().jobs, rv0 = pmRecvUnits_(u.id, f.date, d0, f.campId);
       if (w0 && w0.cell && w0.campId === f.campId) {
@@ -21053,7 +21061,7 @@ function api_pmSave(token, job) {
         const o = readObj_(SH.PJOB, row);
         if (o.posterId !== u.id) fail_('내가 올린 일감만 고칠 수 있습니다.');
         if (o.status !== PST.OPEN && o.status !== PST.TALK) fail_('배차가 확정되었거나 마감된 일감은 고칠 수 없습니다. 확정을 풀거나 다시 열어 주세요.');
-        if (!ext && f.route.indexOf('(') >= 0 && str_(o.route).indexOf('(') < 0) fail_('품앗이는 그날 노선 통째로만 맡길 수 있습니다. 일부 회전만 맡겨야 하면 사무실에 문의해 주세요.'); // (S989-14) 고칠 때도
+        if (!ext && f.route.indexOf('(') >= 0 && str_(o.route).indexOf('(') < 0 && f.route !== (pmWorkDays_(driverById_(u.id) || {})[f.date] || {}).rot) fail_('품앗이는 그날 노선 통째로만 맡길 수 있습니다. 일부 회전만 맡겨야 하면 사무실에 문의해 주세요.'); // (S989-14) 고칠 때도
         pmPriceUpBlock_(f.price, o.price); // (S792) 나중에 단가 올리기 막음 (설정)
         if (ext) pmPayOk_(f.pay, str_(o.pay)); else { f.pay = str_(o.pay) || PM_PAY_DEF; f.useId = str_(o.useId) || f.useId; f.top = str_(o.top); } // (S163) 내부용으로 고칠 때 예전 일감의 지급 · 배송 아이디 · 탑은 그대로 (정산이 바뀌지 않게)
         // (S137) 고칠 때도 지난 날짜(야간은 그날 7시 뒤 오늘)로는 바꿀 수 없다 (예전: 지난 날짜로 고쳐져 아무도 못 지원하는 일감이 됨)
@@ -31118,10 +31126,10 @@ function stlFund_(month) {
   const advBy = {}; stlRead_('stl_advance').forEach(function (a) { advBy[a._row] = a; });
   const advAmt = {};
   advGot.forEach(function (x) { const a = advBy[x.row]; const b = a ? str_(a.bank) : ''; advAmt[b] = (advAmt[b] || 0) + (x.amt || 0); });
-  if (!advRaw.length) { // 가불금 표에 없는 상환 (기존 정산서 이식 달 · 수기 공제): 정산서 명세의 '가불' 공제 줄에서
-    let m = 0;
-    Object.keys(res.slips || {}).forEach(function (k) { ((res.slips[k] || {}).lines || []).forEach(function (l) { if (l.side === '차감' && /가불/.test(str_(l.name))) m += stlNum_(l.amt); }); });
-    if (m) advAmt[''] = m;
+  { // 가불금 표에 없는 상환 (기존 정산서 이식 달 · 수기 공제): 정산서 명세의 '가불' 공제 줄에서 · (S989-13) 표에 이어진 것이 있는 달도 기사마다 남는 만큼 (예전: 한 명이라도 표에 이어지면 나머지 기사의 수기 상환이 빠짐)
+    let m = 0; const inT = {}; advRaw.forEach(function (x) { inT[x.id] = (inT[x.id] || 0) + (x.amt || 0); });
+    Object.keys(res.slips || {}).forEach(function (k) { let q = 0; ((res.slips[k] || {}).lines || []).forEach(function (l) { if (l.side === '차감' && /가불/.test(str_(l.name))) q += stlNum_(l.amt); }); m += Math.max(0, q - (inT[k] || 0)); });
+    if (m) advAmt[''] = (advAmt[''] || 0) + m;
   }
   const advDefault = (alloc['가불금 상환'] || {}).bank || '';
   Object.keys(advAmt).sort().forEach(function (b0) {
