@@ -52,7 +52,7 @@ const W=[
 // WO · RO = 저장 · 읽기 이름 고르기 (정규식)
 if(process.env.WO)W.splice(0,W.length,...W.filter(x=>new RegExp(process.env.WO).test(x[0])));if(process.env.RO)RD.splice(0,RD.length,...RD.filter(x=>new RegExp(process.env.RO).test(x[0])));
 const G=new Function('return this')();
-const VOL=/^(at|now|ms|_ms|time|t|ver|v|sig|hash|stamp|eng|srv|serverAt|updated|gen|genAt|took|cached|fresh|ts|asOf|seen|rev|lease|token|exp|key|online|act|dirtyAt|computedAt|dataAt|moved)$/i;
+const VOL=/^(_st|at|now|ms|_ms|time|t|ver|v|sig|hash|stamp|eng|srv|serverAt|updated|gen|genAt|took|cached|fresh|ts|asOf|seen|rev|lease|token|exp|key|online|act|dirtyAt|computedAt|dataAt|moved)$/i;
 const norm=o=>JSON.parse(JSON.stringify(o,(k,v)=>VOL.test(k)?undefined:v));
 const df=(a,b,p,o)=>{if(o.length>4)return o;if(!a||!b||typeof a!=='object'||typeof b!=='object'){if(a!==b)o.push(p+': '+String(JSON.stringify(a)).slice(0,90)+' ≠ '+String(JSON.stringify(b)).slice(0,90));return o}for(const k of new Set([...Object.keys(a),...Object.keys(b)]))df(a[k],b[k],p+'.'+k,o);return o};
 // TWO=1: 저장은 이 서버, 읽기는 다른 서버에서
