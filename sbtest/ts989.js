@@ -69,5 +69,14 @@ if (!process.env.ENG) process.env.ENG = require('path').join(__dirname, '..');
   await undoAll(); await mv(nm[2], '899', '2027-01-08'); await mv(nm[3], nm[2], '2027-01-08'); const sy = await sv(Y, '2027-01-02', nm[2] + 'E');
   ok('15 같은 날 번호를 차례로 밀어도 넘겨받은 노선은 옛 번호의 새 번호로', await at(Y, '2027-01-09') === '899E' && !sy.warnings.some((w) => /부터 .*바뀝니다\. 새 번호로/.test(w)), { r: await at(Y, '2027-01-09'), w: sy.warnings });
   await undoAll();
+  // 16 번호가 오늘 다시 쓰이기 시작했으면(이미 적용된 이관) 그 번호를 새로 맡은 기사는 옛 이관을 안 따라감 (S989-9)
+  const today = await ev('todayText_()'), Q = CL.filter((x) => ![0, 1].some((i) => x.b.slice(0, 3) === nm[i]))[0];
+  await mv(nm[0], '861', '2027-01-08'); await mv(nm[1], nm[0], today); await sv(Q, '2027-01-02', nm[0] + 'AB'); const a16 = await at(Q, '2027-01-09');
+  ok('16 이미 적용된 이관으로 다시 쓰는 번호', a16 === nm[0] + 'AB', a16);
+  await undoAll();
+  // 17 이관이 갈음한 직접 예약을 취소한 뒤 다시 노선을 바꿔도 이관을 따라감 (S989-9)
+  const Z = CL.filter((x) => x !== Q && ![2, 3].some((i) => x.b.slice(0, 3) === nm[i]))[0]; await sv(Z, '2027-01-08', nm[2] + 'A'); await mv(nm[2], '871', '2027-01-08'); await mv(nm[3], '872', '2027-01-08');
+  for (const id of await ev("rcRows_().filter(function(c){return c.driverId==='" + Z.id + "'&&c.status===RCS.WAIT}).map(function(c){return c.id})")) await ca('adm_rcCancel', id);
+  await sv(Z, '2027-01-02', nm[3] + 'B'); const a17 = await at(Z, '2027-01-09'); ok('17 취소한 뒤 바꾼 노선도 이관을 따라감', a17 === '872B', a17);
   console.log(bad ? 'FAIL ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
 })();
