@@ -1,0 +1,18 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index b91628b..18573e9 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11641,11 +11641,12 @@
+   function ngSave() {
+     const t = ngTarget(), rows = ngRows();
+     if (rows.some((r) => r.fee !== '' && !/^\d{1,2}(\.\d)?$/.test(r.fee))) return Promise.resolve(toast('수수료는 0~99.9 사이 숫자로 입력해 주세요.'));
++    const sent = {}; Object.keys(NG.ed).forEach((k) => { sent[k] = JSON.stringify(NG.ed[k]); }); /* (S995) 보낸 그때의 고친 값 — 답을 기다리는 사이 고친 줄은 남김 (전체 단가표 S525 와 같게) */
+     NG.busy = true; feKpi(feList(), NG.bd[NG.base]);
+     return api('adm_negoSave', t, rows, { start: NG.meta.start || '', auto: !!NG.meta.auto }).then((r) => {
+       if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return false; }
+       /* (S390) 저장은 됐는데 다시 받기가 끊기면 「저장 안 함 N줄」이 남고 안내도 없던 것 → 고친 표시를 지우고 알림 · 못 받은 협상안은 예전 것을 보여 주지 않고 잠금(↻ 새로고침으로 다시 받음) */
+-      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } NG.ed = {}; NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
++      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } Object.keys(sent).forEach((k) => { if (JSON.stringify(NG.ed[k]) === sent[k]) delete NG.ed[k]; }); NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
+     }).catch(() => false).finally(() => { NG.busy = false; if (RTV.tab === 'fee') feRender(); });
+   }
+   $('#rtvFee').addEventListener('click', (e) => {

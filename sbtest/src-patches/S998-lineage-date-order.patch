@@ -1,0 +1,90 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4265855..36bf4c4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -11890,7 +11890,9 @@
+     LN.edges.forEach((e) => { if (e.kind === '종료' || !e.toCode) { LN.ended.set(rpKey(e.fromCamp, e.fromCode), e.date || ''); return; } const f = rpKey(e.fromCamp, e.fromCode), t = rpKey(e.toCamp, e.toCode); if (f === t) return; (out.get(f) || out.set(f, []).get(f)).push(e); (inn.get(t) || inn.set(t, []).get(t)).push(e); });
+     const one = (e) => (out.get(rpKey(e.fromCamp, e.fromCode)) || []).length === 1 && (inn.get(rpKey(e.toCamp, e.toCode)) || []).length === 1;
+     LN.head = new Map(); LN.prev = new Map(); LN.other = new Map();
+-    const headOf = (k) => { let cur = k, g = 0; while (g++ < 20) { const es = out.get(cur); if (!es || es.length !== 1 || !one(es[0])) break; const t = rpKey(es[0].toCamp, es[0].toCode); if (t === k) break; cur = t; } return cur; };
++    /* (S998) 서버 rlnStep_ 과 같게: 앞 날짜의 변경 · 같은 날 함께 적용된 이관은 한 칸 더 잇지 않음 (차례로 미는 이관 562→563 · 561→562 에서 561 이 563 까지 따라가던 것) */
++    const step = (a, b) => { if (!a || !b || !a.date || !b.date || b.date > a.date) return true; if (b.date < a.date) return false; if (a.src !== 'move' || b.src !== 'move') return true; return String(b.at || '') > String(a.at || ''); };
++    const headOf = (k) => { let cur = k, g = 0, last = null; while (g++ < 20) { const es = out.get(cur); if (!es || es.length !== 1 || !one(es[0])) break; const t = rpKey(es[0].toCamp, es[0].toCode); if (t === k || !step(last, es[0])) break; last = es[0]; cur = t; } return cur; };
+     const keys = new Set(); LN.edges.forEach((e) => { keys.add(rpKey(e.fromCamp, e.fromCode)); keys.add(rpKey(e.toCamp, e.toCode)); });
+     keys.forEach((k) => { const h = headOf(k); LN.head.set(k, h); if (h !== k) { const p = LN.prev.get(h) || []; p.push(k); LN.prev.set(h, p); } });
+     LN.edges.forEach((e) => { if (e.kind === '종료' || !e.toCode || one(e)) return; const f = rpKey(e.fromCamp, e.fromCode), t = rpKey(e.toCamp, e.toCode); (LN.other.get(f) || LN.other.set(f, []).get(f)).push(e); (LN.other.get(t) || LN.other.set(t, []).get(t)).push(e); });
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index f861873..8fd52e1 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -686,7 +686,7 @@ function rlnFromMoves_(soon) {
+       let a = expand(fc, rpfBaseCodes_(v.fromRoute)), b = rpfBaseCodes_(v.toRoute);
+       if (b.length === 1 && !/[A-Z]$/.test(b[0]) && a.length) b = a.map(function (x) { return b[0] + (x.match(/[A-Z]$/) || [''])[0]; }); // 212 → 212A·212B (이전 글자 따라)
+       if (!a.length || !b.length) return;
+-      if (a.length === b.length) a.forEach(function (x, i) { out.push({ id: 'MV-' + c.id + '-' + i, date: v.date, kind: RLK.MOVE, fromCamp: fc, fromCode: x, toCamp: tc, toCode: b[i], memo: '노선 이관' + (c.status === RCS.WAIT ? ' (예약)' : ''), src: 'move', soon: pend }); });
++      if (a.length === b.length) a.forEach(function (x, i) { out.push({ id: 'MV-' + c.id + '-' + i, date: v.date, kind: RLK.MOVE, fromCamp: fc, fromCode: x, toCamp: tc, toCode: b[i], memo: '노선 이관' + (c.status === RCS.WAIT ? ' (예약)' : ''), src: 'move', soon: pend, at: str_(c.appliedAt) || undefined }); });
+       else a.forEach(function (x) { b.forEach(function (y) { out.push({ id: 'MV-' + c.id + '-' + x + y, date: v.date, kind: a.length > b.length ? RLK.MERGE : RLK.SPLIT, fromCamp: fc, fromCode: x, toCamp: tc, toCode: y, memo: '노선 이관', src: 'move', soon: pend }); }); });
+     });
+   } catch (e) { /* 없음 */ }
+@@ -706,6 +706,17 @@ function rlnEdges_(soon) {
+   const has = {}; saved.forEach(function (e) { has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode] = 1; });
+   return saved.concat(rlnFromMoves_(soon).filter(function (e) { return !has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode]; }));
+ }
++/** (S998) 계보를 한 칸 더 이어도 되는지 — a = 먼저 일어난 변경 · b = 그 뒤에 이어질 변경 (날짜를 모르면 예전대로 이음)
++ *  b 가 a 보다 앞 날짜면 잇지 않음 (그 번호가 옮겨 간 「뒤에」 다른 노선이 그 번호를 받은 것 — 번호 다시 쓰기)
++ *  같은 날의 이관끼리는 적용된 시각이 뒤일 때만 — 함께 적용된 「차례로 미는 이관」(562→563 · 561→562 — S973)은 한 칸씩만 (예전: 561 이 563 까지 두 칸 따라감) */
++function rlnStep_(a, b) {
++  if (!a || !b) return true;
++  const da = str_(a.date), db = str_(b.date);
++  if (!da || !db || db > da) return true;
++  if (db < da) return false;
++  if (a.src !== 'move' || b.src !== 'move') return true;
++  return str_(b.at) > str_(a.at);
++}
+ /**
+  * (S68) (캠프|코드) 의 지금 코드 — 1:1 개명 · 이관을 앞으로 따라감 (안양1 110A → 군포1 212A) · 분할 · 병합 · 종료에 닿으면 멈춤
+  *  → { camp, code } (바뀐 게 없으면 그대로)
+@@ -713,11 +724,13 @@ function rlnEdges_(soon) {
+ function rlnHead_(edges, camp, code) {
+   const key = function (c, x) { return c + '|' + x; };
+   const inTo = {}, outFrom = {};
+-  (edges || []).forEach(function (e) { if (e.kind === RLK.END || !e.toCode) return; const f = key(e.fromCamp, e.fromCode), t = key(e.toCamp, e.toCode); (inTo[t] = inTo[t] || []).push(f); (outFrom[f] = outFrom[f] || []).push(t); });
++  const eOf = {}; let last = null; /* (S998) */
++  (edges || []).forEach(function (e) { if (e.kind === RLK.END || !e.toCode) return; const f = key(e.fromCamp, e.fromCode), t = key(e.toCamp, e.toCode); (inTo[t] = inTo[t] || []).push(f); (outFrom[f] = outFrom[f] || []).push(t); if (!eOf[f + '>' + t]) eOf[f + '>' + t] = e; });
+   let cur = key(camp, code); const seen = [cur];
+   for (let g = 0; g < 20; g++) {
+     const nx = outFrom[cur]; if (!nx || nx.length !== 1) break;
+     const n = nx[0]; if ((inTo[n] || []).length !== 1 || seen.indexOf(n) >= 0) break;
++    const ed = eOf[cur + '>' + n]; if (!rlnStep_(last, ed)) break; last = ed; /* (S998) */
+     seen.push(n); cur = n;
+   }
+   const i = cur.indexOf('|');
+@@ -727,11 +740,13 @@ function rlnHead_(edges, camp, code) {
+ function rlnChain_(edges, camp, code) {
+   const key = function (c, x) { return c + '|' + x; };
+   const inTo = {}, outFrom = {};
+-  edges.forEach(function (e) { if (e.kind === RLK.END || !e.toCode) return; const f = key(e.fromCamp, e.fromCode), t = key(e.toCamp, e.toCode); (inTo[t] = inTo[t] || []).push(f); (outFrom[f] = outFrom[f] || []).push(t); });
++  const eOf = {}; let last = null; /* (S998) */
++  edges.forEach(function (e) { if (e.kind === RLK.END || !e.toCode) return; const f = key(e.fromCamp, e.fromCode), t = key(e.toCamp, e.toCode); (inTo[t] = inTo[t] || []).push(f); (outFrom[f] = outFrom[f] || []).push(t); if (!eOf[f + '>' + t]) eOf[f + '>' + t] = e; });
+   const out = []; let cur = key(camp, code), guard = 0;
+   while (guard++ < 20) {
+     const prev = inTo[cur]; if (!prev || prev.length !== 1) break;
+     const p = prev[0]; if ((outFrom[p] || []).length !== 1 || out.indexOf(p) >= 0 || p === key(camp, code)) break;
++    const ed = eOf[p + '>' + cur]; if (!rlnStep_(ed, last)) break; last = ed; /* (S998) 더 앞의 변경이 방금 지난 변경보다 먼저여야 이음 */
+     out.push(p); cur = p;
+   }
+   return out.map(function (k) { const i = k.indexOf('|'); return { camp: k.slice(0, i), code: k.slice(i + 1) }; });
+@@ -1105,10 +1120,12 @@ function pkPeriods_(all) {
+ function pkAliases_(edges, camp, code) {
+   const out = rlnChain_(edges, camp, code).map(function (x) { return x.camp + '|' + x.code; });
+   const inTo = {}, outFrom = {};
+-  edges.forEach(function (e) { if (e.kind === RLK.END || !e.toCode) return; const f = e.fromCamp + '|' + e.fromCode, t = e.toCamp + '|' + e.toCode; (inTo[t] = inTo[t] || []).push(f); (outFrom[f] = outFrom[f] || []).push(t); });
++  const eOf = {}; let last = null; /* (S998) */
++  edges.forEach(function (e) { if (e.kind === RLK.END || !e.toCode) return; const f = e.fromCamp + '|' + e.fromCode, t = e.toCamp + '|' + e.toCode; (inTo[t] = inTo[t] || []).push(f); (outFrom[f] = outFrom[f] || []).push(t); if (!eOf[f + '>' + t]) eOf[f + '>' + t] = e; });
+   let cur = camp + '|' + code, guard = 0;
+   while (guard++ < 20) {
+     const nx = outFrom[cur]; if (!nx || nx.length !== 1 || (inTo[nx[0]] || []).length !== 1 || out.indexOf(nx[0]) >= 0 || nx[0] === camp + '|' + code) break;
++    const ed = eOf[cur + '>' + nx[0]]; if (!rlnStep_(last, ed)) break; last = ed; /* (S998) */
+     out.push(nx[0]); cur = nx[0];
+   }
+   return out;

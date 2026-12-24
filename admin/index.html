@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-af49a14e","vat":1798120590167,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-50ada761","vat":1798136180170,"upd":"S998 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -11078,7 +11078,7 @@
       keepP.set('route', '', r);
       RT.camps = r.camps; RT.routes = r.routes; RT.images = r.images; RT.addresses = r.addresses || []; RT.prices = r.prices || [];
       if (currentView === 'route') { if (!RVOL) loadVolumes(); if (!RP.loaded) loadPerf(); // 노선 줄의 SLA · 프백 · 담당 칸
-        const again = () => { if ($('#rRows') && currentView === 'route') renderRoutes(); };
+        const again = () => { if ($('#rRows') && currentView === 'route') { renderRoutes(); if (RTD.id) rtDetOpen(RTD.id); /* (S996) 열어 둔 노선 한 창도 다시 그림 (예전: 늦게 온 물량 · 수행률 · SLA · 프레시백이 표에만 채워지고 창은 「-」 그대로) */ } };
         // 한꺼번에 부르면 서로 느려지므로(구글이 호출을 줄 세움) 하나씩 차례로: 담당 → SLA → 프레시백 (노선 표는 먼저 뜨고 칸이 차례로 채워짐)
         const step = (need, load) => () => (need() ? Promise.resolve(load()).catch(() => {}).then(again) : Promise.resolve());
         Promise.resolve(RP.loading).catch(() => {})
@@ -11653,11 +11653,12 @@
   function ngSave() {
     const t = ngTarget(), rows = ngRows();
     if (rows.some((r) => r.fee !== '' && !/^\d{1,2}(\.\d)?$/.test(r.fee))) return Promise.resolve(toast('수수료는 0~99.9 사이 숫자로 입력해 주세요.'));
+    const sent = {}; Object.keys(NG.ed).forEach((k) => { sent[k] = JSON.stringify(NG.ed[k]); }); /* (S995) 보낸 그때의 고친 값 — 답을 기다리는 사이 고친 줄은 남김 (전체 단가표 S525 와 같게) */
     NG.busy = true; feKpi(feList(), NG.bd[NG.base]);
     return api('adm_negoSave', t, rows, { start: NG.meta.start || '', auto: !!NG.meta.auto }).then((r) => {
       if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return false; }
       /* (S390) 저장은 됐는데 다시 받기가 끊기면 「저장 안 함 N줄」이 남고 안내도 없던 것 → 고친 표시를 지우고 알림 · 못 받은 협상안은 예전 것을 보여 주지 않고 잠금(↻ 새로고침으로 다시 받음) */
-      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } NG.ed = {}; NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
+      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } Object.keys(sent).forEach((k) => { if (JSON.stringify(NG.ed[k]) === sent[k]) delete NG.ed[k]; }); NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
     }).catch(() => false).finally(() => { NG.busy = false; if (RTV.tab === 'fee') feRender(); });
   }
   $('#rtvFee').addEventListener('click', (e) => {
@@ -11901,7 +11902,9 @@
     LN.edges.forEach((e) => { if (e.kind === '종료' || !e.toCode) { LN.ended.set(rpKey(e.fromCamp, e.fromCode), e.date || ''); return; } const f = rpKey(e.fromCamp, e.fromCode), t = rpKey(e.toCamp, e.toCode); if (f === t) return; (out.get(f) || out.set(f, []).get(f)).push(e); (inn.get(t) || inn.set(t, []).get(t)).push(e); });
     const one = (e) => (out.get(rpKey(e.fromCamp, e.fromCode)) || []).length === 1 && (inn.get(rpKey(e.toCamp, e.toCode)) || []).length === 1;
     LN.head = new Map(); LN.prev = new Map(); LN.other = new Map();
-    const headOf = (k) => { let cur = k, g = 0; while (g++ < 20) { const es = out.get(cur); if (!es || es.length !== 1 || !one(es[0])) break; const t = rpKey(es[0].toCamp, es[0].toCode); if (t === k) break; cur = t; } return cur; };
+    /* (S998) 서버 rlnStep_ 과 같게: 앞 날짜의 변경 · 같은 날 함께 적용된 이관은 한 칸 더 잇지 않음 (차례로 미는 이관 562→563 · 561→562 에서 561 이 563 까지 따라가던 것) */
+    const step = (a, b) => { if (!a || !b || !a.date || !b.date || b.date > a.date) return true; if (b.date < a.date) return false; if (a.src !== 'move' || b.src !== 'move') return true; return String(b.at || '') > String(a.at || ''); };
+    const headOf = (k) => { let cur = k, g = 0, last = null; while (g++ < 20) { const es = out.get(cur); if (!es || es.length !== 1 || !one(es[0])) break; const t = rpKey(es[0].toCamp, es[0].toCode); if (t === k || !step(last, es[0])) break; last = es[0]; cur = t; } return cur; };
     const keys = new Set(); LN.edges.forEach((e) => { keys.add(rpKey(e.fromCamp, e.fromCode)); keys.add(rpKey(e.toCamp, e.toCode)); });
     keys.forEach((k) => { const h = headOf(k); LN.head.set(k, h); if (h !== k) { const p = LN.prev.get(h) || []; p.push(k); LN.prev.set(h, p); } });
     LN.edges.forEach((e) => { if (e.kind === '종료' || !e.toCode || one(e)) return; const f = rpKey(e.fromCamp, e.fromCode), t = rpKey(e.toCamp, e.toCode); (LN.other.get(f) || LN.other.set(f, []).get(f)).push(e); (LN.other.get(t) || LN.other.set(t, []).get(t)).push(e); });
@@ -20560,7 +20563,7 @@
     if (cb) {
       if (!confirm('이 노선 변경 예약을 취소할까요?')) return;
       cb.disabled = true;
-      return api('adm_rcCancel', cb.dataset.rccancel).then((r) => { if (!r.ok) { cb.disabled = false; return toast(r.msg); } toast('예약을 취소했습니다.' + (r.cancelled > 1 ? ' (기사 ' + (r.cancelled - 1) + '명 예약 같이 취소)' : '') + (r.stopped ? ' · 이관으로 만든 노선 ' + r.stopped + '개 정지' : '')); if ((r.jobLeft || []).length) alert('새 번호로 올라온 품앗이가 남아 있습니다. 기사관리 › 품앗이에서 취소하고 다시 올려 주세요.\n\n' + r.jobLeft.join('\n')); rcAfter(); }).catch(() => { cb.disabled = false; });
+      return api('adm_rcCancel', cb.dataset.rccancel).then((r) => { if (!r.ok) { cb.disabled = false; return toast(r.msg); } toast('예약을 취소했습니다.' + (r.cancelled > 1 ? ' (기사 ' + (r.cancelled - 1) + '명 예약 같이 취소)' : '') + (r.stopped ? ' · 이관으로 만든 노선 ' + r.stopped + '개 정지' : '')); if ((r.jobLeft || []).length) alert('새 번호로 올라온 품앗이가 남아 있습니다. 기사관리 › 품앗이에서 취소하고 다시 올려 주세요.\n\n' + r.jobLeft.join('\n')); rcAfter(true); /* (S994) 이관 취소는 새 노선 정지 · 복사한 단가 삭제가 따르므로 노선 목록도 다시 받음 (예약 때와 같게) */ }).catch(() => { cb.disabled = false; });
     }
     if (e.target.id === 'rcPreview') {
       const f = rcReadForm(), b = e.target, key = rcFormKey(f); b.disabled = true;
