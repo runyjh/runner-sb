@@ -18,8 +18,8 @@ mk('U', '561A'); { const id = post('U', d4); mv(C1, '561', '561', d2, C2); rep(/
 // 4 옮긴 뒤 그 번호를 새로 만든 노선: 새로 올린 일감은 그대로
 mk('G', '571A'); { mv(C1, '571', '671', d2); mk('H', '571A'); clock('2026-11-20T10:10:00'); const id = post('H', d4); take('Z', id); rep(cell(D.H, d4) === '휴무', '4a 확정되면 휴무', cell(D.H, d4)); call('adm_rcMoveFix', [tok, false]); rep(/^571A/.test(jb(id)), '4b 다시 맞추기를 눌러도 새 571A 는 그대로', jb(id)); }
 // 5 이관 예약을 취소하면 일감 · 받은 기사 줄 · 예약 뒤 새로 올린 일감도 옛 번호로
-mk('V', '581AB'); { const a = post('V', d5), b = post('V', d6); take('Z', a); const r = mv(C1, '581', '681', d2); clock('2026-11-20T10:20:00'); const c = post('V', d3); const m = [jb(a), pmc('Z', d5), jb(b), jb(c)].join(' · '); cancelMv(r); const z = [jb(a), pmc('Z', d5), jb(b), jb(c)];
-  rep(/681AB.*681AB.*681AB.*681AB/.test(m) && z.every((x) => /581AB/.test(x)), '5a 취소하면 모두 옛 번호', m + ' → ' + z.join(' · ')); pact(a, 'cancel'); rep(cell(D.V, d5) === '출근' && pmc('Z', d5) === '', '5b 그 뒤 확정 취소도 깨끗이', cell(D.V, d5) + ' / ' + pmc('Z', d5)); }
+mk('V', '581AB'); { const a = post('V', d5), b = post('V', d6); take('Z', a); const r = mv(C1, '581', '681', d2); clock('2026-11-20T10:20:00'); const c = post('V', d3); const m = [jb(a), pmc('Z', d5), jb(b), jb(c)].join(' · '); const q = cancelMv(r), z = [jb(a), pmc('Z', d5), jb(b)];
+  rep(/681AB.*681AB.*681AB.*681AB/.test(m) && z.every((x) => /581AB/.test(x)) && (q.jobLeft || []).length === 1 && /681AB/.test(q.jobLeft[0]), '5a 취소하면 옛 번호 · 예약 뒤 새 번호로 올린 일감은 알려 줌', m + ' → ' + z.join(' · ')); pact(a, 'cancel'); rep(cell(D.V, d5) === '출근' && pmc('Z', d5) === '', '5b 그 뒤 확정 취소도 깨끗이', cell(D.V, d5) + ' / ' + pmc('Z', d5)); }
 // 6 번호 둘 중 하나만 다른 캠프로: 못 바꾸는 일감은 안내
 mk('I', '591D,592C'); { const id = post('I', d4), p = call('adm_rcMove', [tok, { fromCampId: C1, fromNum: '591', toNum: '691', date: d2, toCampId: C2 }, true]); rep(p.ok && p.jobFix.length === 0 && p.warnings.some((x) => /591D,592C.*못 바꿉니다/.test(x)), '6 안내', JSON.stringify(p.warnings)); pact(id, 'cancel'); }
 // 7 회전만 맡긴 날: 남은 회전 칸은 업로드에 남고, 같은 회전만 있으면 빠짐
@@ -34,7 +34,7 @@ mk('I', '591D,592C'); { const id = post('I', d4), p = call('adm_rcMove', [tok, {
   mv(C1, '527', '727', d2); const x = J("schIssues_().filter(function (x) { return x.pm && x.pm.j === 'JT2'; }).map(function (x) { return [x.pm.r, x.cut, x.pm.t]; })[0]");
   rep(/^727AB/.test(jb('JT1')) && /^727AB\|727A,727B\(D1,D2\)/.test(jb('JT2')) && JSON.stringify(x) === '["727A,727B(D1,D2)","727B(D1)","군포1 727A,727B(D1,D2)"]' && ev("stlRead_('stl_pmsplit').map(function (r) { return r.route; }).join()") === '727B', '9 나눈 조각 · 이슈도 새 번호', [jb('JT1'), jb('JT2'), JSON.stringify(x)].join(' ')); }
 { const sv = (o) => call('api_pmSave', [T.P, Object.assign({ kind: '야간', date: d3, time: '20:00', area: '군포1캠프', campId: C1, price: 1100, pay: '러너 정산서', okLow: true }, o)]);
-  setc('P', d3, '휴무'); const a = sv({ route: '530C(D1)' }), b = sv({ route: '530C(D2)' }), c = sv({ id: a.id, route: '530C(D1,D2)' }), e = sv({ id: a.id, route: '530C(D1)', desc: 'x' });
+  setc('P', d3, '휴무'); const a = sv({ route: '531C(D1)' }), b = sv({ route: '531C(D2)' }), c = sv({ id: a.id, route: '531C(D1,D2)' }), e = sv({ id: a.id, route: '531C(D1)', desc: 'x' });
   rep(a.ok && b.ok && !c.ok && /이미/.test(c.msg) && e.ok, '10 회전 늘려 고치면 이미 맡긴 회전과 겹침 검사', [a.msg, b.msg, c.msg, e.msg].join(' / ')); }
 // 11 먼저 만든 이슈를 고쳐 다시 덮은 뒤 나중 것부터 지우기 (P 를 X 가 대신 · X 노쇼 · 첫 이슈 고침)
 { const dt = d6, sv = (o) => call('adm_schIssueSave', [tok, Object.assign({ id: '', date: dt, end: dt, result: '노쇼', cut: '', kind: '차량고장', reason: 'r', sub: '', subWho: '', force: true }, o)]).issue.id, x0 = cell(D.X, dt), w0 = cell(D.W, dt); let q = 0; const tk = () => clock('2026-11-20T13:00:0' + (q++));
