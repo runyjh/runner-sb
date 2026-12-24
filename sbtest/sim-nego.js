@@ -14,17 +14,18 @@ while (Date.now() - t0 < (+process.argv[4] || 60) * 1000) {
   const setP = (num, L) => { s.ev("(function () { readAll_(SH.PRICES).filter(function (o) { return o.campId === '" + C + "' && String(o.num) === '" + num + "'; }).sort(function (a, b) { return b._row - a._row; }).forEach(function (o) { sheet_(SH.PRICES).deleteRow(o._row); }); })(); 1"); s.J("adm_priceSave(" + T + ", '" + C + "', " + JSON.stringify(L.map((l) => ({ num, level: l, value: 'A', p1: String(++val), p2: '900' }))) + ")"); };
   const LV = [lv()]; setP(nums[0], LV[0]);
   for (let i = 0; i < hop; i++) { const r = s.J("adm_rcMove(" + T + ", { fromCampId: '" + C + "', fromNum: '" + nums[i] + "', toCampId: '" + C + "', toNum: '" + nums[i + 1] + "', date: todayText_() }, false)"); s.ev("try { rcTick_(); } catch (e) {} 1"); if (!r.ok) log.push('이관 ' + r.msg); if (R() < .6) { LV.push(lv()); setP(nums[i + 1], LV[i + 1]); } else LV.push(LV[i]); }
+  if (R() < .4) nums.slice(0, hop).forEach((x) => { if (R() < .6) setP(x, R() < .5 ? [] : [pk([2, 3])]); }); // 옛 번호 단가 지움
   const N = []; nums.forEach((num, i) => LV[i].forEach((l) => { if (R() < .5) N.push({ campId: C, num, level: l, value: 'A', newP1: String(5000 + i * 10 + l), fee: '' }); }));
   if (!N.length) continue;
   const last = nums[hop], b0 = prices(last); s.J("adm_negoSave(" + T + ", '2027', " + JSON.stringify(N) + ", { start: '', auto: false })"); const r = s.J("adm_negoApply(" + T + ", '2027')"), b1 = prices(last);
   const cur = N.filter((x) => x.num === last), msg = [];
   b1.forEach(([, l, p]) => { const was = (b0.find((x) => x[1] === l) || [])[2], own = N.filter((x) => String(x.level) === String(l)).map((x) => x.newP1), c = cur.find((x) => String(x.level) === String(l));
     if (c && p !== c.newP1) msg.push('지금 번호에 적은 값이 안 들어감 구분' + l + ' ' + p);
+    if (was === undefined && !b0.length) return; if (was === undefined && !c) msg.push('없던 구분 줄이 생김 구분' + l);
     if (p === was) { if (own.length) msg.push('제 구분 값이 안 들어감 구분' + l); return; }
     if (own.includes(p)) return;
-    const from = N.find((x) => x.newP1 === p), olds = new Set(LV.slice(0, hop).flat()); // 다른 구분 값: 옛 번호 구분이 하나 · 지금 번호 구분이 하나 · 협상안 한 줄일 때만
-    if (!(from && N.length === 1 && olds.size === 1 && LV[hop].length === 1)) msg.push('다른 구분 값이 들어감 구분' + l + ' ' + was + '→' + p); });
-  if (!r.ok) msg.push('반영 실패 ' + r.msg);
+    msg.push('다른 구분 값이 들어감 구분' + l + ' ' + was + '→' + p); });
+  if (!r.ok && !/구분이 .*바뀜/.test(r.msg)) msg.push('반영 실패 ' + r.msg);
   if (msg.length) { bad++; if (bad < 6) out('■', msg.join(' / '), JSON.stringify({ nums, LV, N: N.map((x) => x.num + 'A' + x.level + '=' + x.newP1), b0, b1, log })); }
 }
 out('n', n, 'bad', bad); process.exit();
