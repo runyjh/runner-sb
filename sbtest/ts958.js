@@ -32,4 +32,11 @@ const g = s.J("adm_negoGet(" + T + ", '2027')").rows.map((x) => x.num + x.value)
 ok(g === '209A,209B,527A', '8 협상안 화면에 새 번호로 나옴 (' + g + ')');
 r = s.J("adm_negoApply(" + T + ", '2027')");
 ok(p1(C1, '209', 'A') === '1300' && p1(C1, '209', 'B') === '1310' && p1(C1, '527', 'A') === '1250', '9 새 번호 단가가 바뀜 (' + [p1(C1, '209', 'A'), p1(C1, '209', 'B'), p1(C1, '527', 'A'), JSON.stringify(r.skipped)] + ')');
+// (S960) 구분이 다르면 그 구분 단가는 그대로 · 앞날 개명은 그날부터
+const p1l = (num, v, lv) => s.J("(readAll_(SH.PRICES).filter(function (o) { return o.campId === '" + C1 + "' && String(o.num) === '" + num + "' && o.value === '" + v + "' && normLevel_(o.level) == " + lv + "; })[0] || {}).p1 || ''");
+s.J("adm_priceSave(" + T + ", '" + C1 + "', [{ num: '209', level: 3, value: 'A', p1: '1500', p2: '900' }])");
+save([row(C1, '723', 2, 'A', '1400'), row(C1, '723', 3, 'A', '1450')], { start: '', auto: false }); s.J("adm_negoApply(" + T + ", '2027')");
+ok(p1l('209', 'A', 2) === '1400' && p1l('209', 'A', 3) === '1450', '10 구분이 둘이면 구분마다 새 번호로 (' + [p1l('209', 'A', 2), p1l('209', 'A', 3)] + ')');
+save([row(C1, '723', 2, 'A', '1600')], { start: '', auto: false }); s.J("adm_negoApply(" + T + ", '2027')");
+ok(p1l('209', 'A', 2) === '1600' && p1l('209', 'A', 3) === '1450', '11 다른 구분 단가는 안 바뀜 (' + [p1l('209', 'A', 2), p1l('209', 'A', 3)] + ')');
 ok.end();

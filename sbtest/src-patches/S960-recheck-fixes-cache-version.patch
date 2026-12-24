@@ -1,0 +1,185 @@
+diff --git a/src/Board.gs b/src/Board.gs
+index cdc3593..3236753 100644
+--- a/src/Board.gs
++++ b/src/Board.gs
+@@ -13,7 +13,7 @@ const BD_PAGE = 20;
+ const BD_WORDS_DEFAULT = ['씨발', '시발', '병신', '개새끼', '좆', '지랄', '미친놈', '미친년', '꺼져', '새끼야'];
+ 
+ function bdTouch_() { flushBeforeBump_(); fsMark_('nb'); try { cache_().put('bd:v', String(Date.now()) + Math.random().toString(36).slice(2, 5), CFG.CACHE_MAX); } catch (e) { /* 무시 */ } }
+-function bdVer_() { return cache_().get('bd:v') || '0'; }
++function bdVer_() { return verGet_('bd:v'); }
+ /** 글·댓글 전체 (1분 캐시, 쓰면 바로 버림) */
+ function bdData_() {
+   const key = 'bd:d:' + bdVer_();
+diff --git a/src/FirstRun.gs b/src/FirstRun.gs
+index 0664724..88caaaa 100644
+--- a/src/FirstRun.gs
++++ b/src/FirstRun.gs
+@@ -102,13 +102,18 @@ function frFind_(date) {
+     const r = frCell_(tv, defOf(date), camps);
+     if (r) p.tom.push({ r: r, cell: tv });
+   });
+-  const out = [];
++  const out = []; let edges = null;
+   Object.keys(P).forEach(function (id) {
+     const p = P[id], o = p.o;
+     if (o.status !== ST.ACTIVE || str_(o.workStatus) === '퇴사') return;
+     p.tom.forEach(function (t) {
+       const camp = t.r.camp, newCamp = !p.seenCamp[camp];
+-      const fresh = t.r.units.filter(function (u) { return !p.seen[camp + '|' + u] && !p.seen[camp + '|' + u.replace(/[A-Z]+$/, '')]; });
++      const been = function (c, u) { return p.seen[c + '|' + u] || p.seen[c + '|' + u.replace(/[A-Z]+$/, '')]; };
++      let fresh = t.r.units.filter(function (u) { return !been(camp, u); });
++      // (S960) 번호만 바뀐 노선(이관 · 개명 — 안양1 723 → 209)은 옛 번호로 간 적이 있으면 처음이 아님 (예전: 번호가 바뀐 날 늘 다니던 기사에게 「처음 가는 노선」 알림이 감)
++      if (fresh.length) {
++        try { if (!edges) edges = rlnEdgesSoon_(); fresh = fresh.filter(function (u) { return !rlnChain_(edges, rpfCamp_(campNameOf[camp] || camp), u).some(function (x) { return been(frCampKey_(x.camp), x.code); }); }); } catch (e) { softFail_('처음 가는 노선 · 옛 번호 확인 실패', e); }
++      }
+       if (!newCamp && !fresh.length) return;
+       out.push({ id: id, name: o.name, camp: camp, campName: campNameOf[camp] || camp, units: fresh, all: t.r.units, newCamp: newCamp, cell: t.cell });
+     });
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index 8c5728e..d40391b 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -204,13 +204,14 @@ function issLessGives_(driverId, d, v, store) {
+   const js = pmData_().jobs.filter(function (j) { return j.status === PST.DONE && j.posterId === String(driverId) && j.date === d && j.acceptedId && j.acceptedId !== j.posterId && str_(j.useId) !== '주는 기사 아이디'; }); // (S178) 주는 기사 아이디 일감은 맡긴 칸 그대로
+   const d0 = js.length ? driverById_(String(driverId)) || {} : null;
+   // (S959) 그날 맡긴 기록을 모두 비우고 이 칸(v)을 원래 칸으로 처음부터 다시 셈 (예전: 일감이 둘이면 다른 일감에 남은 옛 원래 칸이 섞여, 이슈를 지워도 칸이 안 돌아옴)
+-  const was = {}; js.forEach(function (j) { if (store[j.id]) { was[j.id] = store[j.id]; delete store[j.id]; } });
++  const v0 = v, was = {}; js.forEach(function (j) { if (store[j.id]) { was[j.id] = store[j.id]; delete store[j.id]; } });
+   js.forEach(function (j) {
+     const tmp = {}; Object.keys(store).forEach(function (k) { tmp[k] = store[k]; });
+     const nx = pmGiveOffNext_({ op: 'set', jobId: j.id, posterId: j.posterId, date: d, value: pmSchText_(j), campId: j.campId, rot: pmRotOf_(j) /* (S955) 회전만 맡긴 일감이면 그 회전만 뺌 */ }, v, str_(d0.baseRoute), tmp, schLinkNow_().subsOf(j.posterId));
+     if (nx !== null) { store[j.id] = Object.assign({}, tmp[j.id], { r: (was[j.id] || {}).r || String(driverId) }); v = nx; changed = true; }
+   });
+-  js.forEach(function (j) { if (!store[j.id] && was[j.id]) store[j.id] = was[j.id]; }); // 이 칸에 없는 노선을 맡긴 기록은 그대로
++  // (S960) 이 칸에 없는 몫을 맡긴 기록도 남기되 원래 칸은 이번 칸(v0)으로 (예전: 옛 원래 칸이 섞여, 같은 노선을 회전별로 둘 맡긴 날 품앗이를 취소하면 다른 회전이 안 돌아옴)
++  js.forEach(function (j) { const w = was[j.id]; if (store[j.id] || !w) return; store[j.id] = w.u && w.root ? Object.assign({}, w, { root: v0, next: v }) : w; if (JSON.stringify(store[j.id]) !== JSON.stringify(w)) changed = true; });
+   return { v: v, changed: changed };
+ }
+ /** (S957) 그날 칸이 품앗이로 맡겨 빠진 칸 그대로면 맡기기 전 칸 · 아니면 그 칸 (이슈가 맡긴 뒤 칸을 원래 값으로 기억하면, 품앗이를 취소한 뒤 이슈를 지울 때 맡겼던 회전이 안 돌아옴) */
+@@ -227,7 +228,12 @@ function issSubIs_(d, iss, mctx, sctx, src, now) {
+   if (!now) return false;
+   const put = ((iss.orig || {})['@sub'] || {}).put || {};
+   if (put.hasOwnProperty(d)) return now === put[d] || issGaveFrom_(iss.orig['@sub'].id, d, put[d], now); // 대신 뛴 기사가 그 몫을 다시 품앗이로 맡긴 칸도
+-  return now === issSubCell_(iss, mctx, sctx, src);
++  const full = issSubCell_(iss, mctx, sctx, src);
++  if (full === null || now === full) return full !== null;
++  // (S960) 넣은 글자를 안 적어 둔 예전 이슈(S959 전): 원래 기사가 그날 품앗이를 맡긴 적이 있으면 그만큼 빠진 칸도 이 이슈가 넣은 것으로 (예전: 옛 이슈를 지우면 대신 뛴 기사 칸에 노선이 남아 두 명)
++  if (!pmData_().jobs.some(function (j) { return j.posterId === String(iss.driverId) && j.date === d; })) return false;
++  const a = issUnits_(now, mctx.rots), b = issUnits_(full, mctx.rots);
++  return !!a && !!b && a.camp === b.camp && Object.keys(a.units).every(function (rt) { return b.units[rt] && a.units[rt].every(function (r) { return b.units[rt].indexOf(r) >= 0; }); });
+ }
+ /** (S957) 그날 칸(now)이 이슈가 넣은 값(was)에서 품앗이 확정으로 빠진 칸 그대로인지 (사람이 고친 칸이면 false) */
+ function issGaveFrom_(driverId, date, was, now) {
+@@ -336,7 +342,7 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+     if (sNext && ssNext.indexOf(d) >= 0) {
+       const now = curN[d] || '', src = issSubSrc_(drv.id, d, orig.hasOwnProperty(d) ? orig[d] : (prev && prev.orig || {})[d]), v = src === null ? null : issSubCell_(next, mctx, ctxOf(sNext, d), src);
+       // (S959) 맡긴 것 · 뺀 것을 빼면 대신 뛸 몫이 없음: 이 이슈가 넣었던 칸만 되돌리고 기억은 남김 (예전: 기억만 지워져, 이슈를 지워도 대신 뛴 기사 칸에 노선이 남음)
+-      if (v === null) { if (sameSub && mineP && so.hasOwnProperty(d)) { nso[d] = nput[d] = so[d]; if (now !== so[d]) put(sNext.id, d, so[d]); } return; }
++      if (v === null) { if (sameSub && mineP && so.hasOwnProperty(d)) { nso[d] = nput[d] = so[d]; if (now !== so[d]) put(sNext.id, d, so[d]); if (!dry) issGiveForget_(sNext.id, d, so[d]); } return; }
+       const base0 = sameSub && mineP && so.hasOwnProperty(d) ? so[d] : now;
+       nso[d] = base0; nput[d] = v;
+       if (now === v) return;
+@@ -534,7 +540,7 @@ function issFromCells0_(a, saved, recheck) {
+     // 그날 걸친 연동 이슈
+     const hit = hitOf(o.id, ch.date);
+     // (S120) 다른 기사 칸이 바뀌어 다시 볼 때: 뺀 회전을 이제 다른 기사가 뛰면 물량조율 이슈를 뺌
+-    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !((recheck || ch.pmc || ch.pm) && hit.kind !== ISS.UNSET) /* (S957 · S959) 품앗이 확정 · 취소로 바뀐 칸도 · */ /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
++    const nowCovered = hit && hit.result === '물량조율' && !issOurs_(hit.sub) && !((recheck || ch.pmc || ch.pm || ch.rc) && hit.kind !== ISS.UNSET) /* (S957 · S959) 품앗이 확정 · 취소로 바뀐 칸도 · */ /* (S952) 이 이슈에 적은 대신 뛴 기사가 메우는 것은 당연 · 사유를 적은 이슈는 다른 기사 칸이 바뀌었다고 빼지 않음 (「사유 미정」 자동 이슈만) */ && cls && cls.result === '물량조율' && issCoveredByOthers_(o.id, ch.date, ctx, cls.cut, allDrv(), ctxOf);
+     if (nowCovered) cls = null;
+     // (S955) 담당 노선 · 다른 기사 칸이 바뀌어 다시 볼 때 (이 기사 칸을 사람이 고친 것이 아님):
+     //  · 뺀 회전 이름만 달라졌으면(노선 이관) 그 줄의 이름만 바꿈 — 사유 · 대신 뛴 기사 · 기억해 둔 원래 칸은 그대로 · 칸은 쓰지 않음
+@@ -547,7 +553,7 @@ function issFromCells0_(a, saved, recheck) {
+       if (nc && nc !== hit.cut) issues = issRelabel_(hit, ch.date, nc, issues, save, out);
+       return;
+     }
+-    if ((recheck || ch.pm || ch.pmc) && hit && hit.kind !== ISS.UNSET) return; // (S959) 품앗이 확정 · 취소로 바뀐 칸도 (예전: 품앗이 둘 중 하나만 취소하면 사유 적은 이슈가 지워짐)
++    if ((recheck || ch.pm || ch.pmc || ch.rc /* (S960) 남의 품앗이를 받은 기사 칸 다시 보기 */) && hit && hit.kind !== ISS.UNSET) return; // (S959) 품앗이 확정 · 취소로 바뀐 칸도 (예전: 품앗이 둘 중 하나만 취소하면 사유 적은 이슈가 지워짐)
+     // (S954) 물량조율한 날 남은 회전을 품앗이로 맡긴 것: 줄인 물량 이슈는 그대로 (예전: 적어 둔 사유까지 지워지고, 품앗이를 취소하면 「사유 미정」으로 새로 생김) · 「사유 미정」이고 뺀 회전까지 다른 기사가 다 뛰면 아래에서 지움
+     if (hit && ch.pm && hit.result === '물량조율' && (/^휴무$/.test(str_(ch.value)) || (cls && cls.result === '물량조율')) && !(hit.kind === ISS.UNSET && !issOurs_(hit.sub) && issCoveredByOthers_(o.id, ch.date, ctx, hit.cut, allDrv(), ctxOf))) return;
+     if (hit) {
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 79d5711..81f04e2 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -217,7 +217,7 @@ function pmUser_(token) {
+   return { id: String(s.d), info: info, pv: s.pv === 1 };
+ }
+ function pmTouch_() { flushBeforeBump_(); fsMark_('pm'); try { cache_().put('pm:v', String(Date.now()) + Math.random().toString(36).slice(2, 5), CFG.CACHE_MAX); } catch (e) { /* 무시 */ } }
+-function pmVer_() { return cache_().get('pm:v') || '0'; }
++function pmVer_() { return verGet_('pm:v'); }
+ /** 일감·지원 전체 (1분 캐시, 쓰면 바로 버림) */
+ function pmData_() {
+   const key = 'pm:d:' + pmVer_();
+@@ -2867,7 +2867,7 @@ function pmSchApply_(ops, soft) {
+         // (S139) 같은 날 같은 글자의 다른 확정 품앗이(야간 · 주간)가 남아 있으면 지우지 않는다
+         const twin = o.op === 'clear' && has && o.jobId && pmData_().jobs.some(function (x) { return x.id !== o.jobId && x.status === PST.DONE && x.acceptedId === o.driverId && x.date === o.date && pmSchText_(x) === o.value; });
+         if (o.op === 'clear' && has && !twin) next = lines.filter(function (x) { return x !== o.value; }).join('\n');
+-        if (next !== null) { c.setNumberFormat('@').setValue(safeText_(next)); if (!soft) { const rr = rowOf(o.driverId); if (rr) { const v0 = str_(sh.getRange(rr, col + 1).getValue()); if (v0) issCh.push({ row: o.driverId, date: o.date, value: v0, old: v0 }); } issCh.push({ row: id, date: o.date, value: next, old: cur }); } } // (S121) 받은 품앗이가 바뀌면 받은 기사 · 같은 날 다른 기사 물량조율도 다시 봄
++        if (next !== null) { c.setNumberFormat('@').setValue(safeText_(next)); if (!soft) { const rr = rowOf(o.driverId); if (rr) { const v0 = str_(sh.getRange(rr, col + 1).getValue()); if (v0) issCh.push({ row: o.driverId, date: o.date, value: v0, old: v0, rc: true }); } issCh.push({ row: id, date: o.date, value: next, old: cur }); } } // (S121) 받은 품앗이가 바뀌면 받은 기사 · 같은 날 다른 기사 물량조율도 다시 봄
+         // (S118) 같은 품앗이 줄이 두 줄로 남아 있으면 확정이 풀릴 때 둘째 줄에서도 지운다 (예전: 첫 줄만 → 둘째 줄에 취소된 품앗이가 남음)
+         if (o.op === 'clear') {
+           for (let i = 0; i < fixed.length; i++) {
+diff --git a/src/ReadCache.gs b/src/ReadCache.gs
+index c1f95b8..a9e61a2 100644
+--- a/src/ReadCache.gs
++++ b/src/ReadCache.gs
+@@ -7,6 +7,12 @@
+  * 영역: memo(업무스케줄 메모) · iss(기사스케줄 이슈)
+  */
+ const RCV = { dirty: {} };
++/** (S960) 버전 표시 읽기: 비워졌으면 새로 만듦 (예전: 비면 늘 '0' → 버전 표시가 연달아 비워지면 '0' 으로 담아 둔 옛 자료를 다시 읽음) */
++function verGet_(k) {
++  let v = cache_().get(k);
++  if (!v) { v = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); try { cache_().put(k, v, CFG.CACHE_MAX); } catch (e) { /* 무시 */ } }
++  return v;
++}
+ function rcvVer_(area) {
+   const k = 'rcv:' + area;
+   let v = cache_().get(k);
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index aa7bc25..e7e4efb 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -10,7 +10,7 @@
+ // route_perf 탭 열 정의(RPF)는 Code.gs (파일 읽는 순서와 상관없게)
+ const RPF_WEEKS_DEFAULT = 16;
+ 
+-function rpfVer_() { return cache_().get('rpf:v') || '0'; }
++function rpfVer_() { return verGet_('rpf:v'); }
+ function rpfBump_() { try { cache_().put('rpf:v', Date.now() + Math.random().toString(36).slice(2, 6), CFG.CACHE_MAX); } catch (e) { /* 무시 */ } }
+ /** 기사 앱에 내 라우트 등급 보여주기 (관리자 ON/OFF · 기본 ON) */
+ function perfDrvOn_() { return !/^(off|n|no|false|0|끔|꺼짐)$/i.test(str_(appSet_().perfDrvOn)); }
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 5ca5f7d..9fc0a4b 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -5530,21 +5530,20 @@ function negoYear_(y) { y = String(y == null ? '' : y).replace(/\D/g, '').slice(
+ /** (S958) 협상안을 저장한 뒤 노선 번호 · 캠프가 바뀐(이관 · 개명 적용) 줄 → 지금 번호 줄로 (예전: 옛 번호 단가만 바뀌고 새 번호는 옛 단가 그대로)
+  *  옛 번호가 그 캠프에서 아직 쓰이거나 새 번호 줄이 따로 있으면 그대로 둠 */
+ function negoNow_(rows) {
+-  let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
++  let edges = []; try { const t = todayText_(); edges = rlnEdges_().filter(function (e) { return !(str_(e.date) > t); }); } catch (e) { edges = []; } // (S960) 앞날 날짜로 적어 둔 개명은 그날부터
+   if (!edges.length) return rows;
+-  const camps = campMap_(), idOf = {}, act = {}, have = {}, price = readAll_(SH.PRICES);
++  const camps = campMap_(), idOf = {}, act = {}, have = {};
+   Object.keys(camps).forEach(function (id) { idOf[rpfCamp_(camps[id].name)] = id; });
+   const codeOf = function (o) { return normCode_(o.num) + normCode_(o.value); };
+-  rows.forEach(function (o) { have[o.campId + '|' + codeOf(o)] = 1; });
++  const lvOf = function (o) { return '|' + normLevel_(o.level); }; // (S960) 구분이 둘인 노선은 구분마다 따로 · 구분은 바꾸지 않음 (예전: 둘째 구분은 옛 번호에 남고, 새 번호의 다른 구분 단가를 덮어쓸 수 있었음)
++  rows.forEach(function (o) { have[o.campId + '|' + codeOf(o) + lvOf(o)] = 1; });
+   return rows.map(function (o) {
+     const c = camps[o.campId]; if (!c) return o;
+     const on = act[o.campId] || (act[o.campId] = rnRoutes_(o.campId)), code = codeOf(o); if (on.indexOf(code) >= 0) return o;
+     const h = rlnHead_(edges, rpfCamp_(c.name), code), id = idOf[h.camp], m = String(h.code).match(/^(\d+)([A-Z]+)$/);
+-    if (!id || !m || (id === o.campId && h.code === code) || have[id + '|' + h.code]) return o;
+-    have[id + '|' + h.code] = 1;
+-    const ps = price.filter(function (p) { return p.campId === id && codeOf(p) === h.code; }), lv = normLevel_(o.level);
+-    const p = ps.filter(function (x) { return normLevel_(x.level) === lv; })[0] || ps[0];
+-    return Object.assign({}, o, { campId: id, campName: camps[id].name, code: h.code, num: m[1], value: m[2], level: '구분' + (p ? normLevel_(p.level) : lv) });
++    if (!id || !m || (id === o.campId && h.code === code) || have[id + '|' + h.code + lvOf(o)]) return o;
++    have[id + '|' + h.code + lvOf(o)] = 1;
++    return Object.assign({}, o, { campId: id, campName: camps[id].name, code: h.code, num: m[1], value: m[2] });
+   });
+ }
+ /** 협상안 읽기: { year, rows: [{ campId, num, level, value, code, base, baseMonth, newP1, fee }], meta } */
