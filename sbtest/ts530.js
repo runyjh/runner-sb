@@ -13,6 +13,7 @@ const mk = () => {
   const B = { $: D.$, $$: () => [], calls: [], toasts: [], esc: (x) => String(x == null ? '' : x), toast: (t) => B.toasts.push(t), koSort: (x, y) => (x < y ? -1 : x > y ? 1 : 0), ymTitle: (m) => m, confirm: () => true,
     STX: { month: '2026-11', cfg: 'fbcut', paneSeq: 1, sum: 1, table: 'T' } };
   B.api = (fn, arg) => new Promise((res, rej) => { B.calls.push({ fn, arg: JSON.parse(JSON.stringify(arg)), res, rej }); });
+  B.setTimeout = (f, ms) => (ms ? setTimeout(f, ms) : f()); // (S989-18) 칸을 고친 뒤 다시 그리기는 한 박자 늦음
   F.run(frag + '\n scope.FB = FB; scope.loadFbView = loadFbView;', B);
   const ed = D.$('#stEditor');
   const of = (fn) => B.calls.filter((c) => c.fn === fn);
