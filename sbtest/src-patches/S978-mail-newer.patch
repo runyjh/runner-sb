@@ -1,0 +1,46 @@
+diff --git a/src/MailIn.gs b/src/MailIn.gs
+index 94f8cf3..99325d0 100644
+--- a/src/MailIn.gs
++++ b/src/MailIn.gs
+@@ -100,11 +100,17 @@ function mailDetect_(sheets, name) {
+   try { const P = MailParse_.perf(sheets, name); return { kind: fkIsFile_(name, title) ? 'fk' : 'wk', P: P }; } catch (e) { return null; } // (S65) 허위배송 파일은 수행률과 표 모양이 같다 → 제목 · 이름의 '허위'로 구분
+ }
+ 
++/** (S978) 같은 종류 · 같은 기간으로 이 메일보다 나중에 온 파일을 이미 반영했으면 그 메일 시각 (예전: 저장에 실패해 다시 온 옛 원본이 먼저 반영된 정정본을 덮음) · 없으면 '' */
++function mailNewer_(kind, period, date) {
++  const at = str_(date); if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(at)) return '';
++  return readAll_(SH.MAILLOG).filter(function (o) { const p = str_(o.period); return o.kind === MAIL_KIND[kind] && o.status === MAIL_ST.SAVED && (p === period || p.indexOf(period + ' ') === 0) && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str_(o.mailAt)) && str_(o.mailAt).slice(0, 16) > at.slice(0, 16); }).map(function (o) { return str_(o.mailAt).slice(0, 16); }).sort().pop() || '';
++}
+ /** 읽은 파일 하나를 저장 → { status, period, detail } (관리자앱 [쿠팡 파일 올리기] 와 같은 저장 함수 · 같은 기간은 덮어씀) */
+ function mailSave_(U, name, sheets, f) {
+   const tok = _sysAdmin.token, cnt = function (r) { return '새로 ' + r.added + ' · 바뀜 ' + r.changed + ' · 같음 ' + r.unchanged; };
+   const need = function (r) { if (!r || !r.ok) throw new Error((r && r.msg) || '저장하지 못했습니다'); return r; };
+   const md = function (d) { return d ? +String(d).slice(5, 7) + '/' + +String(d).slice(8, 10) : ''; };
++  const old = function (period) { const n = mailNewer_(U.kind, period, f.date); return n ? { status: MAIL_ST.HOLD, period: period, detail: '이 메일보다 나중에 온 파일(' + n + ')이 이미 반영되어 있어 반영하지 않았습니다. 필요하면 관리자앱에서 직접 올려 주세요.' } : null; }; // (S978)
+   if (U.kind === 'bc') return bibCpSave_(U.rows, f); // (S629)
+   if (U.kind === 'fc') {
+     const L = fcParse_(sheets, fcImages_(Utilities.base64Decode(String(f.b64))));
+@@ -116,6 +122,7 @@ function mailSave_(U, name, sheets, f) {
+   if (U.kind === 'fk') {
+     const P = U.P;
+     if (!/20\d{6}/.test(String(name))) return { status: MAIL_ST.HOLD, period: 'WK' + P.wk, detail: '연도를 분명히 읽지 못했습니다. 관리자앱에서 직접 올려 주세요.' };
++    const o = old(P.year + '년 WK' + P.wk); if (o) return o;
+     const r = need(adm_fakeSave(tok, { year: P.year, wk: P.wk, file: name, rows: P.rows.map(function (x) { const t = rpWkBack(P.year, P.wk, x.ago); return { wk: t.wk, year: t.year, wave: x.wave, camp: x.camp, code: x.code, rate: x.perf === '' ? '' : String(x.perf), grade: x.grade }; }) }));
+     return { status: MAIL_ST.SAVED, period: P.year + '년 WK' + P.wk, detail: '라우트 ' + r.routes + ' · 3~4등급 ' + r.bad + ' · 처리율 0% 초과 ' + r.pos + ' · ' + cnt(r) + (r.pushed ? ' · 기사 알림 ' + r.pushed + '건' : '') };
+   }
+@@ -124,6 +131,7 @@ function mailSave_(U, name, sheets, f) {
+     // 주차: 제목의 WKnn · 연도: 파일 이름의 날짜 — 둘 다 읽혔을 때만 자동 저장 (연말·연초에 연도가 틀리지 않게)
+     const title = sheets.map(function (sh) { return sh.rows.slice(0, 12).map(function (r) { return (r || []).join(' '); }).join(' '); }).join(' ');
+     if (!/WK\s*\d{1,2}/i.test(title) || !/20\d{6}/.test(String(name))) return { status: MAIL_ST.HOLD, period: 'WK' + P.wk, detail: '주차 · 연도를 분명히 읽지 못했습니다. 관리자앱에서 직접 올려 주세요.' };
++    const o = old(P.year + '년 WK' + P.wk); if (o) return o;
+     const rows = P.rows.map(function (r) { return Object.assign({}, r, rpWkBack(P.year, P.wk, r.ago), { perf: r.perf === '' ? '' : String(r.perf), ret: r.ret === '' ? '' : String(r.ret) }); });
+     const r = need(adm_perfSave(tok, { year: P.year, wk: P.wk, file: name, rows: rows }));
+     const L = P.rows.filter(function (x) { return x.wk === P.wk; }), bad = L.filter(function (x) { return /^[34]$/.test(String(x.grade).replace(/\D/g, '')); }).length;
+@@ -139,6 +147,7 @@ function mailSave_(U, name, sheets, f) {
+     if (!(day >= MAIL_STL_FROM || day <= MAIL_STL_TO)) return { status: MAIL_ST.HOLD, period: pd, detail: '정산서 자동 반영 기간(' + MAIL_STL_FROM + '일 ~ 다음 달 ' + MAIL_STL_TO + '일) 밖에 온 메일이라 반영하지 않았습니다. 필요하면 정산관리에서 직접 올려 주세요. (' + sum + ')' };
+     const sig = sha256b64_(JSON.stringify([P.raw, P.loss])).slice(0, 16);
+     if (readAll_(SH.MAILLOG).some(function (o) { return o.kind === MAIL_KIND.st && o.status === MAIL_ST.SAVED && String(o.detail).indexOf('#' + sig) >= 0; })) return { status: '이미 처리', period: pd, detail: '앞서 반영한 정산서와 내용이 같아 다시 반영하지 않았습니다.' };
++    { const o = old(pd); if (o) return o; }
+     const ri = need(adm_stlRoundInfo(tok, month));
+     if (ri.closed && !ri.legacy) return { status: MAIL_ST.HOLD, period: pd, detail: '이미 마감된 달이라 반영하지 않았습니다. (' + sum + ')' };
+     const round = Math.min(9, (ri.latest || 0) + 1);
