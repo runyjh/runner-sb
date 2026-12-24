@@ -1,0 +1,113 @@
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index 9da5740..9af762d 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -250,6 +250,25 @@ function issGiveForget_(driverId, d, v) {
+   if (!L.length) return;
+   L.forEach(function (k) { delete st[k]; }); pmGiveSave_(st);
+ }
++/**
++ * (S965) 이슈가 넣었던 칸 글자(was)가 그 뒤 다른 이슈에 덮인 채 이 이슈가 지워지면, 덮은 이슈가 '원래 값'으로 기억한 was 를 진짜 원래 값(v)으로 고침
++ *  (예전: 같은 날 두 명을 대신 뛰게 했거나 대신 뛸 기사가 노쇼가 된 뒤, 먼저 넣은 이슈 → 나중 이슈 순서로 지우면 그 기사 칸에 남의 노선이 되살아남)
++ *  list = [{ id: 기사ID, d: 날짜, was, v }]
++ */
++function issOrigFix_(selfId, list) {
++  list = list.filter(function (t) { return t.was && t.was !== t.v; });
++  if (!list.length) return;
++  const sh = schIssueSheet_();
++  schIssues_().forEach(function (x) {
++    if (x.id === selfId || x.link !== 'Y' || x.pm || !x.orig) return;
++    const sub = x.orig['@sub']; let ch = false;
++    list.forEach(function (t) {
++      if (x.driverId === t.id && x.orig[t.d] === t.was) { x.orig[t.d] = t.v; ch = true; }
++      if (sub && sub.id === t.id && sub.cells && sub.cells[t.d] === t.was) { sub.cells[t.d] = t.v; ch = true; }
++    });
++    if (ch) issWriteRow_(sh, x);
++  });
++}
+ /** 대신 뛴 우리 기사(업체백업·품앗이) */
+ function issOurs_(sub) { return sub === '업체백업' || sub === '품앗이'; }
+ function issSubDrv_(x) {
+@@ -291,7 +310,7 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+   const span = function (x) { return live(x) ? issDates_(x.date, x.end || x.date).filter(function (d) { return d >= ISS.RULE_FROM; }) : []; };
+   const pd = span(prev), nd = span(next);
+   const orig = JSON.parse(JSON.stringify((prev && prev.orig) || {}));
+-  const conflicts = [];
++  const conflicts = [], left = []; // left = (S965) 다른 이슈가 덮어 되돌리지 못한 칸
+   let cells = [];
+   // 1) 그 기사 칸
+   const all = pd.concat(nd.filter(function (d) { return pd.indexOf(d) < 0; }));
+@@ -315,7 +334,7 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+         if (!(had && mine) && !ov && now && now !== '출근' && now !== ctx.base && !/^(미입차|노쇼|병가)$/.test(now) && issClassify_(now, ctx.base, ctx.rots, ctx.camp) === null) conflicts.push({ name: drv.name, date: d, current: now, next: v });
+         orig[d] = base0; want[d] = v;
+       } else if (had) {
+-        if (mine) want[d] = o0;
++        if (mine) want[d] = o0; else if (putPrev !== null) left.push({ id: drv.id, d: d, was: putPrev, v: o0 });
+         delete orig[d];
+       }
+     });
+@@ -341,6 +360,7 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+       mineP = issSubIs_(d, prev, mctx, ctxOf(sPrev, d), (prev.orig || {})[d], curP[d] || '');
+       const stay = sameSub && ssNext.indexOf(d) >= 0;
+       if (!stay && mineP && so.hasOwnProperty(d)) { put(sPrev.id, d, so[d]); if (!dry) issGiveForget_(sPrev.id, d, so[d]); }
++      else if (!stay && so.hasOwnProperty(d)) left.push({ id: sPrev.id, d: d, was: ((ps.put || {})[d] || issSubCell_(prev, mctx, ctxOf(sPrev, d), (prev.orig || {})[d]) || ''), v: so[d] });
+     }
+     if (sNext && ssNext.indexOf(d) >= 0) {
+       const now = curN[d] || '', src = issSubSrc_(drv.id, d, orig.hasOwnProperty(d) ? orig[d] : (prev && prev.orig || {})[d]), v = src === null ? null : issSubCell_(next, mctx, ctxOf(sNext, d), src);
+@@ -355,6 +375,7 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+   });
+   if (sNext && Object.keys(nso).length) orig['@sub'] = { id: sNext.id, name: sNext.name, cells: nso, put: nput }; else delete orig['@sub'];
+   if (dry) return { cells: [], orig: orig, conflicts: conflicts };
++  if (left.length) issOrigFix_(prev.id, left);
+   Object.keys(want).forEach(function (id) { cells = cells.concat(issWriteCells_(a, id, want[id])); });
+   return { cells: cells, orig: orig, conflicts: conflicts };
+ }
+@@ -366,19 +387,21 @@ function issSyncCells_(a, drv, prev, next, dry, subOnly, over) { // over = (S955
+ /** (S955) 새 이슈가 겹쳐 빠지는 옛 이슈의 '대신 뛴 기사' 칸 되돌리기 (예전: 옛 이슈만 지워지고 그 기사 칸에는 대체 노선이 남음)
+  *  새 이슈도 같은 기사가 대신 뛰면 칸은 그대로 두고, 진짜 원래 값을 새 이슈에 넘긴다. back = [{ x, f, t }] → { 기사ID: { 날짜: 값 } } */
+ function issSubBackPlan_(drv, next, back) {
+-  const want = {}, ctxOf = issCtxMaker_(), pdd = issPddText_();
++  const want = {}, left = [], ctxOf = issCtxMaker_(), pdd = issPddText_();
+   (back || []).forEach(function (b) {
+     const ps = b.x.orig['@sub'], so = ps.cells || {}, ns = next.orig && next.orig['@sub'];
+     const o = readAll_(SH.DRIVERS).filter(function (y) { return y.id === ps.id; })[0];
+     const days = issDates_(b.f, b.t).filter(function (d) { return d >= pdd && so.hasOwnProperty(d); });
+     if (!o || !days.length) return;
+-    const cur = schCellsOf_(o.id, days);
++    const cur = schCellsOf_(o.id, days), over = function (d) { return { id: o.id, d: d, was: (ps.put || {})[d] || issSubCell_(b.x, ctxOf(drv, d), ctxOf(o, d), b.x.orig[d]) || '', v: so[d] }; }; // (S965) 다른 이슈가 덮은 칸
+     days.forEach(function (d) {
+       const is = function (t) { return issSubIs_(d, b.x, ctxOf(drv, d), ctxOf(o, d), b.x.orig[d], t); };
+-      if (ns && ns.id === o.id && ns.cells && ns.cells.hasOwnProperty(d)) { if (is(ns.cells[d])) ns.cells[d] = so[d]; return; } // 그 사이 사람이 고친 칸(휴가 등)이면 그 값을 원래 값으로
++      if (ns && ns.id === o.id && ns.cells && ns.cells.hasOwnProperty(d)) { if (is(ns.cells[d])) ns.cells[d] = so[d]; else left.push(over(d)); return; } // 그 사이 사람이 고친 칸(휴가 등)이면 그 값을 원래 값으로
+       if (is(cur[d] || '')) (want[o.id] = want[o.id] || {})[d] = so[d];
++      else left.push(over(d));
+     });
+   });
++  if (left.length) issOrigFix_(next.id, left);
+   return want;
+ }
+ function issSubBackWrite_(a, want) {
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index ecb4df9..c463a45 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -2897,14 +2897,17 @@ function pmSchApply_(ops, soft) {
+           if (pr) {
+             if (!give) give = pmGiveLoad_();
+             const pc = sh.getRange(pr, col + 1), pv = str_(pc.getValue());
++            // (S965) 기본노선은 그날의 기사 정보로 (예전: 스케줄 시트의 사본 — 이관 뒤 스케줄 화면을 열기 전에는 옛 번호라, 「출근」 칸이 휴무로 안 바뀌고 같은 노선 두 명)
++            let gBase = str_(fixed[pr - 2][F['기본노선']]);
++            if (prId === o.posterId) { const pb = driverById_(o.posterId); if (pb) { gBase = str_(pb.baseRoute); try { gBase = str_(rcAt_({ campId: pb.schCampId, camp: pb.schCamp, baseRoute: pb.baseRoute }, rcByDriver_()[pb.id], o.date).baseRoute) || gBase; } catch (e) { /* 지금 기본노선 */ } } }
+             const gave = !!give[o.jobId];
+-            let nx = pmGiveOffNext_(o, pv, str_(fixed[pr - 2][F['기본노선']]), give, schLinkNow_().subsOf(o.posterId));
++            let nx = pmGiveOffNext_(o, pv, gBase, give, schLinkNow_().subsOf(o.posterId));
+             if (gave && !give[o.jobId]) giveDirty = true; // (S957) 칸을 못 돌린 취소(그사이 노쇼 등)도 맡긴 기록은 지움 (예전: 기록이 남아 같은 날 다시 맡겼다 취소하면 그 회전이 안 돌아옴) // (S118) 서브 · 명의 아이디 칸도 근무로
+             // (S124) 같은 날 맡긴 다른 확정 일감이 남아 있으면 되돌린 칸에 그 일감도 다시 적용 (예: 야간 212AB · 주간 212A 를 둘 다 맡겼는데 하나를 취소 → 예전엔 '출근'으로 되돌아가 남은 일감과 같은 노선 두 명)
+             if (o.op === 'clear' && nx !== null) {
+               try {
+                 pmData_().jobs.filter(function (j2) { return j2.id !== o.jobId && j2.status === PST.DONE && j2.posterId === o.posterId && j2.date === o.date && j2.acceptedId && j2.acceptedId !== o.posterId && !give[j2.id] && str_(j2.useId) !== '주는 기사 아이디'; }).forEach(function (j2) {
+-                  const r2 = pmGiveOffNext_({ op: 'set', jobId: j2.id, posterId: o.posterId, date: o.date, value: pmSchText_(j2), campId: j2.campId, rot: pmRotOf_(j2) }, nx, str_(fixed[pr - 2][F['기본노선']]), give, schLinkNow_().subsOf(o.posterId));
++                  const r2 = pmGiveOffNext_({ op: 'set', jobId: j2.id, posterId: o.posterId, date: o.date, value: pmSchText_(j2), campId: j2.campId, rot: pmRotOf_(j2) }, nx, gBase, give, schLinkNow_().subsOf(o.posterId));
+                   if (r2 !== null) { nx = r2; if (give[j2.id]) give[j2.id].r = prId; }
+                 });
+               } catch (e) { softFail_('남은 맡긴 일감 다시 적용', e); }
