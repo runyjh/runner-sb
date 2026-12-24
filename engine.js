@@ -10799,8 +10799,8 @@ function schWorkDay_(v, subIds) {
 /** (S942) 「410A [병가 대체]」 = 남의 병가를 대신 뛴 날: 메모 속 쉬는 말은 떼고 읽음 · 「410A [노쇼]」처럼 그 말만 적힌 메모는 그대로 (화면 SchedCalc · 기사 앱도 같은 규칙) */
 function schMemoCut_(v) {
   const s = str_(v); if (s.indexOf('[') < 0) return s;
-  const c = s.replace(/\[[^\]]*(?:미입차|노쇼|병가|휴무|휴가)[^\]]*(?:대체|대신|대타|지원|백업)[^\]]*\]/g, ' ').trim();
-  return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c) ? c : s;
+  const c = s.replace(/\[[^\]]*\]/g, function (m) { return /미입차|노쇼|병가|휴무|휴가/.test(m) && /대체|대신|대타|지원|백업/.test(m) ? ' ' : m; }).trim();
+  return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c.replace(/\[[^\]]*\]/g, ' ')) ? c : s;
 }
 /** 같은 근무자 연결 표 (기사 앱용 · schRead_ 와 같은 규칙): { workerOf: { 명의 기사ID: 근무자 }, aliasOf: { 근무자ID: [{ name, login }] } } */
 function schLinkMap_(all) {
@@ -27495,7 +27495,7 @@ function stlNum_(v) {
 function stlNumOk_(v) {
   if (typeof v === 'number') return isFinite(v);
   const s = str_(v).replace(/[,\s원₩]/g, '').replace(/%$/, '');
-  return !s || s === '-' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s);
+  return !str_(v) || s === '-' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s);
 }
 /** 비율: '10%' → 0.1, '0.1' → 0.1, '10' → 0.1 (1 보다 크면 % 로 본다) */
 function stlRate_(v, dflt) {
@@ -31583,6 +31583,16 @@ function adm_stlTableSave(token, name, month, rows, seen) {
         if (o.kind === '이체' && (!o.from || !o.to || o.from === o.to)) fail_(n + '이체는 서로 다른 출금·입금 통장을 골라 주세요.');
       });
     }
+    if (name === 'config') { // (S943) 못 읽는 값은 말없이 기본값 · 엉뚱한 비율이 되던 것 → 저장할 때 막음 (「25일」 = 20일로 · 「0.9」 = 90% 로 · 「10만」 = 기본 금액으로 읽혔음)
+      const df = {}, was = {}; STL_CFG.forEach(function (d) { df[d[1]] = d; }); stlRead_('stl_config').forEach(function (r) { was[r.label] = str_(r.value); });
+      clean.forEach(function (o) {
+        const d = df[o.label]; if (!d) return; const v = str_(o.value).replace(/\s/g, ''); if (!v || str_(o.value) === was[o.label]) return;
+        if (/%$/.test(d[2])) { if (!/^\d+(\.\d+)?%$/.test(v) || parseFloat(v) > 100) fail_(o.label + ' 「' + v + '」: ' + d[2] + ' 처럼 % 를 붙여 넣어 주세요.'); }
+        else if (/Day$/.test(d[0])) { if (!/^\d{1,2}$/.test(v) || +v < 1 || +v > 31) fail_(o.label + ' 「' + v + '」: 1~31 숫자만 넣어 주세요.'); }
+        else if (/^\d+$/.test(d[2])) { if (!/^[\d,]+원?$/.test(v)) fail_(o.label + ' 「' + v + '」: 숫자로 넣어 주세요. (예: ' + d[2] + ')'); }
+      });
+    }
+    if (name === 'staff') clean.forEach(function (o, i) { const v = str_(o.taxRate).replace(/\s/g, ''); if (v && !/^\d+(\.\d+)?%$/.test(v) && !/^0?\.0\d*$|^0$/.test(v) && !(/^\d+(\.\d+)?$/.test(v) && +v > 1 && +v <= 100)) fail_((i + 1) + '번째 줄 원천세율 「' + v + '」: 3.3% 처럼 넣어 주세요.'); });
     if (name === 'alloc') {
       clean.forEach(function (o) {
         const r = str_(o.rule).replace(/[\s,원]/g, '');
@@ -31615,11 +31625,12 @@ function adm_stlTableSave(token, name, month, rows, seen) {
           if (seenC[k]) fail_(o.camp + ' 캠프 줄이 두 번 있습니다.');
           seenC[k] = 1;
         }
-        ['expense', 'san', 'goy'].forEach(function (f) {
+        ['expense', 'san', 'goy', 'runner'].forEach(function (f) {
           const v = str_(o[f]).replace(/\s/g, '');
           if (!v) return;
+          if ((f === 'san' || f === 'goy') && /^(0?\.\d+|1(\.0+)?)$/.test(v) && Number(v) >= 0.1) fail_(who + ': ' + (f === 'san' ? '산재율' : '고용율') + ' 「' + v + '」 은 ' + Number(v) + '% 처럼 % 를 붙여 주세요.'); // (S943) 0.9 가 90% 로 읽히던 것
           const n = /^\d+(\.\d+)?%?$/.test(v) ? stlRate_(v, NaN) : NaN;
-          if (!isFinite(n) || n < 0 || n >= 1) fail_(who + ': ' + { expense: '경비공제율', san: '산재율', goy: '고용율' }[f] + '은 20.5% 처럼 넣어 주세요.');
+          if (!isFinite(n) || n < 0 || (f === 'runner' ? n > 1 : n >= 1)) fail_(who + ': ' + { expense: '경비공제율', san: '산재율', goy: '고용율', runner: '러너 부담률' }[f] + '은 20.5% 처럼 넣어 주세요.');
           o[f] = /%$/.test(v) ? v : (Math.round(n * 10000) / 100) + '%';
         });
       });

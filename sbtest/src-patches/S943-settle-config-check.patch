@@ -1,0 +1,197 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f024e4b..b63e451 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -12799,7 +12799,7 @@
+     if (!c.name.trim()) { $('#gdRoute').focus(); return rzHint('[노선에서 고르기]에서 노선을 고르거나 이름을 넣어 주세요.'); }
+     $('#gdSave').disabled = true;
+     const snap = gdSnap(), send = (force) => call('adm_gdSave', store.get(), { id: c.id, base: c.at || 0, force: force ? 1 : 0, name: c.name, rk: c.rk, camp: c.camp || '', zone: c.zone || '', rot: c.rot || 0, pub: c.pub, lines: c.lines.map((l) => l.pts.map((q) => [q.lat, q.lng])), lstyle: c.lines.map((l) => ({ w: l.w, c: l.c, sm: l.sm, ar: l.ar, ds: l.ds, op: l.op })), shapes: (c.shapes || []).map((x) => ({ t: x.t, pts: x.pts.map((q) => [q.lat, q.lng]), r: x.r, c: x.c, op: x.op })), pins: c.pins });
+-    send(false).then((r) => (r && r.code === 'STALE' ? (window.confirm(r.msg + ' 지금 화면의 것으로 덮어쓸까요?') ? send(true) : r) : r)).then((r) => {
++    send(false).then((r) => (r && r.code === 'STALE' ? (GD.cur !== c ? { ok: false, msg: '「' + c.name + '」은 그 사이 다른 창에서 고쳐 저장하지 않았습니다.' } : window.confirm(r.msg + ' 지금 화면의 것으로 덮어쓸까요?') ? send(true) : r) : r)).then((r) => {
+       $('#gdSave').disabled = false;
+       if (!r || !r.ok) return rzHint((r && r.msg) || '저장하지 못했습니다.');
+       GD.list = r.list; c.id = r.id; c.at = (r.list.find((x) => x.id === r.id) || {}).at || 0;
+@@ -15742,7 +15742,7 @@
+   // ───── 스케줄 계산 (운영시트 스크립트의 규칙을 그대로 옮김) ─────
+   // 출근일수(V열 COUNTIFS), 백업 명단(updateBackupRoster), 미입차 노선, 중복 배정
+   const SchedCalc = (function () {
+-    const schMemoCut = (v) => { const s = String(v || '').trim(); if (s.indexOf('[') < 0) return s; const c = s.replace(/\[[^\]]*(?:미입차|노쇼|병가|휴무|휴가)[^\]]*(?:대체|대신|대타|지원|백업)[^\]]*\]/g, ' ').trim(); return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c) ? c : s; }; // (S942) 서버 schMemoCut_ 와 같은 규칙
++    const schMemoCut = (v) => { const s = String(v || '').trim(); if (s.indexOf('[') < 0) return s; const c = s.replace(/\[[^\]]*\]/g, function (m) { return /미입차|노쇼|병가|휴무|휴가/.test(m) && /대체|대신|대타|지원|백업/.test(m) ? ' ' : m; }).trim(); return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c.replace(/\[[^\]]*\]/g, ' ')) ? c : s; }; // (S942) 서버 schMemoCut_ 와 같은 규칙
+     const KEYWORDS = ['업무', '선탑', '신규'];
+     const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경', '노쇼', '병가'];
+     const ALL_ROTS = ['D1', 'D2', 'F3'];
+@@ -16038,7 +16038,7 @@
+   const sget = (row, date) => ((SD.cells[row] || {})[date] || '');
+   /** 칸 글자 → 색 구분 (운영시트 드롭다운 색과 같게) */
+   function cellKind(v) {
+-    const s = String(v || '').trim();
++    const s = SchedCalc.isWorkDay.memoCut(v); // (S943) 「410A [병가 대체]」가 병가 색으로 보이던 것
+     if (!s) return '';
+     if (s === '출근') return 'k-work';
+     if (/미입차/.test(s)) return 'k-mi';
+diff --git a/src/Code.gs b/src/Code.gs
+index c8efbc4..354f2cb 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7887,8 +7887,8 @@ function schWorkDay_(v, subIds) {
+ /** (S942) 「410A [병가 대체]」 = 남의 병가를 대신 뛴 날: 메모 속 쉬는 말은 떼고 읽음 · 「410A [노쇼]」처럼 그 말만 적힌 메모는 그대로 (화면 SchedCalc · 기사 앱도 같은 규칙) */
+ function schMemoCut_(v) {
+   const s = str_(v); if (s.indexOf('[') < 0) return s;
+-  const c = s.replace(/\[[^\]]*(?:미입차|노쇼|병가|휴무|휴가)[^\]]*(?:대체|대신|대타|지원|백업)[^\]]*\]/g, ' ').trim();
+-  return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c) ? c : s;
++  const c = s.replace(/\[[^\]]*\]/g, function (m) { return /미입차|노쇼|병가|휴무|휴가/.test(m) && /대체|대신|대타|지원|백업/.test(m) ? ' ' : m; }).trim();
++  return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c.replace(/\[[^\]]*\]/g, ' ')) ? c : s;
+ }
+ /** 같은 근무자 연결 표 (기사 앱용 · schRead_ 와 같은 규칙): { workerOf: { 명의 기사ID: 근무자 }, aliasOf: { 근무자ID: [{ name, login }] } } */
+ function schLinkMap_(all) {
+diff --git a/src/Index.html b/src/Index.html
+index 78f1e92..2673af4 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -2234,9 +2234,9 @@
+     const v = schOwn(String(r.cells[d] || ''), myIds), pl = planOf(r, d), pmW = pmOfDay(r, d).some((x) => x.role === '수행' && x.status === '확정');
+     const vv = v || (pl && pl.v) || '';
+     let main, st = '', stc = '';
+-    if (pmW && (!v || /휴무|휴가/.test(v))) { main = '<span>' + PMI + ' 품앗이 근무</span>'; st = '확정'; stc = 'fix'; }
++    if (pmW && (!v || /휴무|휴가/.test(schMemoCut(v)))) { main = '<span>' + PMI + ' 품앗이 근무</span>'; st = '확정'; stc = 'fix'; }
+     else if (!vv) main = '<span class="none">' + escH(pl && pl.k === 'tbd' ? '미정 · 사무실에서 정하는 중' : '아직 정해지지 않음') + '</span>';
+-    else if (/휴무|휴가|병가|퇴사|휴직/.test(vv)) { main = escH(vv.replace(/\s+/g, ' ').trim()); stc = 'off'; }
++    else if (/휴무|휴가|병가|퇴사|휴직/.test(schMemoCut(vv))) { main = escH(vv.replace(/\s+/g, ' ').trim()); stc = 'off'; }
+     else {
+       const parts = schParts(vv, brAt(r, d)) || [schParse(vv, brAt(r, d))];
+       main = parts.map((q) => (q.codes && q.codes.length ? escH(String(q.camp || cpAt(r, d) || '').replace(/\s*캠프$/, '')) + ' <span>' + escH(dselCodes(q, q.camp || cpAt(r, d))) + '</span>' : escH(q.raw || vv))).join(' <small>+</small> ');
+@@ -2275,7 +2275,7 @@
+   function hmStat(r, tm) {
+     const myIds = schIdsOf(r);
+     let work = 0, off = 0;
+-    r.dates.forEach((x) => { if (x.slice(0, 7) !== tm) return; const w = String(r.cells[x] || ''); const pw = pmOfDay(r, x).some((y) => y.role === '수행' && y.status === '확정'); if (pw && (!w || /휴무|휴가/.test(w))) { work++; return; } if (!w) return; if (/휴무|휴가|병가|퇴사/.test(w)) off++; else if (schWork(w, myIds)) work++; });
++    r.dates.forEach((x) => { if (x.slice(0, 7) !== tm) return; const w = schMemoCut(r.cells[x]); const pw = pmOfDay(r, x).some((y) => y.role === '수행' && y.status === '확정'); if (pw && (!w || /휴무|휴가/.test(w))) { work++; return; } if (!w) return; if (/휴무|휴가|병가|퇴사/.test(w)) off++; else if (schWork(w, myIds)) work++; });
+     $('#hmWork').textContent = work + '일'; $('#hmOff').textContent = off + '일';
+   }
+   /** (S642) 로그아웃 · 다른 기사 로그인 때 앞 기사의 다음 출근 카드를 비움 (받는 중이던 답도 버림) */
+@@ -2640,7 +2640,7 @@
+   const rtAt = (x, d) => (x && x.routeAt && x.routeAt[d]) || (x && x.route) || ''; // 내 캠프 화면: 기사별 그 날짜의 담당 노선
+   const cpAt = (r, d) => (r && r.campAt && r.campAt[d]) || (r && r.camp) || '';
+   // (S230) 내 캠프 출근 + 다른 캠프 추가 배정이 한 칸에 「출근, 강서1 527B」로 올 때 캠프별로 나눠 읽음 (그날 노선 읽기 dayRoutes 와 같은 규칙) · 한 덩어리면 null
+-  const schMemoCut = (v) => { const s = String(v || '').trim(); if (s.indexOf('[') < 0) return s; const c = s.replace(/\[[^\]]*(?:미입차|노쇼|병가|휴무|휴가)[^\]]*(?:대체|대신|대타|지원|백업)[^\]]*\]/g, ' ').trim(); return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c) ? c : s; }; // (S942) 서버 schMemoCut_ 와 같은 규칙
++  const schMemoCut = (v) => { const s = String(v || '').trim(); if (s.indexOf('[') < 0) return s; const c = s.replace(/\[[^\]]*\]/g, function (m) { return /미입차|노쇼|병가|휴무|휴가/.test(m) && /대체|대신|대타|지원|백업/.test(m) ? ' ' : m; }).trim(); return c !== s && /출근|업무등록|\d{2,4}[A-Za-z]/.test(c.replace(/\[[^\]]*\]/g, ' ')) ? c : s; }; // (S942) 서버 schMemoCut_ 와 같은 규칙
+   const SCH_OFFV = /휴무|휴가|병가|퇴사|미입차|노쇼|용차/;
+   function schParts(v, baseRoute) {
+     v = schMemoCut(v); if (!v || SCH_OFFV.test(v)) return null;
+@@ -2822,7 +2822,7 @@
+       const hasInst = (me && (me.inst || {})[dd]) || r.drivers.some((x) => (x.inst || {})[dd]);
+       cells.push('<button type="button" class="mc' + (dow === 0 || r.holidays[dd] ? ' sun' : dow === 6 ? ' sat' : '') + (dd === pdd ? ' pdd' : '') + (dd === r.today ? ' td' : '') + (dd === scCampDay ? ' sel' : '') + '" data-cd="' + dd + '">' +
+         '<span class="n"><span>' + day + '</span>' + (peakIn(dd) ? '<span title="피크데이">🔥</span>' : '') + (hasInst ? '<span class="instdot" title="지시사항">📌</span>' : '') + (((r.pmDone || {})[dd] || []).length ? '<span title="품앗이 배차 확정 완료">✅</span>' : '') + '</span>' + (dd === pdd ? '<em class="pddt">PDD</em>' : dd === r.today ? '<em class="tdt">오늘</em>' : '') +
+-        (pmCell(r, dd).work && (!mv || /휴무|휴가/.test(mv)) ? '' : chip) + pmCell(r, dd, pc).html + // (S286) 한 달 화면처럼 내 칸 노선과 같은 품앗이는 한 번만
++        (pmCell(r, dd).work && (!mv || /휴무|휴가/.test(schMemoCut(mv))) ? '' : chip) + pmCell(r, dd, pc).html + // (S286) 한 달 화면처럼 내 칸 노선과 같은 품앗이는 한 번만
+         ((w || nb) ? '<span class="cwk">' + (w ? '<span>근무 ' + w + '</span>' : '') + (nb ? '<b class="bkdot">백업 ' + nb + '</b>' : '') + '</span>' : '') + '</button>');
+     });
+     const chips = '<div class="mcal"><div class="mnav"><button type="button" data-cmv="-1" aria-label="이전 달">◀</button><b>' + yy + '년 ' + mo + '월 · ' + (r.noHome ? '소속 없음 <small style="font-size:12px;color:var(--sub);font-weight:600">(백업)</small>' : escH(r.camp) + (r.multi ? ' <small style="font-size:12px;color:var(--sub);font-weight:600">(소속)</small>' : '')) + '</b><button type="button" data-cmv="1" aria-label="다음 달">▶</button></div>' +
+@@ -2842,7 +2842,7 @@
+       const pmLine = gives.map((j) => '<div class="pmx r-맡김"><b>' + PMI + ' 품앗이 맡김</b>' + escH(j.route || '') + ' → ' + escH(j.to) + ' 기사님</div>').join('') +
+         takes.map((j) => '<div class="pmx r-수행"><b>' + PMI + ' 품앗이 수행</b>' + escH(j.route || '') + ' (' + escH(j.fromId ? j.from + ' 기사님 일' : '러너 노선') + ')</div>').join('');
+       // 왼쪽: 노선(크게) → 이름 → 단가코드. 노선이 눈에 먼저 들어오게
+-      const pmOn = takes.length && (!v || /휴무|휴가/.test(v)); // 본인 칸은 휴무·빈칸인데 이 캠프 품앗이를 뛰는 날 → 품앗이 노선으로 보여 줌
++      const pmOn = takes.length && (!v || /휴무|휴가/.test(schMemoCut(v))); // 본인 칸은 휴무·빈칸인데 이 캠프 품앗이를 뛰는 날 → 품앗이 노선으로 보여 줌
+       const xr = rtAt(x, d), pc = v ? schParse(v, xr) : null, pps = v ? schParts(v, xr) : null, rtTxt = pmOn ? takes.map((j) => j.route).filter(Boolean).join(',') : pps ? pps.map((q) => q.routes || q.raw).join(' + ') : pc && pc.routes ? pc.routes : (xr ? schParse(xr, '').routes || xr : '');
+       return '<div class="day cmate' + (x.me ? ' me' : '') + '"><div class="dt">' + (rtTxt ? '<b class="rt">' + escH(rtTxt) + '</b>' : '<b class="rt none">—</b>') +
+         '<span class="nm">' + escH(x.name) + (x.me ? ' <small style="display:inline;color:#b7791f">(나)</small>' : '') + '</span>' + (x.type || x.guest ? '<small>' + escH(x.type || '') + (x.guest && x.homeCamp ? ' · 소속 ' + escH(x.homeCamp) : '') + '</small>' : '') + '</div>' +
+@@ -3117,7 +3117,7 @@
+     const nz = (t) => String(t || '').replace(/\s|캠프$/g, ''), list = [], seen = {};
+     const add = (camp, code) => { const k = nz(camp) + '|' + code; if (!seen[k]) { seen[k] = 1; list.push({ camp: nz(camp), code }); } };
+     const v = schOwn(String(r.cells[d] || ''), schIdsOf(r));
+-    if (v && !SCH_OFFV.test(schMemoCut(v))) v.split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/).forEach((part, i) => { const pc = schParse(part, i === 0 ? brAt(r, d) : ''); pc.codes.forEach((c) => add(pc.camp || cpAt(r, d), c)); });
++    if (v && !SCH_OFFV.test(schMemoCut(v))) schMemoCut(v).split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/).forEach((part, i) => { const pc = schParse(part, i === 0 ? brAt(r, d) : ''); pc.codes.forEach((c) => add(pc.camp || cpAt(r, d), c)); });
+     const pm = ((r.pumasi || {})[d] || []).filter((x) => x.status === '확정' && x.route);
+     pm.filter((x) => x.role === '수행').forEach((x) => schParse(x.route, '').codes.forEach((c) => add(x.camp || r.camp, c)));
+     const gave = {}; pm.filter((x) => x.role === '맡김').forEach((x) => schParse(x.route, '').codes.forEach((c) => { gave[nz(x.camp || r.camp) + '|' + c] = 1; }));
+@@ -3160,7 +3160,7 @@
+     const add = (camp, code) => { const k = nz(camp) + '|' + code; if (!seen[k]) { seen[k] = 1; list.push({ camp: nz(camp), code }); } };
+     let v = schOwn(String((r.cells || {})[d] || ''), schIdsOf(r)), plan = false;
+     if (!String((r.cells || {})[d] || '')) { const pl = planOf(r, d); if (pl && pl.v) { v = String(pl.v); plan = true; } } /* (S557 · 대표 결정 12-05) 사무실이 아직 칸을 안 적은 「예정」 날은 예정 노선으로 물량을 보여 줌 — 예전: 달력에 🔥 와 예정 노선은 보이는데 물량 상자가 없고 홈 띠도 「예상 물량이 올라왔습니다」뿐 */
+-    if (v && !SCH_OFFV.test(schMemoCut(v))) v.split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/).forEach((part, i) => { const pc = schParse(part, i === 0 ? brAt(r, d) : ''); pc.codes.forEach((c) => add(pc.camp || cpAt(r, d), c)); });
++    if (v && !SCH_OFFV.test(schMemoCut(v))) schMemoCut(v).split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/).forEach((part, i) => { const pc = schParse(part, i === 0 ? brAt(r, d) : ''); pc.codes.forEach((c) => add(pc.camp || cpAt(r, d), c)); });
+     const pm = ((r.pumasi || {})[d] || []).filter((x) => x.status === '확정' && x.route);
+     pm.filter((x) => x.role === '수행').forEach((x) => schParse(x.route, '').codes.forEach((c) => add(x.camp || r.camp, c)));
+     const gave = {}; pm.filter((x) => x.role === '맡김').forEach((x) => schParse(x.route, '').codes.forEach((c) => { gave[nz(x.camp || r.camp) + '|' + c] = 1; }));
+@@ -3245,7 +3245,7 @@
+   }
+   /** (S319) 지시사항 창 제목의 노선 글자 — 「출근, 강서1 527B」(내 캠프 출근 + 다른 캠프 추가 배정 · S230)는 캠프별로 나눠 「시흥2 212AB + 강서1 527B」 (예전: 통째로 읽어 「시흥2 527B」 — 내 노선이 빠지고 남의 캠프 노선에 내 캠프 이름) */
+   function instRt(r, d) {
+-    const v = schOwn(String((r.cells || {})[d] || ''), schIdsOf(r));
++    const v = schOwn(schMemoCut((r.cells || {})[d]), schIdsOf(r));
+     if (!v || /휴무|휴가|병가/.test(v)) return '';
+     const one = (q) => (q.routes ? ((q.camp || cpAt(r, d)) ? (q.camp || cpAt(r, d)) + ' ' : '') + q.routes : q.raw);
+     const pps = schParts(v, brAt(r, d));
+@@ -3972,7 +3972,7 @@
+     const lead = new Date(y, m - 1, 1).getDay();
+     let work = 0, off = 0;
+     const myIds = schIdsOf(r); // 올인원과 같은 근무일 규칙: 내 서브·다른 명의 아이디로 뛴 날은 근무, 용차·미입차·노쇼·업체 아이디만 쓴 날은 근무 아님
+-    r.dates.forEach((d) => { const v = String(r.cells[d] || ''); const pmW = pmOfDay(r, d).some((x) => x.role === '수행' && x.status === '확정'); if (pmW && (!v || /휴무|휴가/.test(v))) { work++; return; } if (!v) return; if (/휴무|휴가|병가|퇴사/.test(v)) off++; else if (schWork(v, myIds)) work++; }); // 휴무인 날 품앗이를 뛰면 근무로
++    r.dates.forEach((d) => { const v = schMemoCut(r.cells[d]); const pmW = pmOfDay(r, d).some((x) => x.role === '수행' && x.status === '확정'); if (pmW && (!v || /휴무|휴가/.test(v))) { work++; return; } if (!v) return; if (/휴무|휴가|병가|퇴사/.test(v)) off++; else if (schWork(v, myIds)) work++; }); // 휴무인 날 품앗이를 뛰면 근무로
+     const cells = []; let nPlan = 0, anyPlan = false;
+     for (let i = 0; i < lead; i++) cells.push('<div class="mc blank"></div>');
+     r.dates.forEach((d) => {
+@@ -3989,7 +3989,7 @@
+       const icons = ((r.inst || {})[d] ? '<span title="' + (isStaffUser() ? '일정 메모' : '지시사항') + '">' + instIco() + '</span>' : '') + (schRegId(v0, myIds) ? '<span title="다른 아이디로 업무등록">🆔</span>' : '') + (((r.pmDone || {})[d] || []).length ? '<span title="품앗이 배차 확정 완료">✅</span>' : np.length ? '<span title="품앗이">' + PMI + '</span>' : '');
+       cells.push('<button type="button" class="mc' + (dow === 0 || r.holidays[d] ? ' sun' : dow === 6 ? ' sat' : '') + (d === pdd ? ' pdd' : '') + (d === r.today ? ' td' : '') + (d === scSel ? ' sel' : '') + '" data-d="' + d + '">' +
+         '<span class="n"><span>' + day + '</span>' + (peakIn(d) ? '<span title="피크데이">🔥</span>' : '') + (icons ? '<span class="instdot">' + icons + '</span>' : '') + '</span>' +
+-        (d === pdd ? '<em class="pddt">PDD</em>' : d === r.today ? '<em class="tdt">오늘</em>' : '') + (pmWork && (!v || /휴무|휴가/.test(v)) ? '' : chip) + pmChip + volChip(r, d) + '</button>');
++        (d === pdd ? '<em class="pddt">PDD</em>' : d === r.today ? '<em class="tdt">오늘</em>' : '') + (pmWork && (!v || /휴무|휴가/.test(schMemoCut(v))) ? '' : chip) + pmChip + volChip(r, d) + '</button>');
+     });
+     $('#scBody').innerHTML = rcNote(r) + '<div class="mcal"><div class="mnav"><button type="button" data-mv="-1" aria-label="이전 달">◀</button><b>' + y + '년 ' + m + '월</b><button type="button" data-mv="1" aria-label="다음 달">▶</button></div>' +
+       '<div class="msum">근무 ' + work + '일 · 휴무 ' + off + '일' + (r.camp ? ' · ' + escH(r.camp) : '') + (nPlan ? ' <b class="plc">· 예정 ' + nPlan + '일</b>' : '') + '</div>' +
+@@ -4001,7 +4001,7 @@
+   function volChip(r, d) { const L = volOfDay(r, d).filter((x) => x.q != null); return L.length ? '<em class="vq">' + L.reduce((a, x) => a + x.q, 0).toLocaleString('ko-KR') + '개</em>' : ''; }
+   /** (S163) 내 스케줄 그날 → [품앗이 맡기기]: 오늘 이후 · 내가 출근하는 날 · 그날 맡긴 품앗이가 없을 때 (캠프 · 노선 · 물량은 자동) */
+   function pmGiveBtn(r, d) {
+-    const v = String((r.cells || {})[d] || '').replace(/\s+/g, '');
++    const v = schMemoCut((r.cells || {})[d]).replace(/\s+/g, '');
+     if (!d || d < r.today || !v || /휴무|휴가|병가|미입차|노쇼|용차|퇴사|휴직|품앗이/.test(v) || menuBlocked('pm', true) || !pmPostOn) return ''; /* (S488) 용차를 부른 날은 내가 출근하는 날이 아님(근무일 규칙 SCH_OFFV · schWork 와 같게) — 예전: 「용차」 날에도 맡기기 단추가 보였음 */
+     // (S169) 코드별로 맡기므로 일부만 맡긴 날도 남은 코드를 맡길 수 있게 단추를 둔다 (다 맡겼으면 올리기 화면 목록에 그날이 없음)
+     return '<button type="button" class="btn ghost pmgive" data-pmgive="' + escH(d) + '">' + PMI + ' 이 날 품앗이 맡기기</button>';
+diff --git a/src/Settle.gs b/src/Settle.gs
+index ab17359..ec769ec 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -635,7 +635,7 @@ function stlNum_(v) {
+ function stlNumOk_(v) {
+   if (typeof v === 'number') return isFinite(v);
+   const s = str_(v).replace(/[,\s원₩]/g, '').replace(/%$/, '');
+-  return !s || s === '-' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s);
++  return !str_(v) || s === '-' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s);
+ }
+ /** 비율: '10%' → 0.1, '0.1' → 0.1, '10' → 0.1 (1 보다 크면 % 로 본다) */
+ function stlRate_(v, dflt) {
+@@ -4723,6 +4723,16 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+         if (o.kind === '이체' && (!o.from || !o.to || o.from === o.to)) fail_(n + '이체는 서로 다른 출금·입금 통장을 골라 주세요.');
+       });
+     }
++    if (name === 'config') { // (S943) 못 읽는 값은 말없이 기본값 · 엉뚱한 비율이 되던 것 → 저장할 때 막음 (「25일」 = 20일로 · 「0.9」 = 90% 로 · 「10만」 = 기본 금액으로 읽혔음)
++      const df = {}, was = {}; STL_CFG.forEach(function (d) { df[d[1]] = d; }); stlRead_('stl_config').forEach(function (r) { was[r.label] = str_(r.value); });
++      clean.forEach(function (o) {
++        const d = df[o.label]; if (!d) return; const v = str_(o.value).replace(/\s/g, ''); if (!v || str_(o.value) === was[o.label]) return;
++        if (/%$/.test(d[2])) { if (!/^\d+(\.\d+)?%$/.test(v) || parseFloat(v) > 100) fail_(o.label + ' 「' + v + '」: ' + d[2] + ' 처럼 % 를 붙여 넣어 주세요.'); }
++        else if (/Day$/.test(d[0])) { if (!/^\d{1,2}$/.test(v) || +v < 1 || +v > 31) fail_(o.label + ' 「' + v + '」: 1~31 숫자만 넣어 주세요.'); }
++        else if (/^\d+$/.test(d[2])) { if (!/^[\d,]+원?$/.test(v)) fail_(o.label + ' 「' + v + '」: 숫자로 넣어 주세요. (예: ' + d[2] + ')'); }
++      });
++    }
++    if (name === 'staff') clean.forEach(function (o, i) { const v = str_(o.taxRate).replace(/\s/g, ''); if (v && !/^\d+(\.\d+)?%$/.test(v) && !/^0?\.0\d*$|^0$/.test(v) && !(/^\d+(\.\d+)?$/.test(v) && +v > 1 && +v <= 100)) fail_((i + 1) + '번째 줄 원천세율 「' + v + '」: 3.3% 처럼 넣어 주세요.'); });
+     if (name === 'alloc') {
+       clean.forEach(function (o) {
+         const r = str_(o.rule).replace(/[\s,원]/g, '');
+@@ -4755,11 +4765,12 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+           if (seenC[k]) fail_(o.camp + ' 캠프 줄이 두 번 있습니다.');
+           seenC[k] = 1;
+         }
+-        ['expense', 'san', 'goy'].forEach(function (f) {
++        ['expense', 'san', 'goy', 'runner'].forEach(function (f) {
+           const v = str_(o[f]).replace(/\s/g, '');
+           if (!v) return;
++          if ((f === 'san' || f === 'goy') && /^(0?\.\d+|1(\.0+)?)$/.test(v) && Number(v) >= 0.1) fail_(who + ': ' + (f === 'san' ? '산재율' : '고용율') + ' 「' + v + '」 은 ' + Number(v) + '% 처럼 % 를 붙여 주세요.'); // (S943) 0.9 가 90% 로 읽히던 것
+           const n = /^\d+(\.\d+)?%?$/.test(v) ? stlRate_(v, NaN) : NaN;
+-          if (!isFinite(n) || n < 0 || n >= 1) fail_(who + ': ' + { expense: '경비공제율', san: '산재율', goy: '고용율' }[f] + '은 20.5% 처럼 넣어 주세요.');
++          if (!isFinite(n) || n < 0 || (f === 'runner' ? n > 1 : n >= 1)) fail_(who + ': ' + { expense: '경비공제율', san: '산재율', goy: '고용율', runner: '러너 부담률' }[f] + '은 20.5% 처럼 넣어 주세요.');
+           o[f] = /%$/.test(v) ? v : (Math.round(n * 10000) / 100) + '%';
+         });
+       });
