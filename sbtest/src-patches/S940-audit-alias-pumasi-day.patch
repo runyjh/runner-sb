@@ -1,0 +1,406 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 026f366..e51d83e 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -7360,6 +7360,7 @@
+         '<td><input class="inp dcm" data-evf="memo" value="' + esc(x.memo) + '" maxlength="200"></td>' +
+         '<td class="sm" title="' + esc(x.at) + '">' + esc(x.by ? x.by + ' ' + dMd(x.at) : '') + '</td></tr>';
+     }).join('');
++    tsNow('#evRows');
+     $('#evEmpty').textContent = all.length ? '조건에 맞는 기사가 없습니다.' : '이 달 정산 결과에 세금계산서 금액이 있는 기사가 없습니다.';
+     $('#evEmpty').classList.toggle('hidden', list.length > 0);
+     evSelPaint();
+@@ -7604,6 +7605,7 @@
+         '<td>' + (tgt ? '<input class="inp dcd" type="date" data-irf="date" value="' + esc(x.date) + '"' + (x.done ? '' : ' disabled') + '>' : '') + '</td>' +
+         '<td><input class="inp dcm" data-irf="memo" value="' + esc(x.memo) + '" maxlength="200"></td></tr>';
+     }).join('');
++    tsNow('#irRows');
+     $('#irEmpty').textContent = all.length ? '조건에 맞는 기사가 없습니다.' : '이 달 정산 결과에 기사 지급이 없습니다.';
+     $('#irEmpty').classList.toggle('hidden', list.length > 0);
+     irSelPaint();
+@@ -15737,7 +15739,7 @@
+   // 출근일수(V열 COUNTIFS), 백업 명단(updateBackupRoster), 미입차 노선, 중복 배정
+   const SchedCalc = (function () {
+     const KEYWORDS = ['업무', '선탑', '신규'];
+-    const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경'];
++    const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경', '노쇼', '병가'];
+     const ALL_ROTS = ['D1', 'D2', 'F3'];
+     const isValidRouteList = (s) => { const p = String(s || '').split(',').map((v) => v.trim()).filter(Boolean); return !!p.length && p.every((x) => /^\d+[A-Za-z]$/.test(x)); };
+     const normRot = (s) => String(s || '').split(',').map((v) => v.trim().toUpperCase()).filter((v) => ALL_ROTS.includes(v));
+@@ -15798,7 +15800,7 @@
+         if (!isBackup) return;
+         for (let d = 0; d < nDays; d++) {
+           const cellText = String(r.cells[d] || '').trim();
+-          if (!cellText || cellText === '출근' || /휴무|휴가|퇴사/.test(cellText)) continue;
++          if (!cellText || cellText === '출근' || /휴무|휴가|병가|퇴사|미입차|노쇼/.test(cellText)) continue;
+           const flat = cellText.replace(/\([^)]*\)/g, '').trim();
+           let found = false;
+           campNames.forEach((tc) => {
+@@ -20904,8 +20906,11 @@
+     const st = TSORT[tb.id], rows = [...body.rows];
+     rows.forEach((r, i) => { if (r.dataset.tso == null) r.dataset.tso = i; });
+     const fixed = rows.filter((r) => r.classList.contains('tot')), rest = rows.filter((r) => !r.classList.contains('tot'));
++    // (S940) 표 안을 눌러 다시 그린 것이면 줄 순서를 그대로 둠 — 「입금」·「발행」 칸으로 정렬해 둔 채 체크하면 줄이 옮겨 가고, 그 자리에 올라온 다른 기사가 두 번째 누름을 받았음 (S480 과 같은 일)
++    const key = (r) => r.dataset.prow || r.dataset.acct || '', sk = st ? st.i + st.dir : '', at = st && tb._tsOrd && tb._tsOrd.sk === sk && Date.now() - (tb._tsHit || 0) < 1500 ? tb._tsOrd.at : null;
+     rest.sort((a, b) => {
+       if (!st) return a.dataset.tso - b.dataset.tso;
++      if (at) { const p = at[key(a)], q = at[key(b)]; if (p != null && q != null) return p - q; if (p != null || q != null) return p != null ? -1 : 1; }
+       const x = tsVal(tsCell(a, st.i)), y = tsVal(tsCell(b, st.i));
+       const ex = !x || x === '-', ey = !y || y === '-';
+       if (ex !== ey) return ex ? 1 : -1;
+@@ -20914,6 +20919,7 @@
+       return (st.dir === 'desc' ? -c : c) || a.dataset.tso - b.dataset.tso;
+     });
+     fixed.concat(rest).forEach((r) => body.appendChild(r));
++    { const o = {}; rest.forEach((r, i) => { if (key(r)) o[key(r)] = i; }); tb._tsOrd = { sk, at: o }; }
+     [...head.rows[0].cells].forEach((th, i) => {
+       if (th.querySelector('input')) return;
+       th.classList.add('tsrt'); th.title = '눌러서 정렬';
+@@ -20922,6 +20928,9 @@
+     });
+     if (tb.id === 'stTable') { STX.slipFc = ''; STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); } // 정산서 이전·다음도 보이는 순서대로
+   }
++  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('tbody'), tb = b && b.closest('table'); if (tb && tb.id && TSORT[tb.id]) tb._tsHit = Date.now(); }, true);
++  /** (S940) 목록을 다시 그린 바로 뒤에 골라 둔 정렬을 입힘 (공용 표 정리는 60ms 뒤라 그 사이 줄이 원래 순서로 보였음) */
++  const tsNow = (sel) => { const b = $(sel), tb = b && b.closest('table'); if (tb && tb.id && tb.dataset.tsb === '1' && TSORT[tb.id]) tsApply(tb); };
+   function tsBind(id) {
+     const tb = document.getElementById(id); if (!tb || tb.dataset.tsb) return;
+     tb.dataset.tsb = '1';
+diff --git a/src/Code.gs b/src/Code.gs
+index 8b78910..13f1061 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7951,7 +7951,7 @@ function schCellsOf_(driverId, dates) {
+ function schWorkDates_(driverId, from, to) {
+   const cells = schCellsOf_(driverId, schDateRange_(parseYmd_(from), parseYmd_(to)));
+   let subs = [];
+-  try { subs = schSubIdsOf_(driverById_(String(driverId))); } catch (e) { subs = []; }
++  try { subs = schLinkNow_().subsOf(String(driverId)); } catch (e) { subs = []; } // (S940) 같은 근무자로 연결된 명의 아이디로 뛰는 날도 근무
+   return Object.keys(cells).filter(function (d) { return schIsWork_(cells[d], subs); }).sort();
+ }
+ /** year = 'yyyy' 또는 'all'(스케줄 DB 전체 기간) */
+@@ -8161,7 +8161,7 @@ function pmNoUp_(driverId, cells) {
+ function schBuildUpload_(data, opt) {
+   PM_GAVE_ = null; PM_NOUP_ = {}; try { pmGaveMap_(); } catch (e) { /* 품앗이 없음 */ }
+   const SCHED_WORK_WORD = '업무', KEYWORDS = ['업무', '선탑', '신규'];
+-  const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경'];
++  const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경', '노쇼', '병가'];
+   const ALL = ['D1', 'D2', 'F3'];
+   const short = function (n) { return str_(n).replace(/\s*캠프\s*$/, '').trim(); };
+   const campRot = {};
+@@ -9584,7 +9584,9 @@ function adm_rcMove(token, f, dry) {
+     const olds = m.routes.filter(function (r) { return r.campId === fromCamp.id && r.g1 === fromNum; });
+     if (!olds.length) fail_(fromCamp.name + '에 ' + fromNum + ' 노선이 없습니다.');
+     const letters = [];
+-    olds.forEach(function (r) { [r.g2, r.g3, r.g4, r.g5].forEach(function (ch) { if (ch && letters.indexOf(ch) < 0) letters.push(ch); }); });
++    // (S940) 지금 쓰는 줄의 글자만 옮김 (예전: 정지한 410CD 의 C · D 까지 새 캠프에 「사용」으로 생겨 담당 없음 미입차로 잡힘) · 쓰는 줄이 하나도 없으면 예전처럼 모두
++    const liveOlds = olds.filter(function (r) { return str_(r.status) !== RST.OFF; });
++    (liveOlds.length ? liveOlds : olds).forEach(function (r) { [r.g2, r.g3, r.g4, r.g5].forEach(function (ch) { if (ch && letters.indexOf(ch) < 0) letters.push(ch); }); });
+     const toCampLabel = toCamp ? toCamp.name : newCampName;
+     const routeExists = toCamp ? m.routes.some(function (r) { return r.campId === toCamp.id && r.g1 === toNum; }) : false;
+     const priceFrom = m.prices.filter(function (p) { return p.campId === fromCamp.id && p.num === fromNum; });
+diff --git a/src/DocCheck.gs b/src/DocCheck.gs
+index a4b8948..52dad62 100644
+--- a/src/DocCheck.gs
++++ b/src/DocCheck.gs
+@@ -78,7 +78,7 @@ function einvRows_(month) {
+       };
+     });
+     rows.sort(function (a, b) { return koCmp_(a.name, b.name); });
+-    return { writeDate: dates.write || '', due: dates.invoice || '', closed: !!sum.closed, rows: rows };
++    return { writeDate: dates.writeDate || '', due: dates.invoice || '', closed: !!sum.closed, rows: rows };
+   }
+ }
+ /**
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index c7505e8..800cc83 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -425,6 +425,7 @@ function docTick_() {
+     c.put('docTick', '1', 3600);
+     if (!rows.length) return;
+     const today = todayText_(), hh = Number(now.slice(11, 13)), cfg = docCfg_(), bibLive = docBibLiveSet_();
++    const act = {}; readAll_(SH.DRIVERS).forEach(function (d) { if (d.id && d.status === ST.ACTIVE) act[d.id] = 1; }); // (S940) 앱이 정지된 기사에게는 기한 알림을 보내지 않음
+     rows.forEach(function (o) {
+       try {
+         const L = docFiles_(o);
+@@ -434,7 +435,7 @@ function docTick_() {
+           return;
+         }
+         if (o.bibId && !bibLive[String(o.bibId)]) return; // (S698) 끝난 배번호 신청서 칸은 다시 알리지 않음
+-        if ((o.status === DOC_ST.REQ || o.status === DOC_ST.RE) && o.due && hh >= 9 && hh < 21 && String(o.remindAt).slice(0, 10) !== today && String(o.reqAt).slice(0, 10) !== today) {
++        if (act[o.driverId] && (o.status === DOC_ST.REQ || o.status === DOC_ST.RE) && o.due && hh >= 9 && hh < 21 && String(o.remindAt).slice(0, 10) !== today && String(o.reqAt).slice(0, 10) !== today) {
+           const t = docTypeOf_(cfg, o.typeId); if (!t || !t.remind) return;
+           const when = t.remind === 'd1' ? ymd_(addDays_(parseYmd_(o.due), -1)) : o.due;
+           if (when !== today) return;
+diff --git a/src/Eod.gs b/src/Eod.gs
+index a6b1743..573bf11 100644
+--- a/src/Eod.gs
++++ b/src/Eod.gs
+@@ -32,6 +32,8 @@ function eodRouteText_(text) {
+ function eodLogin_(v) { return str_(v).replace(/\s+/g, '').toLowerCase(); }
+ /** 그 기사의 아이디들 (쿠팡플렉스 아이디 + 서브아이디) — 소문자 */
+ function eodIdsOf_(o) { return o ? [o.loginId].concat(schSubIdsOf_(o)).map(eodLogin_).filter(Boolean) : []; }
++/** (S940) 근무 판정용 아이디: 서브아이디 + 같은 근무자로 연결된 명의 아이디 (예전: 명의 아이디로 뛴 날은 「근무 아님」으로 보고 창이 안 뜨고 미제출에도 안 잡힘) */
++function eodSubs_(o) { try { return schLinkNow_().subsOf(String(o.id)); } catch (e) { return schSubIdsOf_(o); } }
+ /** 그 캠프 노선 코드 (사용 중 · 한 글자씩) */
+ function eodCampCodes_(campId) {
+   const out = [];
+@@ -50,7 +52,7 @@ function eodWorkOf_(o, date) {
+   if (!o) return null;
+   const cell = schCellsOf_(String(o.id), [date])[date] || '';
+   const pm = eodPmOf_(String(o.id), date); // (S791) 그날 받은 품앗이 노선도 내 노선 (물량조율 고르기 · 품앗이만 뛴 날도 보고)
+-  if (!schIsWork_(cell, schSubIdsOf_(o))) {
++  if (!schIsWork_(cell, eodSubs_(o))) {
+     if (!pm.length) return null;
+     const pc = pm[0].campId || str_(o.schCampId), pr = eodRouteText_(pm.map(function (x) { return x.text; }).join(' '));
+     return { cell: '', campId: pc, camp: eodCampName_(pc) || pm[0].camp, routes: pr, codes: eodCodes_(pr), pmOnly: true };
+@@ -82,7 +84,7 @@ function eodRoster_(date, campId) {
+   const seen = {};
+   ids.forEach(function (r, i) {
+     const id = str_(r[0]), o = by[id], v = str_(vals[i][0]);
+-    if (!o || seen[id] || !o.loginId || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return; // 퇴사 · 정지 기사는 뺌
++    if (!o || seen[id] || !o.loginId || o.status !== ST.ACTIVE || !schIsWork_(v, eodSubs_(o))) return; // 퇴사 · 정지 기사는 뺌
+     if ((pmCellCamp_(id, v) || str_(o.schCampId)) !== campId) return;
+     seen[id] = 1;
+     out.push({ id: id, name: str_(o.name), login: str_(o.loginId), codes: eodCodes_(eodRouteText_(v) || eodRouteText_(o.baseRoute)) }); // 그날 그 기사 노선 (협업 노선 고르기)
+@@ -316,7 +318,7 @@ function eodDays_(dates) {
+     if (ids && col !== undefined) {
+       ids.forEach(function (r, i) {
+         const id = str_(r[0]), o = by[id], v = str_(block[i][col - c0]);
+-        if (!o || seen[id] || o.status !== ST.ACTIVE || !schIsWork_(v, schSubIdsOf_(o))) return;
++        if (!o || seen[id] || o.status !== ST.ACTIVE || !schIsWork_(v, eodSubs_(o))) return;
+         seen[id] = 1;
+         const campId = pmCellCamp_(id, v) || str_(o.schCampId), rep = repBy[id], camp = eodCampName_(campId) || str_(o.schCamp), routes = eodRouteText_(v) || eodRouteText_(o.baseRoute);
+         rows.push(Object.assign({ noMenu: !canSee(id), driverId: id, name: str_(o.name), login: str_(o.loginId), campId: campId, camp: camp, routes: routes, cell: v, report: rep ? repView(rep) : null }, eodBaseOf_(base, camp, eodCodes_(routes))));
+@@ -467,7 +469,7 @@ function eodAutoFrom_() {
+ function eodAutoPlan_(drv, x) {
+   const route = normCode_(x.route);
+   if (!route) fail_('노선 코드가 없음');
+-  const pm = pmDoneOf_(String(drv.id), x.date).filter(function (j) { return pmUnits_(str_(j.rot).replace(/\([^)]*\)/g, '') || j.route).indexOf(route) >= 0; });
++  const pm = pmGotOf_(String(drv.id), x.date).filter(function (j) { return pmUnits_(str_(j.rot).replace(/\([^)]*\)/g, '') || j.route).indexOf(route) >= 0; });
+   if (pm.length > 1) fail_('그날 같은 노선 품앗이가 ' + pm.length + '건');
+   if (pm.length) {
+     const p = pm[0], u = pmPieceUnits_(p, pmSplitRots_(p.campId, x.date)), rr = u[route] || [];
+diff --git a/src/FakeDel.gs b/src/FakeDel.gs
+index d6fa5d7..f55cb5d 100644
+--- a/src/FakeDel.gs
++++ b/src/FakeDel.gs
+@@ -78,7 +78,8 @@ function adm_fakeSave(token, p) {
+ 
+ /**
+  * 그 주(일~토)에 라우트마다 탄 기사 { '캠프|코드': [{ id, name, days, base }] } — 스케줄 시트에서 그 주 칸만 한 번 읽는다.
+- *  칸 '출근' = 그 기사의 기본노선 · 글자에 캠프 이름이 있으면 그 캠프 · 휴무 · 휴가 · 병가 · 미입차 · 비고 칸은 빼고
++ *  칸 '출근' = 그 기사의 그날 기본노선 · 글자에 캠프 이름이 있으면 그 캠프 · 근무 아닌 칸(schWorkDay_ · 노쇼 · 용차 · 남의 아이디 업무등록)은 빼고
++ *  (S940) 품앗이 배차 확정: 받은 기사가 탄 것으로 · 넘긴 노선은 맡긴 기사에게서 뺌 (예전: 받은 기사가 안 잡혀 허위배송 의심 건 · 미회수 사진에 기사가 비었음)
+  */
+ function fkWeekDrivers_(from, to) {
+   const out = {};
+@@ -93,25 +94,38 @@ function fkWeekDrivers_(from, to) {
+     const D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) D[String(o.id)] = o; });
+     const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean);
+     let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
++    let lk = null, ctxOf = null; try { lk = schLinkNow_(); } catch (e) { lk = null; } try { ctxOf = issCtxMaker_(); } catch (e) { ctxOf = null; }
++    const recv = {}, gave = {}, push = function (m, id, x) { (m[id] = m[id] || []).push(x); };
++    try {
++      pmData_().jobs.forEach(function (j) {
++        const dt = str_(j.date).slice(0, 10); if (j.status !== PST.DONE || !j.acceptedId || dt < from || dt > to) return;
++        const cp = rpfCamp_(j.camp), ks = rpfBaseCodes_(String(normCode_(j.route) || '')).filter(function (x) { return /^\d/.test(x); }).map(function (x) { return cp + '|' + x; });
++        push(recv, String(j.acceptedId), { d: dt, ks: ks });
++        if (j.posterId && String(j.posterId) !== String(j.acceptedId) && !str_(j.rot)) push(gave, String(j.posterId), { d: dt, ks: ks }); // 회전 일부만 넘긴 날은 둘 다 탄 것
++      });
++    } catch (e) { softFail_('허위배송 기사 찾기 · 품앗이', e); }
+     ids.forEach(function (r, i) {
+-      const id = str_(r[0]), d = D[id]; if (!d) return;
++      const id = str_(r[0]), d = D[id]; if (!d || (lk && lk.workerOf[id])) return; // 연결된 명의 기사 숨은 줄은 빼고
++      const subs = lk ? lk.subsOf(id) : schSubIdsOf_(d);
+       const camp = rpfCamp_(d.schCamp || ''), base = rpfBaseCodes_(d.baseRoute || ''), rec = {};
+       dates.forEach(function (dt) {
+         const ci = h.dates[dt]; if (ci === undefined) return;
+         let v = str_(block[i][ci - c0]).toUpperCase();
+-        if (!v || /휴무|휴가|병가|미입차|비고/.test(v)) return;
++        if (!v || /비고/.test(v) || !schWorkDay_(str_(block[i][ci - c0]), subs)) return;
+         let cp = camp, codes;
+-        if (v === '출근') codes = base;
++        if (v === '출근') { let at = null; try { at = ctxOf ? ctxOf(d, dt) : null; } catch (e) { at = null; } codes = at && at.base ? rpfBaseCodes_(at.base) : base; if (at && at.camp) cp = rpfCamp_(at.camp); }
+         else { campShorts.forEach(function (c) { if (v.indexOf(c.toUpperCase()) >= 0) cp = c; }); codes = rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).filter(function (x) { return /^\d/.test(x); }); }
+-        codes.forEach(function (code) { const k = cp + '|' + code; rec[k] = (rec[k] || 0) + 1; });
++        codes.forEach(function (code) { const k = cp + '|' + code; (rec[k] = rec[k] || {})[dt] = 1; });
+       });
++      (gave[id] || []).forEach(function (g) { g.ks.forEach(function (k) { if (rec[k]) delete rec[k][g.d]; }); });
++      (recv[id] || []).forEach(function (g) { g.ks.forEach(function (k) { (rec[k] = rec[k] || {})[g.d] = 1; }); });
+       const put = function (k, days, isBase) { const L = out[k] = out[k] || [], x = L.filter(function (y) { return y.id === id; })[0]; if (x) { x.days += days; x.base = x.base || isBase; } else L.push({ id: id, name: d.name, days: days, base: isBase }); };
+       Object.keys(rec).forEach(function (k) {
+-        const p = k.split('|');
+-        put(k, rec[k], base.indexOf(p[1]) >= 0 && p[0] === camp);
++        const p = k.split('|'), n = Object.keys(rec[k]).length; if (!n) return;
++        put(k, n, base.indexOf(p[1]) >= 0 && p[0] === camp);
+         // (S68) 그 뒤 개명 · 이관된 라우트면 지금 코드에도 (쿠팡 파일이 새 코드로 올 때 · 안양1 110A → 군포1 212A)
+         const h = rlnHead_(edges, p[0], p[1]), hk = h.camp + '|' + h.code;
+-        if (hk !== k) put(hk, rec[k], false);
++        if (hk !== k) put(hk, n, false);
+       });
+     });
+     Object.keys(out).forEach(function (k) { out[k].sort(function (a, b) { return b.days - a.days; }); });
+@@ -216,7 +230,7 @@ function api_myFake(token) {
+     let keys = base.map(function (c) { return camp + '|' + c; });
+     if (!keys.length) {
+       const L = all.filter(function (r) { return r.week === lw; })[0];
+-      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}; Object.keys(s.cells || {}).forEach(function (d) { const v = String(s.cells[d] || '').toUpperCase(); if (!v || /휴무|휴가|병가|미입차|비고/.test(v)) return; rpfBaseCodes_(v.replace(/[^0-9A-Z,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[camp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
++      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); Object.keys(s.cells || {}).forEach(function (d) { const v = String(s.cells[d] || '').toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; rpfBaseCodes_(v.replace(/[^0-9A-Z,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[camp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
+       // (S69) 이번 정산기간 스케줄에서 탄 라우트도 더한다 (수행률과 같은 규칙 · 노선 이관은 지금 코드로)
+       try { const ran = rpfRanRoutes_(u.id, camp, 10); const hm = {}; keys.forEach(function (k) { hm[k] = 1; }); (ran.routes || []).forEach(function (x) { hm[x.camp + '|' + x.code] = 1; }); keys = Object.keys(hm); out.period = ran.period; } catch (e) { /* 지난주 칸만 */ }
+       out.backup = true;
+diff --git a/src/Home.gs b/src/Home.gs
+index 125638d..3f7f7c3 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -130,9 +130,9 @@ function homeMain_() {
+     todo('unseen', 'b', Object.keys(un).length, '스케줄 변경 미확인 기사', homeNames_(Object.keys(un).map(function (k) { return un[k]; })), 'applog');
+     // 공지: 게시 중인 공지마다 읽은 기사 수 / 대상 기사 수
+     const cn = {}; master_().camps.forEach(function (c) { cn[c.id] = c.name; });
+-    const read = {}; seen.forEach(function (r) { if (r.kind === SEEN_KIND.NOTICE) (read[r.key] = read[r.key] || {})[r.driverId] = 1; });
++    const AL = seenAliasIds_(), read = {}; seen.forEach(function (r) { if (r.kind === SEEN_KIND.NOTICE) (read[r.key] = read[r.key] || {})[r.driverId] = 1; });
+     noticeAll_().filter(function (n) { return noticeLive_(n, today); }).sort(noticeSort_).slice(0, 4).forEach(function (n) {
+-      const tg = work.filter(function (o) { return noticeFor_(n, cn[o.schCampId] || o.schCamp || '', o.id); });
++      const tg = work.filter(function (o) { return !AL[String(o.id)] && noticeFor_(n, cn[o.schCampId] || o.schCamp || '', o.id); }); // (S940) 명의 계정은 근무자 앞으로 기록됨 → 확인 기록과 같게 뺌
+       out.notice.push({ id: n.id, title: n.title, important: n.important, total: tg.length, read: tg.filter(function (o) { return (read[n.id] || {})[o.id]; }).length, end: n.end || '' });
+       if (n.end) soon(n.end, '공지 게시 종료 · ' + n.title, '', 'notice');
+     });
+@@ -290,7 +290,10 @@ function cmList_() {
+     });
+   });
+   if (pmErr) upErr = upErr || pmErr;
+-  s.drivers.forEach(function (dr) {
++  // (S940) 연결된 다른 명의 아이디도 따로 셈 (예전: 명의 기사는 줄이 없어 그 아이디의 신규 · 2주 미입차 복귀가 안 잡혔음)
++  const who = [];
++  s.drivers.forEach(function (dr) { who.push(dr); if (!dr.ex) (dr.alias || []).forEach(function (a) { if (a && D[String(a.id)]) who.push(Object.assign({}, dr, { id: a.id, name: a.name })); }); });
++  who.forEach(function (dr) {
+     const o = D[String(dr.id)] || {};
+     if (dr.ex || dr.status !== ST.ACTIVE || dr.workStatus === '퇴사' || isStaffCamp_(dr.camp) || isStaff_(o)) return;
+     const main = str_(o.loginId);
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index c4a1f33..b63f01f 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -596,7 +596,7 @@ function adm_schCellApply(token, o) {
+     changes.forEach(function (c) { const k = c.row + '|' + c.date; if (!conf[k]) out.cells.push({ row: c.row, date: c.date, value: rep[k] !== undefined ? rep[k] : c.value }); });
+     if ((r1.routeWarn || []).length) out.warn = r1.routeWarn.join(' ');
+     if ((r1.tooLong || []).length) out.warn = (out.warn ? out.warn + ' ' : '') + '글자가 너무 길어 저장하지 않았습니다 (' + r1.tooLong[0].max + '자까지).';
+-    if ((r1.conflicts || []).length) out.warn = '그 사이 바뀐 칸 ' + r1.conflicts.length + '개는 건너뛰었습니다.';
++    if ((r1.conflicts || []).length) out.warn = (out.warn ? out.warn + ' ' : '') + '그 사이 바뀐 칸 ' + r1.conflicts.length + '개는 건너뛰었습니다.';
+     if ((r1.pmLocked || []).length) out.warn = (out.warn ? out.warn + ' ' : '') + '배차 확정된 품앗이 칸은 바꾸지 않았습니다.';
+     sync = r1.issueSync && !r1.issueSync.error ? r1.issueSync : null;
+     if (r1.yong && (r1.yong.warn || []).length) out.warn = (out.warn ? out.warn + ' ' : '') + r1.yong.warn.join(' ');
+diff --git a/src/Perf.gs b/src/Perf.gs
+index 143fb58..7fa3cb4 100644
+--- a/src/Perf.gs
++++ b/src/Perf.gs
+@@ -419,7 +419,7 @@ function dataCheckMore_(out, x) {
+       const sub = issSubDrv_(i); if (!sub || !cell[sub.id]) return;
+       issDates_(i.date, i.end || i.date).forEach(function (d) {
+         if (d < today || cell[sub.id][d] === undefined) return;
+-        if (!schWorkDay_(cell[sub.id][d], schSubIdsOf_(sub))) a.push(day(d) + ' ' + i.name + ' ' + i.result + ' → ' + sub.name + ' (칸: ' + (cell[sub.id][d] || '빈 칸') + ')');
++        if (!schWorkDay_(cell[sub.id][d], schLinkNow_().subsOf(sub.id))) a.push(day(d) + ' ' + i.name + ' ' + i.result + ' → ' + sub.name + ' (칸: ' + (cell[sub.id][d] || '빈 칸') + ')');
+       });
+     });
+     if (a.length) out.push({ k: 'issSub', label: '이슈의 대신 뛴 기사 칸에 반영이 안 됨', list: a, hint: '이슈를 열어 다시 저장하면 그 기사 칸에 들어갑니다.' });
+@@ -441,7 +441,7 @@ function dataCheckMore_(out, x) {
+       const o = byId[id]; if (!o || schLinkNow_().workerOf[id]) return; // (S118) 연결된 명의 기사 숨은 줄은 빼고
+       const gone = str_(o.workStatus) === '퇴사' || o.status === ST.STOPPED, lf = str_(o.workStatus) === '퇴사' ? schLeaveFrom_(o) : '';
+       if (!gone) return;
+-      const ds = x.dates.filter(function (d) { return d > today && (!lf || d >= lf) && schWorkDay_(cell[id][d], schSubIdsOf_(o)); });
++      const ds = x.dates.filter(function (d) { return d > today && (!lf || d >= lf) && schWorkDay_(cell[id][d], schLinkNow_().subsOf(id)); });
+       if (ds.length) a.push(o.name + ' (' + (str_(o.workStatus) === '퇴사' ? '퇴사' : '앱 정지') + ') · ' + day(ds[0]) + (ds.length > 1 ? ' 외 ' + (ds.length - 1) + '일' : ''));
+     });
+     if (a.length) out.push({ k: 'goneSch', label: '퇴사 · 정지 기사에게 앞으로의 근무 칸이 남아 있음', list: a, hint: '기사스케줄에서 그 칸을 지우거나, 계속 일하는 기사면 기사 정보의 상태를 고쳐 주세요.' });
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 45dcac6..2420e5a 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -333,13 +333,13 @@ function pmWorkCell_(driverId, date) {
+     try {
+       const t = todayText_(), dates = schDateRange_(addDays_(parseYmd_(t), -1), addDays_(parseYmd_(t), 70));
+       const cells = schCellsOf_(k, dates);
+-      let subs = []; try { subs = schSubIdsOf_(driverById_(k)); } catch (e) { subs = []; }
++      let subs = []; try { subs = schLinkNow_().subsOf(k); /* (S940) 명의 아이디로 뛰는 날도 근무 */ } catch (e) { subs = []; }
+       Object.keys(cells).forEach(function (d) { if (schIsWork_(cells[d], subs)) _pmWork[k][d] = str_(cells[d]).split(/\r?\n/)[0].slice(0, 20); });
+     } catch (e) { _pmWork[k] = {}; }
+   }
+   if (_pmWork[k][date] !== undefined) return _pmWork[k][date];
+   // 70일 밖 날짜는 그 날만 읽는다
+-  try { const c = schCellsOf_(k, [date])[date]; let subs = []; try { subs = schSubIdsOf_(driverById_(k)); } catch (e) { subs = []; } return c && schIsWork_(c, subs) ? str_(c).split(/\r?\n/)[0].slice(0, 20) : ''; } catch (e) { return ''; }
++  try { const c = schCellsOf_(k, [date])[date]; let subs = []; try { subs = schLinkNow_().subsOf(k); /* (S940) 명의 아이디로 뛰는 날도 근무 */ } catch (e) { subs = []; } return c && schIsWork_(c, subs) ? str_(c).split(/\r?\n/)[0].slice(0, 20) : ''; } catch (e) { return ''; }
+ }
+ /**
+  * (S184) 출근 칸이 바로 이 품앗이 노선이면(사무실이 받은 기사 칸에 그 노선을 미리 적어 둔 경우 · 예: 김보리 11/24 칸 '103AB') 막지 않는다
+@@ -1816,7 +1816,8 @@ function api_pmOfferReply(token, jobId, yes) {
+       if (yes) {
+         if (pmPast_(j)) fail_('배차일이 지난 일감입니다. (야간은 그날 아침 7시에 끝남)');
+         // (S137) 같은 날 같은 구분 확정이 이미 있으면 바꾸기 전에 막는다 (예전: 제안이 '지원'으로 바뀐 뒤 확정에서 막혀 제안이 사라짐)
+-        if (pmBusyDay_(u.id, j.date, j.id, j.kind)) fail_(PM_BUSY_MSG + ' 제안은 그대로 남아 있습니다.');
++        if (pmBusyDay_(u.id, j.date, j.id, j.kind, j.posterId)) fail_(PM_BUSY_MSG + ' 제안은 그대로 남아 있습니다.');
++        { const wk = pmWorkOf_(u.id, j).block; if (wk) fail_(pmWorkMsg_(wk) + ' 제안은 그대로 남아 있습니다.'); } // (S940) 출근일도 바꾸기 전에 막음 (예전: 확정에서 막혀 제안만 사라짐)
+         if (pmLeaveBlock_(driverById_(u.id), j.date)) fail_('퇴사일 이후 날짜의 일감은 받을 수 없습니다.'); // (S142)
+         if (!j.byOffice && !pmQualOk_(driverById_(u.id) || {})) fail_('화물운송 종사자격증 번호를 등록한 기사만 품앗이를 받을 수 있습니다. 마이페이지 › 내 정보 수정에서 자격증 번호를 넣어 주세요.'); // (S141) 지원과 같은 규칙 (사무실 제안은 사무실 판단)
+         writeFields_(SH.PAPP, a._row, { status: PAST.APPLY, updatedAt: now });
+@@ -2321,7 +2322,7 @@ function adm_pushLog(token, driverId) {
+       .map(function (o) { return { at: o.at, kind: o.kind, title: o.title, devs: Number(o.devs) || 0, res: o.res, rcv: o.rcv, clk: o.clk, why: o.why }; });
+     const devs = readAll_(SH.PPUSH).filter(function (o) { return o.driverId === driverId && o.token; }).map(function (o) { return { device: o.device, model: o.model || '', createdAt: o.createdAt, lastOk: o.lastOk }; });
+     const sfDd = SOFT_N; let dd0 = null, ddOk = false; try { dd0 = driverById_(driverId); ddOk = SOFT_N === sfDd; } catch (e) { dd0 = null; } // (S737-12) 기사 찾기가 넘어간 실패면 아래에서 다시 찾음
+-    let errs = []; try { const nm0 = dd0 && dd0.name ? String(dd0.name) : ''; let sameNm = -1; errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { const xd = String(x.d || x.driverId || ''); if (xd) return xd === driverId; if (!nm0 || String(x.name || '') !== nm0) return false; if (sameNm < 0) { try { sameNm = readAll_(SH.DRIVERS).filter(function (o) { return String(o.name || '') === nm0; }).length; } catch (e) { sameNm = 0; } } return sameNm === 1; /* (S737-11) 이름 셈 실패는 ID 없는 옛 오류만 뺌 */ }).slice(-5); } catch (e) { errs = []; } // (S737-9/10) ID 있으면 ID로만 · 이름은 같은 이름이 한 명일 때만 (필요할 때만 셈)
++    let errs = []; try { const nm0 = dd0 && dd0.name ? String(dd0.name) : ''; let sameNm = -1; errs = (JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_ERRS') || '[]') || []).filter(function (x) { const xd = String(x.d || x.driverId || ''); if (xd) return xd === driverId; if (!nm0 || String(x.name || x.who || '') !== nm0) return false; if (sameNm < 0) { try { sameNm = readAll_(SH.DRIVERS).filter(function (o) { return String(o.name || '') === nm0; }).length; } catch (e) { sameNm = 0; } } return sameNm === 1; /* (S737-11) 이름 셈 실패는 ID 없는 옛 오류만 뺌 */ }).slice(0, 5); /* (S940) 최근 것이 앞 · 등록할 때 기사ID(d)도 적음 (예전: 안 적어 늘 비어 있었음) */ } catch (e) { errs = []; } // (S737-9/10) ID 있으면 ID로만 · 이름은 같은 이름이 한 명일 때만 (필요할 때만 셈)
+     const sf0 = SOFT_N; // (S737-12) 판정 읽기만 셈 (위 오류 목록 · 이름 셈 실패는 판정과 무관)
+     let flag = null, who = null, flagErr = false; try { const dd = ddOk ? dd0 : driverById_(driverId); if (dd) { who = { name: dd.name || '', phone: str_(dd.phone) }; if (dd.status === ST.ACTIVE && dd.loginId && str_(dd.workStatus) !== '퇴사') flag = pushFlagMap_([driverId])[driverId] || null; } } catch (e) { flag = null; flagErr = true; } // (S737-2) 기록 화면에 바로 들어와도 안내 단추 · (S737-5) 판정 실패면 flagErr (화면은 명단 판정 유지)
+     if (SOFT_N !== sf0) { flagErr = true; flag = null; } // (S737-6) 안에서 넘어간 읽기 실패도 판정 실패로 · (S737-8) 불완전한 판정은 안 보냄
+@@ -4009,7 +4010,7 @@ function api_pmPushLog(token, info) {
+       const p = PropertiesService.getScriptProperties();
+       let list = [];
+       try { list = JSON.parse(p.getProperty('PUSH_ERRS') || '[]'); } catch (e) { list = []; }
+-      list.unshift({ at: nowText_(), who: who, info: String(info || '').slice(0, 300) });
++      list.unshift({ at: nowText_(), d: String(s.d), who: who, info: String(info || '').slice(0, 300) });
+       p.setProperty('PUSH_ERRS', JSON.stringify(list.slice(0, 30)));
+     } finally { lock.releaseLock(); }
+     return { ok: true };
+@@ -4096,8 +4097,8 @@ function adm_pmNopaySet(token, jobId, o) {
+     return { ok: true, nopay: next ? pmNopayOf_(Object.assign({}, j, { nopay: JSON.stringify(next) })) : null };
+   });
+ }
+-/** (S791) 이슈 창: 그 기사가 그날 받은(확정) 품앗이 → [{ id, route, rot, camp, campId, poster, posterId, base, nopay }] */
+-function pmDoneOf_(driverId, date) {
++/** (S791 · S940 이름 바꿈: 위의 달력용 pmDoneOf_ 와 이름이 같아 그것을 덮어썼음) 이슈 창: 그 기사가 그날 받은(확정) 품앗이 → [{ id, route, rot, camp, campId, poster, posterId, base, nopay }] */
++function pmGotOf_(driverId, date) {
+   let jobs = [];
+   try { jobs = pmData_().jobs; } catch (e) { return []; }
+   return jobs.filter(function (j) { return j.status === PST.DONE && str_(j.acceptedId) === str_(driverId) && pmDate_(j.date) === date && j.posterId !== j.acceptedId; }).map(function (j) {
+@@ -4110,7 +4111,7 @@ function adm_pmDoneOf(token, driverId, date) {
+     requireAdmin_(token);
+     const d = parseYmd_(date);
+     if (!d) fail_('날짜를 확인해 주세요.');
+-    return { ok: true, list: pmDoneOf_(str_(driverId), ymd_(d)) };
++    return { ok: true, list: pmGotOf_(str_(driverId), ymd_(d)) };
+   });
+ }
+ /** (S791) 미수행 창에 보일 원래 건당 금액: 받은 기사 = 일감 단가(비우면 노선관리 품앗이단가) + 당일 할증 · 맡긴 기사 공제 = 그 금액 − 받은 기사 평소 단가 (정산서가 없으면 평소 단가는 모름) */
+diff --git a/src/Settle.gs b/src/Settle.gs
+index f68e294..2732fb2 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -5730,7 +5730,7 @@ function adm_stlTaxPack(token, months, extraTo) {
+         drvInvoice: t.invoice || 0, drvSupply: t.supply || 0, drvVat: t.tax || 0, drvNet: t.net || 0, drvN: (sum.drivers || []).length,
+         otherInc: pnl.otherInc, margin: pnl.margin, profit: pnl.profit, runnerIns: pnl.runnerIns, insGap: pnl.insGap, staff: pnl.staff, staffWht: pnl.staffWht, staffEr: pnl.staffEr, fixed: pnl.fixed, fixedVat: pnl.fixedVat, varCost: pnl.varCost, varVat: pnl.varVat, net: pnl.net, vatDue: pnl.vatDue,
+         insTotal: pnl.ins ? pnl.ins.total : 0, insDrv: pnl.ins ? pnl.ins.sanD + pnl.ins.goyD : 0, insRunner: pnl.ins ? pnl.ins.runnerAmt : 0,
+-        payDate: dates.pay || '', coupangDate: dates.coupang || '', invoiceDue: dates.invoice || '', writeDate: dates.write || ''
++        payDate: dates.pay || '', coupangDate: dates.coupang || '', invoiceDue: dates.invoice || '', writeDate: dates.writeDate || ''
+       });
+       (sum.drivers || []).forEach(function (d) {
+         const slip = res.slips[d.id] || {}, lines = slip.lines || [], ins = slip.ins || {};
+@@ -5740,7 +5740,7 @@ function adm_stlTaxPack(token, months, extraTo) {
+         lines.forEach(function (L) { if (L.side === '차감' && L.amt) { const k = dedNames.indexOf(L.name) >= 0 ? L.name : etcName; ded[k] = (ded[k] || 0) + L.amt; } });
+         const base = { month: m, name: d.name, id: d.id, cids: (d.cids || []).map(function (x) { return String(x).replace(/@.*/, ''); }).join(', '), vendor: !!d.vendor, ceo: !!d.ceo, bizNo: d.bizNo || '', bizName: d.bizName || '' };
+         if (!d.ceo) {
+-          out.invoices.push(Object.assign({}, base, { invoice: d.invoice, supply: d.supply, tax: d.tax, writeDate: dates.write || '' }));
++          out.invoices.push(Object.assign({}, base, { invoice: d.invoice, supply: d.supply, tax: d.tax, writeDate: dates.writeDate || '' }));
+           out.pays.push(Object.assign({}, base, { qty: d.qty, workDays: d.workDays, pay: (d.invoice || 0) + (d.taxDed || 0) + (d.depAdd || 0), ded: ded, // (S93) 지급 합계 = 계산서 + 계산서 차감 + 입금가산 (d.pay 에는 입금가산 줄이 이미 들어 있어 두 번 더해졌음)
+           dedSum: (d.san || 0) + (d.goy || 0) + (d.depDed || 0) + (d.taxDed || 0), net: d.net, bank: d.bank, holder: d.holder, account: d.account, payDate: d.payDate || '', checked: !!d.checked, planDate: dates.pay || '' }));
+           // (S92) 예전 정산(가져온 달)은 보험 기준이 비어 있음 → 지급 합계를 기준으로 보여 줌 (보험료는 그 달 정산서 금액 그대로)

@@ -89,11 +89,11 @@ call('adm_appCfgSet', [tok, { menu: { eod: true } }]);
 const ovl = ev("(function(){ schIssues_ = function(){ return [{ driverId: 'X1', kind: '질병', result: '', mi: false, date: '2026-12-08', end: '2026-12-08', pm: { j: 'PJ9' } }]; }; return JSON.stringify(eodAutoOverlap_('X1', '2026-12-08')); })()");
 t(/PJ9/.test(ovl), '16b 그날 품앗이 · 결과 없는 기록 이슈도 겹침으로 봄 ' + ovl);
 // 품앗이 노선: 뺀 물량은 그 품앗이 회전 · 미수행 표시
-const plan = JSON.parse(ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527AB', rot: '', campId: '" + C1 + "', nopay: null }]; }; return JSON.stringify(eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' })); })()"));
+const plan = JSON.parse(ev("(function(){ pmGotOf_ = function(){ return [{ id: 'PJ1', route: '527AB', rot: '', campId: '" + C1 + "', nopay: null }]; }; return JSON.stringify(eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' })); })()"));
 t(plan.pmJob === 'PJ1' && plan.cut === '527B (D1)', '17 품앗이 노선 → 그 품앗이 · 527B (D1) ' + JSON.stringify(plan));
-const plan1 = ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '527B(D1)', campId: '" + C1 + "', nopay: null }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
+const plan1 = ev("(function(){ pmGotOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '527B(D1)', campId: '" + C1 + "', nopay: null }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
 t(/하나뿐/.test(plan1), '17b 품앗이 회전이 하나뿐 → 확인 필요 ' + plan1);
-const plan2 = ev("(function(){ pmDoneOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '', campId: '" + C1 + "', nopay: { st: '정함' } }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
+const plan2 = ev("(function(){ pmGotOf_ = function(){ return [{ id: 'PJ1', route: '527B', rot: '', campId: '" + C1 + "', nopay: { st: '정함' } }]; }; try { eodAutoPlan_(driverById_('" + D['김러너'] + "'), { route: '527B', date: '2026-12-08' }); return 'no'; } catch (e) { return e.message; } })()");
 t(/이미 정해져/.test(plan2), '18 미수행 금액을 이미 정한 품앗이 → 확인 필요 ' + plan2);
 
 // 저장 도중 예외(사용자 안내가 아닌 오류) → 「저장 도중 멈춤」으로 남김 · 다음 줄은 계속

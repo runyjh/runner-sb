@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1f20f4d0","vat":1798049271285,"upd":"S926 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-1f3fef5b","vat":1798080629758,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=7d7d1686"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7372,6 +7372,7 @@
         '<td><input class="inp dcm" data-evf="memo" value="' + esc(x.memo) + '" maxlength="200"></td>' +
         '<td class="sm" title="' + esc(x.at) + '">' + esc(x.by ? x.by + ' ' + dMd(x.at) : '') + '</td></tr>';
     }).join('');
+    tsNow('#evRows');
     $('#evEmpty').textContent = all.length ? '조건에 맞는 기사가 없습니다.' : '이 달 정산 결과에 세금계산서 금액이 있는 기사가 없습니다.';
     $('#evEmpty').classList.toggle('hidden', list.length > 0);
     evSelPaint();
@@ -7616,6 +7617,7 @@
         '<td>' + (tgt ? '<input class="inp dcd" type="date" data-irf="date" value="' + esc(x.date) + '"' + (x.done ? '' : ' disabled') + '>' : '') + '</td>' +
         '<td><input class="inp dcm" data-irf="memo" value="' + esc(x.memo) + '" maxlength="200"></td></tr>';
     }).join('');
+    tsNow('#irRows');
     $('#irEmpty').textContent = all.length ? '조건에 맞는 기사가 없습니다.' : '이 달 정산 결과에 기사 지급이 없습니다.';
     $('#irEmpty').classList.toggle('hidden', list.length > 0);
     irSelPaint();
@@ -15749,7 +15751,7 @@
   // 출근일수(V열 COUNTIFS), 백업 명단(updateBackupRoster), 미입차 노선, 중복 배정
   const SchedCalc = (function () {
     const KEYWORDS = ['업무', '선탑', '신규'];
-    const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경'];
+    const EXCL_WORDS = ['휴무', '휴가', '고정휴무', '추가휴무', '계획된 휴무', '업체백업', '퇴사', '노선 변경', '노쇼', '병가'];
     const ALL_ROTS = ['D1', 'D2', 'F3'];
     const isValidRouteList = (s) => { const p = String(s || '').split(',').map((v) => v.trim()).filter(Boolean); return !!p.length && p.every((x) => /^\d+[A-Za-z]$/.test(x)); };
     const normRot = (s) => String(s || '').split(',').map((v) => v.trim().toUpperCase()).filter((v) => ALL_ROTS.includes(v));
@@ -15810,7 +15812,7 @@
         if (!isBackup) return;
         for (let d = 0; d < nDays; d++) {
           const cellText = String(r.cells[d] || '').trim();
-          if (!cellText || cellText === '출근' || /휴무|휴가|퇴사/.test(cellText)) continue;
+          if (!cellText || cellText === '출근' || /휴무|휴가|병가|퇴사|미입차|노쇼/.test(cellText)) continue;
           const flat = cellText.replace(/\([^)]*\)/g, '').trim();
           let found = false;
           campNames.forEach((tc) => {
@@ -20916,8 +20918,11 @@
     const st = TSORT[tb.id], rows = [...body.rows];
     rows.forEach((r, i) => { if (r.dataset.tso == null) r.dataset.tso = i; });
     const fixed = rows.filter((r) => r.classList.contains('tot')), rest = rows.filter((r) => !r.classList.contains('tot'));
+    // (S940) 표 안을 눌러 다시 그린 것이면 줄 순서를 그대로 둠 — 「입금」·「발행」 칸으로 정렬해 둔 채 체크하면 줄이 옮겨 가고, 그 자리에 올라온 다른 기사가 두 번째 누름을 받았음 (S480 과 같은 일)
+    const key = (r) => r.dataset.prow || r.dataset.acct || '', sk = st ? st.i + st.dir : '', at = st && tb._tsOrd && tb._tsOrd.sk === sk && Date.now() - (tb._tsHit || 0) < 1500 ? tb._tsOrd.at : null;
     rest.sort((a, b) => {
       if (!st) return a.dataset.tso - b.dataset.tso;
+      if (at) { const p = at[key(a)], q = at[key(b)]; if (p != null && q != null) return p - q; if (p != null || q != null) return p != null ? -1 : 1; }
       const x = tsVal(tsCell(a, st.i)), y = tsVal(tsCell(b, st.i));
       const ex = !x || x === '-', ey = !y || y === '-';
       if (ex !== ey) return ex ? 1 : -1;
@@ -20926,6 +20931,7 @@
       return (st.dir === 'desc' ? -c : c) || a.dataset.tso - b.dataset.tso;
     });
     fixed.concat(rest).forEach((r) => body.appendChild(r));
+    { const o = {}; rest.forEach((r, i) => { if (key(r)) o[key(r)] = i; }); tb._tsOrd = { sk, at: o }; }
     [...head.rows[0].cells].forEach((th, i) => {
       if (th.querySelector('input')) return;
       th.classList.add('tsrt'); th.title = '눌러서 정렬';
@@ -20934,6 +20940,9 @@
     });
     if (tb.id === 'stTable') { STX.slipFc = ''; STX.slipIds = [...body.querySelectorAll('tr[data-slip]')].map((r) => r.dataset.slip); } // 정산서 이전·다음도 보이는 순서대로
   }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('tbody'), tb = b && b.closest('table'); if (tb && tb.id && TSORT[tb.id]) tb._tsHit = Date.now(); }, true);
+  /** (S940) 목록을 다시 그린 바로 뒤에 골라 둔 정렬을 입힘 (공용 표 정리는 60ms 뒤라 그 사이 줄이 원래 순서로 보였음) */
+  const tsNow = (sel) => { const b = $(sel), tb = b && b.closest('table'); if (tb && tb.id && tb.dataset.tsb === '1' && TSORT[tb.id]) tsApply(tb); };
   function tsBind(id) {
     const tb = document.getElementById(id); if (!tb || tb.dataset.tsb) return;
     tb.dataset.tsb = '1';
