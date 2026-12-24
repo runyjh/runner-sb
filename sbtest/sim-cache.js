@@ -2,7 +2,7 @@
 process.env.NOCACHE='1';
 (async()=>{const H=await require('./sim-h.js')();const {ca,ev,raw,KD}=H;
 let sd=+process.argv[2]||1;const R=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff},pk=a=>a[R()*a.length|0];
-const now=Date.parse('2026-12-24T10:00:00+09:00');KD.__setClock(()=>now);const day=n=>new Date(now+9*3600e3+n*864e5).toISOString().slice(0,10);
+const now=Date.parse('2026-12-24T10:00:00+09:00'),r0=Date.now();KD.__setClock(()=>now+Date.now()-r0);const day=n=>new Date(now+9*3600e3+n*864e5).toISOString().slice(0,10);
 await ca('adm_schWeek','2026-12-27');
 const drv=await ev("readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]$/.test(o.baseRoute)&&!titleOf_(o)}).map(function(o){return {id:o.id,name:o.name,b:o.baseRoute,c:o.schCampId}})");
 const camps=await ev("Object.keys(campMap_())"),routes=await ev("readAll_(SH.ROUTES).map(function(o){return {id:o.id,c:o.campId,s:o.status}})");
@@ -52,7 +52,7 @@ const W=[
 // WO · RO = 저장 · 읽기 이름 고르기 (정규식)
 if(process.env.WO)W.splice(0,W.length,...W.filter(x=>new RegExp(process.env.WO).test(x[0])));if(process.env.RO)RD.splice(0,RD.length,...RD.filter(x=>new RegExp(process.env.RO).test(x[0])));
 const G=new Function('return this')();
-const VOL=/^(at|now|ms|time|t|ver|v|sig|hash|stamp|eng|srv|serverAt|updated|gen|genAt|took|cached|fresh|ts|asOf|seen|rev|lease|token|exp|key|online|act|dirtyAt|computedAt|dataAt|moved)$/i;
+const VOL=/^(at|now|ms|_ms|time|t|ver|v|sig|hash|stamp|eng|srv|serverAt|updated|gen|genAt|took|cached|fresh|ts|asOf|seen|rev|lease|token|exp|key|online|act|dirtyAt|computedAt|dataAt|moved)$/i;
 const norm=o=>JSON.parse(JSON.stringify(o,(k,v)=>VOL.test(k)?undefined:v));
 const df=(a,b,p,o)=>{if(o.length>4)return o;if(!a||!b||typeof a!=='object'||typeof b!=='object'){if(a!==b)o.push(p+': '+String(JSON.stringify(a)).slice(0,90)+' ≠ '+String(JSON.stringify(b)).slice(0,90));return o}for(const k of new Set([...Object.keys(a),...Object.keys(b)]))df(a[k],b[k],p+'.'+k,o);return o};
 // TWO=1: 저장은 이 서버, 읽기는 다른 서버에서

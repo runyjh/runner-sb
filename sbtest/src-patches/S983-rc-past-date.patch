@@ -1,0 +1,60 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index a473b00..8f424c1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -20436,7 +20436,8 @@
+     }
+     if (!Object.keys(f).length && !rc && !redate) return $('#sdModal').classList.add('hidden');
+     const b = $('#sdSave'); b.disabled = true;
+-    const step1 = () => rc ? api('adm_rcSave', rc) : redate ? api('adm_rcSetDate', redate).then((r0) => (r0 && r0.need === 'merge' ? (confirm(r0.msg) ? api('adm_rcSetDate', Object.assign({ force: true }, redate)) : { ok: false, msg: '적용일을 바꾸지 않았습니다.' }) : r0)) : Promise.resolve(null);
++    const mrg = (fn, p) => api(fn, p).then((r0) => (r0 && r0.need === 'merge' ? (confirm(r0.msg) ? api(fn, Object.assign({ force: true }, p)) : { ok: false, msg: rc ? '캠프·노선을 바꾸지 않았습니다.' : '적용일을 바꾸지 않았습니다.' }) : r0)); // (S983) 지난 날짜로 고칠 때도 같은 물음
++    const step1 = () => rc ? mrg('adm_rcSave', rc) : redate ? mrg('adm_rcSetDate', redate) : Promise.resolve(null);
+     // (S948) 휴무·메모를 먼저 저장하고 캠프·노선 (예전: 캠프·노선은 바뀌었는데 휴무 글자가 잘못되면 그 안내만 떠서 안 바뀐 줄 알게 됨)
+     const nf = Object.keys(f).length;
+     (nf ? api('adm_updateDriver', d.id, f, null) : Promise.resolve({ ok: true })).then((r) => {
+diff --git a/src/Code.gs b/src/Code.gs
+index bbd237e..5200058 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6234,6 +6234,7 @@ function adm_schSave(token, changes) {
+         const c = r.change;
+         rcExtra.routeChanges.push({ name: o.name, date: c.date, dup: r.dup, applied: c.status === RCS.DONE, text: (rcCampNames_()[c.toCampId] || c.toCamp) + ' ' + c.toRoute,
+           warnings: rcWarnings_(o, c.date, c.toCampId, c.toRoute, c.fromCampId, c.fromRoute, !!c.parentId) });
++        if (r.dropped) rcExtra.routeWarn.push(o.name + ' ' + x.date.slice(5).replace('-', '/') + ': 그 뒤에 적용됐던 노선 변경 기록 ' + r.dropped + '건은 지웠습니다.');
+         rcExtra.replaced.push({ row: x.row, date: x.date, value: '출근' });
+         if (!r.dup) logAdmin_(a, '노선 변경 예약', o.name + ' (' + o.id + ')', c.date + ' → ' + c.toCamp + ' ' + c.toRoute + ' (기사스케줄 칸)');
+       });
+@@ -9426,9 +9427,12 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
+     const lo = c.date < date ? c.date : date, hi = c.date < date ? date : c.date;
+     return !list.some(function (x) { return x !== c && x.status === RCS.WAIT && x.date > lo && x.date <= hi; });
+   })[0];
++  // (S983) 지난 날짜부터 바뀐 것으로 고치면 그 뒤에 이미 적용된 변경은 지움 — 적용일 정정(adm_rcSetDate)과 같은 규칙 (예전: 1/10부터 312B 로 고쳐도 1/11 에 적용된 옛 기록이 남아 1/11~어제가 옛 캠프 · 노선으로 보임)
++  const later = date < today ? list.filter(function (c) { return c !== same && c.date > date && (c.status === RCS.DONE || c.date <= today); }) : [];
++  later.forEach(function (c) { writeFields_(SH.RCHG, c._row, { status: RCS.OFF, memo: (c.memo ? c.memo + ' / ' : '') + date + '부터 새 변경으로 지움' }); });
+   if (same) {
+-    if (date < same.date) { writeFields_(SH.RCHG, same._row, { date: date }); same.date = date; rcTouch_(); rcIssResync_(a, [o.id], date); } // (S120) 적용일을 앞당겨도 이슈 다시 맞춤
+-    return { change: same, dup: true };
++    if (date < same.date) { writeFields_(SH.RCHG, same._row, { date: date }); same.date = date; if (date <= today) rcApply_(same, now); /* (S983) 오늘 · 지난 날짜로 앞당기면 바로 적용 (새로 넣을 때와 같게) */ rcTouch_(); rcIssResync_(a, [o.id], date); } // (S120) 적용일을 앞당겨도 이슈 다시 맞춤
++    return { change: same, dup: true, dropped: later.length };
+   }
+   const prev = rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, list, ymd_(addDays_(parseYmd_(date), -1)), today);
+   const row = {
+@@ -9443,7 +9447,7 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
+   rcTouch_();
+   if (date <= today) { rcApply_(row, now); rcTouch_(); }
+   rcIssResync_(a, [o.id], date); // (S118 #28)
+-  return { change: row, dup: false };
++  return { change: row, dup: false, dropped: later.length };
+ }
+ 
+ /**
+@@ -9496,6 +9500,9 @@ function adm_rcSave(token, f) {
+     try {
+       const o = driverById_(str_(f.driverId));
+       if (!o) fail_('기사를 찾을 수 없습니다.');
++      // (S983) 지난 날짜로 고치는데 그 뒤에 적용된 변경이 있으면 물어본 뒤 (적용일 정정과 같게)
++      const over = date < todayText_() && !f.force ? (rcByDriver_()[o.id] || []).filter(function (x) { return x.status === RCS.DONE && x.date > date; }) : [];
++      if (over.length) return { ok: false, need: 'merge', msg: o.name + ' 기사님은 ' + date + ' 뒤에 바뀐 기록이 ' + over.length + '건 있습니다.\n' + over.map(function (x) { return ' · ' + x.date + ' → ' + ((x.toCamp || '') + ' ' + (x.toRoute || '')).trim(); }).join('\n') + '\n\n이 기록을 지우고, ' + date + '부터 ' + ((rcCampNames_()[str_(f.toCampId)] || '') + ' ' + str_(f.toRoute)).trim() + '인 것으로 고칠까요?' };
+       const r = rcAddDriver_(a, o, date, str_(f.toCampId), str_(f.toRoute), f.memo, '');
+       const c = r.change;
+       const warnings = rcWarnings_(o, date, c.toCampId, c.toRoute, c.fromCampId, c.fromRoute, false);

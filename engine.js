@@ -9152,6 +9152,7 @@ function adm_schSave(token, changes) {
         const c = r.change;
         rcExtra.routeChanges.push({ name: o.name, date: c.date, dup: r.dup, applied: c.status === RCS.DONE, text: (rcCampNames_()[c.toCampId] || c.toCamp) + ' ' + c.toRoute,
           warnings: rcWarnings_(o, c.date, c.toCampId, c.toRoute, c.fromCampId, c.fromRoute, !!c.parentId) });
+        if (r.dropped) rcExtra.routeWarn.push(o.name + ' ' + x.date.slice(5).replace('-', '/') + ': 그 뒤에 적용됐던 노선 변경 기록 ' + r.dropped + '건은 지웠습니다.');
         rcExtra.replaced.push({ row: x.row, date: x.date, value: '출근' });
         if (!r.dup) logAdmin_(a, '노선 변경 예약', o.name + ' (' + o.id + ')', c.date + ' → ' + c.toCamp + ' ' + c.toRoute + ' (기사스케줄 칸)');
       });
@@ -12344,9 +12345,12 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
     const lo = c.date < date ? c.date : date, hi = c.date < date ? date : c.date;
     return !list.some(function (x) { return x !== c && x.status === RCS.WAIT && x.date > lo && x.date <= hi; });
   })[0];
+  // (S983) 지난 날짜부터 바뀐 것으로 고치면 그 뒤에 이미 적용된 변경은 지움 — 적용일 정정(adm_rcSetDate)과 같은 규칙 (예전: 1/10부터 312B 로 고쳐도 1/11 에 적용된 옛 기록이 남아 1/11~어제가 옛 캠프 · 노선으로 보임)
+  const later = date < today ? list.filter(function (c) { return c !== same && c.date > date && (c.status === RCS.DONE || c.date <= today); }) : [];
+  later.forEach(function (c) { writeFields_(SH.RCHG, c._row, { status: RCS.OFF, memo: (c.memo ? c.memo + ' / ' : '') + date + '부터 새 변경으로 지움' }); });
   if (same) {
-    if (date < same.date) { writeFields_(SH.RCHG, same._row, { date: date }); same.date = date; rcTouch_(); rcIssResync_(a, [o.id], date); } // (S120) 적용일을 앞당겨도 이슈 다시 맞춤
-    return { change: same, dup: true };
+    if (date < same.date) { writeFields_(SH.RCHG, same._row, { date: date }); same.date = date; if (date <= today) rcApply_(same, now); /* (S983) 오늘 · 지난 날짜로 앞당기면 바로 적용 (새로 넣을 때와 같게) */ rcTouch_(); rcIssResync_(a, [o.id], date); } // (S120) 적용일을 앞당겨도 이슈 다시 맞춤
+    return { change: same, dup: true, dropped: later.length };
   }
   const prev = rcAt_({ campId: o.schCampId, camp: o.schCamp, baseRoute: o.baseRoute }, list, ymd_(addDays_(parseYmd_(date), -1)), today);
   const row = {
@@ -12361,7 +12365,7 @@ function rcAddDriver_(a, o, date, toCampId, toRoute, memo, parentId) {
   rcTouch_();
   if (date <= today) { rcApply_(row, now); rcTouch_(); }
   rcIssResync_(a, [o.id], date); // (S118 #28)
-  return { change: row, dup: false };
+  return { change: row, dup: false, dropped: later.length };
 }
 
 /**
@@ -12414,6 +12418,9 @@ function adm_rcSave(token, f) {
     try {
       const o = driverById_(str_(f.driverId));
       if (!o) fail_('기사를 찾을 수 없습니다.');
+      // (S983) 지난 날짜로 고치는데 그 뒤에 적용된 변경이 있으면 물어본 뒤 (적용일 정정과 같게)
+      const over = date < todayText_() && !f.force ? (rcByDriver_()[o.id] || []).filter(function (x) { return x.status === RCS.DONE && x.date > date; }) : [];
+      if (over.length) return { ok: false, need: 'merge', msg: o.name + ' 기사님은 ' + date + ' 뒤에 바뀐 기록이 ' + over.length + '건 있습니다.\n' + over.map(function (x) { return ' · ' + x.date + ' → ' + ((x.toCamp || '') + ' ' + (x.toRoute || '')).trim(); }).join('\n') + '\n\n이 기록을 지우고, ' + date + '부터 ' + ((rcCampNames_()[str_(f.toCampId)] || '') + ' ' + str_(f.toRoute)).trim() + '인 것으로 고칠까요?' };
       const r = rcAddDriver_(a, o, date, str_(f.toCampId), str_(f.toRoute), f.memo, '');
       const c = r.change;
       const warnings = rcWarnings_(o, date, c.toCampId, c.toRoute, c.fromCampId, c.fromRoute, false);
