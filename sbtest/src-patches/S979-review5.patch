@@ -1,0 +1,166 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 83d22b6..c2356d1 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -8181,9 +8181,11 @@ function pmGaveCells_(d, cells) {
+   // 이 칸(t)의 몫을 이날 일감(js)으로 다 넘겼나 · (S972) 회전만 맡긴 일감은 그 회전이 이 칸의 회전을 다 덮을 때만 (예전: 527B(D1)만 맡긴 날 남은 「527B(D2)」 칸도 빠져 쿠팡에 담당 없음) · (S975) 회전별로 둘에게 나눠 다 맡긴 날은 합쳐서
+   const all = function (t, js, dt, camp) {
+     const u = units(t); if (!u) return false;
+-    if (js.some(function (x) { return x.w && units(x.r) === u; })) return true;
+-    let P = js; const sc = function (n) { return str_(n).replace(/\s*캠프$/, '').replace(/\s+/g, ''); }; // (S977) 노선째 맡긴 일감과 회전만 맡긴 일감을 섞어 다 맡긴 날도 · 캠프가 다른 일감이 섞이면 이 칸 캠프 것만
+-    if (js.some(function (x) { return x.j.campId !== js[0].j.campId; })) { const cc = sc((str_(t).match(/^\s*((?:[A-Za-z]+_)?[가-힣]+\s?\d+)\s+\d/) || [])[1] || camp || d.camp); P = js.filter(function (x) { return sc(x.j.camp) === cc; }); }
++    // (S979) 이 칸의 캠프 일감만 (같은 코드가 다른 캠프에도 있을 수 있음 · 예전: 다른 캠프 일감을 맡긴 날 이 칸까지 빠짐)
++    const sc = function (n) { return str_(n).replace(/\s*캠프$/, '').replace(/\s+/g, ''); }, cc = sc((str_(t).match(/^\s*((?:[A-Za-z]+_)?[가-힣]+\s?\d+)\s+\d/) || [])[1]);
++    const hm = cc ? null : camp || rcHome_({ id: d.id, schCampId: d.campId, schCamp: d.camp, baseRoute: d.baseRoute }, dt);
++    const P = js.filter(function (x) { return cc ? sc(x.j.camp) === cc : !hm.campId || str_(x.j.campId) === str_(hm.campId) || sc(x.j.camp) === sc(hm.camp); });
++    if (P.some(function (x) { return x.w && units(x.r) === u; })) return true; // (S977) 노선째 맡긴 일감과 회전만 맡긴 일감을 섞어 다 맡긴 날도
+     if (!P.length) return false;
+     try { const R = pmGiveRots_({ campId: P[0].j.campId, date: dt }), a = issUnits_(t, R), g = P.map(function (x) { return pmPieceUnits_(x.j, R); }); return !!a && Object.keys(a.units).every(function (k) { return a.units[k].every(function (r) { return g.some(function (y) { return (y[k] || []).indexOf(r) >= 0; }); }); }); } catch (e) { return false; }
+   };
+@@ -8192,7 +8194,7 @@ function pmGaveCells_(d, cells) {
+     const v = str_(cells[dt]), js = gave[dt];
+     out[dt] = v;
+     if (!v || !js) return;
+-    if (v === '출근') { const o = { id: d.id, schCampId: d.campId, schCamp: d.camp, baseRoute: d.baseRoute }; const b = rcHome_(o, dt); if (all(b.baseRoute, js, dt, b.camp)) out[dt] = ''; /* (S967) 그날의 담당 노선으로 */ return; }
++    if (v === '출근') { const o = { id: d.id, schCampId: d.campId, schCamp: d.camp, baseRoute: d.baseRoute }; const b = rcHome_(o, dt); if (all(b.baseRoute, js, dt, b)) out[dt] = ''; /* (S967) 그날의 담당 노선으로 */ return; }
+     if (/^(?:[A-Za-z]+_)?[가-힣]+\s?\d+\s+\d|^\d/.test(v) && !/[\n(]|업무등록/.test(v.replace(/\((D|F)\d[^)]*\)/g, ''))) { if (all(v, js, dt)) out[dt] = ''; }
+   });
+   return out;
+@@ -9598,11 +9600,16 @@ function adm_rcCancel(token, id) {
+       if (c.status === RCS.DONE) fail_('이미 적용된 변경입니다. 되돌리려면 원래 캠프·노선으로 새로 예약해 주세요.');
+       // (S975) 이 이관으로 생긴 번호를 또 옮기는 예약(723→209 뒤 209→210)이 있으면 그것부터 취소 (예전: 거꾸로 취소하면 칸 · 기사 예약 · 품앗이가 209 나 210 으로 남음)
+       if (c.kind === RCK.MOVE) { const nx = rows.filter(function (x) { return x.kind === RCK.MOVE && x._row > c._row && x.status === RCS.WAIT && x.date >= c.date && x.fromCampId === c.toCampId && str_(x.fromRoute) === str_(c.toRoute); })[0]; if (nx) fail_('이 이관 뒤에 등록한 ' + nx.fromCamp + ' ' + nx.fromRoute + ' → ' + nx.toCamp + ' ' + nx.toRoute + ' 이관이 있습니다. 그 예약을 먼저 취소해 주세요.'); }
+-      // (S977) 다른 이관이 이 번호까지 같이 옮긴 품앗이가 있으면(404D,405AB) 그 이관부터 취소 (예전: 품앗이가 반만 돌아올 수 없어 새 번호로 남음)
++      // (S977) 다른 이관이 이 번호까지 같이 옮긴 품앗이가 있거나(404D,405AB) · (S979) 이 이관이 바꾼 칸 · 이슈 · 품앗이를 다른 이관이 또 바꿨으면(541D,542C 를 하나씩 이관) 그 이관부터 취소
++      //  (예전: 먼저 등록한 것부터 취소하면 두 번호가 같이 적힌 칸이 새 번호로 남음)
+       if (c.kind === RCK.MOVE) {
+-        const hit = function (x, y) { let L = []; try { L = JSON.parse(props_()[RC_UNDO + x.id] || '[]') || []; } catch (e) { L = []; } return L.some(function (z) { return z.j && z.o.campId !== z.n.campId && new RegExp('(^|[^0-9A-Z])' + str_(y.fromRoute) + '(?![0-9])').test(str_(z.o.route).toUpperCase()); }); }; // x 이관이 y 의 번호까지 옮긴 품앗이가 있나
+-        const wt = rows.filter(function (x) { return x.kind === RCK.MOVE && x.id !== c.id && x.status === RCS.WAIT && x.fromCampId === c.fromCampId && x.toCampId === c.toCampId && str_(x.fromRoute) !== str_(c.fromRoute) && hit(x, c) && !(c._row > x._row && hit(c, x)); /* 서로 옮긴 게 있으면 나중에 등록한 것부터 */ })[0];
+-        if (wt) fail_('품앗이를 같이 옮긴 ' + wt.fromCamp + ' ' + wt.fromRoute + ' → ' + wt.toCamp + ' ' + wt.toRoute + ' 이관이 있습니다. 그 예약을 먼저 취소해 주세요.');
++        const key = function (z) { return JSON.stringify([z.r, z.g, z.v, z.j, z.d]); };
++        const hit = function (x, y) { // x 가 y 위에 덧바꿨나
++          const X = rcLog_(x.id), by = {}; rcLog_(y.id).forEach(function (z) { const k = key(z); (by[k] = by[k] || []).push(JSON.stringify(z.n)); });
++          return X.some(function (z) { return (by[key(z)] || []).indexOf(JSON.stringify(z.o)) >= 0; }) || (x.fromCampId === y.fromCampId && x.toCampId === y.toCampId && str_(x.fromRoute) !== str_(y.fromRoute) && X.some(function (z) { return z.j && z.o.campId !== z.n.campId && new RegExp('(^|[^0-9A-Z])' + str_(y.fromRoute) + '(?![0-9])').test(str_(z.o.route).toUpperCase()); }));
++        };
++        const wt = rows.filter(function (x) { return x.kind === RCK.MOVE && x.id !== c.id && x.status === RCS.WAIT && hit(x, c) && !(c._row > x._row && hit(c, x)); /* 서로 덧바꿨으면 나중에 등록한 것부터 */ })[0];
++        if (wt) fail_('같은 칸이나 품앗이를 같이 바꾼 ' + wt.fromCamp + ' ' + wt.fromRoute + ' → ' + wt.toCamp + ' ' + wt.toRoute + ' 이관이 있습니다. 그 예약을 먼저 취소해 주세요.');
+       }
+       writeFields_(SH.RCHG, c._row, { status: RCS.OFF });
+       let n = 1;
+@@ -10006,12 +10013,24 @@ function rcJobFix_(mv, dry, opt) {
+     if (!same && o.area === o.camp) n.area = n.camp;
+     if ([PST.CANCEL, PST.CLOSED].indexOf(j.status) < 0) out.fix.push({ id: j.id, date: pmDate_(j.date), from: pmSchText_(j), to: pmSchText_(Object.assign({}, j, n)), name: str_(j.poster) });
+     if (dry) return;
+-    sh.push({ j: j, n: n });
+-    if (_rcCellLog) _rcCellLog.push({ j: j.id, o: o, n: n });
++    const g = { j: j.id, o: o, n: n }; sh.push({ j: j, n: n, g: g });
++    if (_rcCellLog) _rcCellLog.push(g);
+   });
+   rcJobPut_(sh);
+   return out;
+ }
++/** 일감 노선 a → b 의 짝대로 글자를 바꿈: 723A,209B → 209A,209B 를 되돌릴 때 209A 만 723A 로 (번호가 아니라 노선 하나씩)
++ *  (S977 · S979) 회전 하나까지 짝을 맞춤: 723A(D1),209A(D2,F3) → 209A(D1),209A(D2,F3) 를 되돌릴 때 209A(D2) 는 그대로 */
++function rcCodeSwap_(v, a, b) {
++  const RT = ['D1', 'D2', 'F3'], rk = function (r) { return str_(r).toUpperCase().match(/D1|D2|F3/g) || []; };
++  const us = function (j) { const o = []; (str_(j.rot) || str_(j.route)).toUpperCase().replace(/(^|[^0-9A-Z])(\d+)([A-Z]*)(?:\s*\(([^)]*)\))?/g, function (m0, s, n, ls, r) { (ls || ' ').split('').forEach(function (l) { o.push([n + l.trim(), rk(r)]); }); return m0; }); return o; }, p = us(a), q = us(b), m = {};
++  p.forEach(function (u, i) { if (!q[i]) return; if (!m[u[0]]) m[u[0]] = q[i][0]; (u[1].length ? u[1] : RT).forEach(function (r) { if (!m[u[0] + '|' + r]) m[u[0] + '|' + r] = q[i][0]; }); });
++  return str_(v).replace(/(^|[^0-9A-Z])(\d{2,4})([A-Z]*)(\s*\([^)]*\))?/g, function (t, s, n, ls, r) {
++    const by = [], rs = rk(r), to = (ls || ' ').split('').map(function (l) { const u = n + l.trim(), g = rs.map(function (x) { return m[u + '|' + x]; }); return g.length && g[0] && g.every(function (x) { return x === g[0]; }) ? g[0] : m[u] || u; });
++    to.forEach(function (u) { const x = u.match(/^(\d+)(.*)$/), k = by[by.length - 1]; if (k && k[0] === x[1]) k[1] += x[2]; else by.push([x[1], x[2]]); });
++    return s + by.map(function (k) { return k[0] + k[1] + (r || ''); }).join(',');
++  });
++}
+ /** 일감 줄 · 받은 기사 품앗이 줄 글자 · 그 일감으로 등록한 이슈를 새 값으로. list = [{ j: 일감 줄, n: 새 칸 }] */
+ function rcJobPut_(list) {
+   if (!list.length) return;
+@@ -10019,7 +10038,7 @@ function rcJobPut_(list) {
+   list.forEach(function (x) {
+     writeFields_(SH.PJOB, x.j._row, x.n);
+     const nj = Object.assign({}, x.j, x.n); byId[x.j.id] = [x.j, nj];
+-    if (x.j.status === PST.DONE && x.j.acceptedId) cells.push({ id: SCH_PM_PREFIX + x.j.acceptedId, d: pmDate_(x.j.date), o: pmSchText_(x.j), n: pmSchText_(nj) });
++    if (x.j.status === PST.DONE && x.j.acceptedId) cells.push({ id: SCH_PM_PREFIX + x.j.acceptedId, d: pmDate_(x.j.date), o: pmSchText_(x.j), n: pmSchText_(nj), g: x.g, s: x.s });
+   });
+   pmTouch_(); PM_GAVE_ = null;
+   if (cells.length && props_().SCH_DB_ID && schSS_().getSheetByName(SCH.SHEET)) {
+@@ -10029,23 +10048,12 @@ function rcJobPut_(list) {
+       const col = h.dates[c.d]; if (col === undefined) return;
+       ids.forEach(function (id, i) {
+         if (id !== c.id) return;
+-        const rg = sh.getRange(i + 2, col + 1), v = str_(rg.getValue()), L = v.split(/\r?\n/), T = L.map(function (t) { return t.trim(); }); let k = T.indexOf(c.o); if (k < 0) k = T.findIndex(function (t) { return t.indexOf(c.o) === 0 && !/^[0-9A-Za-z,]/.test(t.slice(c.o.length)); }); if (k < 0) return; L[k] = c.n + T[k].slice(c.o.length); const nv = L.join('\n'); // 같은 글자가 두 줄이면 일감 하나에 한 줄씩 · (S977) 뒤에 회전을 덧붙인 줄(시흥2 708C (D1))도 (예전: 옛 줄이 남고 새 줄이 하나 더 생김)
++        const rg = sh.getRange(i + 2, col + 1), v = str_(rg.getValue()), L = v.split(/\r?\n/), T = L.map(function (t) { return t.trim(); }); let k = c.s ? T.indexOf(c.o + c.s) : -1; /* (S979) 되돌릴 때는 바꿨던 그 줄 */ if (k < 0) k = T.indexOf(c.o); if (k < 0) k = T.findIndex(function (t) { return t.indexOf(c.o) === 0 && !/^[0-9A-Za-z,]/.test(t.slice(c.o.length)); }); if (k < 0) return; if (c.g) c.g.s = T[k].slice(c.o.length); L[k] = c.n + T[k].slice(c.o.length); const nv = L.join('\n'); // 같은 글자가 두 줄이면 일감 하나에 한 줄씩 · (S977) 뒤에 회전을 덧붙인 줄(시흥2 708C (D1))도 (예전: 옛 줄이 남고 새 줄이 하나 더 생김)
+         if (nv !== v) rg.setNumberFormat('@').setValue(safeText_(nv));
+       });
+     });
+   }
+-  // 일감 노선 a → b 의 짝대로 글자를 바꿈: 723A,209B → 209A,209B 를 되돌릴 때 209A 만 723A 로 (번호가 아니라 노선 하나씩)
+-  const code = function (v, a, b) {
+-    // (S977) 회전까지 짝을 맞춤: 723A(D1),209A(D2) → 209A(D1),209A(D2) 를 되돌릴 때 209A(D2) 는 그대로
+-    const rk = function (r) { return (str_(r).toUpperCase().match(/D1|D2|F3/g) || []).sort().join(); };
+-    const us = function (j) { const o = []; (str_(j.rot) || str_(j.route)).toUpperCase().replace(/(^|[^0-9A-Z])(\d+)([A-Z]*)(?:\s*\(([^)]*)\))?/g, function (m0, s, n, ls, r) { (ls || ' ').split('').forEach(function (l) { o.push([n + l.trim(), rk(r)]); }); return m0; }); return o; }, p = us(a), q = us(b), m = {};
+-    p.forEach(function (u, i) { if (!q[i]) return; if (!m[u[0]]) m[u[0]] = q[i][0]; if (u[1] && !m[u[0] + '|' + u[1]]) m[u[0] + '|' + u[1]] = q[i][0]; });
+-    return str_(v).replace(/(^|[^0-9A-Z])(\d{2,4})([A-Z]*)(\s*\([^)]*\))?/g, function (t, s, n, ls, r) {
+-      const by = [], to = (ls || ' ').split('').map(function (l) { const u = n + l.trim(); return m[u + '|' + rk(r)] || m[u] || u; });
+-      to.forEach(function (u) { const x = u.match(/^(\d+)(.*)$/), k = by[by.length - 1]; if (k && k[0] === x[1]) k[1] += x[2]; else by.push([x[1], x[2]]); });
+-      return s + by.map(function (k) { return k[0] + k[1] + (r || ''); }).join(',');
+-    });
+-  };
++  const code = rcCodeSwap_;
+   try { // 나눈 조각을 맡긴 기사 아이디로 배송하는 일감: 정산 노선별 배분표도
+     if (typeof stlRead_ === 'function' && list.some(function (x) { return str_(x.j.parentId) && str_(x.j.useId) === '주는 기사 아이디'; })) {
+       let ch = false; const sp = stlRead_('stl_pmsplit').map(function (r) { const x = Object.assign({}, r), y = byId[str_(x.jobId)]; delete x._row; if (y) { const n = code(x.route, y[0], y[1]); if (n !== str_(x.route)) { x.route = n; ch = true; } } return x; });
+@@ -10061,14 +10069,16 @@ function rcJobPut_(list) {
+ /** (S975) 이관을 취소한 뒤에도 새 번호로 남은 일감 (예약 뒤에 새 번호로 올렸거나 고친 것 · 맡긴 기사의 그날 담당 노선에 없는 번호) → 화면에서 알려 줌 */
+ function rcJobLeft_(c) {
+   const num = str_(c.toRoute), of = function (t) { return pmUnits_(str_(t).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')); };
+-  const live = master_().routes.some(function (r) { return r.campId === str_(c.toCampId) && r.g1 === num && str_(r.status) !== RST.OFF; });
++  const live = {}; master_().routes.forEach(function (r) { if (r.campId === str_(c.toCampId) && r.g1 === num && str_(r.status) !== RST.OFF) of(r.code).forEach(function (u) { live[u] = 1; }); });
+   return pmData_().jobs.filter(function (j) {
+     if ([PST.CANCEL, PST.CLOSED].indexOf(j.status) >= 0 || str_(j.campId) !== str_(c.toCampId) || !(pmDate_(j.date) >= c.date)) return false;
+-    const us = of(j.route).filter(function (u) { return u.replace(/[A-Z]+$/, '') === num; }), o = us.length ? driverById_(str_(j.posterId)) : null; if (us.length && !live) return true; /* (S977) 없어진 노선으로 남은 일감은 누가 올렸든 */ if (!o) return false;
++    const us = of(j.route).filter(function (u) { return u.replace(/[A-Z]+$/, '') === num; }), o = us.length ? driverById_(str_(j.posterId)) : null; if (us.some(function (u) { return !live[u]; })) return true; /* (S977) 없어진 노선으로 남은 일감은 누가 올렸든 */ if (!o) return false;
+     const hm = rcHome_(o, pmDate_(j.date)), mine = hm.campId === str_(c.toCampId) ? of(hm.baseRoute) : [];
+     return rcUnits_(hm.baseRoute).units.some(function (x) { return x.num === str_(c.fromRoute); }) && us.some(function (u) { return mine.indexOf(u) < 0; });
+   }).map(function (j) { return j.date.slice(5).replace('-', '/') + ' ' + str_(j.poster) + ' ' + str_(j.route); });
+ }
++/** 이관이 바꾼 칸 · 일감 기록 (적용 전 이관만 남아 있음) */
++function rcLog_(id) { try { return JSON.parse(props_()[RC_UNDO + id] || '[]') || []; } catch (e) { return []; } }
+ /** (S975) 이 이관(mv)보다 나중 날짜에 그 번호를 이어받기로 한 기사 (404→204 가 12/30 인데 204→304 를 12/25 로 나중에 등록): 이어받은 날부터는 그 기사 것이라 바꾸지 않음 → (기사ID, 날짜) → 참 */
+ function rcInherit_(mv) {
+   const by = {}, rows = rcRows_();
+@@ -10077,7 +10087,7 @@ function rcInherit_(mv) {
+   return function (id, d, job) {
+     if (by[id] && d >= by[id]) return true;
+     // (S977) 러너 · 백업 이름으로 올린 일감: 이어받는 이관을 등록한 뒤에 올렸으면 이어받은 노선 (그 번호를 원래 맡던 기사 것은 빼고)
+-    if (!job || !Y.some(function (y) { return d >= y.date && str_(job.createdAt) >= str_(y.createdAt); })) return false;
++    if (!job || !Y.some(function (y) { return d >= y.date && (str_(job.createdAt) >= str_(y.createdAt) || rcLog_(y.id).some(function (z) { return z.j === job.id; })); })) return false; // (S979) 그 이관이 번호를 바꿔 준 일감도
+     const o = driverById_(id); return !(o && o.schCampId === mv.fromCampId && rcUnits_(o.baseRoute).units.some(function (u) { return u.num === str_(mv.fromRoute); }));
+   };
+ }
+@@ -10091,7 +10101,16 @@ function rcOldNumMsg_(campId, route, date) {
+ function rcJobUndo_(log) {
+   const by = {}; log.forEach(function (x) { if (x.j) by[x.j] = x; });
+   if (!Object.keys(by).length) return;
+-  rcJobPut_(readAll_(SH.PJOB).filter(function (j) { const x = by[j.id]; return x && ['route', 'rot', 'campId'].every(function (k) { return str_(j[k]) === str_(x.n[k]); }); }).map(function (j) { const o = by[j.id].o, n = by[j.id].n; return { j: j, n: str_(j.area) === n.area ? o : { route: o.route, rot: o.rot, campId: o.campId, camp: o.camp } }; }));
++  const L = [];
++  readAll_(SH.PJOB).forEach(function (j) {
++    const x = by[j.id]; if (!x || str_(j.campId) !== str_(x.n.campId)) return;
++    const o = x.o, n = x.n; let w = null;
++    if (str_(j.route) === str_(n.route) && str_(j.rot) === str_(n.rot)) w = { route: o.route, rot: o.rot };
++    if (!w) return;
++    w.campId = o.campId; w.camp = o.camp; if (str_(j.area) === n.area) w.area = o.area;
++    L.push({ j: j, n: w, s: x.s });
++  });
++  rcJobPut_(L);
+ }
+ /** (S956) 이슈 · 맡긴 품앗이가 기억해 둔 「원래 칸」도 새 번호로 (예전: 이관 뒤에 이슈를 지우거나 품앗이를 취소하면 칸이 옛 번호로 돌아가 담당 없음 미입차로 잡힘)
+  *  fix(기사ID, 날짜, 글자) → 새 글자. 되돌리기 기록: { g: 기사ID, d, o, n } 이슈 원래 칸(대신 뛴 기사 칸도) · { v: 일감ID, o, n } 품앗이 */
+@@ -10147,7 +10166,7 @@ function rcOrigUndo_(log) {
+  *  → 남은 옛 번호가 어느 노선인지 알 수 없으니 「다시 맞추기」에서 뺀다 (예전: 561→562 로 맞게 바뀐 기사를 다시 563 으로 옮겨 같은 노선 두 명) */
+ function rcNumReused_(mv) {
+   const n = str_(mv.fromRoute);
+-  const L = rcRows_().filter(function (x) { return x.kind === RCK.MOVE && x.id !== mv.id && x.toCampId === mv.fromCampId && str_(x.toRoute) === n && !(x.date < mv.date && x._row < mv._row); /* (S977) 먼저 들어왔다가(723→209) 이번에 같이 나가는(209→210) 번호는 겹침이 아님 */ }).map(function (x) { return x.date; }).sort();
++  const L = rcRows_().filter(function (x) { return x.kind === RCK.MOVE && x.id !== mv.id && x.toCampId === mv.fromCampId && str_(x.toRoute) === n && !(x.date <= mv.date && x._row < mv._row); /* (S977) 먼저 들어왔다가(723→209) 이번에 같이 나가는(209→210) 번호는 겹침이 아님 */ }).map(function (x) { return x.date; }).sort();
+   if (L.length) return L[0] > mv.date ? L[0] : 'Y'; // 이어받은 이관이 만든 노선은 이미 '사용'
+   return mv.status === RCS.DONE && master_().routes.some(function (r) { return r.campId === mv.fromCampId && r.g1 === n && str_(r.status) !== RST.OFF; }) ? 'Y' : '';
+ }

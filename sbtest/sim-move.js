@@ -22,7 +22,7 @@ while (Date.now() - t0 < lim && bad < 4) {
   else { const a = snap(), hop = 1 + Math.floor(R0() * 2), L = []; const w = [];
     for (let i = 0; i < hop; i++) { const q = pk(NUM), to = R0() < .15 ? q[1] : String(600 + Math.floor(R0() * 300)), c2 = to === q[1] || R0() < .3 ? (q[0] === C1 ? C2 : C1) : q[0], r = call('adm_rcMove', [tok, { fromCampId: q[0], fromNum: q[1], toNum: to, date: pk(FD), toCampId: c2 }, false]); if (r.ok) { L.push(r.moveId); w.push(q[1] + '→' + to + (c2 !== q[0] ? '캠프' : '') + r.date); } }
     if (R0() < .5) { call('adm_rcMoveFix', [tok, false]); w.push('맞추기'); }
-    L.reverse().forEach((i) => call('adm_rcCancel', [tok, i])); mvN += L.length; const o = diff(a, snap()); m = '이관·취소 ' + w.join(' ');
+    mvN += L.length; let Q = process.env.ORD && R0() < .5 ? L.slice() : L.slice().reverse(); for (let g = 0; g < 4 && Q.length; g++) Q = Q.filter((i) => !call('adm_rcCancel', [tok, i]).ok); if (Q.length) w.push('취소 안 됨'); /* ORD=1 이면 등록 순서로도 취소 */ const o = diff(a, snap()); m = '이관·취소 ' + w.join(' ');
     if (o.length) { bad++; console.log('■ ' + m + '\n   ' + o.slice(0, 6).join('\n   ') + '\n  앞: ' + log.slice(-6).join(' / ')); } }
   log.push(m);
 }
