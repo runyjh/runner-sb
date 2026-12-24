@@ -12515,12 +12515,15 @@ function adm_rcCancel(token, id) {
       // (S977) 다른 이관이 이 번호까지 같이 옮긴 품앗이가 있거나(404D,405AB) · (S979) 이 이관이 바꾼 칸 · 이슈 · 품앗이를 다른 이관이 또 바꿨으면(541D,542C 를 하나씩 이관) 그 이관부터 취소
       //  (예전: 먼저 등록한 것부터 취소하면 두 번호가 같이 적힌 칸이 새 번호로 남음)
       if (c.kind === RCK.MOVE) {
-        const key = function (z) { return JSON.stringify([z.r, z.g, z.v, z.j, z.d]); };
+        const key = function (z) { return z.r || z.g || z.v || z.j ? JSON.stringify([z.r, z.g, z.v, z.j, z.d]) : ''; }; // 기사 예약 기록은 뺌
         const hit = function (x, y) { // x 가 y 위에 덧바꿨나
-          const X = rcLog_(x.id), by = {}; rcLog_(y.id).forEach(function (z) { const k = key(z); (by[k] = by[k] || []).push(JSON.stringify(z.n)); });
+          const X = rcLog_(x.id), by = {}; rcLog_(y.id).forEach(function (z) { const k = key(z); if (k) (by[k] = by[k] || []).push(JSON.stringify(z.n)); });
           return X.some(function (z) { return (by[key(z)] || []).indexOf(JSON.stringify(z.o)) >= 0; }) || (x.fromCampId === y.fromCampId && x.toCampId === y.toCampId && str_(x.fromRoute) !== str_(y.fromRoute) && X.some(function (z) { return z.j && z.o.campId !== z.n.campId && new RegExp('(^|[^0-9A-Z])' + str_(y.fromRoute) + '(?![0-9])').test(str_(z.o.route).toUpperCase()); }));
         };
-        const wt = rows.filter(function (x) { return x.kind === RCK.MOVE && x.id !== c.id && x.status === RCS.WAIT && hit(x, c) && !(c._row > x._row && hit(c, x)); /* 서로 덧바꿨으면 나중에 등록한 것부터 */ })[0];
+        // (S980) 먼저 풀 수 있는 이관을 알려 줌 · 돌고 돌아 서로 막으면(101→102→103→101) 나중에 등록한 것부터 (예전: 셋 다 서로 먼저 취소하라고 해서 못 풂)
+        const W = rows.filter(function (x) { return x.kind === RCK.MOVE && x.status === RCS.WAIT; }), on = function (y) { return W.filter(function (x) { return x.id !== y.id && hit(x, y); }); };
+        const seen = [c]; let free = null; for (let i = 0; i < seen.length && !free; i++) { const b = on(seen[i]); if (!b.length) free = seen[i]; else b.forEach(function (x) { if (!seen.some(function (y) { return y.id === x.id; })) seen.push(x); }); }
+        const f0 = free || seen.slice().sort(function (x, y) { return y._row - x._row; })[0], wt = f0.id === c.id ? null : f0;
         if (wt) fail_('같은 칸이나 품앗이를 같이 바꾼 ' + wt.fromCamp + ' ' + wt.fromRoute + ' → ' + wt.toCamp + ' ' + wt.toRoute + ' 이관이 있습니다. 그 예약을 먼저 취소해 주세요.');
       }
       writeFields_(SH.RCHG, c._row, { status: RCS.OFF });
@@ -12949,7 +12952,7 @@ function rcJobPut_(list) {
   const cells = [], byId = {};
   list.forEach(function (x) {
     writeFields_(SH.PJOB, x.j._row, x.n);
-    const nj = Object.assign({}, x.j, x.n); byId[x.j.id] = [x.j, nj];
+    const nj = Object.assign({}, x.j, x.n); byId[x.j.id] = [x.j, nj, x];
     if (x.j.status === PST.DONE && x.j.acceptedId) cells.push({ id: SCH_PM_PREFIX + x.j.acceptedId, d: pmDate_(x.j.date), o: pmSchText_(x.j), n: pmSchText_(nj), g: x.g, s: x.s });
   });
   pmTouch_(); PM_GAVE_ = null;
@@ -12965,16 +12968,20 @@ function rcJobPut_(list) {
       });
     });
   }
-  const code = rcCodeSwap_;
+  // (S980) 배분표 · 이슈 회전은 바꾸기 전 글자를 적어 뒀다가 되돌릴 때 그대로 (예전: 723A(D1,D2),209A(D2,F3) 처럼 회전이 겹치면 짝을 잘못 찾음) · 그 뒤 고친 글자만 짝으로 바꿈
+  const keep = function (x, k, v, a, b) {
+    const T = (x.t || {})[k] || [], i = T.findIndex(function (p) { return p[1] === v; }); if (i >= 0) return T.splice(i, 1)[0][0];
+    const n = rcCodeSwap_(v, a, b); if (x.g) { const t = x.g.t = x.g.t || {}; (t[k] = t[k] || []).push([v, n]); } return n;
+  };
   try { // 나눈 조각을 맡긴 기사 아이디로 배송하는 일감: 정산 노선별 배분표도
     if (typeof stlRead_ === 'function' && list.some(function (x) { return str_(x.j.parentId) && str_(x.j.useId) === '주는 기사 아이디'; })) {
-      let ch = false; const sp = stlRead_('stl_pmsplit').map(function (r) { const x = Object.assign({}, r), y = byId[str_(x.jobId)]; delete x._row; if (y) { const n = code(x.route, y[0], y[1]); if (n !== str_(x.route)) { x.route = n; ch = true; } } return x; });
+      let ch = false; const sp = stlRead_('stl_pmsplit').map(function (r) { const x = Object.assign({}, r), y = byId[str_(x.jobId)]; delete x._row; if (y) { const n = keep(y[2], 'sp', str_(x.route), y[0], y[1]); if (n !== str_(x.route)) { x.route = n; ch = true; } } return x; });
       if (ch) { stlWriteAll_('stl_pmsplit', sp); stlBump_(); }
     }
   } catch (e) { softFail_('이관: 정산 배분표 번호 바꾸기 실패', e); }
   if (props_().SCH_DB_ID && schSS_().getSheetByName(SCH_ISSUE.SHEET)) schIssues_().forEach(function (x) {
     const y = x.pm && byId[x.pm.j]; if (!y) return;
-    x.pm.r = str_(y[1].rot) || str_(y[1].route); x.pm.t = pmSchText_(y[1]); x.cut = code(x.cut, y[0], y[1]);
+    x.pm.r = str_(y[1].rot) || str_(y[1].route); x.pm.t = pmSchText_(y[1]); x.cut = keep(y[2], x.id, str_(x.cut), y[0], y[1]);
     issWriteRow_(schIssueSheet_(), x);
   });
 }
@@ -13020,7 +13027,7 @@ function rcJobUndo_(log) {
     if (str_(j.route) === str_(n.route) && str_(j.rot) === str_(n.rot)) w = { route: o.route, rot: o.rot };
     if (!w) return;
     w.campId = o.campId; w.camp = o.camp; if (str_(j.area) === n.area) w.area = o.area;
-    L.push({ j: j, n: w, s: x.s });
+    L.push({ j: j, n: w, s: x.s, t: x.t });
   });
   rcJobPut_(L);
 }
