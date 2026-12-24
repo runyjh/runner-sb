@@ -1,5 +1,5 @@
-// (S990) 마감보고 물량조율 자동 등록: 다른 기사에게 잘못 생기던 이슈 · 같은 날 두 줄 · 그날 칸 기준 뺀 물량 · 백업 기사
-//  사용: node sbtest/ts990.js <runner-allinone 폴더>
+// (S991) 마감보고 물량조율 자동 등록: 다른 기사에게 잘못 생기던 이슈 · 같은 날 두 줄 · 그날 칸 기준 뺀 물량 · 백업 기사
+//  사용: node sbtest/ts991.js <runner-allinone 폴더>
 const path = require('path');
 const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
 Object.assign(global, { sbMakeStore, sbMakeGas });
