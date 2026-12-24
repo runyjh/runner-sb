@@ -12983,11 +12983,11 @@ function rcOrigFix_(date, fix, fromNum, toNum) {
 function rcOrigUndo_(log) {
   const L = log.filter(function (x) { return x.g; }), P = log.filter(function (x) { return x.v; });
   if (L.length) {
-    const by = {}; L.forEach(function (x) { by[x.g + '|' + x.d] = x; });
+    const by = {}; L.forEach(function (x) { const k = x.g + '|' + x.d; (by[k] = by[k] || []).push(x); }); // (S974) 같은 기사 · 같은 날을 두 이슈가 기억하면 둘 다 (예전: 하나만 되돌림)
     const sh = schIssueSheet_();
     schIssues_().filter(function (x) { return x.link === 'Y' && x.orig; }).forEach(function (x) {
       let ch = false;
-      const go = function (id, map) { Object.keys(map || {}).forEach(function (d) { const y = by[id + '|' + d]; if (y && map[d] === y.n) { map[d] = y.o; ch = true; } }); };
+      const go = function (id, map) { Object.keys(map || {}).forEach(function (d) { const y = (by[id + '|' + d] || []).filter(function (z) { return map[d] === z.n; })[0]; if (y) { map[d] = y.o; ch = true; } }); };
       go(x.driverId, x.orig);
       if (x.orig['@sub'] && x.orig['@sub'].id) { go(x.orig['@sub'].id, x.orig['@sub'].cells); go(x.orig['@sub'].id + '#put', x.orig['@sub'].put); }
       if (ch) issWriteRow_(sh, x);
@@ -17507,7 +17507,9 @@ function issFromCells0_(a, saved, recheck) {
     // 전날 같은 결과의 연동 이슈가 있으면 기간을 늘림
     const prevDay = schAddDays_(ch.date, -1);
     const near = issues.filter(function (x) { return x.driverId === o.id && x.link !== 'N' && x.result === cls.result && (cls.result !== '물량조율' || x.cut === cls.cut) && (x.end || x.date) === prevDay; })[0];
-    if (near) {
+    // (S974) 전날 대신 뛴 기사가 이날은 다른 노선 · 병가 등이면 잇지 않고 새 이슈로 (대신 뛸 기사는 비움) (예전: 그 기사가 이미 맡은 530A 가 말없이 527AB 로 바뀌어 530A 가 담당 없음)
+    const busy = near && issOurs_(near.sub) && issSyncCells_(a, o, near, Object.assign({}, near, { end: ch.date, orig: Object.assign({}, near.orig, (function () { const m = {}; m[ch.date] = old0; return m; })()) }), true, true).conflicts.some(function (c) { return c.date === ch.date; });
+    if (near && !busy) {
       const before = JSON.parse(JSON.stringify(near));
       near.end = ch.date; near.orig = near.orig || {}; near.orig[ch.date] = old0;
       if (issOurs_(near.sub)) { const r = issSyncCells_(a, o, before, near, false, true); out.cells = (out.cells || []).concat(r.cells); if (r.orig['@sub']) near.orig['@sub'] = r.orig['@sub']; }
