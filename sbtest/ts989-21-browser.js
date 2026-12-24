@@ -14,5 +14,9 @@ let ok = 0, bad = 0; const t = (n, v, x) => { v ? ok++ : bad++; console.log((v ?
     const f = q.locator('#tiEd ' + k); await f.click(); await f.press('Control+a'); await q.keyboard.type('12'); await q.waitForTimeout(600); await q.keyboard.type('34'); await q.waitForTimeout(600);
     const v = await f.inputValue(); t(n + ' 12 … 34 → 1234', v === '1234', v);
   }
+  for (const [k, p1, p2, want] of [['[data-it="0.price"]', '-', '110000', '-110000'], ['[data-it="0.qty"]', '1.', '5', '1.5'], ['[data-it="1.total"]', '-', '5500', '-5500']]) { // (S989-26)
+    const f = q.locator('#tiEd ' + k); await f.click(); await f.press('Control+a'); await q.keyboard.type(p1); await q.waitForTimeout(600); await q.keyboard.type(p2); await q.waitForTimeout(600);
+    const v = await f.inputValue(); t('「' + p1 + '」 치고 쉰 뒤 ' + p2 + ' → ' + want, v === want, v);
+  }
   console.log(ok + ' OK / ' + bad + ' FAIL'); await b.close(); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

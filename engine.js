@@ -9421,13 +9421,14 @@ function schNoteSave_(a, changes) {
       const news = g.news.filter(function (t) { return String(t).trim() !== ''; }).map(function (t) { return { v: schNoteParseLine_(t), to: null, drop: false }; }), used = [];
       const ro = []; g.olds.forEach(function (b) { if (!b.ed) b.t.split('\n').forEach(function (l) { ro.push({ b: b, v: schNoteParseLine_(l) }); }); });
       const edv = eds.map(function (b) { return { b: b, v: schNoteParseLine_(b.t) }; });
-      [true, false].forEach(function (tm) {
-        const same = function (p, q) { return p.content === q.content && (!tm || p.time === q.time); };
-        news.forEach(function (w) {
-          if (w.to || w.drop) return;
-          for (let q = 0; q < edv.length; q++) if (same(edv[q].v, w.v)) { w.to = edv[q].b; used.push(w.to); edv.splice(q, 1); return; }
-          for (let q = 0; q < ro.length; q++) if (same(ro[q].v, w.v)) { w.drop = true; used.push(ro[q].b); ro.splice(q, 1); return; }
-        });
+      const takeE = function (w, q) { w.to = edv[q].b; used.push(w.to); edv.splice(q, 1); }, takeR = function (w, q) { w.drop = true; used.push(ro[q].b); ro.splice(q, 1); };
+      const hit = function (L, w, tm) { for (let q = 0; q < L.length; q++) if (L[q].v.content === w.v.content && (!tm || L[q].v.time === w.v.time)) return q; return -1; };
+      news.forEach(function (w) { let q = hit(edv, w, true); if (q >= 0) return takeE(w, q); q = hit(ro, w, true); if (q >= 0) takeR(w, q); });
+      news.forEach(function (w) { // 시각만 바뀜: 글이 같은 남은 줄끼리 — 반복 · 보통 둘 다 남아 있고 새 줄도 그만큼이면 자리 차례로
+        if (w.to || w.drop) return;
+        const e = hit(edv, w, false), o = hit(ro, w, false); if (e < 0 && o < 0) return;
+        const rest = news.filter(function (x) { return !x.to && !x.drop && x.v.content === w.v.content; }).length, olds = edv.concat(ro).filter(function (x) { return x.v.content === w.v.content; }).length;
+        if (e >= 0 && (o < 0 || rest < olds || g.olds.indexOf(edv[e].b) < g.olds.indexOf(ro[o].b))) takeE(w, e); else takeR(w, o);
       });
       const left = news.filter(function (w) { return !w.to && !w.drop; }), rest = g.olds.filter(function (b) { return used.indexOf(b) < 0; }), side = left.length === rest.length, er = rest.filter(function (b) { return b.ed; });
       left.forEach(function (w, j) { w.to = side ? (rest[j].ed ? rest[j] : null) : er[j] || null; }); // 줄 수가 같으면 자리끼리 짝 (보기만인 메모 자리의 새 글 = 새 메모)
