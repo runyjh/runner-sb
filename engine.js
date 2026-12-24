@@ -10720,8 +10720,13 @@ function adm_issueList(token, f) {
     });
     list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.at < b.at ? 1 : -1); });
     const lkI = schLinkNow_(); // (S118) 같은 근무자로 연결된 명의 기사는 이슈 기사 목록에서 뺌 (근무자로 기록)
+    let rcI = {}; try { rcI = rcByDriver_(); } catch (e) { /* 이력을 못 읽으면 지금 노선으로 */ }
     const drivers = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.name && d.status === ST.ACTIVE && !lkI.workerOf[d.id]; })
-      .map(function (d) { return { id: d.id, name: d.name, camp: d.schCamp || '', campId: d.schCampId || '', baseRoute: d.baseRoute || '', type: d.driverType || '' }; });
+      .map(function (d) {
+        const o = { id: d.id, name: d.name, camp: d.schCamp || '', campId: d.schCampId || '', baseRoute: d.baseRoute || '', type: d.driverType || '' };
+        if (rcI[d.id]) o.rc = rcI[d.id].map(function (c) { return { d: c.date, w: c.status === RCS.WAIT ? 1 : 0, f: [c.fromCampId || '', c.fromCamp || '', c.fromRoute || ''], t: [c.toCampId || '', c.toCamp || '', c.toRoute || ''] }; }); // (S969) 노선 변경 · 이관 이력과 예약 → 화면이 그날의 담당 노선으로 셈
+        return o;
+      });
     const camps = master_().camps.filter(function (c) { return !isStaffCamp_(c.name); }).map(function (c) { return { id: c.id, name: c.name, rot: c.rot, rotPlan: c.rotPlan || '' }; });
     // 노선 이슈: 기사스케줄에서 [미입차로 확정]한 노선 (기사 개인 이슈가 아니라 '그날 그 노선이 비었다'는 기록)
     let routeMiss = [];

@@ -1,0 +1,140 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 3d53749..8f3c3c3 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -8520,22 +8520,26 @@
+     const ds = isDays(from, to);
+     const rows = [];
+     IS.drivers.forEach((d) => {
+-      if (!isFixedBase(d.baseRoute)) return;
+-      const rots = isCampRots(d.campId), u = isUnits(d.baseRoute, rots); if (!u) return;
+-      const plan = ds.reduce((a, dt) => a + isRotN(u, isCampRots(d.campId, dt)), 0); /* (S867) 계획 회전은 날짜마다 그날 도는 회전으로 셈 — 예전: 「회전 바뀌는 날」을 넣은 캠프는 바뀌기 전 날짜도 앞으로 도는 회전 모두(예: 2회전 → 3회전)로 세어 계획 · 수행률이 틀림 */
+-      rows.push({ d, u, rots, plan: plan, lost: 0, pm: 0, rs: {} });
++      const seg = new Map(), at = (dt) => { // (S969) 그날의 담당 노선 · 캠프로 (이관 · 노선 변경 앞뒤 날짜)
++        const o = isDrvAt(d, dt), k = o.campId + '|' + o.baseRoute; let s = seg.get(k);
++        if (!s) { const rots = isCampRots(o.campId); s = { campId: o.campId, rots: rots, u: (isFixedBase(o.baseRoute) && isUnits(o.baseRoute, rots)) || {} }; seg.set(k, s); }
++        return s;
++      };
++      if (!ds.some((dt) => Object.keys(at(dt).u).length)) return;
++      const plan = ds.reduce((a, dt) => a + isRotN(at(dt).u, isCampRots(at(dt).campId, dt)), 0); /* (S867) 계획 회전은 날짜마다 그날 도는 회전으로 셈 — 예전: 「회전 바뀌는 날」을 넣은 캠프는 바뀌기 전 날짜도 앞으로 도는 회전 모두(예: 2회전 → 3회전)로 세어 계획 · 수행률이 틀림 */
++      rows.push({ d: isDrvAt(d, to), at, plan: plan, lost: 0, pm: 0, rs: {} });
+     });
+     const byId = new Map(rows.map((r) => [r.d.id, r]));
+     IS.list.forEach((x) => {
+       if (x.pm && !x.pm.p) return; // (S791-2) 사무실(러너) 품앗이는 맡긴 기사가 없어 수행률에 안 셈
+       const r = byId.get(x.pm ? x.pm.p : x.driverId); if (!r || !x.result) return; // (S791) 품앗이 노선 이슈는 맡긴 기사 노선에서
+-      const pmU = x.pm ? (isUnits(x.pm.r, r.rots) || {}) : null, uu = pmU ? Object.keys(r.u).reduce((o, rt) => { if (pmU[rt]) { const k = Array.isArray(pmU[rt]) ? r.u[rt].filter((q) => pmU[rt].includes(q)) : r.u[rt]; if (k.length) o[rt] = k; } return o; }, {}) : r.u; // (S791-2) 나눈 조각은 그 회전만
+       isDays(x.date, x.end || x.date).filter((d) => d >= from && d <= to).forEach((dd) => {
+-        let n = 0; const dr = isCampRots(r.d.campId, dd); /* (S867) 뺀 회전도 그날 도는 회전만 */
++        const S = r.at(dd), pmU = x.pm ? (isUnits(x.pm.r, S.rots) || {}) : null, uu = pmU ? Object.keys(S.u).reduce((o, rt) => { if (pmU[rt]) { const k = Array.isArray(pmU[rt]) ? S.u[rt].filter((q) => pmU[rt].includes(q)) : S.u[rt]; if (k.length) o[rt] = k; } return o; }, {}) : S.u; // (S791-2) 나눈 조각은 그 회전만
++        let n = 0; const dr = isCampRots(S.campId, dd); /* (S867) 뺀 회전도 그날 도는 회전만 */
+         if (x.result === '물량조율') {
+           const ro = /\d{3}/.test(x.cut || '') ? [] : isNormRot(x.cut);
+           if (ro.length) Object.keys(uu).forEach((rt) => { n += uu[rt].filter((q) => ro.includes(q) && dr.includes(q)).length; });
+-          else { const cu = isUnits(x.cut, r.rots) || {}; Object.keys(cu).forEach((rt) => { if (uu[rt]) n += uu[rt].filter((q) => cu[rt].includes(q) && dr.includes(q)).length; }); }
++          else { const cu = isUnits(x.cut, S.rots) || {}; Object.keys(cu).forEach((rt) => { if (uu[rt]) n += uu[rt].filter((q) => cu[rt].includes(q) && dr.includes(q)).length; }); }
+         } else n = isRotN(uu, dr);
+         if (IS_KEEP(x.sub)) r.pm += n; else r.lost += n;
+         const rk = x.kind || x.result; r.rs[rk] = (r.rs[rk] || 0) + 1;
+@@ -8615,6 +8619,15 @@
+     return g.map((x) => x.n + x.c + (x.k !== all ? '(' + x.k + ')' : '')).join(',');
+   }
+   function isDrvOf(id) { return IS.drivers.find((d) => d.id === id) || null; }
++  /** (S969) 그날의 캠프 · 담당 노선 (서버 rcAt_ 과 같은 규칙) — 예전: 노선 이관 뒤에 이관 전 날짜 이슈를 열거나 수행률을 보면 새 번호로 견주어 뺀 노선 단추 · 뺀 회전이 틀림 */
++  function isDrvAt(d, dt) {
++    if (!d || !dt || !d.rc || !d.rc.length) return d;
++    let v = null;
++    if (dt >= (IS.today || isYmd(new Date()))) d.rc.forEach((c) => { if (c.w && c.d <= dt) v = c.t; });
++    else { d.rc.forEach((c) => { if (c.d <= dt) v = c.t; }); v = v || d.rc[0].f; }
++    return v ? Object.assign({}, d, { campId: v[0], camp: v[1], baseRoute: v[2] }) : d;
++  }
++  const isMDrvAt = () => isDrvAt(isDrvOf($('#isMDrv').value), $('#isMDate').value); // 이슈 창에서 고른 기사 (시작일 기준)
+   /** (S327) 연동된 물량조율 이슈를 고치는 중이고 지금 칸이 기본노선에서 줄인 글자(= 이 이슈가 넣은 값)이면 true → 뺀 물량은 기본노선에서 고름
+    *  (예전: 줄인 칸 「401A」 를 기준으로 삼아 뺀 노선 401B 단추가 안 보이고, 뺀 회전을 바꾸면 미리보기가 서버가 넣는 값과 달랐음) */
+   function isEditOwnCut(d, c) {
+@@ -8639,7 +8652,7 @@
+   }
+   function isPaintModal() {
+     $$('#isMRes button').forEach((b) => b.classList.toggle('on', b.dataset.res === ISM.res));
+-    const d = isDrvOf($('#isMDrv').value), rots = isMNow(d); // (S898) 이슈 기간에 도는 회전 (품앗이는 그날) · 품앗이 캠프를 모르면 기사 캠프
++    const d = isMDrvAt(), rots = isMNow(d); // (S898) 이슈 기간에 도는 회전 (품앗이는 그날) · 품앗이 캠프를 모르면 기사 캠프
+     $('#isMCutW').classList.toggle('hidden', ISM.res !== '물량조율');
+     isPaintPm(); // (S791)
+     const units = d ? Object.keys(isUnits(isSrcRoute(d), rots) || {}).sort() : [];
+@@ -8660,7 +8673,7 @@
+   }
+   /** 스케줄 반영 미리보기 */
+   function isPreview() {
+-    const a = $('#isMDate').value, b = $('#isMEnd').value || a, d = isDrvOf($('#isMDrv').value);
++    const a = $('#isMDate').value, b = $('#isMEnd').value || a, d = isMDrvAt();
+     if (!a || !d) { $('#isMCell').innerHTML = ''; return; }
+     if (ISM.pm) { // (S791) 품앗이 노선 이슈 = 기록만 (칸은 그대로) · 수행률은 맡긴 기사 기본노선에서
+       $('#isMCell').innerHTML = '이슈로 기록: <b>' + esc(d.name) + ' · 품앗이 ' + esc(isSrcRoute(d)) + '</b>' + (ISM.res ? ' · ' + esc(ISM.res) + (ISM.res === '물량조율' && isCutStr() ? ' ' + esc(isCutStr()) : '') : '') +
+@@ -8676,10 +8689,10 @@
+     let subLine = '';
+     const who = IS_OURS(ISM.sub) ? $('#isMSubWho').value : '';
+     if (who && ISM.res && !old) {
+-      const sd = IS.drivers.find((x) => x.name === who) || {};
++      let sd = IS.drivers.find((x) => x.name === who) || {};
+       const pdd = isYmd(new Date(new Date((IS.today || isYmd(new Date())) + 'T00:00:00').getTime() + 86400000));
+       const from = a > pdd ? a : pdd;
+-      const mc = shortCampSafe(d.camp || ''), sc = shortCampSafe(sd.camp || '');
++      sd = isDrvAt(sd, from); const mc = shortCampSafe(d.camp || ''), sc = shortCampSafe(sd.camp || '');
+       const cs = isCutStr();
+       const src = isSrcRoute(d), srcCamp = (src.match(/^((?:[A-Za-z]+_)?[가-힣]+\d{1,2})\s/) || [])[1] || mc, srcR = src.replace(/^(?:[A-Za-z]+_)?[가-힣]+\d{1,2}\s+/, '');
+       const what = (sc !== srcCamp && srcCamp ? srcCamp + ' ' : '') + (ISM.res === '물량조율' ? (ISM.cutU.length ? cs : srcR + (cs ? ' (' + cs + ')' : '')) : srcR);
+@@ -8709,7 +8722,7 @@
+       ISM.pmList = []; ISM.pm = x && x.pm ? { id: x.pm.j, route: x.pm.r || '', rot: '', camp: '', campId: '', poster: '', posterId: x.pm.p || '', fixed: true } : null; ISM.pmPay = x ? '' : 'mark'; ISM.pmPayTouched = false; /* (S791-4) 고칠 때는 일감 상태를 받기 전까지 '' = 안 바꿈 */ /* (S791-2) 고칠 때는 이 이슈로 건 「금액 미정」일 때만 미수행 쪽 */ // (S791) 고칠 때는 노선을 못 바꿈
+       if (x && x.cut) {
+         if (/\d{3}/.test(x.cut)) {
+-          const xd = isDrvOf(x.driverId), xr = xd && !x.pm ? isMRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {}; /* (S898-2) 품앗이 이슈는 아직 품앗이 캠프를 몰라 3회전 기준 = 적힌 회전 그대로 (기사 캠프 회전과 견주면 「D1,D2 뺌」이 전체로 바뀜) */ // (S898) 그 이슈 기간에 돌던 회전과 견줌 (위에서 날짜 칸을 먼저 채움)
++          const xd = isDrvAt(isDrvOf(x.driverId), x.date), xr = xd && !x.pm ? isMRots(xd.campId) : IS_ROTS, cu = isUnits(x.cut, xr) || {}; /* (S898-2) 품앗이 이슈는 아직 품앗이 캠프를 몰라 3회전 기준 = 적힌 회전 그대로 (기사 캠프 회전과 견주면 「D1,D2 뺌」이 전체로 바뀜) */ // (S898) 그 이슈 기간에 돌던 회전과 견줌 (위에서 날짜 칸을 먼저 채움)
+           ISM.cutU = Object.keys(cu).sort();
+           const sets = Array.from(new Set(ISM.cutU.map((u) => cu[u].join(','))));
+           if (sets.length === 1 && sets[0] !== xr.join(',')) ISM.cut = sets[0].split(',');
+@@ -8759,7 +8772,7 @@
+   }
+   $('#isAdd').addEventListener('click', () => isOpen(null));
+   $('#isMDrv').addEventListener('change', () => { isFillSubWho($('#isMSubWho').value); if (ISM.pm && !ISM.pm.fixed) ISM.pm = null; ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; /* (S898-3) 기사가 바뀌면 노선이 달라지므로 뺀 물량은 다시 */ isPaintModal(); isLoadCell(); isLoadPm(); });
+-  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; if (ISM.pm && !ISM.pm.fixed) { ISM.pm = null; ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; /* (S898-3) 고른 품앗이가 풀리면 노선이 달라지므로 뺀 물량은 다시 */ } isCutFit(); isPaintModal(); isLoadCell(); isLoadPm(); });
++  $('#isMDate').addEventListener('change', () => { if (!$('#isMEnd').value || $('#isMEnd').value < $('#isMDate').value) $('#isMEnd').value = $('#isMDate').value; if (ISM.pm && !ISM.pm.fixed) { ISM.pm = null; ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; /* (S898-3) 고른 품앗이가 풀리면 노선이 달라지므로 뺀 물량은 다시 */ } if (!ISM.pm && ISM.cutU.length) { const u = isUnits(isSrcRoute(isMDrvAt()), IS_ROTS) || {}; if (ISM.cutU.some((x) => !u[x])) { ISM.cut = []; ISM.cutU = []; ISM.cutRaw = ''; } } /* (S969) 바꾼 날짜의 담당 노선에 없는 번호를 골라 뒀으면 다시 */ isCutFit(); isPaintModal(); isLoadCell(); isLoadPm(); });
+   /** (S791) 고른 기사 · 날짜에 받은 품앗이가 있으면 「어느 노선에서」 고르기 */
+   function isLoadPm() {
+     const id = $('#isMDrv').value, dt = $('#isMDate').value, seq = ++ISM.pmSeq;
+@@ -8784,7 +8797,7 @@
+     const w = $('#isMPmW'), pay = $('#isMPmPay'); if (!w || !pay) return;
+     const fixed = !!(ISM.pm && ISM.pm.fixed);
+     if (!ISM.pmList.length && !fixed) { w.classList.add('hidden'); pay.classList.add('hidden'); return; }
+-    const d = isDrvOf($('#isMDrv').value);
++    const d = isMDrvAt();
+     const list = ISM.pmList.length ? ISM.pmList : [ISM.pm];
+     w.classList.remove('hidden');
+     $('#isMPm').innerHTML = '<button type="button" data-pmsrc=""' + (fixed ? ' disabled' : '') + ' class="' + (!ISM.pm ? 'on' : '') + '"><b>내 노선</b><small>' + esc((d && d.baseRoute) || '기본노선') + '</small></button>' +
+@@ -8808,7 +8821,7 @@
+   $('#isMPmPay').addEventListener('change', (e) => { if (e.target.name === 'isPmPay') { ISM.pmPay = e.target.value; ISM.pmPayTouched = true; } });
+   $('#isMEnd').addEventListener('change', () => { isCutFit(); isPaintModal(); });
+   /** (S898) 날짜를 바꿔서 그 기간에 안 도는 회전이 되면 고른 회전에서 뺀다 (단추가 안 보여 끌 수 없으므로) */
+-  function isCutFit() { const d = isDrvOf($('#isMDrv').value); if (!d || !ISM.cut.length) return; const r = isMNow(d); if (!ISM.cut.some((x) => !r.includes(x))) return; ISM.cut = ISM.cut.filter((x) => r.includes(x)); if (!ISM.cut.length) { ISM.cutU = []; ISM.cutRaw = ''; } /* (S898-2) 고른 회전이 다 빠지면 노선 고른 것도 비움 — 노선만 남으면 「그 노선 전체 뺌」으로 넓어지므로 */ }
++  function isCutFit() { const d = isMDrvAt(); if (!d || !ISM.cut.length) return; const r = isMNow(d); if (!ISM.cut.some((x) => !r.includes(x))) return; ISM.cut = ISM.cut.filter((x) => r.includes(x)); if (!ISM.cut.length) { ISM.cutU = []; ISM.cutRaw = ''; } /* (S898-2) 고른 회전이 다 빠지면 노선 고른 것도 비움 — 노선만 남으면 「그 노선 전체 뺌」으로 넓어지므로 */ }
+   /** (S898-2) 이슈 창의 회전 기준 한 곳: 품앗이 캠프를 알면 그 캠프의 시작일 회전, 아니면 기사 캠프의 이슈 기간 회전 */
+   function isMNow(d) { return ISM.pm ? (ISM.pm.campId ? isCampRots(ISM.pm.campId, $('#isMDate').value) : IS_ROTS) : d ? isMRots(d.campId) : IS_ROTS; } // (S898-3) 품앗이인데 캠프를 아직 모르면(불러오는 중 · 못 찾음) 기사 캠프가 아니라 3회전 = 적힌 회전을 안 지움
+   $('#isMRes').addEventListener('click', (e) => { const b = e.target.closest('[data-res]'); if (!b) return; ISM.res = b.dataset.res; if (ISM.res === '병가' && !ISM.kind) ISM.kind = '질병'; isPaintModal(); });
+diff --git a/src/Code.gs b/src/Code.gs
+index f94d399..bacb70b 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7808,8 +7808,13 @@ function adm_issueList(token, f) {
+     });
+     list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.at < b.at ? 1 : -1); });
+     const lkI = schLinkNow_(); // (S118) 같은 근무자로 연결된 명의 기사는 이슈 기사 목록에서 뺌 (근무자로 기록)
++    let rcI = {}; try { rcI = rcByDriver_(); } catch (e) { /* 이력을 못 읽으면 지금 노선으로 */ }
+     const drivers = readAll_(SH.DRIVERS).filter(function (d) { return d.id && d.name && d.status === ST.ACTIVE && !lkI.workerOf[d.id]; })
+-      .map(function (d) { return { id: d.id, name: d.name, camp: d.schCamp || '', campId: d.schCampId || '', baseRoute: d.baseRoute || '', type: d.driverType || '' }; });
++      .map(function (d) {
++        const o = { id: d.id, name: d.name, camp: d.schCamp || '', campId: d.schCampId || '', baseRoute: d.baseRoute || '', type: d.driverType || '' };
++        if (rcI[d.id]) o.rc = rcI[d.id].map(function (c) { return { d: c.date, w: c.status === RCS.WAIT ? 1 : 0, f: [c.fromCampId || '', c.fromCamp || '', c.fromRoute || ''], t: [c.toCampId || '', c.toCamp || '', c.toRoute || ''] }; }); // (S969) 노선 변경 · 이관 이력과 예약 → 화면이 그날의 담당 노선으로 셈
++        return o;
++      });
+     const camps = master_().camps.filter(function (c) { return !isStaffCamp_(c.name); }).map(function (c) { return { id: c.id, name: c.name, rot: c.rot, rotPlan: c.rotPlan || '' }; });
+     // 노선 이슈: 기사스케줄에서 [미입차로 확정]한 노선 (기사 개인 이슈가 아니라 '그날 그 노선이 비었다'는 기록)
+     let routeMiss = [];

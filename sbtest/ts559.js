@@ -11,7 +11,7 @@ const run = (sub) => { const D = F.dom();
     IS_OURS: (s) => s === '업체백업' || s === '품앗이', isFixedBase: () => true, isCampRots: () => ['D1', 'D2', 'F3'], isUnits: () => ({ '200A': ['D1', 'D2', 'F3'] }), isNormRot: () => [],
     isDays: (a, b) => { const o = []; for (let d = new Date(a + 'T00:00:00Z'); d <= new Date(b + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) o.push(d.toISOString().slice(0, 10)); return o; },
     isMd0: (d) => d.slice(5), esc: (v) => String(v), shortCampSafe: (c) => c, isKc: (k) => k, isYmd: () => '2026-12-10' };
-  F.run('const IS_OURS = scope.IS_OURS;' + keepLine + ';' + fn + '; renderIssuePerf();', base); return D.$('#isPerf').innerHTML; };
+  F.run('const IS_OURS = scope.IS_OURS;' + keepLine + ';' + (F.fnSrc(src, 'function isDrvAt(') || '') + fn + '; renderIssuePerf();', base); return D.$('#isPerf').innerHTML; };
 let h = run('외부용차');
 ok(/class="big">100%</.test(h) && /뺀 0회전/.test(h), '대체 = 용차업체(외부용차): 수행률 100% · 뺀 회전 0 — ' + (h.match(/class="big">[^<]+/) || [''])[0]);
 ok(/용차업체\) 3회전\(수행으로 봄\)/.test(h), '「대체 투입(업체백업·품앗이·용차업체) 3회전(수행으로 봄)」으로 적힘');

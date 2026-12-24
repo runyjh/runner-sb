@@ -5,7 +5,7 @@ const F = require('./_fakedom.js'), ok = F.report();
 const adm = F.read(process.argv[2] || 'runyjh/runner-allinone', 'Admin.html');
 const cut = (a, b) => { const i = adm.indexOf(a), j = adm.indexOf(b, i); return i > 0 && j > i ? adm.slice(i, j) : ''; };
 const rot = cut('  function rotListOf(v) {', '  const shortCamp = (n) =>'), help = cut("  const isDays = (a, b) =>", '  function renderIssuePerf() {').replace(/\n  (?:\$|\$\$)\([^\n]*addEventListener[\s\S]*$/, '\n');
-const h1 = cut('  const isDays = (a, b) =>', '  const isUnsetOf'), h2 = cut('  const IS_OURS = ', '  /** 결과 탭 이름'), h3 = cut("  const IS_ROTS = ['D1', 'D2', 'F3'];", '  const isFixedBase = '), h4 = F.line(adm, /\n  const isFixedBase = [^\n]*\n/), h5 = '';
+const h1 = cut('  const isDays = (a, b) =>', '  const isUnsetOf'), h2 = cut('  const IS_OURS = ', '  /** 결과 탭 이름'), h3 = cut("  const IS_ROTS = ['D1', 'D2', 'F3'];", '  const isFixedBase = '), h4 = F.line(adm, /\n  const isFixedBase = [^\n]*\n/), h5 = F.fnSrc(adm, 'function isDrvAt(') || '';
 const fn = F.fnSrc(adm, 'function renderIssuePerf() {');
 ok(!!rot && !!h1 && !!h2 && !!h3 && !!h4 && !!fn, '수행률 계산 코드를 찾음');
 function world(camps, list) {
