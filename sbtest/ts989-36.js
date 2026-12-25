@@ -30,7 +30,19 @@ eq('둘째 시트에만 두 번 있으면 두 건', sh(`계좌번호|1002-1
   거래일자|입금액|기재내용
   2026-12-01|1000|김민수
   2026-12-01|1000|김민수`).length, 2);
-for (const f of ['Admin', 'Index']) { const m = /md = it && it\.md \? (.+?) : \[\];/.exec(fs.readFileSync(path.join(SRC, 'src/' + f + '.html'), 'utf8')), g = new Function('it', 'return ' + m[1]); eq(f + ' 월-일 읽기', ['10-31', '10/31', '10.31', '2026-10-31', '가'].map((x) => g({ md: x }).join('-')), ['10-31', '10-31', '10-31', '10-31', '']); }
+// (S989-37) 9차 검토
+eq('「상대은행」은 이름이 아님', nm(`거래일시|입금액|잔액|상대은행|통장표시내용
+  2026-12-01 09:00:00|1000|1000|국민은행|김민수`), ['김민수']);
+const Z = (m, b) => `계좌번호|1002-1
+  거래일자|입금액|` + (b == null ? '' : '잔액|') + `적요|메모
+  2026-12-01|1000|` + (b == null ? '' : b + '|') + `김민수|` + m;
+eq('잔액이 없고 메모만 다르면 다른 거래', sh(Z('1차'), Z('2차')).length, 2);
+eq('잔액이 없고 다 같으면 한 번', sh(Z('1차'), Z('1차')).length, 1);
+eq('잔액 0원도 잔액', sh(Z('', 0), Z('', 1000)).length, 2);
+eq('열 구성 · 이름 칸이 달라도 잔액까지 같으면 한 번', sh(X, `계좌번호|1002-1
+  거래일시|입금액|잔액|내용
+  2026-12-01 09:00:00|1000|5000|모바일이체`).length, 1);
+for (const f of ['Admin', 'Index']) { const m = /md = it && it\.md \? (.+) : \[\];/.exec(fs.readFileSync(path.join(SRC, 'src/' + f + '.html'), 'utf8')), g = new Function('it', 'return ' + m[1]); eq(f + ' 월-일 읽기', ['10-31', '10/31', '10.31', '2026-10-31', '10-31-2026', '가'].map((x) => g({ md: x }).join('-')), ['10-31', '10-31', '10-31', '10-31', '10-31', '']); }
 ok('직원 급여 창은 하나만', /currentView !== 'payroll' \|\| \$\('#prStaffOv'\)/.test(h) && /currentView !== 'payroll' \|\| \$\('#prPickOv'\)/.test(h));
 const s = require('./_srvmini.js').start(SRC, '2026-12-07T10:00:00+09:00'), T = JSON.stringify(s.tok);
 const c = s.J('adm_noticeSave(' + T + ", { title: '공지', body: 'x', targetDrv: ['D111'], status: '게시' })");
