@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-9f7da6a8","vat":1798167023326,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-2414576e","vat":1798167657846,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -4507,8 +4507,9 @@
   const RID = { fn: { adm_tiSave: 1, adm_noticeSave: 1, adm_memoSave: 1, api_ntAdmSave: 1, api_memoSave: 1, api_bdSave: 1 }, lost: {} };
   function ridCall(fn, args, go) {
     const o = args && args[1]; if (!RID.fn[fn] || !o || typeof o !== 'object' || o.id) return go(args);
-    const j = JSON.stringify(o), was = RID.lost[fn], rid = was && was.j === j ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    return go([args[0], Object.assign({}, o, { rid: rid })].concat(args.slice(2))).then((r) => { delete RID.lost[fn]; return r; }, (e) => { RID.lost[fn] = { j: j, rid: rid }; throw e; });
+    const j = JSON.stringify(o), L = RID.lost[fn] = RID.lost[fn] || [], was = L.find((x) => x.j === j), rid = was ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const keep = () => { if (!RID.lost[fn].some((x) => x.rid === rid)) RID.lost[fn] = RID.lost[fn].concat({ j: j, rid: rid }).slice(-3); }; /* (S989-46) 다시 보낸 답이 「로그인 만료」여도 번호를 기억 · 다른 것을 저장해도 안 잊음 */
+    return go([args[0], Object.assign({}, o, { rid: rid })].concat(args.slice(2))).then((r) => { if (r && r.code === 'EXPIRED') keep(); else RID.lost[fn] = RID.lost[fn].filter((x) => x.rid !== rid); return r; }, (e) => { keep(); throw e; });
   }
   function gsCall0(fn, args) { return ridCall(fn, args, (x) => gsCallN(fn, x)); }
   function gsCallN(fn, args) {
@@ -4977,8 +4978,9 @@
   }
   let me = null;
   function showApp(admin) {
-    const again = me && me.loginId === admin.loginId; /* (S989-44) 근무표를 고치는 중 로그인이 만료돼 다시 로그인: 고친 칸이 「저장 실패」로 멈춰 있던 것 → 이어서 저장 */
+    const was = me, again = me && me.loginId === admin.loginId; /* (S989-44) 근무표를 고치는 중 로그인이 만료돼 다시 로그인: 고친 칸이 「저장 실패」로 멈춰 있던 것 → 이어서 저장 */
     me = admin;
+    if (was && !again) { try { clearTimeout(sTimer); clearTimeout(sRetryT); Object.keys(sPending).forEach((k) => delete sPending[k]); sUndo.length = 0; SD.dates = []; sStatus(''); } catch (e) { /* 스케줄을 안 열었음 */ } RID.lost = {}; } /* (S989-46) 다른 사람이 로그인: 앞 사람이 저장 못 한 근무표 칸이 뒷사람 이름으로 저장되던 것 */
     if (again) setTimeout(() => { try { if (Object.keys(sPending).length) flushSave(); } catch (e) { /* 다음 저장 때 */ } }, 2500);
     $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
     $('#meName').textContent = admin.name + ' (' + admin.loginId + ')';
@@ -5161,7 +5163,7 @@
     box.className = 'an-st ok'; box.textContent = '✓ 이 폰(' + (st.model || '안드로이드') + ')에서 알림을 받고 있습니다.';
   }
   async function anLoad() {
-    try { await AN.set; } catch (e) { /* 저장 실패는 그쪽에서 알림 */ } /* (S989-44) 보내는 중인 스위치 저장이 끝난 뒤의 값을 받음 */
+    for (let p = null; p !== AN.set;) { p = AN.set; try { await p; } catch (e) { /* 저장 실패는 그쪽에서 알림 */ } } /* (S989-46) 기다리는 사이 또 누른 것까지 */ /* (S989-44) 보내는 중인 스위치 저장이 끝난 뒤의 값을 받음 */
     AN.bad = 1; /* (S989-43) 화면이 서버와 다를 수 있음: 다음 저장이 끝나면 다시 받음 */
     const st = AN.st, sq = AN.sq, r = await api('adm_pushMe', st && st.tok ? st.tok : '').catch(() => null);
     if (AN.sq !== sq) return; // 받는 사이 스위치를 또 누름 → 그 저장이 끝난 뒤 다시
@@ -10233,7 +10235,7 @@
       box.classList.toggle('done', want);
       mfCur(m).done = m.done = want; // 누르는 즉시 반영 (PQ: 새로고침해도 그대로)
       PQ.memoSave(id, want).then((r) => {
-        if (r.ok) mDoneB[id] = want;
+        if (r.ok && id in mDoneB) mDoneB[id] = want; /* (S989-46) 뒤에 누른 것이 먼저 끝났으면 늦은 앞의 답은 버림 */
         if (late()) return;
         if (!r.ok) { toast(r.msg); return back(); }
         delete mDoneB[id];
