@@ -9651,7 +9651,7 @@ function api_mySchedule(token, month) {
             const c = h.dates[d]; if (c === undefined) return;
             const v = str_(vals[c - c0]); if (!v) return;
             if (/^(휴무|고정휴무|추가휴무)$/.test(v) && out.cells[d] && !/휴무|휴가|병가/.test(out.cells[d])) return; // (S118 #37) 본 줄 근무 + 추가 배정 휴무 = 본 캠프 근무 (휴무를 붙이지 않음)
-            const t = (cn[x.c] || '') + ' ' + (v === '출근' ? x.r : v);
+            const t = (cn[x.c] || '') + ' ' + (v === '출근' ? x.r : schNoBear_(v)); // (S989-55)
             out.cells[d] = out.cells[d] && !/휴무|휴가|병가/.test(out.cells[d]) ? out.cells[d] + ', ' + t : (out.cells[d] && /휴무|휴가|병가/.test(out.cells[d]) && v === '출근' ? t : (out.cells[d] ? out.cells[d] + ', ' + t : t));
           });
         });
@@ -20972,7 +20972,7 @@ function pmWorkDays_(me) {
     if (!cid) cid = home;
     if (!cid) return;
     const codes = rest.replace(/\(.*?\)|\[.*?\]/g, ' ').toUpperCase().split(/[\s,]+/).filter(function (x) { return /^\d+[A-Z]*$/.test(x); });
-    out[d] = { campId: cid, route: codes.join(',') || (cid === home ? base : ''), rot: codes.length ? rotOf(rest) : cid === home ? rotOf(hv.baseRoute) : '', cell: t }; // (S165) cell = 칸에 실제로 적힌 값 (빈칸이면 기본노선으로 채운 날)
+    out[d] = { campId: cid, route: codes.join(',') || (cid === home ? base : ''), rot: codes.length ? rotOf(rest) : cid === home ? rotOf(hv.baseRoute) : '', cell: schNoBear_(v) === v ? t : '용차' }; // (S989-55) 용차 칸의 업체 · 부담은 기사앱으로 안 보냄 · (S165) cell = 칸에 실제로 적힌 값 (빈칸이면 기본노선으로 채운 날)
   });
   return out;
 }
@@ -22103,7 +22103,7 @@ function api_pmAvailMine(token) {
       const bs = {}; busy.concat(booked).forEach(function (x) { bs[x] = 1; });
       const ds = schDateRange_(parseYmd_(today), parseYmd_(until0)).filter(function (x) { return !bs[x] && !pmPast_({ date: x, kind: '야간' }, today) && !pmLeaveBlock_(me, x); }); // 퇴사일 다음 날부터는 빼고
       let cells = {}; try { cells = schCellsOf_(u.id, ds); } catch (e) { cells = {}; }
-      offDays = ds.map(function (x) { return { date: x, cell: str_(cells[x]).replace(/\s+/g, '') }; }).filter(function (x) { return !/휴가|병가/.test(x.cell); }); // 휴가 · 병가는 품앗이 근무 가능일로 못 고름 (대표 11/23)
+      offDays = ds.map(function (x) { return { date: x, cell: str_(schNoBear_(cells[x])).replace(/\s+/g, '') }; }).filter(function (x) { return !/휴가|병가/.test(x.cell); }); // 휴가 · 병가는 품앗이 근무 가능일로 못 고름 (대표 11/23)
     }
     return { ok: true, today: today, until: until0, list: list, offDays: offDays, memo: memo, info: info, booked: booked, busy: busy, kinds: PM_AVAIL_KINDS, qual: pmQualOk_(me), ext: pmExtOn_(),
       camps: camps, crews: PM_CREWS, tops: PM_TOPS, pays: PM_PAYS, paysOff: PM_PAYS_OFF, useIds: PM_USE_IDS, defPrice: PM_GIVE_PRICE, myLogin: me.loginId || '' };
@@ -27227,7 +27227,7 @@ function api_seenAck(token, dates) {
  * 오늘 이후 날짜만 · 처음 채우는 칸(빈칸 → 값)은 변경이 아님 · 확인 전에 또 바뀌면 그 줄을 고치고, 원래 값으로 돌아가면 취소로 닫는다
  */
 // 서브아이디 업무등록 표기만 붙거나 빠진 것은 기사에게 바뀐 것이 없으므로 기록하지 않는다
-function seenDrv_(v) { return /^용차\s/.test(str_(v)) ? '용차' : str_(v); } // (S999) 업체 · 아이디 · 부담 금액은 기사에게 안 보냄
+function seenDrv_(v) { return str_(v).replace(/^((?:[A-Za-z]+_)?[가-힣]+\s?\d{0,2}\s)?용차\s[\s\S]*$/, '$1용차'); /* (S989-55) 추가 배정 줄은 앞에 캠프 이름 */ } // (S999) 업체 · 아이디 · 부담 금액은 기사에게 안 보냄
 function seenPlain_(v) { return seenDrv_(v).replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim(); }
 /**
  * 기사에게 알릴 변경만 고르기 (오늘 이후 · 기사 줄 · 원래 글자가 있던 칸) — 시트를 읽지 않음
