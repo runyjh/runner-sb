@@ -1,0 +1,30 @@
+// (S989-51) 배분 설정 표에 「가불금 상환」 줄이 보이고, 여기서 고른 통장이 자금배분에 쓰임
+//  사용: node sbtest/ts989-51.js <runner-allinone 폴더>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+Object.assign(global, { sbMakeStore, sbMakeGas });
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+const clock = (t) => KDate.__setClock(() => Date.parse(t + '+09:00'));
+clock('2026-12-10T10:00:00');
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+const R = [], rep = (ok, n, d) => { R.push(!!ok); console.log((ok ? 'OK ' : '문제 ') + n + (ok ? '' : ' ' + d)); };
+ev("stlAllocRows_(); 1");
+const banks = J("stlBanks_().map(function (b) { return b.name; })"), L = '가불금 상환';
+let t = call('adm_stlTable', [tok, 'alloc', '2026-11']); t = t.out || t;
+const row = (t.rows || []).filter((r) => r.label === L)[0], want = banks.filter((b) => !row || b !== row.bank)[0];
+rep(!!row, '1 표에 가불금 상환 줄이 보임', JSON.stringify(t).slice(0, 300));
+let s = call('adm_stlTableSave', [tok, 'alloc', '2026-11', (t.rows || []).map((r) => Object.assign({}, r, r.label === L ? { bank: want } : {})), t.seen]); s = s.out || s;
+rep(s.ok && J("stlAllocRows_()['" + L + "'].bank") === want, '2 고른 통장이 저장됨', JSON.stringify([s.msg || s.ok, want]));
+rep(J("stlRead_('stl_alloc').filter(function (r) { return r.label === '" + L + "'; }).length") === 1, '3 줄은 하나', '');
+const bad = R.filter((x) => !x).length; console.log(bad ? '문제 ' + bad + '가지' : '모두 정상 / ' + R.length); process.exit(bad ? 1 : 0);

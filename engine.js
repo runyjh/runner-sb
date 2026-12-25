@@ -32249,6 +32249,7 @@ function stlEditRows_(name, month) {
   if (name === 'alloc') {
     const ord = {};
     STL_FUND_ITEMS.forEach(function (f, i) { ord[f[1]] = i; });
+    ord[STL_ADV_ITEM] = STL_FUND_ITEMS.length - 1.5; // (S989-51) 자금배분 화면이 「통장은 배분 규칙 "가불금 상환"에서」 라고 하는데 이 표에는 안 보여 바꿀 수 없던 줄
     rows = rows.filter(function (r) { return r.label in ord; }).sort(function (a, b) { return ord[a.label] - ord[b.label]; });
   }
   // 캠프 및 기사별 산재·고용: 캠프 줄 먼저, 그다음 기사 줄 (각각 시트 순서)
