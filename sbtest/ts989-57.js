@@ -29,6 +29,8 @@
   // 3-3 칸 없이 청구 줄만 옛 번호여도 [이관 뒤 맞추기]에 나옴
   await put(B.id, ''); await put(P.id, '용차 히어로시험'); r = await mv({ toCampId: P.c }); await ev("(function(){var y=stlRead_('stl_yongcha').filter(function(r){return r.date})[0];stlSetRow_('stl_yongcha',y._row,{route:'" + P.b + "'});stlBump_();return 1})()");
   const mf = await ca('adm_rcMoveFix', true); ok(mf.ok && mf.cells >= 1, '3-3 맞추기 미리보기 ' + mf.cells); await ca('adm_rcMoveFix', false); ok((await lines()).every((x) => x.includes(':991')), '3-3 맞춤 ' + (await lines())); await ca('adm_rcCancel', r.moveId); await put(P.id, '');
+  // 3-4 번호는 그대로이고 캠프만 바뀌는 이관 (S989-59)
+  await put(P.id, '용차 히어로시험'); r = await mv({ toCampId: Q.c, toNum: num }); ok(r.ok, '3-4 이관 ' + (r.msg || '')); const m4 = await ca('adm_rcMoveFix', true); ok(m4.cells === 0, '3-4 맞출 것 없음 ' + JSON.stringify(m4).slice(0, 200)); await ca('adm_rcCancel', r.moveId); await put(P.id, '');
   await put(B.id, '용차 히어로시험 (청구없음) [' + P.b + ' · 부담 ' + P.name + ' 100, ' + B.name + ' 50]'); await ev("(function(){var y=stlRead_('stl_yongcha').filter(function(r){return r.date})[0];stlSetRow_('stl_yongcha',y._row,{route:'995A'});stlBump_();return 1})()"); const l4 = await lines();
   // 4 마감한 달
   await ev("(function(){stlAppend_('stl_close',[{month:stlMonthOfDate_('" + D + "'),at:nowText_(),admin:'시험'}]);stlBump_();return 1})()");
@@ -44,6 +46,9 @@
   await put(P.id, ''); await put(B.id, '용차 히어로시험 (청구없음) [995B · 부담 ' + P.name + ' 100]'); await put(P.id, '용차 히어로시험'); ok((await lines()).length === 2, '5 다른 노선은 두 줄 ' + (await lines()));
   // 5-2 다른 노선의 부담 줄을 풀 때 자기 줄에 손으로 고친 값은 그대로 (자기 노선이 아닌 부담)
   await ev("(function(){var y=stlRead_('stl_yongcha').filter(function(r){return r.date&&r.route==='" + P.b + "'})[0];stlSetRow_('stl_yongcha',y._row,{payerPrice:'777'});stlBump_();return 1})()"); await put(B.id, ''); ok(await ev("stlRead_('stl_yongcha').some(function(r){return r.date&&str_(r.payerPrice)==='777'})"), '5-2 고친 값 그대로'); await put(P.id, '');
+  // 5-3 손으로 적은 줄이 따로 있으면, 부담을 풀어도 남은 자기 줄이 사라지지 않음 (S989-59)
+  await ev("(function(){var o=driverById_('" + P.id + "');writeFields_(SH.DRIVERS,o._row,{baseRoute:'" + P.b + ",995B'});return 1})()"); await put(B.id, '용차 히어로시험 (청구없음) [' + P.b + ' · 부담 ' + P.name + ' 100]'); await put(P.id, '용차 히어로시험');
+  await ev("(function(){stlAppend_('stl_yongcha',[{date:'" + D + "',who:'히어로시험',route:'996A',mode:'건당',payer:'" + P.name + "',payerId:'" + P.l + "'}]);stlBump_();return 1})()"); await put(B.id, ''); ok((await lines()).some((x) => x.includes(':995B:')), '5-3 남은 줄 그대로 ' + (await lines()));
   // 6 일시단가
   const tm = (routes, camp, route) => ev("stlTmpFor_({tmp:{X:[{price:'1200',routes:'" + routes + "'}]}},'X',{date:'" + D + "',camp:'" + camp + "',route:'" + route + "'})");
   ok(await tm('시흥 2|708C', '시흥2', '708C') === 1200 && await tm('시흥 2|708C', '군포1', '708C') === 0, '6 「시흥 2|708C」 는 시흥2만');
