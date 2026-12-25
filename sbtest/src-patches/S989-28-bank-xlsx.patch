@@ -1,0 +1,33 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index db8acf7..6efae2d 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -23185,6 +23185,7 @@
+         let sAcct = '', sBank = '';
+         for (let i = 0; i < Math.min(R.length, 15); i++) {
+           const cells = (R[i] || []).map((v) => String(v == null ? '' : v));
++          if (cells.some((v) => /거래일시|거래일자|^거래일$/.test(v.replace(/\s/g, '')))) break; // (S989-28) 머리글 위쪽만 — 거래 내용의 「카카오페이」 · 계좌번호를 이 통장의 것으로 보던 것
+           const txt = cells.join(' ');
+           const j = cells.findIndex((v) => /계좌번호/.test(v));
+           if (j >= 0 && !sAcct) { const cand = (cells[j].replace(/계좌번호\s*:?/, '') + ' ' + (cells[j + 1] || '')).trim(); const m = cand.match(/[\d*-]{6,}/); if (m) sAcct = m[0]; }
+@@ -23195,9 +23196,9 @@
+         for (let i = 0; i < Math.min(R.length, 30); i++) {
+           const h = (R[i] || []).map((v) => String(v == null ? '' : v).replace(/\s/g, ''));
+           const find = (rx) => h.findIndex((x) => rx.test(x));
+-          const date = find(/거래일시|거래일자|거래일|일시|일자|날짜/), amt = find(/^거래금액$|^금액$/), inn = find(/입금금액|입금액|맡기신|^입금$/), out = find(/출금금액|출금액|지급금액|찾으신|^출금$/), bal = find(/잔액/);
++          const date = find(/거래일시|거래일자|거래일|일시|일자|날짜/), amt = find(/^(거래)?금액(\(원\))?$/), inn = find(/입금금액|입금액|맡기신|^입금(\(원\))?$/), out = find(/출금금액|출금액|지급금액|찾으신|^(출금|지급)(\(원\))?$/), bal = find(/잔액/);
+           if (date >= 0 && (amt >= 0 || inn >= 0 || out >= 0)) {
+-            hi = i; const io = find(/^구분$|입출금구분|거래구분$/), memo = find(/거래내용|적요|기재내용|내용|메모|거래처|보낸분|받는분|상대/), kind = h.findIndex((x, j) => j !== io && /거래구분|거래유형|거래종류|구분/.test(x));
++            hi = i; const io = find(/^구분$|입출금구분|거래구분$/), m0 = find(/거래내용|기재내용/), memo = m0 >= 0 ? m0 : find(/적요|내용|메모|거래처|보낸분|받는분|상대/) /* (S989-28) 「적요」(거래 종류)와 「기재내용」(이름)이 따로면 이름 쪽 */, k0 = h.findIndex((x, j) => j !== io && /거래구분|거래유형|거래종류|구분/.test(x)), kind = k0 >= 0 ? k0 : h.findIndex((x, j) => j !== memo && /^적요$/.test(x));
+             map = { date, amt, inn, out, bal, io, memo, kind }; break;
+           }
+         }
+@@ -23208,7 +23209,7 @@
+           const ds = String(r[map.date] || ''), tm = (ds.match(/(\d{2}:\d{2}(?::\d{2})?)/) || [])[1] || '';
+           let io = map.io >= 0 ? String(r[map.io] || '') : '', amt = 0, kind = map.kind >= 0 ? String(r[map.kind] || '').trim() : '';
+           if (io && !/입금|출금/.test(io)) { if (!kind) kind = io.trim(); io = ''; } // '거래구분' 열이 구분 자리에 잡힌 경우(우리은행)
+-          if (map.inn >= 0 || map.out >= 0) { const a = map.inn >= 0 ? num(r[map.inn]) : 0, b = map.out >= 0 ? num(r[map.out]) : 0; if (!a && !b) continue; io = a ? '입금' : '출금'; amt = a || b; }
++          if (map.inn >= 0 || map.out >= 0) { const a = map.inn >= 0 ? num(r[map.inn]) : 0, b = map.out >= 0 ? num(r[map.out]) : 0; if (!a && !b) continue; io = a ? '입금' : '출금'; amt = a || b; if (amt < 0) { io = a ? '출금' : '입금'; amt = -amt; } /* (S989-28) 마이너스로 적힌 취소 · 정정은 반대쪽 */ }
+           else { amt = num(r[map.amt]); if (!amt) continue; if (!/입금|출금/.test(io)) io = amt > 0 ? '입금' : '출금'; amt = Math.abs(amt); }
+           rows.push({ date: d.slice(0, 10), time: tm, io: /입금/.test(io) ? '입금' : '출금', amt, bal: map.bal >= 0 ? num(r[map.bal]) : 0, memo: map.memo >= 0 ? String(r[map.memo] || '').trim() : '', kind, acct: sAcct || acct, bank: sBank || bank || sh.name, _sh: si });
+         }
