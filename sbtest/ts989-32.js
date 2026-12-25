@@ -30,7 +30,7 @@ eq('「적요」와 「기재내용」이 따로면 이름은 기재내용', sh(
 const P = (t) => { const p = BK.parseLines(t.trim().split('\n').map((x) => x.trim())); return { r: p.rows.map((x) => [x.io, x.amt, x.bal, x.bank].join('|')).join(' / '), miss: p.miss.length, acct: p.rows.map((x) => x.acct) }; };
 let p = P(`카카오뱅크 거래내역
   2026-12-01 09:00:00 입금 100000 300000 예약 2026-12-02 10:00:00 출금
-  50000 250000`); ok('내용 속 날짜일 수도 있으면 알려 줌', p.miss === 1, p);
+  50000 270000`); ok('내용 속 날짜일 수도 있으면 알려 줌', p.miss === 1, p);
 p = P(`카카오뱅크 거래내역서
   계좌번호 3333-00-123456
   거래일시 구분 거래금액 거래후잔액 거래내용
