@@ -5,7 +5,7 @@ const F = require("./_fakedom.js"), ad = F.read(process.argv[2], "Admin.html"), 
   const src1 = F.fnSrc(ad, "$('#pinBox').addEventListener('click', (e) => {") + ");";
   for (const mode of ["cut", "deny", "ok"]) {
     const D = F.dom(); let opened = 0; const it = { dataset: { pid: "M1" }, style: {} }, tg = { dataset: { pact: "done" }, checked: true, disabled: false, closest: () => it };
-    F.run(src1, { $: D.$, pinned: [{ id: "M1", date: "2026-12-01" }], toast() {}, HM: {}, DSB: {}, openMonth: () => { opened++; }, PQ: { memoSave: () => mode === "cut" ? Promise.reject(new Error("끊김")) : Promise.resolve({ ok: mode === "ok", msg: "거절" }) } });
+    F.run(src1, { $: D.$, pinned: [{ id: "M1", date: "2026-12-01" }], toast() {}, HM: {}, DSB: {}, openMonth: () => { opened++; }, PQ: { del() {}, memoSave: () => mode === "cut" ? Promise.reject(new Error("끊김")) : Promise.resolve({ ok: mode === "ok", msg: "거절" }) } });
     D.els["#pinBox"]._ls.click({ target: tg }); const dim = it.style.opacity; await F.tick();
     if (mode === "ok") ok(opened === 1, "📌 완료: 되면 예전처럼 다시 그림");
     else ok(dim === ".45" && it.style.opacity === "" && tg.disabled === false && tg.checked === false, "📌 완료 " + (mode === "cut" ? "끊김" : "거절") + ": 흐린 것이 풀리고 다시 누를 수 있음");
