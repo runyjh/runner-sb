@@ -18045,7 +18045,12 @@ function adm_schCellApply(token, o) {
       const ch = dates.filter(viaIssue).filter(function (d) { return str_(curAlt[d]) !== alt.value; }).map(function (d) { return { row: alt.id, date: d, value: alt.value, old: str_(curAlt[d]) }; });
       if (!ch.length) return;
       const rA = adm_schSave(token, ch);
-      if (rA.ok) { const cf = {}; (rA.conflicts || []).forEach(function (c) { cf[c.row + '|' + c.date] = 1; }); ch.forEach(function (c) { if (!cf[c.row + '|' + c.date]) out.cells.push({ row: c.row, date: c.date, value: c.value }); }); }
+      if (rA.ok) { // (S989-50) 막힌 칸(확정 품앗이 등)도 저장된 것으로 돌려주지 않고 알림 (예전: 화면에만 바뀐 것처럼 보였음)
+        const cf = {}, rp = {}, no = (rA.conflicts || []).concat(rA.pmLocked || [], rA.tooLong || []);
+        no.forEach(function (c) { cf[c.row + '|' + c.date] = 1; }); (rA.replaced || []).forEach(function (c) { rp[c.row + '|' + c.date] = c.value; });
+        ch.forEach(function (c) { const k = c.row + '|' + c.date; if (!cf[k]) out.cells.push({ row: c.row, date: c.date, value: rp[k] !== undefined ? rp[k] : c.value }); });
+        if (no.length) out.warn = (out.warn ? out.warn + ' ' : '') + '대체 인원 칸 ' + no.length + '개는 저장하지 못했습니다 (확정된 품앗이 또는 그 사이 바뀐 칸).';
+      }
       else out.warn = (out.warn ? out.warn + ' ' : '') + '대체 인원 칸 저장 실패: ' + rA.msg;
     };
     if (!hit) altDirect();
@@ -25194,7 +25199,7 @@ function rpfRanRoutes_(driverId, camp, limit) {
   const scan = function (cells, defCamp, defRoute) {
     Object.keys(cells || {}).forEach(function (d) {
       if (d < pd.from || d > pd.to || d > today) return;
-      let v = String(cells[d] || '').toUpperCase();
+      let v = schMemoCut_(cells[d]).toUpperCase(); /* (S989-50) 「410A [병가 대체]」 = 대신 뛴 날도 입차한 라우트 */
       if (!v || /휴무|휴가|병가|미입차|비고/.test(v) || !schWorkDay_(String(cells[d] || ''), subs)) return;
       if (v === '출근' && defRoute) v = defRoute.toUpperCase(); // 추가 배정 줄의 '출근' = 그 캠프 배정 노선
       let cp = defCamp;
