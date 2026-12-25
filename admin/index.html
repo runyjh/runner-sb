@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-6a9b17c3","vat":1798168202614,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-c9a3780a","vat":1798168326947,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -24322,9 +24322,9 @@
   });
   $('#tiClose').addEventListener('click', () => { if (TX.dirty && !confirm('저장하지 않은 내용이 있습니다. 닫을까요?')) return; $('#tiModal').classList.add('hidden'); });
   $('#tiSave').addEventListener('click', () => {
-    const t = TX.cur, body = Object.assign({}, t, { items: t.items.filter((i) => i.name || i.price) });
+    const t = TX.cur, body = Object.assign({}, t, { items: t.items.filter((i) => i.name || i.price) }), snap = JSON.stringify(t);
     $('#tiSave').disabled = true;
-    api('adm_tiSave', body).then((r) => { if (!r.ok) return toast(r.msg); toast('저장했습니다.'); if (TX.cur === t) { TX.dirty = false; $('#tiModal').classList.add('hidden'); } /* (S587) 저장하는 사이 창을 닫고 다른 계산서를 열었으면 그 창은 닫지 않고 「고친 내용 있음」 표시도 그대로 */ loadTax(); }).catch(() => {}).finally(() => { $('#tiSave').disabled = false; });
+    api('adm_tiSave', body).then((r) => { if (!r.ok) return toast(r.msg); if (TX.cur === t && JSON.stringify(t) !== snap) { t.id = r.id; $('#tiTitle').textContent = '세금계산서 ' + r.id + ' · ' + t.sup.name; $('#tiDel').classList.remove('hidden'); toast('저장했습니다. 저장하는 사이 고친 내용은 [저장]을 한 번 더 눌러 주세요.'); return loadTax(); } /* (S989-49) 답을 기다리며 고친 금액이 창과 함께 사라지던 것 */ toast('저장했습니다.'); if (TX.cur === t) { TX.dirty = false; $('#tiModal').classList.add('hidden'); } /* (S587) 저장하는 사이 창을 닫고 다른 계산서를 열었으면 그 창은 닫지 않고 「고친 내용 있음」 표시도 그대로 */ loadTax(); }).catch(() => {}).finally(() => { $('#tiSave').disabled = false; });
   });
   $('#tiDel').addEventListener('click', () => {
     if (!TX.cur.id || !confirm('이 세금계산서를 지울까요?')) return;
@@ -25225,8 +25225,8 @@
       const sum = ys.reduce((s, y) => s + y.net, 0), n = rows.length - empty.length;
       if (!confirm(PR.month + ' 급여를 확정할까요?\n실지급 합계 ' + prW(sum) + '원 (' + n + '명)\n\n대장 합계와 같은지 한 번 더 확인해 주세요.' + (empty.length ? '\n\n이번 달 0원: ' + empty.join(', ') + ' (0원으로 확정 · 이체 안 함)' : '') + (warn.length ? '\n\n⚠ 확인 필요: ' + warn.join(', ') : ''))) return;
     }
-    PR.busy = true; const m0 = PR.month;
-    api('adm_paySave', m0, rows, status, PR.d.stamp == null ? '' : PR.d.stamp).then((r) => { PR.busy = false; if (!r.ok) { if (/다른 창/.test(String(r.msg || ''))) alert(r.msg); return toast(r.msg); } if (m0 !== PR.month) return toast(m0 + ' 급여를 ' + (status === '확정' ? '확정했습니다.' : '저장했습니다.')); toast(status === '확정' ? '확정했습니다.' : '저장했습니다.'); base.forEach((x, i) => PR_COLS.forEach((c) => { x[c[0]] = rows[i][c[0]]; })); /* (S989-32) 저장된 값 = 이제 「저장 안 한 금액」이 아님 */ prLoad('keep'); /* (S989-31) 저장하는 사이 다른 달로 갔거나 더 친 금액은 그대로 */ }).catch(() => { PR.busy = false; });
+    PR.busy = true; const m0 = PR.month, off = status === '확정' ? $$('#prTbl input').filter((e) => !e.disabled) : []; off.forEach((e) => { e.disabled = true; }); /* (S989-49) 확정 답을 기다리는 동안 친 금액은 들어가지 않는데 쳐지던 것 → 잠깐 잠금 */
+    api('adm_paySave', m0, rows, status, PR.d.stamp == null ? '' : PR.d.stamp).then((r) => { PR.busy = false; if (!r.ok) { off.forEach((e) => { e.disabled = false; }); if (/다른 창/.test(String(r.msg || ''))) alert(r.msg); return toast(r.msg); } if (m0 !== PR.month) return toast(m0 + ' 급여를 ' + (status === '확정' ? '확정했습니다.' : '저장했습니다.')); toast(status === '확정' ? '확정했습니다.' : '저장했습니다.'); base.forEach((x, i) => PR_COLS.forEach((c) => { x[c[0]] = rows[i][c[0]]; })); /* (S989-32) 저장된 값 = 이제 「저장 안 한 금액」이 아님 */ prLoad('keep'); /* (S989-31) 저장하는 사이 다른 달로 갔거나 더 친 금액은 그대로 */ }).catch(() => { PR.busy = false; off.forEach((e) => { e.disabled = false; }); });
   }
   $('#prMonth').addEventListener('change', prLoad);
   $('#prReload').addEventListener('click', prLoad);
