@@ -1,0 +1,24 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index f7b9419..1b200f4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -24879,8 +24879,9 @@
+     const k = b.dataset.cfbpsv, lk = ($('#cfbpLink') || {}).value || '';
+     const f = { co: ($('#cfbpCo') || {}).value || '', tel: ($('#cfbpTel') || {}).value || '' };
+     if (k === 'mail') f.link = FBP.mailLink ? FBP.mailLink.link : ''; else if (k === 'find') f.mail = true; else if (k === 'read' || (lk.trim() && lk.trim() !== String((FBP.form || {}).link || ''))) f.link = lk; // (S809-4) [저장] = 업체명 · 연락처 (링크가 바뀌었을 때만 읽음) · [서베이 다시 읽기] = 늘 읽음
++    const sent = Object.assign({}, FBP.tx); // (S989-76) 기다리는 동안 더 적은 칸은 남김
+     b.disabled = true; b.textContent = f.link !== undefined || f.mail ? '읽는 중…' : '저장 중…';
+-    api('adm_fbpForm', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.form = r.form; FBP.tx = null; toast((r.msg || '') + (r.form.title ? '서베이를 읽었습니다: ' + r.form.title : '저장했습니다.')); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => cfgFbpPaint());
++    api('adm_fbpForm', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.form = r.form; Object.keys(sent).forEach((x) => { if (FBP.tx && FBP.tx[x] === sent[x]) delete FBP.tx[x]; }); toast((r.msg || '') + (r.form.title ? '서베이를 읽었습니다: ' + r.form.title : '저장했습니다.')); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => cfgFbpPaint());
+   });
+   function cfgFbpPaint() {
+     const b = $('#cfgFbp'); if (!b) return;
+@@ -24899,7 +24900,7 @@
+     c.disabled = true;
+     api('adm_fbpSet', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.set = r.set; toast('저장했습니다.'); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => { cfgFbpPaint(); if ($('#fbpSec')) fbpPaint(); });
+   });
+-  $('#cfgFb').addEventListener('input', (e) => { if (/^cfbp(Link|Co|Tel)$/.test(e.target.id)) (FBP.tx = FBP.tx || {})[e.target.id] = e.target.value; /* (S989-74) 예전: 범위를 바꾸거나 저장에 실패하면 적던 서베이 링크 · 업체명 · 연락처가 사라짐 */ const i = e.target.closest('[data-cfb]'); if (i && CFB.f) { CFB.f[i.dataset.cfb] = i.value.trim(); CFB.dirty = true; } });
++  $('#cfgFb').addEventListener('input', (e) => { if (/^cfbp(Link|Co|Tel)$/.test(e.target.id)) { const id = e.target.id; FBP.tx = FBP.tx || {}; FBP.tx[id] = e.target.value; const f0 = FBP.form || {}; if (e.target.value === (id === 'cfbpCo' ? f0.co || '러너' : id === 'cfbpTel' ? f0.tel || '' : f0.link || '')) delete FBP.tx[id]; } /* (S989-76) 저장된 값으로 되돌려 적으면 안 고친 것으로 */ /* (S989-74) 예전: 범위를 바꾸거나 저장에 실패하면 적던 서베이 링크 · 업체명 · 연락처가 사라짐 */ const i = e.target.closest('[data-cfb]'); if (i && CFB.f) { CFB.f[i.dataset.cfb] = i.value.trim(); CFB.dirty = true; } });
+   $('#cfgFb').addEventListener('click', (e) => {
+     if (!CFB.f) return;
+     if (e.target.closest('#cfbSave')) {
