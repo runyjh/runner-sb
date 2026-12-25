@@ -6666,7 +6666,7 @@ function noticeSave_(a, n) {
     if (n.start && !f.start) fail_('게시 시작일을 확인해 주세요.');
     if (n.end && !f.end) fail_('게시 종료일을 확인해 주세요.');
     if (f.start && f.end && f.end < f.start) fail_('게시 종료일이 시작일보다 빠릅니다.');
-    if (f.targetDrv) { const ok = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) ok[o.id] = 1; }); f.targetDrv = noticeDrvIds_(f.targetDrv).filter(function (id) { return ok[id]; }).join(', '); }
+    if (f.targetDrv) { const ok = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) ok[o.id] = 1; }); f.targetDrv = noticeDrvIds_(f.targetDrv).filter(function (id) { return ok[id]; }).join(', '); if (!f.targetDrv && !f.target) fail_('받을 기사가 모두 삭제된 기사입니다. 받을 사람을 다시 골라 주세요.'); /* (S989-34) 예전: 받을 사람 칸이 비어 전체 공지가 됨 */ }
     // 사진: keep = 남길 기존 사진 번호들 · add = 새 사진 [{data, mime}] (최대 5장 · 잠금 밖에서 드라이브에 올림)
     if (!n.id && n.clsId) clsNoticeCheck_(n.clsId); // (S720-2) 사진을 올리기 전에도 한 번 (잠금 안에서 다시)
     const add = Array.isArray(n.add) ? n.add : [];
