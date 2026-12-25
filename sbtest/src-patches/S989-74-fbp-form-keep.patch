@@ -1,0 +1,51 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 14f4b57..3fe7e5d 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -24865,13 +24865,13 @@
+   }
+   /** (S809) 설정 › 프레시백 › 미회수 사진: 기사앱 표시 · 볼 수 있는 범위 (누르면 바로 저장) */
+   function cfgFbpSvHtml(dis) { // (S809-2) 쿠팡 소명 서베이 (구글 폼) — 링크 읽기 · 업체명 · 대표 연락처
+-    const f = FBP.form || {}, ml = FBP.mailLink, nm = { co: '업체명', tel: '연락처', wave: '주야', date: '소명일자', camp: '캠프', route: '서브라우트', note: '소명 내용', ok: '확인' };
++    const f = FBP.form || {}, tx = FBP.tx || {}, ml = FBP.mailLink, nm = { co: '업체명', tel: '연락처', wave: '주야', date: '소명일자', camp: '캠프', route: '서브라우트', note: '소명 내용', ok: '확인' };
+     return '<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><b>🧾 쿠팡 소명 서베이</b> <span class="sub" style="font-size:12px">인정한 소명을 칸이 채워진 서베이로 엽니다 (제출은 직접)</span>' +
+       (f.title ? '<div class="sub" style="margin:6px 0;font-size:12.5px">읽음: <b>' + esc(f.title) + '</b>' + (f.due ? ' · 접수 기한 ' + esc(f.due) : '') + ' · 칸 ' + (8 - (f.miss || []).length) + '/8 연결' + ((f.miss || []).length ? ' <span style="color:var(--danger)">(못 찾은 칸: ' + esc(f.miss.map((k) => nm[k] || k).join(', ')) + ')</span>' : '') + '</div>' : '<div class="sub" style="margin:6px 0;font-size:12.5px">아직 서베이를 읽지 않았습니다.</div>') +
+       (ml && ml.link !== f.link ? '<div class="sub" style="margin:4px 0;font-size:12.5px;color:#1d4ed8">본사 메일에서 ' + (f.link ? '새 ' : '') + '서베이 링크를 찾았습니다: ' + esc(String(ml.subject || '').slice(0, 40)) + ' <button type="button" class="btn sm" data-cfbpsv="mail"' + dis + '>이 링크 읽기</button></div>' : '') +
+-      '<label class="cfg-it"><b>서베이 링크</b><input class="inp" id="cfbpLink" placeholder="forms.gle/… 붙여 넣기" value="' + esc(f.link || '') + '"' + dis + '></label>' +
+-      '<label class="cfg-it"><b>업체명</b><input class="inp" id="cfbpCo" maxlength="40" value="' + esc(f.co || '러너') + '"' + dis + '></label>' +
+-      '<label class="cfg-it"><b>대표 연락처</b><input class="inp" id="cfbpTel" maxlength="20" inputmode="tel" placeholder="010-0000-0000" value="' + esc(f.tel || '') + '"' + dis + '></label>' +
++      '<label class="cfg-it"><b>서베이 링크</b><input class="inp" id="cfbpLink" placeholder="forms.gle/… 붙여 넣기" value="' + esc(tx.cfbpLink == null ? f.link || '' : tx.cfbpLink) + '"' + dis + '></label>' +
++      '<label class="cfg-it"><b>업체명</b><input class="inp" id="cfbpCo" maxlength="40" value="' + esc(tx.cfbpCo == null ? f.co || '러너' : tx.cfbpCo) + '"' + dis + '></label>' +
++      '<label class="cfg-it"><b>대표 연락처</b><input class="inp" id="cfbpTel" maxlength="20" inputmode="tel" placeholder="010-0000-0000" value="' + esc(tx.cfbpTel == null ? f.tel || '' : tx.cfbpTel) + '"' + dis + '></label>' +
+       '<button type="button" class="btn sm" data-cfbpsv="save"' + dis + '>저장</button> <button type="button" class="btn sm ghost" data-cfbpsv="read"' + dis + '>서베이 다시 읽기</button> <button type="button" class="btn sm ghost" data-cfbpsv="find"' + dis + '>본사 메일에서 찾기</button></div>';
+   }
+   $('#cfgFb').addEventListener('click', (e) => {
+@@ -24880,16 +24880,18 @@
+     const f = { co: ($('#cfbpCo') || {}).value || '', tel: ($('#cfbpTel') || {}).value || '' };
+     if (k === 'mail') f.link = FBP.mailLink ? FBP.mailLink.link : ''; else if (k === 'find') f.mail = true; else if (k === 'read' || (lk.trim() && lk.trim() !== String((FBP.form || {}).link || ''))) f.link = lk; // (S809-4) [저장] = 업체명 · 연락처 (링크가 바뀌었을 때만 읽음) · [서베이 다시 읽기] = 늘 읽음
+     b.disabled = true; b.textContent = f.link !== undefined || f.mail ? '읽는 중…' : '저장 중…';
+-    api('adm_fbpForm', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.form = r.form; toast((r.msg || '') + (r.form.title ? '서베이를 읽었습니다: ' + r.form.title : '저장했습니다.')); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => cfgFbpPaint());
++    api('adm_fbpForm', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.form = r.form; FBP.tx = null; toast((r.msg || '') + (r.form.title ? '서베이를 읽었습니다: ' + r.form.title : '저장했습니다.')); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => cfgFbpPaint());
+   });
+   function cfgFbpPaint() {
+     const b = $('#cfgFbp'); if (!b) return;
++    const a = document.activeElement, fid = a && b.contains(a) && /^cfbp(Link|Co|Tel)$/.test(a.id) ? a.id : '', at = fid ? a.selectionStart : 0; // (S989-74) 다시 그려도 적던 링크 · 업체명 · 연락처와 커서 그대로
+     const S = FBP.set || { on: true, scope: 'camp' }, dis = FBP.loaded ? '' : ' disabled';
+     b.innerHTML = '<h4>📷 프레시백 미회수 사진 (기사앱)</h4>' +
+       '<label class="check" style="margin:4px 0 8px"><input type="checkbox" data-cfbp="on"' + (S.on ? ' checked' : '') + dis + '> 기사앱 🧺 프레시백 가중요인에 미회수 사진 보이기 <span class="sub">(가중요인 카드가 켜져 있을 때만)</span></label>' +
+       '<label class="cfg-it"><b>볼 수 있는 범위</b><select class="inp" data-cfbp="scope"' + dis + '><option value="camp"' + (S.scope !== 'mine' ? ' selected' : '') + '>소속 캠프 모든 노선 (기본)</option><option value="mine"' + (S.scope === 'mine' ? ' selected' : '') + '>내 노선만 (그날 탄 노선 · 기본노선)</option></select></label>' +
+       cfgFbpSvHtml(dis) +
+       '<p class="sub" style="margin:6px 0 0;font-size:12px">직함자는 늘 모든 캠프를 봅니다. 사진은 노선관리 › 수행률 「⬆ 쿠팡 파일 올리기」에 쿠팡 「프레시백 비정상 사진」 PDF 를 올리면 쌓입니다. 소명은 자료 제출로 들어옵니다.</p>';
++    if (fid && $('#' + fid)) { $('#' + fid).focus(); $('#' + fid).setSelectionRange(at, at); }
+   }
+   $('#cfgFb').addEventListener('change', (e) => {
+     const c = e.target.closest('[data-cfbp]'); if (!c) return;
+@@ -24897,7 +24899,7 @@
+     c.disabled = true;
+     api('adm_fbpSet', f).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return; } FBP.set = r.set; toast('저장했습니다.'); }).catch(() => toast('저장하지 못했습니다. 다시 눌러 주세요.')).finally(() => { cfgFbpPaint(); if ($('#fbpSec')) fbpPaint(); });
+   });
+-  $('#cfgFb').addEventListener('input', (e) => { const i = e.target.closest('[data-cfb]'); if (i && CFB.f) { CFB.f[i.dataset.cfb] = i.value.trim(); CFB.dirty = true; } });
++  $('#cfgFb').addEventListener('input', (e) => { if (/^cfbp(Link|Co|Tel)$/.test(e.target.id)) (FBP.tx = FBP.tx || {})[e.target.id] = e.target.value; /* (S989-74) 예전: 범위를 바꾸거나 저장에 실패하면 적던 서베이 링크 · 업체명 · 연락처가 사라짐 */ const i = e.target.closest('[data-cfb]'); if (i && CFB.f) { CFB.f[i.dataset.cfb] = i.value.trim(); CFB.dirty = true; } });
+   $('#cfgFb').addEventListener('click', (e) => {
+     if (!CFB.f) return;
+     if (e.target.closest('#cfbSave')) {
