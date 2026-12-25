@@ -13095,8 +13095,8 @@ function rcMoveFix_(a, mv, dry, skipDrivers, virt) {
         const v = at(d, dt); if ([mv.fromCampId, mv.toCampId].indexOf(v.campId) < 0 || ![swap(y.route)].concat(dry && skipDrivers && v.campId === mv.fromCampId ? [y.route] : []).some(function (t) { return stlYongRoutes_(t).every(function (u) { return stlYongRoutes_(v.baseRoute).indexOf(u) >= 0; }); })) return; // (S989-57) 새 번호가 그날 담당 노선인 기사만 (옮겨 갈 캠프에 원래 있던 같은 번호 기사는 빼고)
         }
       }
-      if (stlClosedInfo_(stlMonthOfDate_(dt))) return; // (S989-57) 마감한 달의 청구 줄은 스케줄 저장과 같이 그대로
       if (swap(y.route) === str_(y.route)) { if (dry && skipDrivers) out.yong[y._row] = 1; return; } // (S989-59) 번호는 그대로이고 캠프만 바뀌는 이관: 고칠 것이 없음 (예전: [이관 뒤 맞추기]에 늘 1칸으로 나옴)
+      if (stlClosedInfo_(stlMonthOfDate_(dt))) return; // (S989-57) 마감한 달의 청구 줄은 스케줄 저장과 같이 그대로
       out.yong[y._row] = 1; if (dry) return;
       const n = swap(y.route); if (_rcCellLog) _rcCellLog.push({ y: d.id, yp: str_(y.payerId), d: dt, o: str_(y.route), n: n });
       stlSetRow_('stl_yongcha', y._row, { route: n }); ch = true;
@@ -26957,9 +26957,11 @@ function schYongSync_(savedList, re) {
     again.forEach(function (g) {
       const o = all.filter(function (y) { return y.id && str_(y.loginId) === g[0]; })[0]; if (!o || L.some(function (y) { return y.row === o.id && y.date === g[1]; })) return;
       if (minus(g[2], ctxOf(o, g[1]).base) === stlYongRoutes_(g[2]).join(',') || rows.some(function (r) { return stlYmd_(r.date) === g[1] && own(r, o) && !minus(g[2], r.route); })) return; // 그 기사 담당 노선이 아니었거나 줄이 이미 있음
-      const v = str_(schCellsOf_(o.id, [g[1]])[g[1]]), p = schYongParse_(v); if (p && p.vendor && p.charge && !p.route && !p.shares.length && !rows.some(function (r) { return !auto(r) && stlYmd_(r.date) === g[1] && vk(r) === stlVendorKey_(p.vendor) && (str_(r.payerId) === g[0] || str_(r.payer) === o.name); }) /* (S989-59) 손으로 적은 줄이 있으면 남은 줄을 건드리지 않음 */) L.push({ row: o.id, date: g[1], value: v, old: v });
+      const v = str_(schCellsOf_(o.id, [g[1]])[g[1]]), p = schYongParse_(v); if (!(p && p.vendor && p.charge && !p.route && !p.shares.length)) return;
+      if (rows.some(function (r) { return !auto(r) && stlYmd_(r.date) === g[1] && vk(r) === stlVendorKey_(p.vendor) && (str_(r.payerId) === g[0] || str_(r.payer) === o.name); }) /* (S989-59) 손으로 적은 줄이 있으면 남은 줄을 건드리지 않음 */) { res.warn.push(md(g[1]) + ' ' + o.name + ': 손으로 적은 용차 청구 줄이 있어 ' + g[2] + ' 차액 줄은 다시 만들지 않았습니다. 정산관리 › 품앗이/용차 지정을 확인해 주세요.'); return; } // (S989-61) 알림
+      L.push({ row: o.id, date: g[1], value: v, old: v });
     });
-    const r2 = L.length ? schYongSync_(L, true) : null; if (r2) { res.added += r2.added; res.removed += r2.removed; }
+    const r2 = L.length ? schYongSync_(L, true) : null; if (r2) { res.added += r2.added; res.removed += r2.removed; r2.warn.forEach(function (w) { if (res.warn.indexOf(w) < 0) res.warn.push(w); }); }
   }
   if (res.added || res.removed) { try { stlBump_(); } catch (e) { /* 정산 캐시 */ } }
   return res.added || res.removed || res.warn.length ? res : null;
@@ -29605,8 +29607,8 @@ function stlTmpFor_(ctx, driverId, r) {
 /** (S989-52) 일시단가 적용 노선 글자 → ['708C', '시흥2|708C'] : 「708CD」 · 「708C 708D」 · 「708C,D」 · 「시흥2 708C」 · 「708C(D1)」 도 읽음 (예전: 「708C,708D」 모양만 → 나머지는 말없이 원래 단가로 정산) */
 function stlTmpRoutes_(v) {
   const out = [], add = function (x) { if (out.indexOf(x) < 0) out.push(x); };
-  let num = '', camp = '', cm = false; out.bad = [];
-  str_(v).replace(/\([^)]*\)/g, ' ').replace(/([가-힣])\s+(\d{1,2})(?=\s*캠프|[\s|]+\d{2,4}-?[A-Za-z])/g, '$1$2').replace(/[,，]/g, ' , ').split(/[\s、·\/|]+/).forEach(function (t) {
+  let num = '', camp = '', cm = false; out.bad = []; const isCamp = function (c) { return master_().camps.some(function (x) { return stlShort_(x.name) === c; }); };
+  str_(v).replace(/\([^)]*\)/g, ' ').replace(/([가-힣]+)\s+(\d{1,2})(?![0-9A-Za-z-])/g, function (m0, a, b) { return isCamp(stlShort_(a + b)) ? a + b : m0; }) /* (S989-61) 「시흥 2」 는 그런 캠프가 있을 때만 붙임 (뒤에 무엇이 오든 · 「서초 12 708C」 의 12 는 노선) */.replace(/[,，]/g, ' , ').split(/[\s、·\/|]+/).forEach(function (t) {
     if (!t) return;
     if (t === ',') { cm = true; return; } // 쉼표 뒤는 캠프를 다시 적은 것만 그 캠프로 (예전과 같음) · 글자만 이어 적은 「시흥2 708C,D」 는 같은 캠프 (S989-56)
     if (/^(D1|D2|F3|캠프|노선)$/i.test(t)) return;
@@ -29614,7 +29616,7 @@ function stlTmpRoutes_(v) {
     if (!only && cm) camp = ''; cm = false;
     if (!m && !only) {
       const c = stlShort_(t);
-      if (/[가-힣]\d{1,2}$/.test(c) || master_().camps.some(function (x) { return stlShort_(x.name) === c; })) { camp = c; num = ''; } else if (/^[0-9A-Z_-]*\d[0-9A-Z_-]*$/.test(c)) { add((camp ? camp + '|' : '') + c); num = ''; } else out.bad.push(t);
+      if (/[가-힣]\d{1,2}$/.test(c) || isCamp(c)) { camp = c; num = ''; } else if (/^[0-9A-Z_-]*\d[0-9A-Z_-]*$/.test(c)) { add((camp ? camp + '|' : '') + c); num = ''; } else out.bad.push(t);
       return;
     }
     if (m) num = m[1];
