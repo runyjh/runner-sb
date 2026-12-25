@@ -1,0 +1,41 @@
+diff --git a/src/Board.gs b/src/Board.gs
+index e95d9a4..0e07d9e 100644
+--- a/src/Board.gs
++++ b/src/Board.gs
+@@ -310,17 +310,19 @@ function api_bdReport(token, kind, id, reason) {
+ }
+ 
+ // ───────────────────────── 관리자: 게시판 관리 ─────────────────────────
++/** 처리 안 한 신고 (S989-47: 관리자 홈 「게시판 신고」도 같은 규칙) — (S353) 글쓴이가 스스로 지운 글 · 댓글(또는 지운 글에 달린 댓글)에 남은 신고는 세지 않음. 예전: 다시 공개해야만 지울 수 있었음 */
++function bdWaitReps_(d) {
++  const dead = {}; d.posts.concat(d.cmts).forEach(function (x) { if (bdStatus_(x) === BD_ST.DEL) dead[x.id] = 1; });
++  return readAll_(SH.BREP).filter(function (r) { return r.id && r.status !== '처리' && !dead[r.targetId] && !dead[r.postId]; });
++}
+ /** 목록. f = { status: 전체|공개|숨김|삭제|신고, q } + 대기 중인 신고 · 글쓰기 정지 목록 */
+ function adm_bdList(token, f) {
+   return run_(function () {
+     requireAdmin_(token);
+     f = f || {};
+     const d = bdData_(), q = str_(f.q).replace(/\s+/g, '').toLowerCase();
+-    const reps = readAll_(SH.BREP).filter(function (r) { return r.id; });
+     const waitBy = {};
+-    // (S353) 글쓴이가 스스로 지운 글 · 댓글(또는 지운 글에 달린 댓글)에 남은 신고는 「처리 안 한 신고」로 세지 않음 — 예전: 다시 공개해야만 지울 수 있었음
+-    const dead = {}; d.posts.concat(d.cmts).forEach(function (x) { if (bdStatus_(x) === BD_ST.DEL) dead[x.id] = 1; });
+-    reps.forEach(function (r) { if (r.status !== '처리' && !dead[r.targetId] && !dead[r.postId]) waitBy[r.postId] = (waitBy[r.postId] || 0) + 1; });
++    bdWaitReps_(d).forEach(function (r) { waitBy[r.postId] = (waitBy[r.postId] || 0) + 1; });
+     const count = { 전체: d.posts.length, 공개: 0, 숨김: 0, 삭제: 0, 신고: 0 };
+     d.posts.forEach(function (p) { count[bdStatus_(p)]++; if (waitBy[p.id]) count.신고++; });
+     const list = d.posts.filter(function (p) {
+diff --git a/src/Home.gs b/src/Home.gs
+index b4574c5..4be28f3 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -174,7 +174,7 @@ function homeMain_() {
+     todo('cm', 'b', un.length, '신규입차 Commit 공유할 것 (ACM)', homeNames_(un.map(function (x) { return x.name + (x.sub ? ' 서브' : '') + ' ' + x.date.slice(5).replace('-', '/') + (x.kind === 'back' ? ' 복귀' : ' 신규'); })), 'sched');
+   });
+   part('게시판', function () {
+-    todo('report', 'b', readAll_(SH.BREP).filter(function (r) { return r.id && r.status !== '처리'; }).length, '게시판 신고', '', 'board');
++    todo('report', 'b', bdWaitReps_(bdData_()).length, '게시판 신고', '', 'board');
+   });
+   // (S720) 본사 메일: 회신 기한 2일 안(처리 끝 아님) = 빨강 · 새 메일 = 파랑 · 그 뒤 기한은 다가오는 일정
+   part('본사 메일', function () {
