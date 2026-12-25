@@ -1,10 +1,12 @@
 // 모든 입력칸에 진짜 자판으로 「1234 ⌫ 56」 을 쳐서 12356 이 되는지 (치는 중에 다시 그려 숫자가 섞이거나 커서가 밀리거나 초점을 잃는 칸 찾기)
+//  HAN=1 = 숫자 대신 한글 조합으로 「한글표」 를 침 (조합 중에 다시 그리는 칸 찾기)
+//  MID=1 = 친 숫자의 가운데를 고쳐 봄 (커서 밀림 찾기)
 //  준비: _uisrv.js (SEED=./seed-big.js) · 사용: PORT=8765 node sbtest/type-browser.js <admin|app> <폭> <씨앗> <초>
 const { chromium } = require('playwright');
 const [, , APP = 'admin', W = '1280', SD = '1', SEC = '60'] = process.argv, PORT = process.env.PORT || 8765;
 let r = +SD * 7919 + 1; const R = () => { r = (Math.imul(r, 1103515245) + 12345) & 0x7fffffff; return (r >>> 8 & 0xffff) / 65536; };
 (async () => {
-  const b = await chromium.launch(), q = await (await b.newContext({ viewport: { width: +W, height: 900 }, isMobile: +W < 600, hasTouch: +W < 600, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })).newPage();
+  const b = await chromium.launch(), q = await (await b.newContext({ viewport: { width: +W, height: 900 }, isMobile: +W < 600, hasTouch: +W < 600, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })).newPage(), cdp = await q.context().newCDPSession(q);
   q.on('dialog', (d) => (R() < .5 ? d.accept('1') : d.dismiss()).catch(() => {}));
   const base = 'http://127.0.0.1:' + PORT;
   await q.goto(base + '/runner-sb/' + (APP === 'admin' ? 'admin/' : ''));
@@ -20,6 +22,28 @@ let r = +SD * 7919 + 1; const R = () => { r = (Math.imul(r, 1103515245) + 12345)
       const el = q.locator('[data-ty="T' + x.i + '"]').first(); if (!await el.count().catch(() => 0)) continue;
       try { await el.focus({ timeout: 800 }); } catch (e) { continue; }
       await q.keyboard.press('Control+A'); await q.keyboard.press('Delete');
+      if (process.env.HAN) { // 한글 조합 (ㅎ → 하 → 한 · 확정 …): 조합 중에 다시 그리거나 값을 바꾸면 자모가 갈라지거나 글자가 겹침
+        if (/tel|number|email|url/.test(x.ty) || /numeric|decimal|tel/.test(x.im)) continue;
+        for (const [steps, fin] of [[['ㅎ', '하', '한'], '한'], [['ㄱ', '그', '글'], '글'], [['ㅍ', '표'], '표']]) {
+          for (const t of steps) { await cdp.send('Input.imeSetComposition', { text: t, selectionStart: 1, selectionEnd: 1 }).catch(() => {}); await q.waitForTimeout(+process.env.GAP || 70); }
+          await cdp.send('Input.insertText', { text: fin }).catch(() => {}); await q.waitForTimeout(+process.env.GAP || 70);
+        }
+        await q.waitForTimeout(400);
+        const h = await q.evaluate(() => { const e = document.activeElement; return { t: e.tagName, id: e.id || Object.keys(e.dataset).join(), v: e.value === undefined ? null : e.value }; }).catch(() => null);
+        if (!h || h.v !== '한글표') console.log('■ ' + view + ' ' + x.k + ' [' + x.ph + ' ' + x.ty + ' max' + x.max + '] → ' + JSON.stringify(h));
+        await q.keyboard.press('Control+A'); await q.keyboard.press('Delete'); continue;
+      }
+      if (process.env.MID) { // 가운데 고치기: 123456 → 커서를 가운데로 → 9 넣고 두 글자 지우고 78 → 1278456 (다시 쓰면서 커서가 끝으로 밀리면 다른 숫자가 됨)
+        for (const c of ['1', '2', '3', '4', '5', '6']) { await q.keyboard.press(c); await q.waitForTimeout(40); }
+        await q.waitForTimeout(150);
+        const v0 = await q.evaluate(() => { const e = document.activeElement; if (!('selectionStart' in e) || e.selectionStart == null) return e.value; let p = 0, k = 3; const v = e.value; while (k && p < v.length) { if (/\d/.test(v[p])) k--; p++; } e.setSelectionRange(p, p); return v; }).catch(() => null);
+        if (String(v0).replace(/\D/g, '') !== '123456') continue; // 여섯 자리를 못 넣는 칸
+        for (const c of ['9', 'Backspace', 'Backspace', '7', '8']) { await q.keyboard.press(c); await q.waitForTimeout(+process.env.GAP || 70); }
+        await q.waitForTimeout(400);
+        const m = await q.evaluate(() => { const e = document.activeElement; return { t: e.tagName, id: e.id || Object.keys(e.dataset).join(), v: e.value === undefined ? null : e.value }; }).catch(() => null);
+        if (!m || String(m.v).replace(/\D/g, '') !== '1278456') console.log('■ ' + view + ' ' + x.k + ' [' + x.ph + ' ' + x.im + ' ' + x.ty + ' max' + x.max + '] ' + v0 + ' → ' + JSON.stringify(m));
+        await q.keyboard.press('Control+A'); await q.keyboard.press('Delete'); continue;
+      }
       for (const c of ['1', '2', '3', '4', 'Backspace', '5', '6']) { await q.keyboard.press(c); await q.waitForTimeout(+process.env.GAP || 70); }
       await q.waitForTimeout(500);
       const v = await q.evaluate(() => { const e = document.activeElement; return { t: e.tagName, id: e.id || Object.keys(e.dataset).join(), v: e.value === undefined ? null : e.value }; }).catch(() => null);
