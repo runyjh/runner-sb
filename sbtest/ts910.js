@@ -5,7 +5,7 @@ const ad = F.read(root, 'Admin.html');
 const ok = F.report();
 const src = F.fnSrc(ad, 'function stGo(code) {');
 ok(src.length > 100, '코드 조각: stGo');
-const head = (name, key) => { const a = ad.indexOf('function ' + name + '('), l = ad.slice(a, ad.indexOf('STX.paneSeq', a)); return l.indexOf("if (STX." + key + " !== name && STX.edDirty && !confirm(") >= 0; };
+const head = (name, key) => { const a = ad.indexOf('function ' + name + '('), l = ad.slice(a, ad.indexOf('STX.paneSeq', a)); return new RegExp("if \\(\\(?STX\\." + key + " !== name && \\(?STX\\.edDirty\\b[^\\n]*!confirm\\(").test(l); };
 ok(head('stPnlTab', 'pnlT') && head('stCfgTab', 'cfg'), '안쪽 탭 함수는 「지금 탭 ≠ 갈 탭」일 때 저장 전 변경을 물음 (그대로)');
 const mk = (st) => {
   const B = { log: [], STX: Object.assign({ edDirty: true }, st) };

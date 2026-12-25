@@ -16,6 +16,7 @@ exports.run = (src, base) => {
   // (S952) 화면 곳곳이 같이 쓰는 칸 글자 도우미 (시험이 따로 안 주면 기본)
   if (!('schMemoCut' in base)) base.schMemoCut = (v) => { const s = String(v || '').trim(); return s.replace(/\[[^\]]*\]/g, ' ').trim() || s; };
   if (!('SCH_OFFV' in base)) base.SCH_OFFV = /휴무|휴가|병가|퇴사|미입차|노쇼|용차/;
+  if (!('document' in base)) base.document = Object.assign(() => undefined, { addEventListener() {} });
   const scope = new Proxy(base, { has: (t, k) => typeof k === "string" && k !== "scope", get: (t, k) => (k in t ? t[k] : k === Symbol.unscopables ? undefined : (k in globalThis ? globalThis[k] : noop)), set: (t, k, v) => { t[k] = v; return true; } });
   return new Function("scope", "with (scope) { " + src + " }")(scope);
 };

@@ -2,7 +2,7 @@
 //  ① 건수 합계 = 쿠팡 건수 ② 줄 합계 = 지급 ③ 하루별 · 노선별 · 기사별 합계 일치 ④ 모두 되돌리면 처음과 같음 · ENG=<빌드> node sbtest/sim-stl.js <씨앗> <초>
 (async()=>{const H=await require('./sim-h.js')();const {ca,ev,raw,KD}=H;
 let sd=+process.argv[2]||1;const R=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff},pk=a=>a[R()*a.length|0];
-KD.__setClock(()=>Date.parse('2026-11-12T10:00:00+09:00'));const M='2026-11',end=Date.now()+(+process.argv[3]||50)*1000;
+const T00=Date.now();KD.__setClock(()=>Date.parse('2026-11-12T10:00:00+09:00')+Date.now()-T00);/* 시계를 멈추면 캐시 버전(시각+글자 3개)이 우연히 겹쳐 옛 품앗이 자료를 봄 — 실제 서버에는 없는 일 */const M='2026-11',end=Date.now()+(+process.argv[3]||50)*1000;
 const drv=await ev("readAll_(SH.DRIVERS).filter(function(o){return o.status===ST.ACTIVE&&/^\\d{3}[A-Z]$/.test(o.baseRoute)&&!titleOf_(o)}).map(function(o){return {id:o.id,name:o.name,b:o.baseRoute,c:o.schCampId,cn:o.schCamp,login:o.loginId}})"),by={};drv.forEach(d=>by[d.id]=d);
 const RW=await ev("stlReadMonth_('stl_raw','"+M+"').map(function(o){return STL_RAW_IN.map(function(k){return o[k]})})"),LS=await ev("stlReadMonth_('stl_loss','"+M+"').map(function(o){return STL_LOSS_IN.map(function(k){return o[k]})})"),KI=await ev("STL_RAW_IN"),ix=k=>KI.indexOf(k);
 const lg=s=>String(s).replace(/@.*/,'').toLowerCase();

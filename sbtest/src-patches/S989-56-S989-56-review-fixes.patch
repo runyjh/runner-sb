@@ -1,0 +1,136 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 004ceca..5dd98b9 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -24385,9 +24385,10 @@
+   });
+   $('#tiClose').addEventListener('click', () => { if (TX.dirty && !confirm('저장하지 않은 내용이 있습니다. 닫을까요?')) return; $('#tiModal').classList.add('hidden'); });
+   $('#tiSave').addEventListener('click', () => {
++    tiCalc(TX.cur); // (S989-56) 금액을 치자마자 누르면 답을 기다리는 사이 다시 계산돼 「고친 내용」으로 보이던 것
+     const t = TX.cur, body = Object.assign({}, t, { items: t.items.filter((i) => i.name || i.price) }), snap = JSON.stringify(t);
+     $('#tiSave').disabled = true;
+-    api('adm_tiSave', body).then((r) => { if (!r.ok) return toast(r.msg); if (TX.cur === t && JSON.stringify(t) !== snap) { t.id = r.id; $('#tiTitle').textContent = '세금계산서 ' + r.id + ' · ' + t.sup.name; $('#tiDel').classList.remove('hidden'); toast('저장했습니다. 저장하는 사이 고친 내용은 [저장]을 한 번 더 눌러 주세요.'); return loadTax(); } /* (S989-49) 답을 기다리며 고친 금액이 창과 함께 사라지던 것 */ toast('저장했습니다.'); if (TX.cur === t) { TX.dirty = false; $('#tiModal').classList.add('hidden'); } /* (S587) 저장하는 사이 창을 닫고 다른 계산서를 열었으면 그 창은 닫지 않고 「고친 내용 있음」 표시도 그대로 */ loadTax(); }).catch(() => {}).finally(() => { $('#tiSave').disabled = false; });
++    api('adm_tiSave', body).then((r) => { if (!r.ok) return toast(r.msg); if (TX.cur === t && JSON.stringify(t) !== snap && !$('#tiModal').classList.contains('hidden')) { t.id = r.id; $('#tiTitle').textContent = '세금계산서 ' + r.id + ' · ' + t.sup.name; $('#tiDel').classList.remove('hidden'); toast('저장했습니다. 저장하는 사이 고친 내용은 [저장]을 한 번 더 눌러 주세요.'); return loadTax(); } /* (S989-49) 답을 기다리며 고친 금액이 창과 함께 사라지던 것 */ toast('저장했습니다.'); if (TX.cur === t) { TX.dirty = false; $('#tiModal').classList.add('hidden'); } /* (S587) 저장하는 사이 창을 닫고 다른 계산서를 열었으면 그 창은 닫지 않고 「고친 내용 있음」 표시도 그대로 */ loadTax(); }).catch(() => {}).finally(() => { $('#tiSave').disabled = false; });
+   });
+   $('#tiDel').addEventListener('click', () => {
+     if (!TX.cur.id || !confirm('이 세금계산서를 지울까요?')) return;
+diff --git a/src/FirstRun.gs b/src/FirstRun.gs
+index d66f27b..3cbb05e 100644
+--- a/src/FirstRun.gs
++++ b/src/FirstRun.gs
+@@ -102,7 +102,7 @@ function frFind_(date) {
+     const tv = str_(row[cT]);
+     if (!tv || owner) return;
+     if (kind !== 'pm' && !schWorkDay_(tv, lk.subsOf(id))) return; // (S118) 명의 아이디 업무등록 칸도 근무
+-    linesOf(tv).forEach(function (v) { const r = frCell_(v, defOf(date), camps); if (r) p.tom.push({ r: r, cell: v }); });
++    linesOf(tv).forEach(function (v) { const r = frCell_(v, defOf(date), camps); if (!r) return; const w0 = p.tom.filter(function (t) { return t.r.camp === r.camp; })[0]; if (!w0) { p.tom.push({ r: { camp: r.camp, units: r.units.slice() }, cell: v }); return; } r.units.forEach(function (u) { if (w0.r.units.indexOf(u) < 0) w0.r.units.push(u); }); w0.cell += '\n' + v; }); // (S989-56) 같은 캠프 일감이 두 줄이면 알림 하나로
+   });
+   const out = []; let edges = null;
+   Object.keys(P).forEach(function (id) {
+diff --git a/src/Home.gs b/src/Home.gs
+index 4be28f3..05ca6ee 100644
+--- a/src/Home.gs
++++ b/src/Home.gs
+@@ -174,7 +174,7 @@ function homeMain_() {
+     todo('cm', 'b', un.length, '신규입차 Commit 공유할 것 (ACM)', homeNames_(un.map(function (x) { return x.name + (x.sub ? ' 서브' : '') + ' ' + x.date.slice(5).replace('-', '/') + (x.kind === 'back' ? ' 복귀' : ' 신규'); })), 'sched');
+   });
+   part('게시판', function () {
+-    todo('report', 'b', bdWaitReps_(bdData_()).length, '게시판 신고', '', 'board');
++    todo('report', 'b', (function () { const d = bdData_(), g = {}; bdWaitReps_(d).forEach(function (r) { g[r.postId] = 1; }); return d.posts.filter(function (p) { return g[p.id]; }).length; })() /* (S989-56) 게시판 관리의 「신고」 와 같은 글 수 */, '게시판 신고', '', 'board');
+   });
+   // (S720) 본사 메일: 회신 기한 2일 안(처리 끝 아님) = 빨강 · 새 메일 = 파랑 · 그 뒤 기한은 다가오는 일정
+   part('본사 메일', function () {
+diff --git a/src/RouteInfo.gs b/src/RouteInfo.gs
+index a5a68a2..0ad32e5 100644
+--- a/src/RouteInfo.gs
++++ b/src/RouteInfo.gs
+@@ -277,6 +277,8 @@ function api_routeNoteSave(token, n) {
+         if (!row || readObj_(SH.RNOTE, row).authorId !== u.id) fail_('글을 찾을 수 없습니다. 새로고침해 주세요.');
+         writeFields_(SH.RNOTE, row, { route: route, text: text, photos: rnPhotoCell_(photos), updatedAt: now });
+         out = rnView_(readObj_(SH.RNOTE, row), u.id);
++      } else if (ridRow_(SH.RNOTE, n.rid, u.id)) { // (S989-56) 사진을 올리는 사이 같은 요청이 먼저 저장됨 → 방금 올린 사진만 정리
++        out = rnView_(readObj_(SH.RNOTE, ridRow_(SH.RNOTE, n.rid, u.id)), u.id); rnTrash_(added.map(function (x) { return x.f; }));
+       } else {
+         const r = appendObj_(SH.RNOTE, { id: uniqId_('N'), campId: c.id, campName: c.name, route: route, text: text, photos: rnPhotoCell_(photos), authorId: u.id, author: u.info.name, status: RN_ST.OPEN, createdAt: now, updatedAt: now });
+         out = rnView_(readObj_(SH.RNOTE, r), u.id);
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index e096477..c1dc650 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -324,7 +324,7 @@ function rpfWorkDays_(driverId, camp, baseRoute) {
+   });
+   Object.keys(cells).forEach(function (d) {
+     if (d < pd.from || d > pd.to) return;
+-    let v = String(cells[d] || '').toUpperCase().trim();
++    let v = schMemoCut_(cells[d]).toUpperCase().trim(); // (S989-56) 「410A [병가 대체 505B]」 의 505B 는 뛴 노선이 아님
+     if (!v || !schWorkDay_(String(cells[d] || ''), subs)) return;
+     out.total++; if (d <= today) out.done++;
+     let cp = camp;
+diff --git a/src/SchYong.gs b/src/SchYong.gs
+index e62783c..e572f3d 100644
+--- a/src/SchYong.gs
++++ b/src/SchYong.gs
+@@ -113,7 +113,7 @@ function schYongSync_(savedList) {
+     const route = /^\d/.test(base) ? normCode_(base.replace(/\([^)]*\)|\[[^\]]*]/g, '')) : '';
+     if (!route) { res.warn.push(md(x.date) + ' ' + d.name + ': 담당 노선이 없어 차액 청구 줄을 만들지 못했습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
+     // 사람이 이미 같은 날 · 같은 업체 · 같은 기사로 적어 둔 줄이 있으면 그 줄을 쓴다
+-    const dup = rows.some(function (r) { return stlYmd_(r.date) === x.date && stlVendorKey_(str_(r.who).replace(/\s*\((용차)?업체\)\s*$/, '')) === v.key && (str_(r.payerId) === str_(d.loginId) || str_(r.payer) === d.name); });
++    const dup = rows.some(function (r) { return str_(r.memo).indexOf(SCH_YONG_TAG + ' [') !== 0 && /* (S989-56) 다른 칸이 만든 「부담」 줄은 빼고 (예전: 같은 날 다른 노선의 부담자로 적혀 있으면 자기 칸의 차액 청구 줄이 안 생김) */ stlYmd_(r.date) === x.date && stlVendorKey_(str_(r.who).replace(/\s*\((용차)?업체\)\s*$/, '')) === v.key && (str_(r.payerId) === str_(d.loginId) || str_(r.payer) === d.name); });
+     if (dup) return;
+     stlAppend_('stl_yongcha', [{ date: x.date, who: v.name, whoId: '', route: route, mode: '건당', price: '', qty: '', payer: d.name, payerId: d.loginId || '', payerPrice: '', memo: tag + ' ' + d.name + ' 칸 용차', gain: '', vendorPay: '' }]);
+     rows.push({ date: x.date, who: v.name, payer: d.name, payerId: d.loginId || '', memo: tag });
+diff --git a/src/Settle.gs b/src/Settle.gs
+index c99ad86..303c6bf 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -1757,12 +1757,18 @@ function stlTmpFor_(ctx, driverId, r) {
+ /** (S989-52) 일시단가 적용 노선 글자 → ['708C', '시흥2|708C'] : 「708CD」 · 「708C 708D」 · 「708C,D」 · 「시흥2 708C」 · 「708C(D1)」 도 읽음 (예전: 「708C,708D」 모양만 → 나머지는 말없이 원래 단가로 정산) */
+ function stlTmpRoutes_(v) {
+   const out = [], add = function (x) { if (out.indexOf(x) < 0) out.push(x); };
+-  let num = '', camp = '';
++  let num = '', camp = '', cm = false; out.bad = [];
+   str_(v).replace(/\([^)]*\)/g, ' ').replace(/[,，]/g, ' , ').split(/[\s、·\/|]+/).forEach(function (t) {
+     if (!t) return;
+-    if (t === ',') { camp = ''; return; } // 쉼표 뒤는 캠프를 다시 적은 것만 그 캠프로 (예전과 같음)
++    if (t === ',') { cm = true; return; } // 쉼표 뒤는 캠프를 다시 적은 것만 그 캠프로 (예전과 같음) · 글자만 이어 적은 「시흥2 708C,D」 는 같은 캠프 (S989-56)
++    if (/^(D1|D2|F3|캠프|노선)$/i.test(t)) return;
+     const m = t.toUpperCase().match(/^(\d+)-?([A-Z]*)$/), only = !m && num && t.toUpperCase().match(/^[A-Z]{1,4}$/);
+-    if (!m && !only) { camp = stlShort_(t); num = ''; return; }
++    if (!only && cm) camp = ''; cm = false;
++    if (!m && !only) {
++      const c = stlShort_(t);
++      if (/[가-힣]\d{1,2}$/.test(c) || master_().camps.some(function (x) { return stlShort_(x.name) === c; })) { camp = c; num = ''; } else if (/^[0-9A-Z_-]*\d[0-9A-Z_-]*$/.test(c)) { add((camp ? camp + '|' : '') + c); num = ''; } else out.bad.push(t);
++      return;
++    }
+     if (m) num = m[1];
+     const ls = m ? m[2] : only[0], pre = camp ? camp + '|' : '';
+     if (ls) ls.split('').forEach(function (ch) { add(pre + num + ch); }); else add(pre + num);
+@@ -4713,13 +4719,15 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       }));
+       if (rows.length > 3000) fail_('줄이 너무 많습니다.');
+     }
++    // (S989-56) 이미 저장돼 있던 옛 기간 · 노선 글자는 그대로 둠 (다른 줄만 고쳐도 표 전체가 저장 안 되지 않게)
++    const had = {}; if (['config', 'alloc'].indexOf(name) < 0) stlRead_(E.sheet).forEach(function (r) { if (r.routes) had[str_(r.routes)] = 1; [['from', 'to'], ['rFrom', 'rTo']].forEach(function (p) { if (r[p[0]] && r[p[1]]) had[stlYmd_(r[p[0]]) + '~' + stlYmd_(r[p[1]])] = had[str_(r[p[0]]).slice(0, 7) + '~' + str_(r[p[1]]).slice(0, 7)] = 1; }); });
+     let clean = rows.map(function (r, i) {
+       const o = {};
+       E.cols.forEach(function (c) {
+         let v = str_(r[c[0]]).slice(0, 300);
+         const t = c[2];
+         if (t === 'money' && v) { if (!stlNumOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 숫자로 넣어 주세요. (예: 50000)'); const n = stlNum_(v); v = String(Math.round(n * 100) / 100); }
+-        if (name === 'tmp' && c[0] === 'routes' && v && !stlTmpRoutes_(v).length) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 노선 번호로 넣어 주세요. (예: 708C,708D)'); // (S989-52)
++        if (name === 'tmp' && c[0] === 'routes' && v && !had[v] && (!stlTmpRoutes_(v).length || stlTmpRoutes_(v).bad.length)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 노선 번호로 넣어 주세요. (예: 708C,708D)'); // (S989-52)
+         if (t === 'date' && v) { v = stlYmd_(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10-01 형식'); }
+         if (t === 'month' && v) { v = v.slice(0, 7); if (!stlMonthOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10 형식'); }
+         if (Array.isArray(t) && v && t.indexOf(v) < 0) fail_((i + 1) + '번째 줄 ' + c[1] + ': ' + t.filter(Boolean).join('/') + ' 중에서');
+@@ -4748,9 +4756,9 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       // (S989-53) 끝이 시작보다 빠른 기간은 어느 날에도 안 맞아 말없이 빠지던 것 → 저장할 때 알림
+       [['from', 'to'], ['rFrom', 'rTo']].forEach(function (p) {
+         const ty = function (k) { return (E.cols.filter(function (c) { return c[0] === k; })[0] || [])[2]; };
+-        if ((ty(p[0]) === 'date' || ty(p[0]) === 'month') && o[p[0]] && o[p[1]] && o[p[1]] < o[p[0]]) fail_((i + 1) + '번째 줄' + (o.name ? ' ' + o.name : '') + ': 끝(' + o[p[1]] + ')이 시작(' + o[p[0]] + ')보다 빠릅니다.');
++        if ((ty(p[0]) === 'date' || ty(p[0]) === 'month') && o[p[0]] && o[p[1]] && o[p[1]] < o[p[0]] && !had[o[p[0]] + '~' + o[p[1]]]) fail_((i + 1) + '번째 줄' + (o.name ? ' ' + o.name : '') + ': 끝(' + o[p[1]] + ')이 시작(' + o[p[0]] + ')보다 빠릅니다.');
+       });
+-      if (name === 'vendors') { // (S989-53) 맡은 노선을 못 읽으면 자동 묶음 · 미입차 처리가 말없이 안 되던 것
++      if (name === 'vendors' && !had[o.routes]) { // (S989-53) 맡은 노선을 못 읽으면 자동 묶음 · 미입차 처리가 말없이 안 되던 것
+         let camp = false;
+         str_(o.routes).split(/[,\n\/·]+/).forEach(function (t) {
+           if (!str_(t)) return;

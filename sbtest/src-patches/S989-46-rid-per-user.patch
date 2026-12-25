@@ -1,0 +1,167 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 175473d..06c3bef 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4495,8 +4495,9 @@
+   const RID = { fn: { adm_tiSave: 1, adm_noticeSave: 1, adm_memoSave: 1, api_ntAdmSave: 1, api_memoSave: 1, api_bdSave: 1 }, lost: {} };
+   function ridCall(fn, args, go) {
+     const o = args && args[1]; if (!RID.fn[fn] || !o || typeof o !== 'object' || o.id) return go(args);
+-    const j = JSON.stringify(o), was = RID.lost[fn], rid = was && was.j === j ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+-    return go([args[0], Object.assign({}, o, { rid: rid })].concat(args.slice(2))).then((r) => { delete RID.lost[fn]; return r; }, (e) => { RID.lost[fn] = { j: j, rid: rid }; throw e; });
++    const j = JSON.stringify(o), L = RID.lost[fn] = RID.lost[fn] || [], was = L.find((x) => x.j === j), rid = was ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
++    const keep = () => { if (!RID.lost[fn].some((x) => x.rid === rid)) RID.lost[fn] = RID.lost[fn].concat({ j: j, rid: rid }).slice(-3); }; /* (S989-46) 다시 보낸 답이 「로그인 만료」여도 번호를 기억 · 다른 것을 저장해도 안 잊음 */
++    return go([args[0], Object.assign({}, o, { rid: rid })].concat(args.slice(2))).then((r) => { if (r && r.code === 'EXPIRED') keep(); else RID.lost[fn] = RID.lost[fn].filter((x) => x.rid !== rid); return r; }, (e) => { keep(); throw e; });
+   }
+   function gsCall0(fn, args) { return ridCall(fn, args, (x) => gsCallN(fn, x)); }
+   function gsCallN(fn, args) {
+@@ -4965,8 +4966,9 @@
+   }
+   let me = null;
+   function showApp(admin) {
+-    const again = me && me.loginId === admin.loginId; /* (S989-44) 근무표를 고치는 중 로그인이 만료돼 다시 로그인: 고친 칸이 「저장 실패」로 멈춰 있던 것 → 이어서 저장 */
++    const was = me, again = me && me.loginId === admin.loginId; /* (S989-44) 근무표를 고치는 중 로그인이 만료돼 다시 로그인: 고친 칸이 「저장 실패」로 멈춰 있던 것 → 이어서 저장 */
+     me = admin;
++    if (was && !again) { try { clearTimeout(sTimer); clearTimeout(sRetryT); Object.keys(sPending).forEach((k) => delete sPending[k]); sUndo.length = 0; SD.dates = []; sStatus(''); } catch (e) { /* 스케줄을 안 열었음 */ } RID.lost = {}; } /* (S989-46) 다른 사람이 로그인: 앞 사람이 저장 못 한 근무표 칸이 뒷사람 이름으로 저장되던 것 */
+     if (again) setTimeout(() => { try { if (Object.keys(sPending).length) flushSave(); } catch (e) { /* 다음 저장 때 */ } }, 2500);
+     $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+     $('#meName').textContent = admin.name + ' (' + admin.loginId + ')';
+@@ -5149,7 +5151,7 @@
+     box.className = 'an-st ok'; box.textContent = '✓ 이 폰(' + (st.model || '안드로이드') + ')에서 알림을 받고 있습니다.';
+   }
+   async function anLoad() {
+-    try { await AN.set; } catch (e) { /* 저장 실패는 그쪽에서 알림 */ } /* (S989-44) 보내는 중인 스위치 저장이 끝난 뒤의 값을 받음 */
++    for (let p = null; p !== AN.set;) { p = AN.set; try { await p; } catch (e) { /* 저장 실패는 그쪽에서 알림 */ } } /* (S989-46) 기다리는 사이 또 누른 것까지 */ /* (S989-44) 보내는 중인 스위치 저장이 끝난 뒤의 값을 받음 */
+     AN.bad = 1; /* (S989-43) 화면이 서버와 다를 수 있음: 다음 저장이 끝나면 다시 받음 */
+     const st = AN.st, sq = AN.sq, r = await api('adm_pushMe', st && st.tok ? st.tok : '').catch(() => null);
+     if (AN.sq !== sq) return; // 받는 사이 스위치를 또 누름 → 그 저장이 끝난 뒤 다시
+@@ -10221,7 +10223,7 @@
+       box.classList.toggle('done', want);
+       mfCur(m).done = m.done = want; // 누르는 즉시 반영 (PQ: 새로고침해도 그대로)
+       PQ.memoSave(id, want).then((r) => {
+-        if (r.ok) mDoneB[id] = want;
++        if (r.ok && id in mDoneB) mDoneB[id] = want; /* (S989-46) 뒤에 누른 것이 먼저 끝났으면 늦은 앞의 답은 버림 */
+         if (late()) return;
+         if (!r.ok) { toast(r.msg); return back(); }
+         delete mDoneB[id];
+diff --git a/src/Board.gs b/src/Board.gs
+index f5127af..e95d9a4 100644
+--- a/src/Board.gs
++++ b/src/Board.gs
+@@ -162,10 +162,10 @@ function api_bdSave(token, post) {
+         bdTouch_();
+         return { ok: true, id: x.p.id };
+       }
+-      const was = ridRow_(SH.BPOST, post.rid);
++      const was = ridRow_(SH.BPOST, post.rid, u.id);
+       if (was && bdStatus_(readObj_(SH.BPOST, was)) !== BD_ST.DEL) return { ok: true, id: str_(readObj_(SH.BPOST, was).id) };
+       const id = uniqId_('P');
+-      appendObj_(SH.BPOST, Object.assign({ id: id, authorId: u.id, author: u.info.name, attach: attachUrl || '', status: BD_ST.OPEN, likes: '', cmts: '0', reports: '0', createdAt: now, updatedAt: now }, f)); ridPut_(post.rid, id);
++      appendObj_(SH.BPOST, Object.assign({ id: id, authorId: u.id, author: u.info.name, attach: attachUrl || '', status: BD_ST.OPEN, likes: '', cmts: '0', reports: '0', createdAt: now, updatedAt: now }, f)); ridPut_(SH.BPOST, post.rid, u.id, id);
+       bdTouch_();
+       return { ok: true, id: id };
+     } finally {
+diff --git a/src/Code.gs b/src/Code.gs
+index e009fab..e749f4a 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -890,8 +890,9 @@ function fail_(msg) { const e = new Error(msg); e.userMsg = msg; throw e; }
+ // ───────────────────────── 값 정리 (사람이 직접 입력한 값도 같은 규칙으로) ─────────────────────────
+ function nowText_() { return Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'); }
+ /** (S989-44) 저장은 됐는데 답만 끊겨 화면이 같은 것을 다시 보낸 것 (rid = 화면이 붙인 요청 번호, 답을 못 받았을 때만 같은 번호로 다시 옴) → 처음에 만든 줄 번호 (없으면 0) */
+-function ridRow_(sheet, rid) { const id = str_(rid) ? cache_().get('rid:' + str_(rid).slice(0, 40)) : ''; return id ? findRow_(sheet, 'id', id) || 0 : 0; }
+-function ridPut_(rid, id) { if (str_(rid)) cache_().put('rid:' + str_(rid).slice(0, 40), String(id), 3600); }
++function ridKey_(sheet, rid, who) { return 'rid:' + sheet + ':' + who + ':' + str_(rid).slice(0, 40); } // (S989-46) 사람마다 따로 (다른 사람이 만든 줄을 돌려주지 않게)
++function ridRow_(sheet, rid, who) { const id = str_(rid) ? cache_().get(ridKey_(sheet, rid, who)) : ''; return id ? findRow_(sheet, 'id', id) || 0 : 0; }
++function ridPut_(sheet, rid, who, id) { if (str_(rid)) cache_().put(ridKey_(sheet, rid, who), String(id), 3600); }
+ function msText_(ms) { return Utilities.formatDate(new Date(ms), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'); }
+ /** 셀 값 → 글자. 시트가 날짜로 바꿔 버린 값도 원래 글자 모양으로 되돌린다. */
+ function str_(v) {
+@@ -3244,7 +3245,7 @@ function memoSave_(a, memo) {
+       const now = nowText_();
+       if (!memo.id) {
+         if (!f.date || !f.content) fail_('날짜와 내용을 입력해 주세요.');
+-        const was = ridRow_(SH.MEMO, memo.rid);
++        const was = ridRow_(SH.MEMO, memo.rid, a.name);
+         if (was) return { ok: true, memo: memoView_(readObj_(SH.MEMO, was)) };
+         const id = newMemoId_();
+         const row = appendObj_(SH.MEMO, {
+@@ -3252,7 +3253,7 @@ function memoSave_(a, memo) {
+           pin: f.pin || '', until: f.until || '', rep: f.rep || '', color: f.color || '',
+           author: a.name, createdAt: now, updatedAt: now
+         });
+-        ridPut_(memo.rid, id); memoSchMark_();
++        ridPut_(SH.MEMO, memo.rid, a.name, id); memoSchMark_();
+         return { ok: true, memo: memoView_(readObj_(SH.MEMO, row)) };
+       }
+       const row = findRow_(SH.MEMO, 'id', String(memo.id));
+@@ -3762,12 +3763,12 @@ function noticeSave_(a, n) {
+       const now = nowText_();
+       let row;
+       if (!n.id) {
+-        const was = ridRow_(SH.NOTICE, n.rid);
++        const was = ridRow_(SH.NOTICE, n.rid, a.name);
+         if (was) return { ok: true, notice: noticeView_(readObj_(SH.NOTICE, was)) }; // 알림도 두 번 안 감
+         f.attach = newUrls.slice(0, NT_MAX_PHOTOS).join('\n');
+         const clsRow = n.clsId ? clsNoticeCheck_(n.clsId) : 0; // (S720) 본사 메일에서 옮긴 공지: 공지를 만들기 전에 메일 · 주의·협조 묶음 확인
+         const nid = newNoticeId_();
+-        row = appendObj_(SH.NOTICE, Object.assign({ id: nid, author: a.name, createdAt: now, updatedAt: now }, f)); ridPut_(n.rid, nid);
++        row = appendObj_(SH.NOTICE, Object.assign({ id: nid, author: a.name, createdAt: now, updatedAt: now }, f)); ridPut_(SH.NOTICE, n.rid, a.name, nid);
+         if (clsRow) { try { clsNoticed_(clsRow, nid); } catch (e) { softFail_('(S720-3) 본사 메일에 공지 표시 실패', e); } } // 공지는 이미 만들어짐 → 표시 실패로 저장 전체를 실패로 돌리지 않음
+         logAdmin_(a, '공지 등록', f.title, [f.target, f.targetDrv ? '기사 ' + noticeDrvIds_(f.targetDrv).length + '명' : ''].filter(Boolean).join(' · ') || '전체');
+       } else {
+diff --git a/src/Index.html b/src/Index.html
+index 86d9214..4515cac 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -1813,8 +1813,9 @@
+   const RID = { fn: { adm_tiSave: 1, adm_noticeSave: 1, adm_memoSave: 1, api_ntAdmSave: 1, api_memoSave: 1, api_bdSave: 1, api_routeNoteSave: 1 }, lost: {} };
+   function ridCall(fn, args, go) {
+     const o = args && args[1]; if (!RID.fn[fn] || !o || typeof o !== 'object' || o.id) return go(args);
+-    const j = JSON.stringify(o), was = RID.lost[fn], rid = was && was.j === j ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+-    return go([args[0], Object.assign({}, o, { rid: rid })].concat(args.slice(2))).then((r) => { delete RID.lost[fn]; return r; }, (e) => { RID.lost[fn] = { j: j, rid: rid }; throw e; });
++    const j = JSON.stringify(o), L = RID.lost[fn] = RID.lost[fn] || [], was = L.find((x) => x.j === j), rid = was ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
++    const keep = () => { if (!RID.lost[fn].some((x) => x.rid === rid)) RID.lost[fn] = RID.lost[fn].concat({ j: j, rid: rid }).slice(-3); }; /* (S989-46) 다시 보낸 답이 「로그인 만료」여도 번호를 기억 · 다른 것을 저장해도 안 잊음 */
++    return go([args[0], Object.assign({}, o, { rid: rid })].concat(args.slice(2))).then((r) => { if (r && r.code === 'EXPIRED') keep(); else RID.lost[fn] = RID.lost[fn].filter((x) => x.rid !== rid); return r; }, (e) => { keep(); throw e; });
+   }
+   function gsCall0(fn, args) { return ridCall(fn, args, (x) => gsCallN(fn, x)); }
+   function gsCallN(fn, args) {
+diff --git a/src/RouteInfo.gs b/src/RouteInfo.gs
+index 142b795..a5a68a2 100644
+--- a/src/RouteInfo.gs
++++ b/src/RouteInfo.gs
+@@ -244,7 +244,7 @@ function api_routeNoteSave(token, n) {
+     if (text) bdCheck_(text);
+     const route = str_(n.route).toUpperCase().replace(/\s+/g, '').slice(0, 20);
+     // (S989-45) 답이 끊겨 같은 글을 다시 보낸 것이면 먼저 올라간 글을 돌려줌 (두 번 올라가지 않게)
+-    const wasR = n.id ? 0 : ridRow_(SH.RNOTE, n.rid), was = wasR ? readObj_(SH.RNOTE, wasR) : null;
++    const wasR = n.id ? 0 : ridRow_(SH.RNOTE, n.rid, u.id), was = wasR ? readObj_(SH.RNOTE, wasR) : null;
+     if (was && was.authorId === u.id) return { ok: true, note: rnView_(was, u.id) };
+     // 고칠 글 먼저 확인 (사진 올리기 전에)
+     let old = null;
+@@ -280,7 +280,7 @@ function api_routeNoteSave(token, n) {
+       } else {
+         const r = appendObj_(SH.RNOTE, { id: uniqId_('N'), campId: c.id, campName: c.name, route: route, text: text, photos: rnPhotoCell_(photos), authorId: u.id, author: u.info.name, status: RN_ST.OPEN, createdAt: now, updatedAt: now });
+         out = rnView_(readObj_(SH.RNOTE, r), u.id);
+-        ridPut_(n.rid, out.id);
++        ridPut_(SH.RNOTE, n.rid, u.id, out.id);
+       }
+     } catch (e) {
+       rnTrash_(added.map(function (x) { return x.f; })); // 저장 실패 → 방금 올린 사진 정리
+diff --git a/src/Tax.gs b/src/Tax.gs
+index fb2b5c5..f3eca2f 100644
+--- a/src/Tax.gs
++++ b/src/Tax.gs
+@@ -131,11 +131,11 @@ function adm_tiSave(token, t) {
+         logAdmin_(a, '세금계산서 수정', t.id, row.supName + ' ' + row.total);
+         return { ok: true, id: t.id };
+       }
+-      const was = ridRow_(SH.TAXINV, t.rid);
++      const was = ridRow_(SH.TAXINV, t.rid, a.name);
+       if (was) return { ok: true, id: str_(readObj_(SH.TAXINV, was).id) };
+       const next = tiNewId_(), id = next();
+       appendObj_(SH.TAXINV, Object.assign({ id: id, createdAt: now, updatedAt: now, admin: a.name }, row));
+-      next.save(); ridPut_(t.rid, id);
++      next.save(); ridPut_(SH.TAXINV, t.rid, a.name, id);
+       logAdmin_(a, '세금계산서 작성', id, row.supName + ' ' + row.total);
+       return { ok: true, id: id };
+     } finally { lock.releaseLock(); }

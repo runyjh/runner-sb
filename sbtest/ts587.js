@@ -9,7 +9,7 @@ const sv = F.fnSrc(ad, "$('#tiSave').addEventListener('click', () => {"), del = 
 ok(!!sv && !!del, '코드 조각: 계산서 저장 · 삭제');
 const mk = () => {
   const D = F.dom();
-  const B = { $: D.$, TX: { cur: { id: 'T1', items: [{ name: '운송료', price: 1000 }] }, dirty: true, sel: new Set(['T1', 'T2']) }, toasts: [], loads: 0, calls: [],
+  const B = { $: D.$, TX: { cur: { id: 'T1', items: [{ name: '운송료', price: 1000 }] }, dirty: true, sel: new Set(['T1', 'T2']) }, toasts: [], loads: 0, calls: [], modBack: [],
     toast: (t) => B.toasts.push(t), loadTax: () => { B.loads++; }, confirm: () => true };
   B.api = (fn, a) => new Promise((res, rej) => { B.calls.push({ fn, a, res, rej }); });
   F.run(sv + ');\n' + del + ');', B);

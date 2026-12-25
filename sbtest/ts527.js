@@ -1,7 +1,7 @@
 // S527: 올인원 매입·매출 › 통장 내역 — [바뀐 분류 저장]: 단추를 잠그지 않아 두 번 보내지고, 답이 오면 목록을 새로 받아 그 사이 고친 분류 · 연결 이름 · 메모가 「N줄 분류를 저장했습니다」와 함께 말없이 사라지던 것. 답을 기다리는 사이 다른 탭(자금배분 등)으로 가면 그 탭 화면을 통장 내역이 덮어 그리던 것.
 //  사용: node sbtest/ts527.js <runner-allinone 폴더>
 const F = require('./_fakedom.js'), ad = F.read(process.argv[2] || 'runyjh/runner-allinone', 'Admin.html'), ok = F.report();
-const a = ad.indexOf("\n    function render() {\n      const el = $('#stPnl'), months = [...new Set(S.months.concat([S.month]))]"), z = ad.indexOf('\n    return { load, onFile, parseLines, parseSheets };', a + 1);
+const a = ad.indexOf("\n    function render() {\n      const el = $('#stPnl'), months = [...new Set(S.months.concat([S.month]))]"), z = ad.indexOf('\n    return { load, onFile, parseLines, parseSheets', a + 1);
 ok(a > 0 && z > a, '코드 조각: 통장 내역 목록');
 const frag = ad.slice(a, z) + '\n scope.render = render;';
 const rows = (n0, n1) => [{ key: 'k0', date: '2026-12-01', io: '출금', amt: 50000, memo: '주유소', kind: '', cat: '미분류', refName: '', note: n0 || '', status: '미분류' }, { key: 'k1', date: '2026-12-02', io: '출금', amt: 30000, memo: '식당', kind: '', cat: '미분류', refName: '', note: n1 || '', status: '미분류' }];

@@ -6,7 +6,7 @@ const D = require('./_fakedom.js'), ok = D.report();
 const A = D.read(process.argv[2], 'Admin.html');
 const media = (/@media \(max-width: 760px\) \{ \.is-sum\.list \.isr \{ grid-template-columns: ([^;]+);[^\n]*/.exec(A) || []);
 ok(!!media[0], '0 휴대폰 너비 규칙을 찾음');
-const cols = String(media[1] || '').trim().split(/\s+/).length;
+const cols = String(media[1] || '').replace(/,\s+/g, ',').trim().split(/\s+/).length;
 const hide = {};
 String(media[0] || '').replace(/([^{}]+)\{([^{}]*)\}/g, (m0, sel, body) => { if (/display:\s*none/.test(body)) sel.replace(/\.is-sum\.list \.isr \.([\w-]+)/g, (m1, c) => { hide[c] = 1; }); return m0; });
 const hd = (/'<div class="isr hd">([^\n]*?)<\/div>'/.exec(A) || [])[1] || '';

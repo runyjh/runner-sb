@@ -1,0 +1,41 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 5536d83..d59780d 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -1749,11 +1749,26 @@ function stlTmpFor_(ctx, driverId, r) {
+   for (let i = list.length - 1; i >= 0; i--) {
+     const t = list[i];
+     if (!stlInRange_(r.date, t.from, t.to)) continue;
+-    const rs = str_(t.routes).toUpperCase().replace(/\s+/g, '');
+-    if (!rs || (',' + rs + ',').indexOf(',' + rt + ',') >= 0 || (',' + rs + ',').indexOf(',' + cr + ',') >= 0) return stlNum_(t.price);
++    const rs = t._rs || (t._rs = stlTmpRoutes_(t.routes));
++    if (!str_(t.routes) || rs.indexOf(rt) >= 0 || rs.indexOf(cr) >= 0) return stlNum_(t.price);
+   }
+   return 0;
+ }
++/** (S989-52) 일시단가 적용 노선 글자 → ['708C', '시흥2|708C'] : 「708CD」 · 「708C 708D」 · 「708C,D」 · 「시흥2 708C」 · 「708C(D1)」 도 읽음 (예전: 「708C,708D」 모양만 → 나머지는 말없이 원래 단가로 정산) */
++function stlTmpRoutes_(v) {
++  const out = [], add = function (x) { if (out.indexOf(x) < 0) out.push(x); };
++  let num = '', camp = '';
++  str_(v).replace(/\([^)]*\)/g, ' ').replace(/[,，]/g, ' , ').split(/[\s、·\/|]+/).forEach(function (t) {
++    if (!t) return;
++    if (t === ',') { camp = ''; return; } // 쉼표 뒤는 캠프를 다시 적은 것만 그 캠프로 (예전과 같음)
++    const m = t.toUpperCase().match(/^(\d+)-?([A-Z]*)$/), only = !m && num && t.toUpperCase().match(/^[A-Z]{1,4}$/);
++    if (!m && !only) { camp = stlShort_(t); num = ''; return; }
++    if (m) num = m[1];
++    const ls = m ? m[2] : only[0], pre = camp ? camp + '|' : '';
++    if (ls) ls.split('').forEach(function (ch) { add(pre + num + ch); }); else add(pre + num);
++  });
++  return out;
++}
+ function stlInRange_(date, from, to) {
+   return (!from || date >= stlYmd_(from)) && (!to || date <= stlYmd_(to));
+ }
+@@ -4679,6 +4694,7 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+         let v = str_(r[c[0]]).slice(0, 300);
+         const t = c[2];
+         if (t === 'money' && v) { if (!stlNumOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 숫자로 넣어 주세요. (예: 50000)'); const n = stlNum_(v); v = String(Math.round(n * 100) / 100); }
++        if (name === 'tmp' && c[0] === 'routes' && v && !stlTmpRoutes_(v).length) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 노선 번호로 넣어 주세요. (예: 708C,708D)'); // (S989-52)
+         if (t === 'date' && v) { v = stlYmd_(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10-01 형식'); }
+         if (t === 'month' && v) { v = v.slice(0, 7); if (!stlMonthOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10 형식'); }
+         if (Array.isArray(t) && v && t.indexOf(v) < 0) fail_((i + 1) + '번째 줄 ' + c[1] + ': ' + t.filter(Boolean).join('/') + ' 중에서');

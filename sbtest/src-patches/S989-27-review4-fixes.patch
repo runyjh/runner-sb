@@ -1,0 +1,192 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 307764e..db8acf7 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -21780,7 +21780,7 @@
+     fbWait = false;
+     if (STX.cfg !== 'fbcut' || !$('#fbSave')) return;
+     const a = document.activeElement, id = a && a.dataset ? a.dataset.fbin : '', own = id || (a && /^fb(Q|Bulk)$/.test(a.id)), s0 = own ? a.selectionStart : 0, s1 = own ? a.selectionEnd : 0, bulk = $('#fbBulk').value;
+-    if (id && a.value !== a.defaultValue) return; // 다른 칸을 이미 고치는 중이면 그 칸을 마친 뒤에 (다시 그리면 치던 값이 안 들어감)
++    if (id && a.value.trim() !== String(id in FB.edit ? FB.edit[id] : (FB.rows.find((x) => x.id === id) || {}).cutTxt || '').trim()) return; // 다른 칸을 이미 고치는 중이면 그 칸을 마친 뒤에 (다시 그리면 치던 값이 안 들어감)
+     renderFbView();
+     $('#fbBulk').value = bulk;
+     const n = id ? $$('[data-fbin]').find((x) => x.dataset.fbin === id) : own ? $('#' + a.id) : null;
+@@ -21873,20 +21873,21 @@
+       rows0.forEach((x) => { if (x.id in sent) old[x.id] = String(x.cutTxt || ''); });
+       const here = () => ps === STX.paneSeq && mon === STX.month && STX.cfg === 'fbcut';
+       const unlock = () => { FB.saving = false; FB.sent = null; const b = $('#fbSave'); if (b && STX.cfg === 'fbcut') b.disabled = !Object.keys(FB.edit).length || !!FB.closed; };
++      const drop = () => { if (FB.rows === rows0) Object.keys(sent).forEach((id) => { if (FB.edit[id] === sent[id]) delete FB.edit[id]; }); }; // 다른 탭으로 간 뒤: 보낸 값이 「저장 안 한 변경」으로 남지 않게
+       FB.saving = true; FB.sent = sent; e.target.disabled = true;
+       return api('adm_stlFbSave', list).then((r) => {
+-        if (!r.ok) { unlock(); if (!here()) alert('프레시백 차감 ' + list.length + '명이 저장되지 않았습니다. 다시 넣어 주세요.\n' + (r.msg || '')); return toast(r.msg); }
++        if (!r.ok) { unlock(); if (!here()) drop(); if (!here()) alert('프레시백 차감 ' + list.length + '명이 저장되지 않았습니다. 다시 넣어 주세요.\n' + (r.msg || '')); return toast(r.msg); }
+         FB.saving = false; FB.sent = null;
+         const done = '프레시백 차감 ' + list.length + '명을 저장했습니다. (정산 다시 계산)', want = here() ? fbLate(sent, FB.edit, old) : {};
+         toast(done); STX.sum = null; stSumBack(); /* (S532) */
+-        if (!here()) return unlock();
++        if (!here()) { drop(); return unlock(); }
+         return loadFbView().then(() => {
+           if (!here() || FB.rows === rows0) return;
+           let n = 0;
+           Object.keys(want).forEach((id) => { const x = FB.rows.find((y) => y.id === id); if (x && String(x.cutTxt || '') !== want[id]) { FB.edit[id] = want[id]; n++; } });
+           if (n) { renderFbView(); toast(done + ' 저장하는 사이 고친 ' + n + '명은 아직 저장 전입니다 — [저장]을 다시 눌러 주세요.'); }
+         });
+-      }).catch(() => { const lost = FB.saving && !here(); unlock(); if (lost) alert('프레시백 차감 ' + list.length + '명이 저장되지 않았습니다. 인터넷 연결을 확인하고 다시 넣어 주세요.'); });
++      }).catch(() => { const lost = FB.saving && !here(); unlock(); if (lost) drop(); if (lost) alert('프레시백 차감 ' + list.length + '명이 저장되지 않았습니다. 인터넷 연결을 확인하고 다시 넣어 주세요.'); });
+     }
+   });
+   $('#stEditor').addEventListener('change', (e) => {
+@@ -23088,8 +23089,8 @@
+       const rows = [], miss = [];
+       /* (S989-26) 은행은 머리글로만 정함 (거래 내용에 적힌 상대 은행 이름에 다음 줄 읽는 법이 바뀌던 것) */
+       const day0 = /^\d{4}[.\-/]\d{2}[.\-/]\d{2}/, dtAt = /\s+(?=\d{4}[.\-/]\d{2}[.\-/]\d{2}\s*\d{2}:\d{2}:\d{2}\s+\S)/;
+-      const kHead = /거래후잔액|거래내용\(메모\)|카카오뱅크 ?거래내역/, wHead = /거래 ?실적 ?증명서|지급금액\s+입금금액|우리은행 ?(거래|입출|예금)/, lone = /^(\(주\)|㈜|주식회사)? ?(카카오뱅크|우리은행)$/;
+-      const hd = lines.filter((l) => !day0.test(l)).map((l) => l.split(dtAt)[0]), hk = hd.findIndex((l) => kHead.test(l)), hw = hd.findIndex((l) => wHead.test(l));
++      const kHead = /거래후잔액|거래내용\(메모\)|카카오뱅크 ?거래내역/, wHead = /거래 ?실적 ?증명서|지급금액\s+입금금액|우리은행 ?(거래|입출|예금)/, lone = /^(\(주\)|㈜|주식회사)? ?(카카오뱅크|우리은행|우리SUPER\S*( ?\S+)?)$/;
++      const top = lines.findIndex((l) => day0.test(l)), hd = (top < 0 ? lines : lines.slice(0, top)).map((l) => l.split(dtAt)[0]), hk = hd.findIndex((l) => kHead.test(l)), hw = hd.findIndex((l) => wHead.test(l)); // 첫 거래보다 앞에 있는 머리글만 (뒤에 이어 붙인 통장의 머리글이 앞 통장까지 바꾸지 않게)
+       if (hk >= 0 && (hw < 0 || hk < hw)) bank = '카카오뱅크'; else if (hw >= 0) bank = '우리은행';
+       else if (hd.some((l) => /카카오뱅크|거래내역서/.test(l)) && hd.some((l) => /거래내용/.test(l))) bank = '카카오뱅크';
+       else if (hd.some((l) => /우리은행|우리SUPER/.test(l))) bank = '우리은행';
+@@ -23098,53 +23099,52 @@
+       // 거래내용이 두 줄로 나뉘어 PDF 에서 따로 떨어지는 경우(카카오뱅크): 날짜 없는 글자 줄을 앞뒤 거래 줄의 메모로 붙인다
+       const isHead = (l) => /거래일시|거래내역서|예금주|계좌번호|조회기간|Page|실적|증명서|^\d+\/\d+$|거래금액|지급금액|^(\(주\)|㈜|주식회사)? ?(카카오뱅크|우리은행)$/.test(l);
+       const seq = [], Q = lines.slice();
+-      const wrM = (l) => { const m = l.match(wr); return m && !(num(m[7]) && num(m[8])) ? m : null; }; // 우리은행은 지급 · 입금 가운데 하나만 금액
+-      const woori = () => (curBank || bank) === '우리은행', read = (l) => (woori() ? wrM(l) : l.match(kk) || wrM(l));
++      const isTop = /거래일시|거래내역서|예금주|계좌번호|조회기간|실적|증명서|거래금액|지급금액/;
++      const kRow = (m) => {
++        let memo = (m[8] || '').trim(), kind = '';
++        const parts = memo.split(/\s+/);
++        if (parts.length > 1 && KIND_RX.test(parts[parts.length - 1])) { kind = parts.pop(); memo = parts.join(' '); }
++        else if (parts.length === 1 && KIND_RX.test(parts[0]) && !/[가-힣]{2,}\(|이자$/.test(parts[0])) { kind = parts[0]; memo = ''; }
++        return { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] || '', io: m[5], amt: Math.abs(num(m[6])), bal: num(m[7]), memo, kind, acct: curAcct || acct, bank: curBank || bank || '카카오뱅크' };
++      };
++      const wRow = (m) => { const out = num(m[7]), inn = num(m[8]); return !out === !inn ? null : { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] || '', io: inn ? '입금' : '출금', amt: inn || out, bal: num(m[9]), memo: (m[6] || '').trim(), kind: m[5], acct: curAcct || acct, bank: curBank || bank || '우리은행' }; }; // 지급 · 입금 가운데 하나만 금액
++      // 한 줄을 거래로 읽는 법 전부 (은행을 모르면 두 은행 모양 다 · 우리은행이면 우리은행 모양만)
++      const reads = (l) => { const md = curBank || bank, k = md === '우리은행' ? null : l.match(kk), w = k && md ? null : l.match(wr), y = w && wRow(w); return (k ? [kRow(k)] : []).concat(y ? [y] : []); };
++      const sig = (x) => x.io + x.amt + '|' + x.bal;
+       for (let li = 0; li < Q.length; li++) {
+-        let l = Q[li], alt = null;
++        let l = Q[li];
+         // 한 줄에 여러 거래가 붙어 있으면 나눔 — 앞뒤가 저마다 거래로 읽힐 때만 (내용에 든 날짜 · 시각에서 자르지 않게)
+         if (dtAt.test(l)) {
+-          const P = []; l.split(dtAt).forEach((x) => { const y = x.replace(/\s+Page\b.*$/, ''), pv = P[P.length - 1]; if (pv === undefined || !day0.test(pv) || (read(pv) && read(y))) P.push(y); else P[P.length - 1] = pv + ' ' + x; });
++          const P = []; l.split(dtAt).forEach((x) => { const y = x.replace(/\s+Page\b.*$/, ''), pv = P[P.length - 1]; if (pv === undefined || !day0.test(pv) || (reads(pv).length && reads(y).length)) P.push(y); else P[P.length - 1] = pv + ' ' + x; });
+           if (P.length > 1) { Q.splice(li, 1, ...P); l = Q[li]; }
+-          if (day0.test(l) && dtAt.test(l)) miss.push(l);
++          if (day0.test(l) && reads(l).length && l.split(dtAt).slice(1).some((x) => /입금|출금|\d,\d{3}/.test(x))) miss.push(l); // 거래 하나로 읽었지만 안에 다른 거래가 숨었을 수 있음
+         }
+         const am = l.match(/계좌번호\s*:?\s*([\d-]{8,})/); if (am) { curAcct = am[1]; if (!acct) acct = curAcct; }
+         if (!day0.test(l)) {
+           if (lone.test(l)) { // 은행 이름만 있는 줄: 새 통장의 머리글일 때만 (거래 내용이 다음 줄로 떨어진 것과 가림)
+-            const nd = Q.findIndex((x, i) => i > li && day0.test(x)), nx = nd < 0 ? '' : Q[nd], isK = /카카오/.test(l), k = nx.match(kk), kOk = !!k && !/^([\d,]+|-)\s+-?[\d,]+$/.test(k[8] || '');
+-            if (!curBank && !bank || Q.slice(li + 1, nd < 0 ? li + 1 : nd).some((x) => isHead(x)) || (isK ? kOk && !wrM(nx) : !kOk && wrM(nx))) curBank = isK ? '카카오뱅크' : '우리은행';
++            const nd = Q.findIndex((x, i) => i > li && day0.test(x)), nx = nd < 0 ? '' : Q[nd], isK = /카카오/.test(l), k = nx.match(kk), kOk = !!k && !/^([\d,]+|-)\s+-?[\d,]+$/.test(k[8] || ''), wm = nx.match(wr), wOk = !!wm && !!wRow(wm);
++            if ((!curBank && !bank && !seq.length) || Q.slice(li + 1, nd < 0 ? li + 1 : nd).some((x) => isTop.test(x)) || (isK ? kOk && !wOk : !kOk && wOk)) curBank = isK ? '카카오뱅크' : '우리은행';
+           } else if (kHead.test(l)) curBank = '카카오뱅크'; else if (wHead.test(l)) curBank = '우리은행';
+-        } else if (!/^.{10}\s*~/.test(l)) { // 한 거래가 여러 줄로 갈라졌으면 이어 붙여 읽음 — 그 줄만으로 읽히지 않을 때만
+-          const stop = (x) => !x || day0.test(x) || /거래일시|계좌번호|조회기간|예금주|Page|^\d+\/\d+$/.test(x);
+-          if (!read(l)) { let j = l; for (let k = 1; k < 4 && !stop(Q[li + k]); k++) { j += ' ' + Q[li + k]; if (read(j)) { l = j; li += k; break; } } }
+-          else if (woori() && /^-?[\d,]+$/.test(Q[li + 1] || '') && wrM(l + ' ' + Q[li + 1])) alt = l + ' ' + Q[li + 1]; // 잔액만 다음 줄로 떨어진 것일 수도 → 앞뒤 잔액으로 가림 (아래)
+-        }
+-        let m = woori() ? null : l.match(kk);
+-        if (m) {
+-          let memo = (m[8] || '').trim(), kind = '';
+-          const parts = memo.split(/\s+/);
+-          if (parts.length > 1 && KIND_RX.test(parts[parts.length - 1])) { kind = parts.pop(); memo = parts.join(' '); }
+-          else if (parts.length === 1 && KIND_RX.test(parts[0]) && !/[가-힣]{2,}\(|이자$/.test(parts[0])) { kind = parts[0]; memo = ''; }
+-          seq.push({ row: { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] || '', io: m[5], amt: Math.abs(num(m[6])), bal: num(m[7]), memo, kind, acct: curAcct || acct, bank: curBank || bank || '카카오뱅크' } });
+-          if (!bank) bank = '카카오뱅크';
+-          continue;
+-        }
+-        m = wrM(l);
+-        if (m) {
+-          const wRow = (m) => { const out = num(m[7]), inn = num(m[8]); return !out && !inn ? null : { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] || '', io: inn ? '입금' : '출금', amt: inn || out, bal: num(m[9]), memo: (m[6] || '').trim(), kind: m[5], acct: curAcct || acct, bank: curBank || bank || '우리은행' }; };
+-          const row = wRow(m); if (!row) continue;
+-          seq.push({ row, alt: alt && wRow(wrM(alt)), l });
+-          if (!bank) bank = '우리은행';
+-          continue;
++        } else if (!/^.{10}\s*~/.test(l)) {
++          // (S989-26) 거래 한 건이 최대 네 줄로 갈라질 수 있음: 그 줄만 · 다음 줄까지 … 로 읽히는 것을 모두 모아 두고, 여럿이면 앞뒤 거래의 잔액으로 가림 (아래)
++          const stop = (x) => !x || day0.test(x) || /거래일시|계좌번호|조회기간|예금주|Page|^\d+\/\d+$/.test(x), C = [], add = (t, n) => reads(t).forEach((row) => { if (!C.some((c) => sig(c.row) === sig(row))) C.push({ row, n }); });
++          add(l, 0); for (let k = 1, j = l; k < 4 && !stop(Q[li + k]); k++) { j += ' ' + Q[li + k]; add(j, k); }
++          if (C.length) { li += C[0].n; seq.push({ row: C[0].row, C, l }); if (!bank) bank = C[0].row.bank; continue; }
++          const z = l.match(wr); if (z && !num(z[7]) && !num(z[8])) continue; // 지급 · 입금이 다 0
+         }
+         if (l && !isHead(l) && !/^\d{4}[.\-/]\d{2}/.test(l)) seq.push({ text: l });
+-        else if (/^\d{4}[.\-/]\d{2}[.\-/]\d{2}\s*\d{2}:\d{2}:\d{2}\s+\S/.test(l) || (/^\d{4}[.\-/]\d{2}[.\-/]\d{2}\b(?!\s*~)/.test(l) && (l.slice(10).replace(/\d{2}:\d{2}(:\d{2})?/, '').match(/(^|[\s(])-?[\d,]+원?(?=[\s)]|$)|\d,\d{3}/g) || []).length > 1)) miss.push(l); /* (S989-16) 날짜와 금액이 있는데 못 읽은 줄 */
++        else if (/^\d{4}[.\-/]\d{2}[.\-/]\d{2}\s*\d{2}:\d{2}:\d{2}(\s+\S|$)/.test(l) || (/^\d{4}[.\-/]\d{2}[.\-/]\d{2}\b(?!\s*~)/.test(l) && (l.slice(10).replace(/\d{2}:\d{2}(:\d{2})?/, '').match(/(^|[\s(])-?[\d,]+원?(?=[\s)]|$)|\d,\d{3}/g) || []).length > 1)) miss.push(l); /* (S989-16) 날짜와 금액이 있는데 못 읽은 줄 */
+       }
+       const first = seq.some((x) => x.row);
+       // (S989-26) 앞뒤 거래의 잔액이 이어지는지 (오래된 것부터 · 최근 것부터 둘 다)
+-      const sg = (x) => (x.io === '입금' ? x.amt : -x.amt), same = (a, b) => a.acct === b.acct && a.bank === b.bank, fits = (a, b) => !!a && !!b && same(a, b) && (a.bal + sg(b) === b.bal || b.bal + sg(a) === a.bal);
+-      { const T = seq.filter((x) => x.row); T.forEach((x, i) => { if (!x.alt) return; const a = (T[i - 1] || {}).row, b = (T[i + 1] || {}).row, on = (y) => fits(a, y) || fits(y, b);
+-        if (on(x.row)) return; if (!on(x.alt)) return void miss.push(x.l); x.row = x.alt; const t = seq[seq.indexOf(x) + 1]; if (t && t.text) t.used = true; }); }
++      const sg = (x) => (x.io === '입금' ? x.amt : -x.amt), same = (a, b) => a.acct === b.acct && a.bank === b.bank, fits = (a, b) => same(a, b) && (a.bal + sg(b) === b.bal || b.bal + sg(a) === a.bal);
++      { const T = seq.filter((x) => x.row); T.forEach((x, i) => {
++        if (x.C.length < 2) return;
++        const a = T[i - 1], b = T[i + 1], c = x.C.find((y) => (a && fits(a.row, y.row)) || (b && b.C.some((z) => fits(y.row, z.row))));
++        if (!c) return void miss.push(x.l); // 어느 쪽인지 모르면 알려 줌
++        for (let k = seq.indexOf(x) + 1, n = c.n - x.C[0].n; n > 0 && seq[k] && seq[k].text; k++, n--) seq[k].used = true;
++        x.row = c.row;
++      }); }
+       // 줄이 이상하게 나뉘어 하나도 못 읽었으면: 글자 전체를 한 줄로 붙여 날짜 패턴 단위로 자른다
+       if (!seq.some((x) => x.row)) {
+         const flat = lines.join(' ').replace(/\s+/g, ' ');
+@@ -23172,7 +23172,7 @@
+         rows.push(it.row);
+       }
+       const gap = [], last = {}; let link = 0; rows.forEach((x) => { const k = x.bank + '|' + x.acct, p = last[k]; last[k] = x; if (p) { if (fits(p, x)) link++; else gap.push(x); } });
+-      return { bank, acct, rows, gap: gap.length <= link ? gap : [], /* 골라 뽑은 내역(입금만 등)은 원래 안 이어짐 */ miss: first || rows.length < miss.length ? miss : [] };
++      return { bank, acct, rows, gap: gap.length <= link + 1 ? gap : [], /* 골라 뽑은 내역(입금만 등)은 원래 안 이어짐 */ miss: first || rows.length < miss.length ? miss : [] };
+     }
+     /** 엑셀·CSV → 거래 줄 (머리글 이름으로 열 찾기) */
+     function parseSheets(sheets) {
+@@ -24220,18 +24220,19 @@
+       '<p style="margin:8px 0 0"><b>공급가액 ' + wn(t.supply) + ' · 세액 ' + wn(t.tax) + ' · 합계 ' + wn(t.total) + '</b></p></div>' +
+       '<div class="ti-prev"><div class="tg"><span class="sub" style="font-size:12px">미리보기 — 기사님께는 위쪽(공급자 보관용 · 적색)이 전달됩니다.</span></div>' + TAXDOC.svg(t, 'sup') + '<div style="height:10px"></div>' + TAXDOC.svg(t, 'buy') + '</div>';
+   }
+-  const tiN = (v) => { const t = String(v == null ? '' : v).replace(/[−–－]/g, '-').replace(/[\s,원₩]/g, ''); return /^-?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : 0; }; // (S989-26) 긴 마이너스도 마이너스 · 「11월 300,000」처럼 다른 글자가 섞이면 0 (숫자만 이어 붙이지 않음)
++  const tiN = (v) => { const t = String(v == null ? '' : v).trim().replace(/^[−–－]/, '-').replace(/^(-?)\s*[₩￦]\s*/, '$1').replace(/\s*원$/, ''); return /^-?\.?$/.test(t) ? 0 : /^-?(\d[\d,]*\.?\d*|\.\d+)$/.test(t) ? Number(t.replace(/,/g, '')) : NaN; }; // (S989-26) 긴 마이너스도 마이너스 · 숫자 하나가 아니면(글자가 섞임 · 금액 두 개) NaN = 받지 않고 앞 값 그대로
+   function tiSet(path, v) {
+     const t = TX.cur, [a, b] = path.split('.');
+-    if (b) t[a][b] = v; else if (a === 'pub') t.pub = v === '1'; else if (['cash', 'check', 'bill', 'credit'].includes(a)) t[a] = tiN(v); else { if (a === 'date') { const o = String(t.date || '').slice(5), nw = String(v || '').slice(5); if (o && nw) t.items.forEach((it) => { if (it.md === o) it.md = nw; }); } /* (S393) 작성일자를 바꿔도 품목 「월-일」이 처음 날짜로 남던 것 (손으로 다르게 적은 줄은 그대로) */ t[a] = v; }
++    if (b) t[a][b] = v; else if (a === 'pub') t.pub = v === '1'; else if (['cash', 'check', 'bill', 'credit'].includes(a)) t[a] = tiN(v) || 0; else { if (a === 'date') { const o = String(t.date || '').slice(5), nw = String(v || '').slice(5); if (o && nw) t.items.forEach((it) => { if (it.md === o) it.md = nw; }); } /* (S393) 작성일자를 바꿔도 품목 「월-일」이 처음 날짜로 남던 것 (손으로 다르게 적은 줄은 그대로) */ t[a] = v; }
+     TX.dirty = true;
+   }
+   let tiRT = 0, tiComp = false; // 한글 조합 중에는 다시 그리지 않는다 (그리면 조합 중인 글자가 끊김)
+   $('#tiEd').addEventListener('compositionstart', () => { tiComp = true; });
+   $('#tiEd').addEventListener('compositionend', () => { tiComp = false; tiRe(); });
+-  const tiRe = () => { clearTimeout(tiRT); tiRT = setTimeout(() => { if (tiComp) return tiRe(); const f = document.activeElement, key = f && (f.dataset.tf || f.dataset.it), pos = f && f.selectionStart, raw = f && f.value; renderTaxEd(); if (key) { const n = $('#tiEd [data-tf="' + key + '"], #tiEd [data-it="' + key + '"]'); if (n) { if (/^[-−–－]?[\d,]*\.?\d*$/.test(raw || '')) n.value = raw; /* (S989-26) 「-」 · 「1.」 까지 치고 쉬어도 그대로 */ n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (e) {} } } }, 350); };
++  const tiRe = () => { clearTimeout(tiRT); tiRT = setTimeout(() => { if (tiComp) return tiRe(); const f = document.activeElement, key = f && (f.dataset.tf || f.dataset.it), pos = f && f.selectionStart, raw = f && f.value; renderTaxEd(); if (key) { const n = $('#tiEd [data-tf="' + key + '"], #tiEd [data-it="' + key + '"]'); if (n) { if (raw && raw !== n.value && /^(cash|check|bill|credit)$|\.(qty|price|total)$/.test(key) && (/^[-−–－.]+$/.test(raw) || tiN(raw) === tiN(n.value))) n.value = raw; /* (S989-26) 「-」 · 「1.」 까지 치고 쉬어도 그대로 */ n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (e) {} } } }, 350); };
+   $('#tiEd').addEventListener('input', (e) => {
+     const el = e.target;
++    if ((/^(cash|check|bill|credit)$/.test(el.dataset.tf || '') || /\.(qty|price|total)$/.test(el.dataset.it || '')) && isNaN(tiN(el.value))) return tiRe();
+     if (el.dataset.tf) { tiSet(el.dataset.tf, el.value); return tiRe(); }
+     if (el.dataset.it) {
+       const [i, k] = el.dataset.it.split('.'), t = TX.cur;
+@@ -25120,7 +25121,7 @@
+   function prLoad(ev) {
+     const el = $('#prMonth'); if (!el.value) el.value = PR.month || prDefMonth();
+     const typed = prTyped(), byUser = !!(ev && ev.type), keep = ev === 'keep' && el.value === PR.month ? typed || PR.held || null : null;
+-    if (byUser && typed && !confirm('저장하지 않은 금액이 있습니다.\n새로 불러오면 고친 금액이 지워집니다. 계속할까요?')) { el.value = PR.month; return; }
++    if (byUser && (typed || PR.held) && !confirm('저장하지 않은 금액이 있습니다.\n새로 불러오면 고친 금액이 지워집니다. 계속할까요?')) { el.value = PR.month; return; }
+     PR.month = el.value; PR.held = keep; const q = ++PR.seq; // held = 받는 동안 (또는 못 받았을 때) 맡아 둔 친 금액
+     $('#prTbl').innerHTML = '<tr><td><div class="spin"></div></td></tr>'; $('#prActs').innerHTML = ''; $('#prFiles').innerHTML = ''; $('#prInfo').innerHTML = '';
+     api('adm_payList', PR.month).then((r) => { if (q !== PR.seq) return; if (!r.ok) { $('#prTbl').innerHTML = '<tr><td>' + esc(r.msg) + '</td></tr>'; return; } PR.d = r; prPaint(); PR.held = null; if (keep) prTypedPut(keep); }).catch(() => {});
+diff --git a/src/Code.gs b/src/Code.gs
+index f8761fb..2fe68df 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -6502,8 +6502,10 @@ function schNoteSave_(a, changes) {
+       news.forEach(function (w) { // 시각만 바뀜: 글이 같은 남은 줄끼리 — 반복 · 보통 둘 다 남아 있고 새 줄도 그만큼이면 자리 차례로
+         if (w.to || w.drop) return;
+         const e = hit(edv, w, false), o = hit(ro, w, false); if (e < 0 && o < 0) return;
++        // 글은 보기만인 메모와 같지만 시각은 고칠 수 있는 메모의 것이면 = 그 메모의 글을 고친 것 (반복 「09:00 점검」을 지우고 「15:00 고객 전화」를 「15:00 점검」으로)
++        if (e < 0) { for (let q = 0; q < edv.length; q++) if (w.v.time && edv[q].v.time === w.v.time && !news.some(function (x) { return x !== w && !x.to && !x.drop && x.v.content === edv[q].v.content; })) return takeE(w, q); return takeR(w, o); }
+         const rest = news.filter(function (x) { return !x.to && !x.drop && x.v.content === w.v.content; }).length, olds = edv.concat(ro).filter(function (x) { return x.v.content === w.v.content; }).length;
+-        if (e >= 0 && (o < 0 || rest < olds || g.olds.indexOf(edv[e].b) < g.olds.indexOf(ro[o].b))) takeE(w, e); else takeR(w, o);
++        if ((o < 0 || rest < olds || g.olds.indexOf(edv[e].b) < g.olds.indexOf(ro[o].b))) takeE(w, e); else takeR(w, o);
+       });
+       const left = news.filter(function (w) { return !w.to && !w.drop; }), rest = g.olds.filter(function (b) { return used.indexOf(b) < 0; }), side = left.length === rest.length, er = rest.filter(function (b) { return b.ed; });
+       left.forEach(function (w, j) { w.to = side ? (rest[j].ed ? rest[j] : null) : er[j] || null; }); // 줄 수가 같으면 자리끼리 짝 (보기만인 메모 자리의 새 글 = 새 메모)
