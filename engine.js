@@ -9886,7 +9886,7 @@ function api_campSchedule(token, month, campId) {
   });
 }
 /** (S118) 동료에게 보이는 칸 글자: 쉬는 날 종류는 '휴무' 하나로, [대괄호 메모] · (괄호 메모)는 지움 */
-function schNoBear_(v) { return /^용차\s/.test(str_(v)) ? '용차' : v; } // (S999) 업체 · 아이디 · 청구 · 부담 금액은 기사앱으로 보내지 않음
+function schNoBear_(v) { const t = str_(v); if (t.indexOf('\n') < 0) return /^용차\s/.test(t) ? '용차' : v; return t.split('\n').map(function (l) { return /^\s*용차\s/.test(l) ? '용차' : l; }).join('\n'); } /* (S1001) 여러 줄 칸의 둘째 줄에 적힌 용차도 가림 (예전: 칸 맨 앞만 봐서 업체 · 아이디 · 부담 금액이 기사앱으로 나감) */ // (S999) 업체 · 아이디 · 청구 · 부담 금액은 기사앱으로 보내지 않음
 function schPeerCell_(v) {
   let t = schMemoCut_(v);
   if (!t) return '';
@@ -16701,7 +16701,7 @@ function frFind_(date) {
   const out = []; let edges = null;
   Object.keys(P).forEach(function (id) {
     const p = P[id], o = p.o;
-    if (o.status !== ST.ACTIVE || str_(o.workStatus) === '퇴사') return;
+    if (o.status !== ST.ACTIVE || seenGone_(o, date)) return; /* (S1000) 퇴사일이 아직 안 지난 퇴사 예정 기사는 그날도 일하므로 알림을 받음 (S627 과 같은 규칙 · 예전: 근무상태가 퇴사이면 퇴사일 전에도 빠짐) */
     p.tom.forEach(function (t) {
       const camp = t.r.camp, newCamp = !p.seenCamp[camp];
       const been = function (c, u) { return p.seen[c + '|' + u] || p.seen[c + '|' + u.replace(/[A-Z]+$/, '')]; };
@@ -20872,7 +20872,8 @@ function api_pmJob(token, id) {
   return run_(function () {
     const u = pmUser_(token);
     const today = todayText_(), d = pmData_();
-    const j = d.jobs.filter(function (x) { return x.id === id; })[0];
+    let j = d.jobs.filter(function (x) { return x.id === id; })[0];
+    if (j && j.status === PST.CANCEL && str_(j.parentId) && j.posterId !== u.id) { const nj = d.jobs.filter(function (x) { return str_(x.parentId) === str_(j.parentId) && x.status === PST.DONE && x.acceptedId === u.id; })[0]; if (nj) j = nj; } /* (S1002) 사무실이 나누기를 고치면 조각이 새 번호로 다시 만들어짐 → 예전 「배차 확정」 알림을 눌러도 지금 맡은 조각을 엶 (예전: 아직 맡고 있는데 「일감을 찾을 수 없습니다」) */
     if (!j || j.status === PST.CANCEL && j.posterId !== u.id || pmHidden_(j, u.id)) fail_('일감을 찾을 수 없습니다. 지워졌거나 취소된 일감입니다.');
     const mine = j.posterId === u.id, accepted = j.acceptedId === u.id && j.status === PST.DONE;
     const out = pmCard_(j, u.id, d.apps, today);
