@@ -9727,7 +9727,7 @@ function api_campSchedule(token, month, campId) {
     // 캠프 짧은 이름 → ID (칸 글자 '강서1 527B' 에서 캠프 찾기 · 긴 이름부터)
     const shortOf = {}; realCamps.forEach(function (c) { shortOf[String(c.name).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '')] = c.id; });
     const shorts = Object.keys(shortOf).sort(function (a, b) { return b.length - a.length; });
-    const campInCell = function (v) { const t = schMemoCut_(v).replace(/\s+/g, ''); if (!t || /휴무|휴가|병가|미입차|노쇼/.test(t)) return ''; /* (S941) 노쇼도 */ for (var i = 0; i < shorts.length; i++) if (t.indexOf(shorts[i]) >= 0) return shortOf[shorts[i]]; return ''; };
+    const campInCell = function (v) { const t = schMemoCut_(v).replace(/\s+/g, ''); if (!t || /휴무|휴가|병가|미입차|노쇼|용차/.test(t)) return ''; /* (S941) 노쇼도 */ for (var i = 0; i < shorts.length; i++) if (t.indexOf(shorts[i]) >= 0) return shortOf[shorts[i]]; return ''; };
     stg_('camp');
     // 배차 확정 품앗이 (이 기간) → 캠프별 날짜 목록 · 내 달력 칸
     let pmJobs = [];
@@ -11290,6 +11290,21 @@ function schBuildUpload_(data, opt) {
         const pm = flat.match(/\(([A-Za-z][A-Za-z0-9_]{2,})\)/);
         const idFromParen = pm ? pm[1] : '';
         if (/미입차/.test(flat)) { explicitMi.push({ date: date, baseCamp: baseCamp, defRt: base.routes }); return; }
+        const yg = /^용차/.test(flat) ? schYongParse_(flat) : null; // (S999) 노선이 적힌 용차 칸: 러너 아이디면 그 아이디로 입차 · 업체 아이디면 미입차 「용차업체 ○○」
+        if (yg && yg.vendor && yg.route) {
+          let t = yg.route, camp = baseCamp;
+          const m0 = t.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s+/);
+          if (m0) { camp = m0[1]; t = t.slice(m0[0].length); }
+          const per = {};
+          t = pullRouteRots(t, per);
+          const mR = t.match(/\(([^)]+)\)/), rot = mR ? normRot(mR[1]) : [];
+          const rl = routeExpand(t.replace(/\([^)]*\)/g, '').trim()), rots = rot.length ? rot : defRotArr(camp, date);
+          if (rl.length && campReal[camp]) {
+            if (yg.id) { addPresent(date, camp, rl, rots, yg.id, nm(yg.id), per); pushEntry(date, camp, yg.id, nm(yg.id), rots, rl, '', 1, true); }
+            else rl.forEach(function (rt) { const bk = [date, camp, rt].join('|'); baseRouteSet[bk] = 1; const a = vendorOwner[bk] || (vendorOwner[bk] = []); if (a.indexOf(yg.vendor) < 0) a.push(yg.vendor); });
+          }
+          return;
+        }
         if (/노쇼|병가/.test(flat)) return; // (S942) 「410A / 아이디 / 업무등록 / 노쇼」처럼 업무등록 모양이어도 안 뛴 칸 (화면 SchedCalc 와 같음)
 
         let m = flat.match(/^([0-9A-Za-z,]+)\s+업무등록$/);
@@ -26721,10 +26736,20 @@ function schYongParse_(v) {
   const s = str_(v);
   const m = s.match(/^용차(?:\s+([\s\S]*))?$/);
   if (!m || /\n/.test(s)) return null;
-  let rest = str_(m[1]), charge = true, id = '';
+  let rest = str_(m[1]), charge = true, id = '', route = '';
+  const shares = [];
+  // (S999) [노선 · 부담 이름 건당, 이름 건당] — 대괄호라 다른 노선 읽기에는 메모로 지나감
+  rest = rest.replace(/\[([^\[\]]*)\]/g, function (m0, inner) {
+    inner.split('·').forEach(function (p) {
+      p = p.trim();
+      if (/^부담\s/.test(p)) p.slice(2).split(',').forEach(function (t) { const k = t.trim().match(/^(.*\S)\s+(\d+)$/); if (k && Number(k[2]) > 0) shares.push({ name: k[1], unit: Number(k[2]) }); });
+      else if (/\d{2,4}[A-Za-z]/.test(p)) route = p;
+    });
+    return ' ';
+  });
   if (/\(\s*청구\s*없음\s*\)/.test(rest)) { charge = false; rest = rest.replace(/\(\s*청구\s*없음\s*\)/, ' '); }
   rest = rest.replace(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/, function (m0, x) { id = x; return ' '; });
-  return { vendor: rest.replace(/\s+/g, ' ').trim(), id: id, charge: charge };
+  return { vendor: rest.replace(/\s+/g, ' ').trim(), id: id, charge: charge, route: route, shares: shares };
 }
 
 /** 기사스케줄 화면에 줄 용차업체 목록 [{ name, ids }] + 맡은 노선 (정산 DB 를 한 번만 읽음) */
@@ -26752,7 +26777,7 @@ function schYongSync_(savedList) {
   const closed = {};
   const isClosed = function (date) { const m = stlMonthOfDate_(date); if (closed[m] === undefined) { try { closed[m] = !!stlClosedInfo_(m); } catch (e) { closed[m] = false; } } return closed[m]; };
   const md = function (d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)); };
-  let rows = null, V = null;
+  let rows = null, V = null, all = null;
   list.forEach(function (x) {
     const ex = schExParse_(x.row), drvId = ex ? ex.driverId : String(x.row).split('~')[0];
     if (drvOf[drvId] === undefined) drvOf[drvId] = driverById_(drvId) || null;
@@ -26773,6 +26798,23 @@ function schYongSync_(savedList) {
     const v = V.by[stlVendorKey_(p.vendor)];
     if (!v) { res.warn.push('용차업체 「' + p.vendor + '」 가 정산관리 용차업체 목록에 없습니다. 업체를 등록해야 정산에 잡힙니다.'); return; }
     if (p.id && !v.ids.some(function (y) { return stlLogin_(y) === stlLogin_(p.id); })) res.warn.push('아이디 ' + p.id + ' 는 ' + v.name + ' 아이디로 등록되어 있지 않습니다. 정산관리 › 아이디 관리에서 그 아이디의 용차업체를 ' + v.name + ' 로 지정해야 업체 정산에 잡힙니다.');
+    if (p.shares.length) { // (S999) 부담 기사를 직접 고른 칸: 사람마다 한 줄 · 건당 금액 × 쿠팡 건수
+      const rt = p.route.replace(/^(?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+/, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '');
+      if (!rt) { res.warn.push(md(x.date) + ' ' + d.name + ': 노선이 없어 부담 줄을 만들지 못했습니다.'); return; }
+      p.shares.forEach(function (sh) {
+        let who = sh.name === d.name ? d : null;
+        if (!who) {
+          if (all === null) all = readAll_(SH.DRIVERS);
+          const hit = all.filter(function (o) { return o.id && o.name === sh.name && str_(o.workStatus) !== '퇴사'; });
+          if (hit.length === 1) who = hit[0];
+        }
+        if (!who || !who.loginId) { res.warn.push(md(x.date) + ' 부담 기사 「' + sh.name + '」 를 찾지 못해(이름이 겹치거나 아이디 없음) 청구 줄을 만들지 못했습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
+        stlAppend_('stl_yongcha', [{ date: x.date, who: v.name, whoId: '', route: rt, mode: '건당', price: '', qty: '', payer: who.name, payerId: who.loginId, payerPrice: '', memo: tag + ' ' + d.name + ' 칸 용차' + (p.id ? ' (아이디 ' + p.id + ')' : ''), gain: '', vendorPay: '', unitCut: sh.unit }]);
+        rows.push({ date: x.date, who: v.name, payer: who.name, payerId: who.loginId, memo: tag });
+        res.added++;
+      });
+      return;
+    }
     if (!p.charge) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
     const base = ex ? str_((extraAssignOf_(d).filter(function (y) { return y.c === ex.campId; })[0] || {}).r) : ctxOf(d, x.date).base;
     const route = /^\d/.test(base) ? normCode_(base.replace(/\([^)]*\)|\[[^\]]*]/g, '')) : '';
@@ -27718,7 +27760,7 @@ const STL_TABS = {
   stl_advance: { name: '명의자', acct: '정산 아이디', date: '지급일', amt: '가불금', due: '상계 예정일', paid: '상환금', memo: '메모', bank: '지급 통장' },
   stl_yongcha: {
     date: '날짜', who: '수행자', whoId: '수행 정산 아이디', route: '라우트', mode: '지급구분', price: '단가/금액', qty: '건수',
-    payer: '차액부담', payerId: '차액부담 정산 아이디', payerPrice: '부담 기준단가', memo: '메모', gain: '차액 처리', vendorPay: '업체 실지급액'
+    payer: '차액부담', payerId: '차액부담 정산 아이디', payerPrice: '부담 기준단가', memo: '메모', gain: '차액 처리', vendorPay: '업체 실지급액', unitCut: '부담 건당'
   },
   stl_regular: { name: '명의자', acct: '정산 아이디', item: '항목', amt: '월 금액', from: '시작월', to: '종료월', memo: '메모' },
   stl_fbcut: { name: '명의자', acct: '정산 아이디', cut: '프백 차감 (금액 또는 %)', memo: '메모' },
@@ -29665,7 +29707,7 @@ function stlCompute_(month, opts) {
   const pmAuto = stlPmAuto_(month, D, X, yongMan), pmSkip = pmAuto.skip || [];
   const yong = yongMan.concat(pmAuto);
   const pmSplitWait = [], pmSplitBad = [], pmPieceUsed = {}; // (S705) 같은 노선을 둘이 나눈 맡긴 아이디 조각 · 건수 입력 전
-  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [];
+  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [], ucSeen = {};
   const pmNopayWait = [], pmNopayDone = []; // (S791) 미수행: 금액 미정(보류) · 러너가 정한 건당 금액으로 반영
   yong.forEach(function (y) {
     const date = stlYmd_(y.date), routes = stlYongRoutes_(y.route);
@@ -29767,6 +29809,27 @@ function stlCompute_(month, opts) {
       if (wg && extraN) { const s1 = sum(whoKey); s1.yongPay += extraN; s1.yongLines.push(lineN); }
       if (pO && cutN) { const s2 = sum(pO); s2.yongCut += cutN; s2.yongLines.push(lineN); }
       company.yongGain += lineN.runnerGain;
+      return;
+    }
+    const uc = stlNum_(y.unitCut); // (S999) 부담 건당: 수행자 지급은 그대로 · 차액부담자에게서 이 금액 × 건수
+    if (uc > 0) {
+      let qtyU = qty; // 러너 아이디로 뛴 용차: 업체 아이디에는 배송이 없으므로 칸에 적힌 아이디의 그날 · 그 노선 건수
+      const idm = !(qtyU > 0) && String(y.memo || '').match(/\(아이디 ([^)]+)\)/);
+      if (idm) (byDateLogin[date + '|' + stlLogin_(idm[1])] || []).forEach(function (x) { if (route ? x.route === route : rset ? rset[x.route] : true) qtyU += x.qty; });
+      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + whoKey + '|' + routeLabel;
+      const again = !!ucSeen[key]; ucSeen[key] = 1; // 둘이 나눠 부담: 같은 배송의 매출·지급은 첫 줄에만
+      if (!pU) yongSelf.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.payer + ' (부담 기사 정산 아이디를 못 찾음)');
+      const paidU = vPay || existing;
+      const lineU = {
+        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: vPay, qty: qtyU, autoQty: found ? autoQty : '',
+        payAmt: again ? 0 : paidU, charge: cutU, defUnit: uc, vendor: isVendor, whoStaff: false, toRunner: true, gain: '러너 몫', runnerGain: pU ? cutU : 0,
+        sales: again ? 0 : sales, profit: again ? 0 : sales - paidU, camp: camp, existing: again ? 0 : existing, extra: 0,
+        payer: pU ? stlAcctLabel_(X, D, pU) : y.payer, payerId: pU, payerPrice: uc, cut: pU ? cutU : 0, memo: y.memo + ' · 부담 건당 ' + won_(uc) + '원', _row: y._row, unitCut: uc,
+        auto: false, jobId: '', from: '', bear: ''
+      };
+      yongOut.push(lineU);
+      if (pU && cutU) { const s2 = sum(pU); s2.yongCut += cutU; s2.yongLines.push(lineU); }
+      company.yongGain += lineU.runnerGain;
       return;
     }
     let payAmt, defUnit = 0;
@@ -32148,7 +32211,7 @@ const STL_EDIT = {
   tmp: { sheet: 'stl_tmp', scope: 'all', cols: [['name', '기사', 'person', 'driverId'], ['from', '시작일', 'date'], ['to', '종료일', 'date'], ['price', '일시단가 (VAT포함)', 'money'], ['routes', '적용 노선 (비우면 전체)', 'text'], ['memo', '메모', 'text']] },
   adjust: { sheet: 'stl_adjust', scope: 'month', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['item', '항목', 'item'], ['amt', '금액', 'money'], ['memo', '정산서 메모 (기사 정산서에 보임)', 'text'], ['note', '관리자 메모 (정산서에 안 보임)', 'text']] },
   advance: { sheet: 'stl_advance', scope: 'all', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['date', '지급일', 'date'], ['amt', '가불금', 'money'], ['bank', '지급 통장', 'bank'], ['due', '상계 예정일', 'date'], ['paid', '상환금', 'money'], ['memo', '메모', 'text']] },
-  yongcha: { sheet: 'stl_yongcha', scope: 'date', cols: [['date', '날짜', 'date'], ['who', '수행자 (정산 아이디/용차업체)', 'acctOrText', 'whoId'], ['route', '라우트 (비우면 그날 전체 · 119AB 처럼 여러 개)', 'text'], ['mode', '지급구분', ['건당', '금액']], ['price', '단가/금액 (비우면 기본: 품앗이단가 · 용차업체 외부용차단가)', 'money'], ['vendorPay', '업체 실지급액 (일당 등 · 용차업체만)', 'money'], ['qty', '건수 (비우면 자동)', 'money'], ['payer', '차액부담 (정산 아이디)', 'acct', 'payerId'], ['payerPrice', '부담 기준단가 (비우면: 품앗이 = 수행자 단가코드 · 용차업체·러너 몫 = 차액부담자 본인 단가)', 'money'], ['gain', '차액 처리 (비우면: 품앗이 = 수행자 지급 · 용차업체 = 러너 몫)', ['', '러너 몫', '수행자 지급']], ['memo', '메모', 'text']] },
+  yongcha: { sheet: 'stl_yongcha', scope: 'date', cols: [['date', '날짜', 'date'], ['who', '수행자 (정산 아이디/용차업체)', 'acctOrText', 'whoId'], ['route', '라우트 (비우면 그날 전체 · 119AB 처럼 여러 개)', 'text'], ['mode', '지급구분', ['건당', '금액']], ['price', '단가/금액 (비우면 기본: 품앗이단가 · 용차업체 외부용차단가)', 'money'], ['vendorPay', '업체 실지급액 (일당 등 · 용차업체만)', 'money'], ['qty', '건수 (비우면 자동)', 'money'], ['unitCut', '부담 건당 (적으면 건당 × 건수만 차액부담에게서)', 'money'], ['payer', '차액부담 (정산 아이디)', 'acct', 'payerId'], ['payerPrice', '부담 기준단가 (비우면: 품앗이 = 수행자 단가코드 · 용차업체·러너 몫 = 차액부담자 본인 단가)', 'money'], ['gain', '차액 처리 (비우면: 품앗이 = 수행자 지급 · 용차업체 = 러너 몫)', ['', '러너 몫', '수행자 지급']], ['memo', '메모', 'text']] },
   regular: { sheet: 'stl_regular', scope: 'all', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['item', '항목', 'item'], ['amt', '월 금액', 'money'], ['from', '시작월', 'month'], ['to', '종료월', 'month'], ['memo', '메모', 'text']] },
   target: { sheet: 'stl_target', scope: 'all', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['item', '항목', 'item'], ['goal', '연 목표 계산서 (VAT포함)', 'money'], ['unit', '단위', 'money']] },
   split: { sheet: 'stl_split', scope: 'all', cols: [['from', '원 명의자 (발행 줄일 아이디)', 'acct', 'fromId'], ['to', '받는 명의자', 'acct', 'toId'], ['target', '목표 실수령', 'money'], ['unit', '단위', 'money'], ['repeat', '매달 반복', ['Y', 'N']], ['month', '적용월 (반복 N 일 때)', 'month']] },

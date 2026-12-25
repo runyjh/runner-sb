@@ -1,0 +1,63 @@
+// (S999) 백업 칸 용차: 노선 · 건당 부담(둘이 나눔) · 어드민 업로드(업체 아이디 = 미입차 / 러너 아이디 = 입차) · 미입차 표시
+//  node sbtest/ts999.js <clone>
+const path = require('path');
+const { sbMakeStore } = require('./store.js'), { sbMakeGas } = require('./gas.js'), { engineSource, GAS_NAMES } = require('./engine-build.js'), { sbMakeKDate } = require('./kdate.js');
+const SRC = path.join(process.argv[2], 'src');
+const E = engineSource(SRC), F = new Function(...E.params, E.code), KDate = sbMakeKDate();
+const S = sbMakeStore(); S.DateCls = KDate;
+const G = sbMakeGas(S, { Date: KDate, ext: () => ({ code: 0, err: 'x', text: '' }) });
+['main', 'sch', 'stl'].forEach((b) => S.newTab(S.book(b), '시트1'));
+Object.assign(S.props, { DB_ID: 'main', SCH_DB_ID: 'sch', STL_DB_ID: 'stl', FS_OFF: '1', STL_IDS_V2: '1', ENC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', MAC_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=', PEPPER: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=' });
+const fresh = () => F.apply(null, [{}].concat(GAS_NAMES.map((n) => G[n])));
+const call = (fn, args) => JSON.parse(fresh().doPost({ postData: { contents: JSON.stringify({ fn, args }) } }).getContent());
+const ev = (src) => fresh().__sbEval(src);
+const J = (src) => JSON.parse(ev('JSON.stringify(' + src + ')'));
+let bad = 0; const ok = (c, m) => { if (c) console.log('통과 ' + m); else { bad++; console.log('문제 ' + m); } };
+KDate.__setClock(() => Date.parse('2026-11-04T09:00:00+09:00'));
+fresh().ensureColumns_();
+ev("appendObj_(SH.ADMINS, { id: 'A1', loginId: 'boss', name: '대표', status: AST.ACTIVE, createdAt: nowText_() }); schSheet_(); 1");
+const tok = fresh().__sbLogin('boss', true).token;
+call('adm_campSave', [tok, { name: '군포1캠프', rot: 'D1,D2' }]);
+const C1 = call('adm_routeAll', [tok]).camps[0].id;
+['212A', '212B', '213A'].forEach((r) => call('adm_routeSave', [tok, { campId: C1, code: r }]));
+const pr = (num, value, p) => ({ num, level: 2, value, p1: p[0], p2: p[1], p3: p[2], p4: p[3], p5: p[4] });
+call('adm_priceSave', [tok, C1, [pr('212', 'A', [1000, 800, 850, 820, 900]), pr('212', 'B', [1100, 880, 900, 890, 950]), pr('213', 'A', [1200, 950, 980, 960, 1000])]]);
+const NM = { A: '기사A', B: '기사B', C: '기사C' };
+Object.keys(NM).forEach((k, i) => call('adm_createDriver', [tok, { name: NM[k], loginId: k.toLowerCase() + 'drv01', driverType: ['고정', '백업', '고정'][i], phone: '010-4000-20' + (10 + i), schCampId: C1, baseRoute: ['212A', '백업', '213A'][i] }]));
+const D = {}; call('adm_listDrivers', [tok]).rows.forEach((d) => { const k = Object.keys(NM).find((x) => NM[x] === d.name); if (k) D[k] = d.id; });
+S.props.STL_IDS_V2 = '1';
+ev("stlAppend_('stl_vendors', [{ name: '히어로용차', price: '1320', ins: 'N', status: '사용', ids: 'hero1@df' }]); 1");
+const DT = '2026-11-05', D2 = '2026-11-06';
+const CELL = '용차 히어로용차 (청구없음) [212A · 부담 기사B 100, 기사A 50]';
+const p = J("schYongParse_('" + CELL + "')");
+ok(p.vendor === '히어로용차' && p.route === '212A' && !p.charge && p.shares.map((s) => s.name + s.unit).join() === '기사B100,기사A50', '1 칸 글자 읽기 ' + JSON.stringify(p));
+const sv = call('adm_schSave', [tok, [{ row: D.A, date: DT, value: '휴무', old: '' }, { row: D.B, date: DT, value: CELL, old: '' }, { row: D.C, date: DT, value: '213A', old: '' }]]);
+const lines = J("stlRead_('stl_yongcha').filter(function (r) { return r.date; })");
+ok(lines.length === 2 && lines.map((l) => l.payer + ':' + l.unitCut + ':' + l.route).join() === '기사B:100:212A,기사A:50:212A', '2 저장하면 부담 줄 두 개 ' + JSON.stringify(sv.yong || sv.msg || ''));
+const row = (cid, route, d, qty, price) => ['배송', cid, route, d, '군포1캠프', '일반', '러너', qty, 0, price, 0, qty * price, 0, qty * price, 0];
+const raw = [row('hero1@df', '212A', DT, 200, 1000), row('cdrv01', '213A', DT, 100, 1200), row('adrv01', '212A', '2026-11-04', 100, 1000), row('bdrv01', '212B', '2026-11-04', 100, 1100)];
+const im = call('adm_stlImport', [tok, { month: '2026-11', round: 1, file: 't.xlsx', raw, loss: [] }]); if (!im.ok) console.log('import', im.msg);
+const month = () => call('adm_stlMonth', [tok, '2026-11', true]).summary;
+const slip = (sum, nm) => call('adm_stlSlip', [tok, '2026-11', sum.drivers.find((x) => x.name === nm || x.vendor === nm).id]).slip;
+let sum = month();
+const cutOf = (nm) => (slip(sum, nm).lines || []).filter((l) => l.method === '용차지출').reduce((a, l) => a + l.amt, 0);
+ok(Math.abs(cutOf('기사B')) === 20000 && Math.abs(cutOf('기사A')) === 10000, '3 정산: 기사B 건당 100 × 200 = ' + cutOf('기사B') + ' · 기사A 건당 50 × 200 = ' + cutOf('기사A'));
+const v = slip(sum, '히어로용차');
+ok(!v.lines.some((l) => /용차수행/.test(l.method) && l.amt), '4 업체 지급은 업체 아이디 배송 그대로 (더해지거나 겹치지 않음)');
+// 부담을 지우면 줄도 없어짐
+call('adm_schSave', [tok, [{ row: D.B, date: DT, value: '용차 히어로용차 (청구없음) [212A]', old: CELL }]]);
+ok(J("stlRead_('stl_yongcha').filter(function (r) { return r.date; })").length === 0, '5 부담을 비우면 청구 줄 없음 (러너 부담)');
+// 러너 아이디로 뛴 용차: 그 아이디 건수
+const CELL2 = '용차 히어로용차 (cdrv01) (청구없음) [212A · 부담 기사B 100]';
+call('adm_schSave', [tok, [{ row: D.B, date: D2, value: CELL2, old: '' }]]);
+call('adm_stlImport', [tok, { month: '2026-11', round: 2, file: 't2.xlsx', raw: [row('cdrv01', '212A', D2, 150, 1000)], loss: [] }]);
+sum = month();
+ok(Math.abs(cutOf('기사B')) === 15000, '6 러너 아이디로 뛴 날: 그 아이디 건수 × 건당 (' + cutOf('기사B') + ')');
+// 어드민 업로드 테이블
+let cur = '용차 히어로용차 (청구없음) [212A]';
+const up = (cell) => { call('adm_schSave', [tok, [{ row: D.B, date: DT, value: cell, old: cur }]]); cur = cell; const u = call('adm_schUploadTable', [tok, DT, '4w']); return { rows: [].concat(...(u.weeks || [])).filter((x) => String(x[0]) === DT).map((x) => x.join('|')), miss: (u.missing || []).filter((x) => String(x[0]) === DT).map((x) => x.join('|')) }; };
+const a = up('용차 히어로용차 (청구없음) [212A]');
+ok(a.miss.some((x) => /212A/.test(x) && /히어로용차/.test(x)) && !a.rows.some((x) => /212A/.test(x)), '7 업체 아이디: 미입차 「용차업체」 ' + a.miss.join(' / '));
+const b = up('용차 히어로용차 (rid777) (청구없음) [212A]');
+ok(b.rows.some((x) => /rid777/.test(x) && /212A/.test(x)) && !b.miss.some((x) => /212A/.test(x)), '8 러너 아이디: 그 아이디로 입차 ' + b.rows.filter((x) => /212A/.test(x)).join(' / '));
+console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
