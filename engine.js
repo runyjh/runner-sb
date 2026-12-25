@@ -29609,8 +29609,8 @@ function stlTmpFor_(ctx, driverId, r) {
 /** (S989-52) 일시단가 적용 노선 글자 → ['708C', '시흥2|708C'] : 「708CD」 · 「708C 708D」 · 「708C,D」 · 「시흥2 708C」 · 「708C(D1)」 도 읽음 (예전: 「708C,708D」 모양만 → 나머지는 말없이 원래 단가로 정산) */
 function stlTmpRoutes_(v) {
   const out = [], add = function (x) { if (out.indexOf(x) < 0) out.push(x); };
-  let num = '', camp = '', cm = false; out.bad = []; const isCamp = function (c) { return master_().camps.some(function (x) { return stlShort_(x.name) === c; }); };
-  str_(v).replace(/\([^)]*\)/g, ' ').replace(/((?:[A-Za-z]+_)?[가-힣]+)\s+(\d{1,2})(?![0-9A-Za-z-])/g, function (m0, a, b) { return isCamp(stlShort_(a + b)) || !(isCamp(stlShort_(a)) || /^(노선|캠프)$/.test(a) || /캠프$/.test(a)) ? a + b : m0; }) /* (S989-61 · 65) 「시흥 2」 → 시흥2 (목록에 없는 옛 캠프도 · 캠프 제한이 풀려 다른 캠프까지 적용되지 않게) · 「서초 12」 처럼 앞이 이미 캠프 이름이면 12 는 노선 */.replace(/[,，]/g, ' , ').split(/[\s、·\/|]+/).forEach(function (t) {
+  let num = '', camp = '', cm = false; out.bad = [];
+  str_(v).replace(/\([^)]*\)/g, ' ').replace(/([가-힣])\s+(\d{1,2})(?![0-9A-Za-z-])/g, '$1$2').replace(/[,，]/g, ' , ').split(/[\s、·\/|]+/).forEach(function (t) {
     if (!t) return;
     if (t === ',') { cm = true; return; } // 쉼표 뒤는 캠프를 다시 적은 것만 그 캠프로 (예전과 같음) · 글자만 이어 적은 「시흥2 708C,D」 는 같은 캠프 (S989-56)
     if (/^(D1|D2|F3|캠프|노선)$/i.test(t)) return;
@@ -29618,7 +29618,7 @@ function stlTmpRoutes_(v) {
     if (!only && cm) camp = ''; cm = false;
     if (!m && !only) {
       const c = stlShort_(t);
-      if (/[가-힣]\d{1,2}$/.test(c) || isCamp(c)) { camp = c; num = ''; } else if (/^[0-9A-Z_-]*\d[0-9A-Z_-]*$/.test(c)) { add((camp ? camp + '|' : '') + c); num = ''; } else out.bad.push(t);
+      if (/[가-힣]\d{1,2}$/.test(c) || master_().camps.some(function (x) { return stlShort_(x.name) === c; })) { camp = c; num = ''; } else if (/^[0-9A-Z_-]*\d[0-9A-Z_-]*$/.test(c)) { add((camp ? camp + '|' : '') + c); num = ''; } else out.bad.push(t);
       return;
     }
     if (m) num = m[1];
