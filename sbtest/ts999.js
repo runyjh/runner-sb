@@ -80,5 +80,5 @@ call('adm_stlImport', [tok, { month: '2026-11', round: 1, file: 't4.xlsx', raw: 
 sum = month();
 const yr = (nm) => (slip(sum, nm).yong || []).filter((x) => x.date === DT);
 const lines2 = yr('기사B').concat(yr('기사A'));
-ok(lines2.filter((x) => x.sales > 0).length === 1 && lines2.filter((x) => x.vendorPay === 500000).length === 1, '14 두 줄이어도 매출은 한 번 · 둘째 줄의 실지급액도 반영 ' + JSON.stringify(lines2.map((x) => [x.sales, x.vendorPay, x.cut])));
+ok(lines2.filter((x) => x.sales > 0).length === 1 && lines2.filter((x) => x.vendorPay === 500000).length === 1 && lines2.reduce((a, x) => a + x.payAmt, 0) === 500000, '14 두 줄이어도 매출은 한 번 · 둘째 줄의 실지급액도 반영 ' + JSON.stringify(lines2.map((x) => [x.sales, x.vendorPay, x.payAmt, x.cut])));
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
