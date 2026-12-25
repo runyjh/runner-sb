@@ -56,5 +56,7 @@ const mkC = () => { const pend = [], B = { NG: { ed: { 'c1|101A': { p1: '930' },
   { const B = mkC(); B.NG.meta = { start: '2027-01-01', auto: false }; B.ngSetPlan = (g) => { B.NG.plan[g.year] = { rows: g.rowsByKey, meta: {} }; B.NG.meta = { start: '2027-01-01', auto: false }; }; const p = B.ngSave(); await F.tick(5);
     B.ngEdit('c1|101A', 'p1', ''); B.NG.meta = { start: '2027-03-01', auto: false }; B.pend[0].res({ ok: true, n: 2 }); await F.tick(5); B.pend[1].res({ ok: true, year: '2027', rowsByKey: { 'c1|101A': { newP1: '930' }, 'c1|103C': { fee: '5' } } }); await p; await F.tick(5);
     ok(JSON.stringify(B.NG.ed) === '{"c1|101A":{"p1":""}}', '협상안: 보내는 사이 지운 새 단가가 남음 ' + JSON.stringify(B.NG.ed)); ok(B.NG.meta.start === '2027-03-01' && B.NG.metaDirty === true, '협상안: 보내는 사이 고친 시작일이 남음 ' + JSON.stringify(B.NG.meta)); }
+  { const t = mkA(); t.type('200|2|A', 'p1', '900'); t.press(); t.type('200|2|A', 'p1', '800'); t.B.cut(new Error('x')); await F.tick(20); ok(t.msg() === '1줄 바뀜', '(S989-41) 구분별 단가: 답을 못 받았으면(됐는지 모름) 되돌린 칸을 남김 (' + t.msg() + ')'); }
+  { const t = mkB(); t.type('C1§200|2|A', 'p1', '900'); t.press(); await F.tick(5); t.type('C1§200|2|A', 'p1', '800'); t.B.calls[0].rej(new Error('x')); await F.tick(20); ok(t.msg() === '1줄 바뀜', '(S989-41) 전체 단가표: 답을 못 받았으면 되돌린 칸을 남김 (' + t.msg() + ')'); }
   ok.end();
 })();

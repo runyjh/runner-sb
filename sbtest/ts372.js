@@ -7,7 +7,7 @@ const fnSrc = (ix, sig) => { const a = ix.indexOf(sig); if (a < 0) return ""; le
 const lineOf = (key) => { const a = ad.indexOf(key); if (a < 0) return ""; return ad.slice(ad.lastIndexOf("\n", a) + 1, ad.indexOf("\n", a)); };
 const done = () => { console.log(bad ? "문제 " + bad + "가지" : "모두 통과"); process.exit(bad ? 1 : 0); };
 (async () => {
-  const a = ad.indexOf("let changed = 0, fail = '';"), b = ad.indexOf("toast(fail ? fail : '단가를 저장했습니다. (' + changed + '줄)');", a);
+  const a = ad.indexOf("let changed = 0, fail = ''"), b = ad.indexOf("toast(fail ? fail : '단가를 저장했습니다. (' + changed + '줄)');", a);
   ok(a > 0 && b > a, "저장 흐름을 찾음");
   const src = ad.slice(a, ad.indexOf("\n", b)) + "\n });";
   for (const mode of ["ok", "cut"]) {
