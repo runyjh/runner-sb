@@ -43,6 +43,9 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   await p.fill('#ceYr', '군포2 527AB'); await p.waitForTimeout(400);
   const s3 = await p.evaluate(([a, b]) => [a, b].map((n) => { const e = document.querySelector('[data-ceys="' + n + '"]'); return e ? e.value : ''; }), S.names);
   ok(s3.join('') === '', '8 다른 캠프의 같은 번호로 바꾸면 예전 부담 금액을 비움 ' + JSON.stringify(s3));
+  await p.fill('[data-ceys="' + S.names[0] + '"]', '70'); await p.fill('#ceYr', '527AB'); await p.waitForTimeout(400);
+  const s4 = await p.evaluate((a) => document.querySelector('[data-ceys="' + a + '"]').value, S.names[0]);
+  ok(s4 === '100', '9 다른 캠프에서 친 금액은 원래 노선에 따라오지 않음 ' + s4);
   ok(!errs.length, '6 화면 오류 없음 ' + errs.join(' / '));
   await b.close();
 })();
