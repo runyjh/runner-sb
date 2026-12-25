@@ -31,6 +31,8 @@ const DT = '2026-11-05', D2 = '2026-11-06';
 const CELL = '용차 히어로용차 (청구없음) [212A · 부담 기사B 100, 기사A 50]';
 const p = J("schYongParse_('" + CELL + "')");
 ok(p.vendor === '히어로용차' && p.route === '212A' && !p.charge && p.shares.map((s) => s.name + s.unit).join() === '기사B100,기사A50', '1 칸 글자 읽기 ' + JSON.stringify(p));
+const pa = J("schYongParse_('용차 히어로용차 (hero1@df) [212A · 부담 기사B 100]')");
+ok(pa.vendor === '히어로용차' && pa.id === 'hero1@df', '1-2 @ 가 든 아이디도 업체 이름과 따로 읽음 ' + JSON.stringify(pa));
 const sv = call('adm_schSave', [tok, [{ row: D.A, date: DT, value: '휴무', old: '' }, { row: D.B, date: DT, value: CELL, old: '' }, { row: D.C, date: DT, value: '213A', old: '' }]]);
 const lines = J("stlRead_('stl_yongcha').filter(function (r) { return r.date; })");
 ok(lines.length === 2 && lines.map((l) => l.payer + ':' + l.unitCut + ':' + l.route).join() === '기사B:100:212A,기사A:50:212A', '2 저장하면 부담 줄 두 개 ' + JSON.stringify(sv.yong || sv.msg || ''));

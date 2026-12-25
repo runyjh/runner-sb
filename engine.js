@@ -26854,7 +26854,7 @@ function schYongParse_(v) {
     return ' ';
   });
   if (/\(\s*청구\s*없음\s*\)/.test(rest)) { charge = false; rest = rest.replace(/\(\s*청구\s*없음\s*\)/, ' '); }
-  rest = rest.replace(/\(\s*([A-Za-z][A-Za-z0-9_.]{2,})\s*\)/, function (m0, x) { id = x; return ' '; });
+  rest = rest.replace(/\(\s*([A-Za-z][A-Za-z0-9_.@]{2,})\s*\)/, function (m0, x) { id = x; return ' '; });
   return { vendor: rest.replace(/\s+/g, ' ').trim(), id: id, charge: charge, route: route, shares: shares };
 }
 
