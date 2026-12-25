@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-36a164b7","vat":1798162891474,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-14d98935","vat":1798162964261,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -11626,7 +11626,7 @@
   function ngEdit(ak, k, v) {
     const pl = (NG.plan[ngTarget()] || { rows: {} }).rows[ak] || {}, orig = k === 'p1' ? (pl.newP1 || '') : (pl.fee || '');
     const e = NG.ed[ak] || {};
-    if (v === orig) delete e[k]; else e[k] = v;
+    if (v === orig && !(NG.sent && ak in NG.sent)) delete e[k]; else e[k] = v; /* (S989-39) */
     if (Object.keys(e).length) NG.ed[ak] = e; else delete NG.ed[ak];
   }
   function ngRefocus(sel, pos) { const back = $(sel); if (back) { back.focus(); try { back.setSelectionRange(pos, pos); } catch (er) { /* 무시 */ } } }
@@ -11664,12 +11664,13 @@
     const t = ngTarget(), rows = ngRows();
     if (rows.some((r) => r.fee !== '' && !/^\d{1,2}(\.\d)?$/.test(r.fee))) return Promise.resolve(toast('수수료는 0~99.9 사이 숫자로 입력해 주세요.'));
     const sent = {}; Object.keys(NG.ed).forEach((k) => { sent[k] = JSON.stringify(NG.ed[k]); }); /* (S995) 보낸 그때의 고친 값 — 답을 기다리는 사이 고친 줄은 남김 (전체 단가표 S525 와 같게) */
-    NG.busy = true; feKpi(feList(), NG.bd[NG.base]);
+    const meta0 = JSON.stringify(NG.meta), trim = () => { const pr = (NG.plan[t] || {}).rows; if (pr && t === ngTarget()) Object.keys(NG.ed).forEach((ak) => { const x = pr[ak] || {}, e = NG.ed[ak]; if (e.p1 === (x.newP1 || '')) delete e.p1; if (e.fee === (x.fee || '')) delete e.fee; if (!Object.keys(e).length) delete NG.ed[ak]; }); };
+    NG.sent = sent; NG.busy = true; feKpi(feList(), NG.bd[NG.base]);
     return api('adm_negoSave', t, rows, { start: NG.meta.start || '', auto: !!NG.meta.auto }).then((r) => {
       if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); return false; }
       /* (S390) 저장은 됐는데 다시 받기가 끊기면 「저장 안 함 N줄」이 남고 안내도 없던 것 → 고친 표시를 지우고 알림 · 못 받은 협상안은 예전 것을 보여 주지 않고 잠금(↻ 새로고침으로 다시 받음) */
-      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok); if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } Object.keys(sent).forEach((k) => { if (JSON.stringify(NG.ed[k]) === sent[k]) delete NG.ed[k]; }); NG.metaDirty = false; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
-    }).catch(() => false).finally(() => { NG.busy = false; if (RTV.tab === 'fee') feRender(); });
+      return api('adm_negoGet', t).then((g) => g, () => null).then((g) => { const got = !!(g && g.ok), late = JSON.stringify(NG.meta) !== meta0 && t === ngTarget() ? NG.meta : null; /* (S989-39) 보내는 사이 고친 시작일 · 자동 반영 */ if (got) ngSetPlan(g); else { delete NG.plan[t]; NG.err['p' + t] = 1; } Object.keys(sent).forEach((k) => { if (JSON.stringify(NG.ed[k]) === sent[k]) delete NG.ed[k]; }); NG.metaDirty = !!late; if (late) NG.meta = late; toast(t + '년 협상안을 저장했습니다. (' + r.n + '줄' + (r.meta && r.meta.auto ? ' · ' + r.meta.start + ' 자동 반영 예약' : '') + ')' + (got ? '' : ' 화면은 새로 받지 못했습니다 · ↻ 새로고침을 눌러 주세요.')); return true; });
+    }).catch(() => false).finally(() => { NG.busy = false; NG.sent = null; trim(); if (RTV.tab === 'fee') feRender(); });
   }
   $('#rtvFee').addEventListener('click', (e) => {
     const id = e.target.id;
@@ -11793,14 +11794,14 @@
     xpBn();
     const n = xpDirtyN();
     $('#xpMsg').textContent = n ? n + '줄 바뀜' : '';
-    $('#xpReset').disabled = !n; $('#xpSave').disabled = !n || !!xsaving; /* (S525) 저장 중에 다른 칸을 고쳐도 [단가 저장]이 다시 켜지지 않게 (예전: 켜져서 두 번 보내짐 → 「다른 곳에서 먼저 수정」 안내가 잘못 뜸) */
+    $('#xpReset').disabled = !n || !!xsaving; $('#xpSave').disabled = !n || !!xsaving; /* (S525) 저장 중에 다른 칸을 고쳐도 [단가 저장]이 다시 켜지지 않게 (예전: 켜져서 두 번 보내짐 → 「다른 곳에서 먼저 수정」 안내가 잘못 뜸) */
   }
   /** (S525) 한 캠프 저장이 끝난 뒤: 보낸 그대로인 줄만 비우고, 답을 기다리는 사이 고친 줄은 「N줄 바뀜」으로 남김 (예전: 그 캠프의 고친 칸을 모두 비워 그 사이 고친 것이 말없이 사라짐) */
   function xpSaved(campId) {
     const sent = xsaving || {}, now = {}; xpRows().forEach((x) => { now[x.ak] = x; });
     Object.keys(adirty).forEach((ak) => {
-      if (ak.indexOf(campId + '§') !== 0) return;
-      if (!xsaving || JSON.stringify(adirty[ak]) === sent[ak]) return void delete adirty[ak];
+      if (campId && ak.indexOf(campId + '§') !== 0) return;
+      if (campId && JSON.stringify(adirty[ak]) === sent[ak]) return void delete adirty[ak];
       const d = adirty[ak]; if (now[ak]) Object.keys(d).forEach((k) => { if (d[k] === xpOrig(now[ak], k)) delete d[k]; });
       if (!Object.keys(d).length) delete adirty[ak];
     });
@@ -11814,7 +11815,7 @@
     const ak = t.closest('tr[data-ak]').dataset.ak, k = t.dataset.xpk, row = xpFind(ak); if (!row) return;
     const v = moneyRaw(t.value).replace(/^0+(?=\d)/, '');
     const d = adirty[ak] || {};
-    if (v === xpOrig(row, k)) delete d[k]; else d[k] = v;
+    if (v === xpOrig(row, k) && !(xsaving && ak in xsaving)) delete d[k]; else d[k] = v; /* (S989-39) */
     if (Object.keys(d).length) adirty[ak] = d; else delete adirty[ak];
     t.classList.toggle('dirty', k in d); t.classList.toggle('empty', v === '');
     { const tr = t.closest('tr'), p1 = xpCur(row, 'p1'); $$('[data-xpf]', tr).forEach((el) => { el.innerHTML = xpFee(p1, xpCur(row, el.dataset.xpf)); }); const au = tr.querySelector('[data-xpa]'), fe = row.n.price && row.n.price.fee; if (au && fe) au.value = won(feeP2(p1, fe) || ''); } // (S374) 고치는 대로 수수료 % 다시 · (S376) 자동 고정단가도
@@ -11857,7 +11858,7 @@
       if (!raw && !confirm('보이는 ' + list.length + '줄의 ' + PLABEL[k] + '를 지울까요?')) return;
       list.forEach((r) => {
         const d = adirty[r.ak] || {};
-        if (raw === xpOrig(r, k)) delete d[k]; else d[k] = raw;
+        if (raw === xpOrig(r, k) && !(xsaving && r.ak in xsaving)) delete d[k]; else d[k] = raw; /* (S989-39) */
         if (Object.keys(d).length) adirty[r.ak] = d; else delete adirty[r.ak];
       });
       xpRenderRows();
@@ -11887,7 +11888,7 @@
       (by[r.c.id] = by[r.c.id] || []).push(row);
     }
     const b = e.target; b.disabled = true; b.textContent = '저장 중…';
-    xsaving = {}; Object.keys(adirty).forEach((ak) => { xsaving[ak] = JSON.stringify(adirty[ak]); }); /* (S525) */
+    xsaving = {}; Object.keys(adirty).forEach((ak) => { xsaving[ak] = JSON.stringify(adirty[ak]); }); xpStatus(); /* (S525) */
     let changed = 0, fail = '';
     Object.keys(by).reduce((p, campId) => p.then(() => api('adm_priceSave', campId, by[campId]).then((r) => {
       if (!r.ok) { fail = fail || r.msg; return; }
@@ -11895,7 +11896,7 @@
       RT.prices = RT.prices.filter((x) => x.campId !== campId).concat(r.prices);
       xpSaved(campId); /* (S525) */
     })), Promise.resolve()).catch(() => { fail = fail || '연결이 끊겨 저장하지 못한 캠프가 있습니다. 다시 눌러 주세요.'; }).finally(() => { /* (S372) 끊겼는데 「저장했습니다 (0줄)」이 뜨던 것 */
-      xsaving = null; b.textContent = '단가 저장';
+      xpSaved(''); xsaving = null; b.textContent = '단가 저장'; /* (S989-39) 못 보낸 캠프에서 되돌린 칸은 「바뀜」에서 뺌 */
       xpRenderRows();
       toast(fail ? fail : '단가를 저장했습니다. (' + changed + '줄)');
       if (!fail && xpDirtyN()) toast('단가를 저장했습니다. (' + changed + '줄) 저장하는 사이 고친 ' + xpDirtyN() + '줄은 아직 저장 전입니다.'); /* (S525) */
@@ -15581,7 +15582,7 @@
   const PKEYS = ['p1', 'p2', 'p3', 'p4', 'p5'];
   const PLABEL = { p1: '원청단가', p2: '고정단가', p3: '백업단가', p4: '품앗이단가', p5: '외부용차단가' };
   const PALL = PKEYS; // 일시단가는 정산관리 → 일시단가 (기사 + 기간)
-  let rtab = 'routes', pdirty = {}, psaving = false; /* (S524) psaving = 단가 저장을 보내는 중 */
+  let rtab = 'routes', pdirty = {}, psaving = null; /* (S524) psaving = 단가 저장을 보내는 중이면 { camp, m: 보낸 그때의 값 } */
   const pf = { num: '', level: '', q: '', only: false };
   const won = (v) => (v === '' || v == null ? '' : Number(v).toLocaleString('ko-KR'));
   const moneyRaw = (v) => String(v || '').replace(/[,\s원₩]/g, '');
@@ -15674,12 +15675,13 @@
   function pStatus() {
     const n = dirtyCount();
     $('#pMsg').textContent = n ? n + '줄 바뀜' : '';
-    $('#pReset').disabled = !n; $('#pSave').disabled = !n || psaving; /* (S524) 저장 중에 다른 칸을 고쳐도 [단가 저장]이 다시 켜지지 않게 (예전: 켜져서 두 번 보내짐) */
+    $('#pReset').disabled = !n || !!psaving; $('#pSave').disabled = !n || !!psaving; /* (S524) 저장 중에 다른 칸을 고쳐도 [단가 저장]이 다시 켜지지 않게 (예전: 켜져서 두 번 보내짐) */
   }
+  function pTrim(nd) { Object.keys(pdirty).forEach((key) => { const d = pdirty[key]; if (nd[key]) Object.keys(d).forEach((k) => { if (d[k] === origVal(nd[key], k)) delete d[k]; }); if (!Object.keys(d).length) delete pdirty[key]; }); }
   function setPDirty(key, k, v) {
     const node = priceNodes(curCamp).find((x) => x.key === key); if (!node) return false;
     const d = pdirty[key] || {};
-    if (v === origVal(node, k)) delete d[k]; else d[k] = v;
+    if (v === origVal(node, k) && !(psaving && psaving.camp === curCamp && key in psaving.m)) delete d[k]; else d[k] = v; /* (S989-39) 보내는 사이 원래 값으로 되돌린 것도 「고친 것」으로 남김 (예전: 되돌린 것이 말없이 사라지고 방금 보낸 값이 됨) */
     if (Object.keys(d).length) pdirty[key] = d; else delete pdirty[key];
     return k in d;
   }
@@ -15753,24 +15755,20 @@
       if (r.fee !== '' && !r.p1) return toast(name + ' 수수료를 쓰려면 원청단가를 먼저 넣어 주세요.');
     }
     const b = e.target, camp = curCamp; b.disabled = true; b.textContent = '저장 중…';
-    const sent = {}; rows.forEach((r) => { const key = pkey(r.num, r.level, r.value); sent[key] = JSON.stringify(pdirty[key]); }); psaving = true; /* (S524) 보낸 그때의 값 */
+    const sent = {}; rows.forEach((r) => { const key = pkey(r.num, r.level, r.value); sent[key] = JSON.stringify(pdirty[key]); }); psaving = { camp, m: sent }; pStatus(); /* (S524) 보낸 그때의 값 */
     api('adm_priceSave', camp, rows).then((r) => {
       if (!r.ok) return toast(r.msg);
       RT.prices = RT.prices.filter((p) => p.campId !== camp).concat(r.prices);
       /* (S524) 예전: pdirty = {} → 답을 기다리는 사이 고친 칸이 「저장했습니다」와 함께 말없이 사라짐. 보낸 그대로인 줄만 비우고, 그 사이 고친 줄은 「N줄 바뀜」으로 남김 (그 사이 캠프를 옮겼으면 새 캠프에서 고치던 것은 건드리지 않음) */
       if (curCamp === camp) {
         const nd = {}; priceNodes(camp).forEach((n) => { nd[n.key] = n; });
-        Object.keys(pdirty).forEach((key) => {
-          if (JSON.stringify(pdirty[key]) === sent[key]) return void delete pdirty[key];
-          const d = pdirty[key]; if (nd[key]) Object.keys(d).forEach((k) => { if (d[k] === origVal(nd[key], k)) delete d[k]; });
-          if (!Object.keys(d).length) delete pdirty[key];
-        });
+        Object.keys(pdirty).forEach((key) => { if (JSON.stringify(pdirty[key]) === sent[key]) delete pdirty[key]; }); pTrim(nd);
         const fx = document.activeElement, ftr = fx && fx.dataset && fx.dataset.pk && fx.closest ? fx.closest('tr[data-key]') : null, fk = ftr ? [ftr.dataset.key, fx.dataset.pk] : null;
         renderPriceRows();
         if (fk) { const back = $('#pRows tr[data-key="' + CSS.escape(fk[0]) + '"] [data-pk="' + fk[1] + '"]'); if (back) { back.focus(); back.setSelectionRange(back.value.length, back.value.length); } } /* 치던 칸에 그대로 */
       }
       toast('단가를 저장했습니다. (' + r.changed + '줄)' + (curCamp === camp && dirtyCount() ? ' 저장하는 사이 고친 ' + dirtyCount() + '줄은 아직 저장 전입니다.' : ''));
-    }).catch(() => {}).finally(() => { psaving = false; b.textContent = '단가 저장'; if (curCamp === camp || $('#pSave')) pStatus(); });
+    }).catch(() => {}).finally(() => { const pc = psaving; psaving = null; if (pc && pc.camp === curCamp) { const nd = {}; priceNodes(curCamp).forEach((n) => { nd[n.key] = n; }); pTrim(nd); } b.textContent = '단가 저장'; if (curCamp === camp || $('#pSave')) pStatus(); });
   });
 
   /** 노선 수정 창: 이 노선에 걸린 구분2~5 단가 (보기 전용) */
