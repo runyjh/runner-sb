@@ -9429,7 +9429,7 @@ function schNoteSave_(a, changes) {
         if (w.to || w.drop) return;
         const e = hit(edv, w, false), o = hit(ro, w, false); if (e < 0 && o < 0) return;
         // 글은 보기만인 메모와 같지만 시각은 고칠 수 있는 메모의 것이면 = 그 메모의 글을 고친 것 (반복 「09:00 점검」을 지우고 「15:00 고객 전화」를 「15:00 점검」으로)
-        if (e < 0) { if (news.length < nOld) for (let q = 0; q < edv.length; q++) if (w.v.time && /* (S989-31) 줄 수가 그대로면 자리끼리 짝 */ edv[q].v.time === w.v.time && !news.some(function (x) { return x !== w && !x.to && !x.drop && x.v.content === edv[q].v.content; })) return takeE(w, q); return takeR(w, o); }
+        if (e < 0) { for (let q = 0; q < edv.length; q++) if (w.v.time && edv[q].v.time === w.v.time && !news.some(function (x) { return x !== w && !x.to && !x.drop && x.v.content === edv[q].v.content; })) return news.length < nOld ? takeE(w, q) : undefined; /* (S989-31) 줄 수가 그대로면 자리끼리 짝 (S989-32) 버리지 않고 아래에서 — 새로 적은 글이 말없이 사라지던 것 */ if (w.v.time && ro.some(function (y) { return y.v.time === w.v.time && y.v.content !== w.v.content && !news.some(function (x) { return x !== w && !x.to && !x.drop && x.v.content === y.v.content; }); })) return; /* 보기만인 다른 메모의 시각이면 그 글을 고친 것 → 새 메모로 */ return takeR(w, o); }
         const rest = news.filter(function (x) { return !x.to && !x.drop && x.v.content === w.v.content; }).length, olds = edv.concat(ro).filter(function (x) { return x.v.content === w.v.content; }).length;
         if ((o < 0 || rest < olds || g.olds.indexOf(edv[e].b) < g.olds.indexOf(ro[o].b))) takeE(w, e); else takeR(w, o);
       });
@@ -15454,7 +15454,7 @@ function fcParse_(sheets, imgs) {
     for (let i = hi + 1; i < rows.length; i++) {
       const r = rows[i] || [], route = str_(r[cR]).toUpperCase().replace(/[\s_]/g, '');
       if (!route) continue;
-      let d = r[cD]; d = d instanceof Date ? ymd_(d) : /^\d{5}(\.\d+)?$/.test(str_(d)) ? ymd_(new Date(Math.round((Number(d) - 25569) * 86400000) + 3 * 3600000)) : (normDate_(str_(d)) || str_(d).slice(0, 10));
+      let d = r[cD]; d = d instanceof Date ? ymd_(d) : /^\d{5}(\.\d+)?$/.test(str_(d)) ? new Date((Math.floor(Number(d)) - 25569) * 86400000).toISOString().slice(0, 10) /* (S989-32) 저녁 시각이 붙은 날짜가 다음 날로 밀리던 것 */ : (normDate_(str_(d)) || str_(d).slice(0, 10));
       const m = route.match(/^(\d{2,4}[A-Z]?)(\d*)$/), tm = str_(r[cT]).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+(오전|오후|AM|PM)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/i);
       let doneAt = '';
       if (tm) { let hh = +tm[5]; if (/오후|PM/i.test(tm[4] || '') && hh < 12) hh += 12; if (/오전|AM/i.test(tm[4] || '') && hh === 12) hh = 0; const p = function (n) { return ('0' + n).slice(-2); }; doneAt = tm[1] + '-' + p(+tm[2]) + '-' + p(+tm[3]) + ' ' + p(hh) + ':' + tm[6] + ':' + (tm[7] || '00'); }
@@ -18455,7 +18455,7 @@ function mailSave_(U, name, sheets, f) {
     if (!month) return { status: MAIL_ST.HOLD, period: '', detail: '정산월을 읽지 못했습니다. 정산관리에서 직접 올려 주세요. (' + sum + ')' };
     const pd = +month.slice(0, 4) + '년 ' + +month.slice(5, 7) + '월';
     if (!(day >= MAIL_STL_FROM || day <= MAIL_STL_TO)) return { status: MAIL_ST.HOLD, period: pd, detail: '정산서 자동 반영 기간(' + MAIL_STL_FROM + '일 ~ 다음 달 ' + MAIL_STL_TO + '일) 밖에 온 메일이라 반영하지 않았습니다. 필요하면 정산관리에서 직접 올려 주세요. (' + sum + ')' };
-    const sig = sha256b64_(JSON.stringify([P.raw, P.loss])).slice(0, 16);
+    const sig = sha256b64_(JSON.stringify(P.noId.length || P.noLoss.length ? [P.raw, P.loss, P.noId, P.noLoss] : [P.raw, P.loss])).slice(0, 16);
     if (readAll_(SH.MAILLOG).some(function (o) { return o.kind === MAIL_KIND.st && o.status === MAIL_ST.SAVED && String(o.detail).indexOf('#' + sig) >= 0; })) return { status: '이미 처리', period: pd, detail: '앞서 반영한 정산서와 내용이 같아 다시 반영하지 않았습니다.' };
     { const o = old(pd); if (o) return o; }
     const ri = need(adm_stlRoundInfo(tok, month));
@@ -18463,8 +18463,8 @@ function mailSave_(U, name, sheets, f) {
     const round = Math.min(9, (ri.latest || 0) + 1);
     const sv = need(adm_stlSaveFile(tok, month, round, name, String(f.b64)));
     const r = need(adm_stlImport(tok, { month: month, round: round, file: sv.name, url: sv.url, raw: P.raw, loss: P.loss, legacy: !!ri.legacy }));
-    if (P.noId.length) _upNeed = true; // (S989-30)
-    return { status: MAIL_ST.SAVED, period: pd + ' ' + round + '차', detail: (P.noId.length ? '아이디가 비어 있어 뺀 줄 ' + P.noId.length + '개 ' + won(P.noId.reduce(function (x, y) { return x + y; }, 0)) + '원 · ' : '') + (r.legacy ? '쿠팡 매출만 반영 (기존 정산 이식 달) · ' : '') + sum + (P.loss.length ? ' · 분실파손 ' + P.loss.length + '줄 ' + won(P.lossAmt) + '원' : '') + (r.changed ? ' · 변동 ID ' + r.changed : '') + (r.newIds && r.newIds.length ? ' · 새 아이디 ' + r.newIds.length + '개 (아이디 관리에서 확인)' : '') + ' #' + sig };
+    if (P.noId.length || P.noLoss.length) _upNeed = true; // (S989-30)
+    return { status: MAIL_ST.SAVED, period: pd + ' ' + round + '차', detail: (P.noId.length ? '아이디가 비어 있어 뺀 줄 ' + P.noId.length + '개 ' + won(P.noId.reduce(function (x, y) { return x + y; }, 0)) + '원 · ' : '') + (P.noLoss.length ? '분실파손에서 아이디가 비어 있어 뺀 줄 ' + P.noLoss.length + '개 ' + won(P.noLoss.reduce(function (x, y) { return x + y; }, 0)) + '원 · ' : '') + (r.legacy ? '쿠팡 매출만 반영 (기존 정산 이식 달) · ' : '') + sum + (P.loss.length ? ' · 분실파손 ' + P.loss.length + '줄 ' + won(P.lossAmt) + '원' : '') + (r.changed ? ' · 변동 ID ' + r.changed : '') + (r.newIds && r.newIds.length ? ' · 새 아이디 ' + r.newIds.length + '개 (아이디 관리에서 확인)' : '') + ' #' + sig };
   }
   if (U.kind === 'sla') {
     const out = [];
@@ -18625,9 +18625,9 @@ const MailParse_ = (function () {
     const monthOf = (d) => { if (!d) return ''; const y = +d.slice(0, 4), m = +d.slice(5, 7), dd = +d.slice(8, 10); const x = dd >= 26 ? new Date(y, m, 1) : new Date(y, m - 1, 1); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2); };
     const ids = new Set(rawRows.map((a) => a[1]));
     // (S989-29) 아이디가 빈 줄은 뺌 → 금액이 있으면 알려 줌 (예전: 말없이 빠짐) · 이름표 없는 합계 줄(금액 = 전체 합)은 아님
-    const all = rawRows.reduce((s, a) => s + num(a[13]), 0), noId = raw.rows.filter((r) => !String(r[raw.map.cid] == null ? '' : r[raw.map.cid]).trim() && !(r || []).some((v) => /합계|총계|소계/.test(String(v == null ? '' : v)))).map((r) => num(r[raw.map.total])).filter((v) => v && Math.abs(v - all) > 1);
+    const all = rawRows.reduce((s, a) => s + num(a[13]), 0), allF = rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), noId = raw.rows.filter((r) => !String(r[raw.map.cid] == null ? '' : r[raw.map.cid]).trim() && !(r || []).some((v) => /합계|총계|소계/.test(String(v == null ? '' : v)))).map((r) => ({ v: num(r[raw.map.total]) + (raw.map.fresh != null ? num(r[raw.map.fresh]) : 0), d: raw.map.date != null && /^\d{4}-/.test(String(xlDate(r[raw.map.date]))) })).filter((x) => x.v && (x.d || Math.abs(x.v - all) > 1 && Math.abs(x.v - allF) > 1)).map((x) => x.v); // (S989-32) 배송일이 있으면 금액이 합계와 같아도 알림 · 프레시백 인센티브만 있는 줄도
     return { raw: rawRows, loss: lossRows, rawSheet: raw.sheet, lossSheet: loss ? loss.sheet : '', from: dates[0] || '', to: dates[dates.length - 1] || '', month: (() => { const c = {}; dates.forEach((d) => { const m = monthOf(d); c[m] = (c[m] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; })(), // 정산월 = 배송일이 가장 많이 속한 달 (경계일 9/26 같은 줄이 섞여도)
-      noId, ids: ids.size, total: rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), lossAmt: lossRows.reduce((s, a) => s + num(a[6]), 0), qty: rawRows.reduce((s, a) => s + num(a[7]) + num(a[8]), 0) };
+      noId, noLoss: loss ? loss.rows.filter((r) => !String(r[loss.map.cid] == null ? '' : r[loss.map.cid]).trim() && !(r || []).some((v) => /합계|총계|소계/.test(String(v == null ? '' : v))) && loss.map.date != null && /^\d{4}-/.test(String(xlDate(r[loss.map.date])))).map((r) => num(r[loss.map.amt])).filter(Boolean) : [], ids: ids.size, total: rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), lossAmt: lossRows.reduce((s, a) => s + num(a[6]), 0), qty: rawRows.reduce((s, a) => s + num(a[7]) + num(a[8]), 0) };
   }
   function parsePerfSheet(sheets, fileName) {
     const txt = (v) => (v == null ? '' : String(v)).trim();
@@ -28362,9 +28362,9 @@ function stlLogin_(cid) { return str_(cid).replace(/@.*$/, '').replace(/\s+/g, '
 function stlYmd_(v) {
   if (v instanceof Date) return ymd_(v);
   const s = str_(v);
+  if (/^\d{5}(\.\d+)?$/.test(s)) return new Date((Math.floor(Number(s)) - 25569) * 86400000).toISOString().slice(0, 10); // (S989-32) 엑셀 날짜 숫자 먼저 (45316.75 를 4531년으로 읽던 것)
   const m = s.match(/^(\d{4})[-.\/년\s]*(\d{1,2})[-.\/월\s]*(\d{1,2})/);
   if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
-  if (/^\d{5}(\.\d+)?$/.test(s)) return ymd_(new Date(Math.round((Number(s) - 25569) * 86400000) + new Date().getTimezoneOffset() * 60000));
   return s;
 }
 function stlMonthOk_(m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(str_(m)); } // (S130) 13월 · 00월은 받지 않음 (예전: 2026-13 도 통과 → 퇴사월 · 정기공제 달이 영영 안 맞음)
