@@ -32,7 +32,7 @@ const CLK = process.env.CLK || '', PORT = process.env.PORT || '8765', [, , APP =
   ready = true;
   if (process.env.VIEW) nav = process.env.VIEW.split(','); // VIEW=stl,price: 그 메뉴만 깊게
   while (Date.now() - T0 < +SEC * 1000) {
-    if (n % 25 === 0 && nav.length) { view = nav[R() * nav.length | 0]; trail.push('【' + view + '】'); await q.evaluate((v) => { document.querySelectorAll('.modal:not(.hidden)').forEach((x) => x.classList.add('hidden')); const e = document.querySelector('[data-view="' + v + '"]'); e && e.click(); }, view).catch(() => {}); await q.waitForTimeout(500); }
+    if (n % (+process.env.EACH || 25) === 0 && nav.length) { view = nav[R() * nav.length | 0]; trail.push('【' + view + '】'); await q.evaluate((v) => { document.querySelectorAll('.modal:not(.hidden)').forEach((x) => x.classList.add('hidden')); const [w, sub] = v.split('>'), e = document.querySelector('[data-view="' + w + '"]'); e && e.click(); if (sub) setTimeout(() => { const L = [...document.querySelectorAll(sub)], x = L.find((y) => y.getClientRects().length) || L[0]; x && x.click(); }, 700); }, view).catch(() => {}); await q.waitForTimeout(/>/.test(view) ? 2200 : 500); }
     n++;
     const act = await q.evaluate(([r1, r2, r3]) => {
       const vis = (e) => { const c = e.getBoundingClientRect(); return c.width > 2 && c.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };

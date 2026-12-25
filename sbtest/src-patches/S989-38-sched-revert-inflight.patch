@@ -1,0 +1,51 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index caf9b9f..0a0a5c1 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -16056,7 +16056,7 @@
+   }
+   const TYPE_ORDER = { '고정': 0, '품앗이': 1, '백업': 2, '외부용차': 3 };
+   const SD = { start: '', today: '', dates: [], holidays: {}, camps: [], routes: {}, drivers: [], cells: {}, notes: [] };
+-  let sHidRows = [], sKeep = new Set(), sKeepAt = '', srows = [], scalc = null, sAct = null, sAnchor = null, sEdit = null, sUndo = [], sBusy = false;
++  let sHidRows = [], sKeep = new Set(), sKeepAt = '', srows = [], scalc = null, sAct = null, sAnchor = null, sEdit = null, sUndo = [], sBusy = false, sFly = {}; /* (S989-38) 보냈지만 저장됐다는 답을 아직 못 받은 칸 */
+   const sBase = {}, sPending = {};
+   let sWriteN = 0; /* (S608) 이 창이 서버에 저장한 칸이 화면에 반영된 횟수 — 표를 받는 사이 바뀌었으면 그 답은 버림 */
+   const sf = { camp: '', q: '', all: false, staffAll: false };
+@@ -18882,7 +18882,7 @@
+       if (!v) delete SD.cells[x.row][x.date];
+       scPatch(x.row, x.date, v);
+       const k = x.row + '|' + x.date;
+-      if (v === (sBase[k] || '')) delete sPending[k];
++      if (v === (sBase[k] || '') && sFly[k] === undefined) delete sPending[k]; /* (S989-38) 저장되는 사이 지우거나 되돌리면 「원래와 같음」으로 보고 안 보내, 화면은 빈칸인데 서버에는 방금 값이 남던 것 */
+       else sPending[k] = { row: x.row, date: x.date, value: v };
+       undo.push({ row: x.row, date: x.date, value: before, after: v });
+     });
+@@ -18923,16 +18923,18 @@
+     sBusy = true; sStatus('busy', all.length > S_CHUNK ? '저장 중… (' + all.length + '칸 나눠 보냄)' : '');
+     const sent = {};
+     items.forEach((x) => { sent[x.row + '|' + x.date] = x.value; });
++    const sent0 = Object.assign({}, sent); Object.assign(sFly, sent0);
+     let to = null;
+     Promise.race([api('adm_schSave', items), new Promise((_, no) => { to = setTimeout(() => no(new Error('TIMEOUT')), S_TIMEOUT); })]).then((r) => {
+       sRetry = 0; LIVE.mySaveAt = Date.now(); sWriteN++;
++      Object.keys(sent0).forEach((k) => delete sFly[k]);
+       if (!r.ok) { sStatus('err', '저장 실패: ' + r.msg); return toast(r.msg); }
+       if (r.tooLong && r.tooLong.length) { // (S118 #22) 너무 긴 칸만 빼고 저장됨 → 그 칸은 저장된 값으로 되돌림
+         r.tooLong.forEach((c) => { const k = c.row + '|' + c.date; delete sent[k]; delete sPending[k]; sBase[k] = c.current || ''; (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.current || ''; if (!c.current) delete SD.cells[c.row][c.date]; });
+         toast('글자가 너무 긴 칸 ' + r.tooLong.length + '개는 저장하지 않았습니다 (한 칸 ' + r.tooLong[0].max + '자까지).');
+       }
+       if (r.noteKept && r.noteKept.length) toast('비고 칸의 다른 곳(이슈 · 다른 비고 줄)에서 쓴 메모 ' + r.noteKept.length + '개는 그대로 두었습니다. 그 메모는 해당 화면에서 고쳐 주세요.');
+-      if (r.replaced && r.replaced.length) r.replaced.forEach((c) => { const k = c.row + '|' + c.date; if (sent[k] !== undefined) sent[k] = c.value; (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.value; }); // (S118 #4) 노선변경 칸은 서버가 '출근'으로 바꿔 저장
++      if (r.replaced && r.replaced.length) r.replaced.forEach((c) => { const k = c.row + '|' + c.date; if (sent[k] !== undefined) sent[k] = c.value; if (sPending[k] && sPending[k].value !== sent0[k]) return; /* (S989-38) 그 사이 다시 고친 칸은 고친 값 그대로 (다음에 저장) */ (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.value; }); // (S118 #4) 노선변경 칸은 서버가 '출근'으로 바꿔 저장
+       if (r.routeWarn && r.routeWarn.length) toast(r.routeWarn.slice(0, 3).join(' / '));
+       if (r.pmClosed && r.pmClosed.length) toast('품앗이 모집 중이던 일감 ' + r.pmClosed.length + '건을 닫았습니다 (' + r.pmClosed.slice(0, 3).map((c) => (c.name ? c.name + ' ' : '') + Number(String(c.date).slice(5, 7)) + '/' + Number(String(c.date).slice(8, 10)) + ' ' + c.route).join(' · ') + ') — 미입차 · 노쇼 · 병가 · 용차로 바뀐 날이라 지원한 기사에게 마감을 알렸습니다.'); /* (S511) */
+       if (r.issueSync && r.issueSync.error) { toast('칸은 저장했지만 이슈 연동이 안 됐습니다: ' + r.issueSync.error); try { errAdd('client', 'adm_schSave', '이슈 연동: ' + r.issueSync.error); } catch (e) { /* 무시 */ } r.issueSync = null; } // (S118 #25)
+@@ -18941,7 +18943,7 @@
+       Object.keys(sent).forEach((k) => {
+         if (conf[k]) return;
+         sBase[k] = sent[k];
+-        if (sPending[k] && (sPending[k].value === sent[k] || (r.replaced || []).some((c) => c.row + '|' + c.date === k))) delete sPending[k];
++        if (sPending[k] && (sPending[k].value === sent[k] || sPending[k].value === sent0[k])) delete sPending[k];
+       });
+       (r.noteNow || []).forEach((c) => { const k = c.row + '|' + c.date; if (sent[k] === undefined) return; sBase[k] = c.current || ''; if (sPending[k]) return; (SD.cells[c.row] = SD.cells[c.row] || {})[c.date] = c.current || ''; if (!c.current) delete SD.cells[c.row][c.date]; }); /* (S607) 비고 칸: 저장된 뒤의 글자(줄 순서 · 시각 모양 · 남은 메모)로 맞춤 — 안 맞추면 같은 칸을 또 고칠 때 「먼저 바뀐 칸」으로 거절됨 */
+       if (r.conflicts && r.conflicts.length) {
