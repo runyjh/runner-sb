@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-14d98935","vat":1798162964261,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-788f7982","vat":1798163054395,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -5231,7 +5231,8 @@
     const k = e.target.dataset && e.target.dataset.ank, on = {};
     if (!k && e.target.id !== 'anNight') return;
     if (k) on[k] = e.target.checked;
-    api('adm_pushSet', k ? { on: on } : { night: e.target.checked }).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); anLoad(); } else toast('저장했습니다.'); }).catch(() => anLoad());
+    const body = k ? { on: on } : { night: e.target.checked }, send = () => api('adm_pushSet', body); /* (S989-40) 차례로 */
+    (AN.set = (AN.set || Promise.resolve()).then(send, send)).then((r) => { if (!r || !r.ok) { toast((r && r.msg) || '저장하지 못했습니다.'); anLoad(); } else toast('저장했습니다.'); }).catch(() => anLoad());
   });
   $('#anTest').addEventListener('click', () => {
     const b = $('#anTest'); b.disabled = true;
@@ -10211,11 +10212,12 @@
       box.classList.toggle('done', want);
       m.done = want; // 누르는 즉시 반영 (PQ: 새로고침해도 그대로)
       PQ.memoSave(id, want).then((r) => {
+        if (m.done !== want) return; /* (S989-40) 그 사이 또 누름 → 뒤의 답을 기다림 */
         if (!r.ok) { toast(r.msg); m.done = !want; e.target.checked = !want; box.classList.toggle('done', !want); return; }
         HM.at = 0; DSB.memos = null;
         if (m.pin) return openMonth(memoMonth, selDate); // 항상 보기 묶음도 새로
         upsertMemo(r.memo); refreshLate();
-      }).catch(() => { e.target.checked = !want; box.classList.toggle('done', !want); });
+      }).catch(() => { if (m.done !== want) return; e.target.checked = !want; box.classList.toggle('done', !want); });
     } else if (act === 'del') {
       if (!confirm((m.base ? '🔁 반복 메모입니다. 지우면 모든 날짜(' + repTxt(m.rep) + ')에서 사라집니다.\n이 날만 빼려면 삭제 대신 완료에 체크하세요.\n\n' : '이 메모를 삭제할까요?\n\n') + m.content.slice(0, 80))) return;
       api('adm_memoDelete', id).then((r) => {
@@ -18533,9 +18535,12 @@
     del(key) { const o = this.all(); if (o[key]) { delete o[key]; this.put(o); } },
     /** 적어 두고 저장. 서버가 안 된다고 하면 적어 둔 것을 지움 (부른 쪽이 화면을 되돌림) · 연결이 끊기면 남겨 둠 */
     send(key, fn, args, val) {
-      const o = this.all(); o[key] = { t: Date.now(), ok: 0, fn: fn, a: args, v: val }; this.put(o);
-      return api.apply(null, [fn].concat(args)).then((r) => { if (r && r.ok) this.ok(key); else this.del(key); return r; });
+      /* (S989-40) 켰다 바로 끄면 두 저장이 한꺼번에 가서 늦게 끝난 앞의 것이 남을 수 있던 것(화면 꺼짐 · 서버 켜짐) → 같은 칸은 앞 저장이 끝난 뒤 차례로 보냄 · 앞 저장의 답은 뒤에 누른 기록을 건드리지 않음 */
+      const o = this.all(), n = this.n = (this.n || 0) + 1, mine = () => this.last[key] === n; o[key] = { t: Date.now(), ok: 0, fn: fn, a: args, v: val }; this.put(o); this.last[key] = n;
+      const go = () => api.apply(null, [fn].concat(args)).then((r) => { if (mine()) { if (r && r.ok) this.ok(key); else this.del(key); } return r; });
+      const p = this.run[key] ? this.run[key].then(go, go) : go(), end = () => { if (this.run[key] === p) delete this.run[key]; }; this.run[key] = p; p.then(end, end); return p;
     },
+    run: {}, last: {},
     /** 저장이 끊긴 것(누르고 바로 새로고침 등)을 다시 보냄 */
     resend() { const o = this.all(); Object.keys(o).forEach((k) => { const x = o[k]; if (x.ok || !x.fn || Date.now() - x.t < 8000) return;
       api.apply(null, [x.fn].concat(x.a || [])).then((r) => { if (r && r.ok) this.ok(k); else this.del(k); }).catch(() => {}); }); },
