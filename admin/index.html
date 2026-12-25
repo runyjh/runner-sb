@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-b98429fa","vat":1798158289352,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-55e2e022","vat":1798158328984,"upd":"S940 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -22817,8 +22817,10 @@
     const num = (v) => Number(String(v).replace(/[,\s원]/g, '')) || 0;
     const monthOf = (d) => { if (!d) return ''; const y = +d.slice(0, 4), m = +d.slice(5, 7), dd = +d.slice(8, 10); const x = dd >= 26 ? new Date(y, m, 1) : new Date(y, m - 1, 1); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2); };
     const ids = new Set(rawRows.map((a) => a[1]));
+    // (S989-29) 아이디가 빈 줄은 뺌 → 금액이 있으면 알려 줌 (예전: 말없이 빠짐) · 이름표 없는 합계 줄(금액 = 전체 합)은 아님
+    const all = rawRows.reduce((s, a) => s + num(a[13]), 0), noId = raw.rows.filter((r) => !String(r[raw.map.cid] == null ? '' : r[raw.map.cid]).trim() && !(r || []).some((v) => /합계|총계|소계/.test(String(v == null ? '' : v)))).map((r) => num(r[raw.map.total])).filter((v) => v && Math.abs(v - all) > 1);
     return { raw: rawRows, loss: lossRows, rawSheet: raw.sheet, lossSheet: loss ? loss.sheet : '', from: dates[0] || '', to: dates[dates.length - 1] || '', month: (() => { const c = {}; dates.forEach((d) => { const m = monthOf(d); c[m] = (c[m] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; })(), // 정산월 = 배송일이 가장 많이 속한 달 (경계일 9/26 같은 줄이 섞여도)
-      ids: ids.size, total: rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), lossAmt: lossRows.reduce((s, a) => s + num(a[6]), 0), qty: rawRows.reduce((s, a) => s + num(a[7]) + num(a[8]), 0) };
+      noId, ids: ids.size, total: rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), lossAmt: lossRows.reduce((s, a) => s + num(a[6]), 0), qty: rawRows.reduce((s, a) => s + num(a[7]) + num(a[8]), 0) };
   }
   function b64(buf) { const u8 = new Uint8Array(buf); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
   $('#stUpBtn').addEventListener('click', () => $('#stFile').click());
@@ -22833,6 +22835,7 @@
       const P = parseCoupang(sheets);
       STX.up = { file: f, buf, P };
       $('#stUpInfo').innerHTML = '<b>' + esc(f.name) + '</b><br>원천 시트 "' + esc(P.rawSheet) + '" ' + wn(P.raw.length) + '줄 · 쿠팡 ID ' + P.ids + '개 · 배송 ' + wn(P.qty) + '건 · 금액(공급가) ' + wn(P.total) +
+        (P.noId.length ? '<br><b style="color:var(--danger)">아이디가 비어 있어 뺀 줄 ' + P.noId.length + '개 · ' + wn(P.noId.reduce((x, y) => x + y, 0)) + '원</b>' : '') +
         '<br>배송일 ' + esc(P.from) + ' ~ ' + esc(P.to) + '<br>' + (P.lossSheet ? '분실파손 시트 "' + esc(P.lossSheet) + '" ' + P.loss.length + '줄 · ' + wn(P.lossAmt) + '원' : '분실파손 시트 없음');
       $('#stUpMonth').value = P.month || STX.month;
       upRound();
