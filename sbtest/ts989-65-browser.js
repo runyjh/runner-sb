@@ -8,10 +8,10 @@ const { chromium } = require('playwright');
   await q.waitForFunction(() => !document.querySelector('#lgBtn') || document.querySelector('#lgBtn').offsetParent === null, null, { timeout: 30000 }); await q.waitForTimeout(1500);
   await q.evaluate(() => document.querySelector('.nav a[data-view="route"]').click()); await q.waitForTimeout(1500);
   await q.evaluate(() => document.querySelector('[data-rtv="fee"]').click()); await q.waitForSelector('#feRows [data-ngp]', { timeout: 15000 });
-  for (const [keys, want] of [['.5', '0.5'], ['950', '950'], ['12.5', '12.5'], ['1..5', '1.5']]) {
-    await q.locator('#feRows [data-ngp]').first().focus(); await q.keyboard.press('Control+A'); await q.keyboard.press('Delete'); await q.keyboard.type(keys, { delay: 60 });
-    const v = await q.evaluate(() => document.querySelector('#feRows [data-ngp]').value), nan = await q.evaluate(() => /NaN/.test(document.querySelector('#rtvFee').textContent)), ok = Number(v) === Number(want) && !nan; if (!ok) bad++;
+  for (const [keys, want] of [['.5', '0.5'], ['950', '950'], ['12.5', '12.5'], ['1..5', '1.5'], ['12345', '12345'], ['1234<', '123'], ['1234<56', '12356']]) {
+    await q.locator('#feRows [data-ngp]').first().focus(); await q.keyboard.press('Control+A'); await q.keyboard.press('Delete'); for (const c of keys) { await q.keyboard.press(c === '<' ? 'Backspace' : c); await q.waitForTimeout(50); }
+    const v = await q.evaluate(() => document.querySelector('#feRows [data-ngp]').value.replace(/,/g, '')), nan = await q.evaluate(() => /NaN/.test(document.querySelector('#rtvFee').textContent)), ok = Number(v) === Number(want) && !nan; if (!ok) bad++;
     console.log((ok ? 'OK   ' : 'FAIL ') + keys + ' → ' + v + (nan ? ' NaN' : ''));
   }
-  console.log(4 - bad + ' OK / ' + bad + ' FAIL'); await b.close(); process.exit(bad ? 1 : 0);
+  console.log(7 - bad + ' OK / ' + bad + ' FAIL'); await b.close(); process.exit(bad ? 1 : 0);
 })();
