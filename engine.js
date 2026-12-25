@@ -32449,6 +32449,20 @@ function adm_stlTableSave(token, name, month, rows, seen) {
       });
       /* (S503) 용차업체 하루 보장: 보장 건수만 적고 보장 금액 · 지급 단가를 둘 다 비우면 보장이 말없이 0원이던 것 → 저장할 때 알림 */
       if (name === 'vendors' && stlNum_(o.guarQty) > 0 && !(stlNum_(o.guarAmt) > 0) && !(stlNum_(o.price) > 0)) fail_((i + 1) + '번째 줄 ' + (o.name || '') + ': 보장 건수를 쓰려면 보장 금액을 적어 주세요. (지급 단가가 비어 있어 「보장 건수 × 지급 단가」로 계산할 수 없습니다)');
+      // (S989-53) 끝이 시작보다 빠른 기간은 어느 날에도 안 맞아 말없이 빠지던 것 → 저장할 때 알림
+      [['from', 'to'], ['rFrom', 'rTo']].forEach(function (p) {
+        const ty = function (k) { return (E.cols.filter(function (c) { return c[0] === k; })[0] || [])[2]; };
+        if ((ty(p[0]) === 'date' || ty(p[0]) === 'month') && o[p[0]] && o[p[1]] && o[p[1]] < o[p[0]]) fail_((i + 1) + '번째 줄' + (o.name ? ' ' + o.name : '') + ': 끝(' + o[p[1]] + ')이 시작(' + o[p[0]] + ')보다 빠릅니다.');
+      });
+      if (name === 'vendors') { // (S989-53) 맡은 노선을 못 읽으면 자동 묶음 · 미입차 처리가 말없이 안 되던 것
+        let camp = false;
+        str_(o.routes).split(/[,\n\/·]+/).forEach(function (t) {
+          if (!str_(t)) return;
+          const one = stlVendorRoutes_((camp ? '인천1 1A,' : '') + t);
+          if (one.length !== (camp ? 2 : 1)) fail_((i + 1) + '번째 줄 ' + (o.name || '') + ' 맡은 노선 「' + str_(t).slice(0, 20) + '」: 인천7 919CD 처럼 캠프와 노선을 같이 넣어 주세요.');
+          camp = true;
+        });
+      }
       if (E.scope === 'month') o.month = month;
       if (E.scope === 'date' && o.date && stlMonthOfDate_(o.date) !== month) fail_((i + 1) + '번째 줄 날짜가 ' + month + ' 정산기간(' + stlPeriod_(month).from + ' ~ ' + stlPeriod_(month).to + ') 밖입니다.');
       return o;
