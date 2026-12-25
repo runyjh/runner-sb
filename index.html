@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-571416e7","vat":1798175241925,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-b6649192","vat":1798175770639,"upd":"S940 수파베이스"};</script>
 <script src="app.js?v=86369be1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -3749,10 +3749,10 @@
     const token = store.get(TOKEN); if (!token || (GDV.list && !force && !GDV.busy)) return Promise.resolve();
     if (GDV.busy) return GDV.busy; // (S855) 받는 중이면 그 받기를 같이 기다림 — 예전에는 바로 끝난 셈 쳐서 새로 고침 뒤 「불러오는 중…」에 멈췄음
     GDV.busy = api('api_gdList', token).then((r) => {
-      GDV.busy = false; if (store.get(TOKEN) !== token || !r || !r.ok) return;
+      GDV.busy = false; GDV.fail = !r || !r.ok; if (store.get(TOKEN) !== token || !r || !r.ok) return;
       GDV.list = r.list || []; GDV.mapId = r.mapId || '';
       const t = document.getElementById('mGuide'); if (t) t.classList.add('hidden'); // (S884) 첫 화면 카드는 없앰 → 내 스케줄 → 내 캠프 → 노선 정보에서 엶
-    }).catch(() => { GDV.busy = false; });
+    }).catch(() => { GDV.busy = false; GDV.fail = true; });
     return GDV.busy;
   }
   function gdvLoadMap() {
@@ -3852,7 +3852,7 @@
   }
   function gdvPaint() {
     const g = (GDV.list || [])[GDV.gi], card = document.getElementById('dgCard'), list = document.getElementById('dgList'), sel = document.getElementById('dgSel');
-    if (!g) { document.getElementById('dgName').classList.add('hidden'); card.innerHTML = '<div class="eo-none">' + (GDV.list ? '아직 올라온 배송 가이드가 없습니다.' : '불러오는 중…') + '</div>'; list.innerHTML = ''; sel.classList.add('hidden'); document.getElementById('dgMap').classList.add('hidden'); return; }
+    if (!g) { document.getElementById('dgName').classList.add('hidden'); card.innerHTML = '<div class="eo-none">' + (GDV.list ? '아직 올라온 배송 가이드가 없습니다.' : GDV.fail ? '불러오지 못했습니다. 잠시 후 다시 열어 주세요.' /* (S989-62) */ : '불러오는 중…') + '</div>'; list.innerHTML = ''; sel.classList.add('hidden'); document.getElementById('dgMap').classList.add('hidden'); return; }
     sel.classList.toggle('hidden', GDV.list.length < 2);
     const nmEl = document.getElementById('dgName'); nmEl.classList.toggle('hidden', GDV.list.length !== 1); nmEl.textContent = g.name;
     sel.innerHTML = GDV.list.map((x, i) => '<option value="' + i + '"' + (i === GDV.gi ? ' selected' : '') + '>' + escH(x.name) + '</option>').join('');
@@ -3869,7 +3869,7 @@
     const want = typeof id === 'string' ? id : ''; // (S884) 노선 정보에서 누른 가이드
     if (!document.getElementById('v-guide').classList.contains('on')) { GDV.sy = window.scrollY || 0; GDV.sx = window.scrollX || 0; GDV.from = ((document.querySelector('.view.on') || {}).id || 'v-' + curView).slice(2); } window.scrollTo(0, 0);
     if (want && GDV.list) { const i = GDV.list.findIndex((g) => g.id === want); if (i >= 0 && i !== GDV.gi) { GDV.gi = i; GDV.pi = 0; } }
-    show('guide'); window.scrollTo(0, 0); dgSnap('low'); gdvPaint();
+    show('guide'); window.scrollTo(0, 0); dgSnap('low'); GDV.fail = false; gdvPaint();
     gdvPeek(true).then(() => { if (want) { const i = (GDV.list || []).findIndex((g) => g.id === want); if (i >= 0 && i !== GDV.gi) { GDV.gi = i; GDV.pi = 0; } } if (GDV.gi >= (GDV.list || []).length) GDV.gi = 0; const g = (GDV.list || [])[GDV.gi]; if (g && GDV.pi >= g.pins.length) GDV.pi = 0; gdvPaint(); if (window.naver && window.naver.maps) gdvDraw(true); else gdvLoadMap(); });
   }
   document.getElementById('mGuide').addEventListener('click', openGuide);

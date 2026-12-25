@@ -1,0 +1,57 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index cf5e61f..da42956 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -23108,7 +23108,7 @@
+     const noFb = $('#lcNoFb').checked;
+     $('#lcModal').classList.remove('hidden'); $('#lcTitle').textContent = ymTitle(STX.month) + ' 기존 정산서 vs 올인원 계산' + (noFb ? ' (프백 차감 빼고)' : '');
+     $('#lcBody').innerHTML = '<div style="padding:30px"><div class="spin"></div><div class="sub" style="margin-top:8px">올인원 방식으로 다시 계산하는 중… (30초~1분)</div></div>';
+-    const r = await api('adm_stlLegacyCompare', STX.month, { noFbCut: noFb });
++    const r = await api('adm_stlLegacyCompare', STX.month, { noFbCut: noFb }).catch(() => ({ ok: false })); // (S989-62) 끊기면 계속 도는 표시로 남던 것
+     if (!r.ok) { $('#lcBody').innerHTML = '<div class="sub">' + esc(r.msg || '비교하지 못했습니다.') + '</div>'; return; }
+     LC.r = r; renderLegCmp(r);
+   }
+@@ -25030,7 +25030,7 @@
+   function cfgPmLoad() {
+     const box = $('#cfgPm');
+     if (!CPM.r) box.innerHTML = '<div class="sub" style="padding:30px">불러오는 중…</div>';
+-    api('adm_pmCfg').then((r) => { if (!r || !r.ok) { box.innerHTML = '<div class="sub" style="padding:30px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; } const ed = CPM.f && CPM.r && JSON.stringify(CPM.f) !== JSON.stringify(cfgPmTot(CPM.r.cfg)); CPM.r = r; if (!ed) CPM.f = cfgPmTot(r.cfg); cfgPmPaint(); }).catch(() => {}); // (S989-23) 저장 안 한 단가 · 설정은 다른 탭에 다녀와도 그대로
++    api('adm_pmCfg').then((r) => { if (!r || !r.ok) { box.innerHTML = '<div class="sub" style="padding:30px">' + esc((r && r.msg) || '불러오지 못했습니다.') + '</div>'; return; } const ed = CPM.f && CPM.r && JSON.stringify(CPM.f) !== JSON.stringify(cfgPmTot(CPM.r.cfg)); CPM.r = r; if (!ed) CPM.f = cfgPmTot(r.cfg); cfgPmPaint(); }).catch(() => { if (!CPM.r) waitFail('#cfgPm'); }); /* (S989-62) */ // (S989-23) 저장 안 한 단가 · 설정은 다른 탭에 다녀와도 그대로
+   }
+   /** (S792) 서버 설정(기본 + 더하는 금액) → 화면 칸(단계별 건당 합계) · 비면 그 단계 끔 */
+   function cfgPmTot(c) {
+diff --git a/src/Index.html b/src/Index.html
+index 3894146..f5352d8 100644
+--- a/src/Index.html
++++ b/src/Index.html
+@@ -3733,10 +3733,10 @@
+     const token = store.get(TOKEN); if (!token || (GDV.list && !force && !GDV.busy)) return Promise.resolve();
+     if (GDV.busy) return GDV.busy; // (S855) 받는 중이면 그 받기를 같이 기다림 — 예전에는 바로 끝난 셈 쳐서 새로 고침 뒤 「불러오는 중…」에 멈췄음
+     GDV.busy = api('api_gdList', token).then((r) => {
+-      GDV.busy = false; if (store.get(TOKEN) !== token || !r || !r.ok) return;
++      GDV.busy = false; GDV.fail = !r || !r.ok; if (store.get(TOKEN) !== token || !r || !r.ok) return;
+       GDV.list = r.list || []; GDV.mapId = r.mapId || '';
+       const t = document.getElementById('mGuide'); if (t) t.classList.add('hidden'); // (S884) 첫 화면 카드는 없앰 → 내 스케줄 → 내 캠프 → 노선 정보에서 엶
+-    }).catch(() => { GDV.busy = false; });
++    }).catch(() => { GDV.busy = false; GDV.fail = true; });
+     return GDV.busy;
+   }
+   function gdvLoadMap() {
+@@ -3836,7 +3836,7 @@
+   }
+   function gdvPaint() {
+     const g = (GDV.list || [])[GDV.gi], card = document.getElementById('dgCard'), list = document.getElementById('dgList'), sel = document.getElementById('dgSel');
+-    if (!g) { document.getElementById('dgName').classList.add('hidden'); card.innerHTML = '<div class="eo-none">' + (GDV.list ? '아직 올라온 배송 가이드가 없습니다.' : '불러오는 중…') + '</div>'; list.innerHTML = ''; sel.classList.add('hidden'); document.getElementById('dgMap').classList.add('hidden'); return; }
++    if (!g) { document.getElementById('dgName').classList.add('hidden'); card.innerHTML = '<div class="eo-none">' + (GDV.list ? '아직 올라온 배송 가이드가 없습니다.' : GDV.fail ? '불러오지 못했습니다. 잠시 후 다시 열어 주세요.' /* (S989-62) */ : '불러오는 중…') + '</div>'; list.innerHTML = ''; sel.classList.add('hidden'); document.getElementById('dgMap').classList.add('hidden'); return; }
+     sel.classList.toggle('hidden', GDV.list.length < 2);
+     const nmEl = document.getElementById('dgName'); nmEl.classList.toggle('hidden', GDV.list.length !== 1); nmEl.textContent = g.name;
+     sel.innerHTML = GDV.list.map((x, i) => '<option value="' + i + '"' + (i === GDV.gi ? ' selected' : '') + '>' + escH(x.name) + '</option>').join('');
+@@ -3853,7 +3853,7 @@
+     const want = typeof id === 'string' ? id : ''; // (S884) 노선 정보에서 누른 가이드
+     if (!document.getElementById('v-guide').classList.contains('on')) { GDV.sy = window.scrollY || 0; GDV.sx = window.scrollX || 0; GDV.from = ((document.querySelector('.view.on') || {}).id || 'v-' + curView).slice(2); } window.scrollTo(0, 0);
+     if (want && GDV.list) { const i = GDV.list.findIndex((g) => g.id === want); if (i >= 0 && i !== GDV.gi) { GDV.gi = i; GDV.pi = 0; } }
+-    show('guide'); window.scrollTo(0, 0); dgSnap('low'); gdvPaint();
++    show('guide'); window.scrollTo(0, 0); dgSnap('low'); GDV.fail = false; gdvPaint();
+     gdvPeek(true).then(() => { if (want) { const i = (GDV.list || []).findIndex((g) => g.id === want); if (i >= 0 && i !== GDV.gi) { GDV.gi = i; GDV.pi = 0; } } if (GDV.gi >= (GDV.list || []).length) GDV.gi = 0; const g = (GDV.list || [])[GDV.gi]; if (g && GDV.pi >= g.pins.length) GDV.pi = 0; gdvPaint(); if (window.naver && window.naver.maps) gdvDraw(true); else gdvLoadMap(); });
+   }
+   document.getElementById('mGuide').addEventListener('click', openGuide);
