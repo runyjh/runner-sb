@@ -26808,6 +26808,11 @@ function schYongSync_(savedList) {
       p.shares.forEach(function (sh) {
         if (seen[sh.name]) return; seen[sh.name] = 1;
         let who = sh.name === d.name ? d : null;
+        if (who) { // 그 노선 담당자 가운데 칸 기사와 이름이 같은 다른 사람이 있으면 누구인지 알 수 없음
+          if (all === null) all = readAll_(SH.DRIVERS);
+          const want = stlYongRoutes_(rt);
+          if (all.some(function (o) { return o.id && o.id !== d.id && o.name === sh.name && str_(o.workStatus) !== '퇴사' && /^\d/.test(str_(o.baseRoute)) && stlYongRoutes_(o.baseRoute).some(function (u) { return want.indexOf(u) >= 0; }); })) { miss.push(sh.name); return; }
+        }
         if (!who) {
           if (all === null) all = readAll_(SH.DRIVERS);
           let hit = all.filter(function (o) { return o.id && o.name === sh.name && str_(o.workStatus) !== '퇴사'; });
@@ -29827,13 +29832,13 @@ function stlCompute_(month, opts) {
       const idm = String(y.memo || '').match(/\(아이디 ([^)]+)\)/), byId = !!idm && !stlNum_(y.qty);
       if (byId) qtyU = 0;
       if (byId) (byDateLogin[date + '|' + stlLogin_(idm[1])] || []).forEach(function (x) { if (route ? x.route === route : rset ? rset[x.route] : true) qtyU += x.qty; });
-      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + (whoKey || y.who) + '|' + routeLabel + '|' + (idm ? stlLogin_(idm[1]) : '');
-      const again = !!ucSeen[key]; ucSeen[key] = 1; // 둘이 나눠 부담: 같은 배송의 매출·지급은 첫 줄에만
+      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + (whoKey || y.who) + '|' + routeLabel; // 매출·지급은 업체 전체 기준이라 아이디와 상관없이 날짜·업체·노선마다 한 번만 (공제는 줄마다)
+      const seenK = ucSeen[key] || (ucSeen[key] = { n: 0, vp: false }), again = seenK.n++ > 0; const vpNew = !!vPay && !seenK.vp; if (vpNew) seenK.vp = true; // 실지급액은 어느 줄에 적었든 한 번만 // 둘이 나눠 부담: 같은 배송의 매출·지급은 첫 줄에만
       if (!pU) yongSelf.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.payer + ' (부담 기사 정산 아이디를 못 찾음)');
-      const paidU = vPay || existing, extraU = !again && vPay ? vPay - existing : 0; // 업체 실지급액을 같이 적은 줄: 업체 지급은 그 금액
+      const paidU = vPay || existing, extraU = vpNew ? vPay - existing : 0; // 업체 실지급액을 같이 적은 줄: 업체 지급은 그 금액
       if (!(qtyU > 0) && date <= rawMax) yongU0.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.who + ' ' + routeLabel + ' · ' + y.payer);
       const lineU = {
-        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: again ? 0 : vPay, qty: qtyU, autoQty: found ? autoQty : '',
+        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: vpNew ? vPay : 0, qty: qtyU, autoQty: found ? autoQty : '',
         payAmt: again ? 0 : paidU, charge: cutU, defUnit: uc, vendor: isVendor, whoStaff: false, toRunner: true, gain: '러너 몫', runnerGain: (pU ? cutU : 0) - extraU,
         sales: again ? 0 : sales, profit: again ? 0 : sales - paidU, camp: camp, existing: again ? 0 : existing, extra: extraU,
         payer: pU ? stlAcctLabel_(X, D, pU) : y.payer, payerId: pU, payerPrice: uc, cut: pU ? cutU : 0, memo: y.memo + ' · 부담 건당 ' + won_(uc) + '원', _row: y._row, unitCut: uc,

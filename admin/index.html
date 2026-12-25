@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-233b9e5e","vat":1798167535482,"upd":"S999 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-e06ba193","vat":1798168108977,"upd":"S999 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -19504,17 +19504,19 @@
     if (/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+)?\d{2,4}[A-Za-z]/.test(v)) return clean(v);
     return '';
   }
+  /** (S999) 적혀 있던 부담은 노선이 겹칠 때만 이어 씀 (다른 노선으로 바꾸면 비움) */
+  function ceSameRt(y) { if (!y || !y.route) return false; const ex = (t) => SchedCalc.routeExpand(String(t).replace(/^\D*[0-9]{1,2}\s+/, '').replace(/\([^)]*\)/g, '')); const now = new Set(ex(ceYr())); return ex(y.route).some((u) => now.has(u)); }
   /** (S999) 부담 후보: 칸 기사 + 그 노선이 담당인 기사 */
   function cePayers() {
     const c = CE, rt = ceYr(), m0 = rt.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s+/), camp = m0 ? m0[1] : shortCamp(c.d.camp || '');
     const want = new Set(SchedCalc.routeExpand(rt.slice(m0 ? m0[0].length : 0).replace(/\([^)]*\)/g, '')));
     const owners = SD.drivers.filter((x) => x.id !== c.d.id && shortCamp(x.camp || '') === camp && /^\d/.test(x.baseRoute || '') && SchedCalc.routeExpand(String(x.baseRoute).replace(/\([^)]*\)/g, '')).some((u) => want.has(u)));
     const names = Array.from(new Set(owners.map((x) => x.name).concat(c.d.name)));
-    const y = yongParse(c.v0); if (y && y.route === rt) y.shares.forEach((s) => { if (!names.includes(s.name)) names.push(s.name); });
+    const y = yongParse(c.v0); if (ceSameRt(y)) y.shares.forEach((s) => { if (!names.includes(s.name)) names.push(s.name); });
     return names;
   }
   function ceShares() {
-    const c = CE, y = yongParse(c.v0), had = {}; if (y && y.route === ceYr()) y.shares.forEach((s) => { had[s.name] = s.unit; });
+    const c = CE, y = yongParse(c.v0), had = {}; if (ceSameRt(y)) y.shares.forEach((s) => { had[s.name] = s.unit; });
     return cePayers().map((n) => ({ name: n, unit: Math.round(Number(String(c.ys[n] !== undefined ? c.ys[n] : had[n] || '').replace(/[,\s원]/g, '')) || 0) })).filter((s) => s.unit > 0);
   }
   function ceValue() {

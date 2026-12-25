@@ -73,4 +73,12 @@ call('adm_stlImport', [tok, { month: '2026-11', round: 3, file: 't3.xlsx', raw: 
 sum = month();
 const l = (slip(sum, '기사B').yong || []).filter((x) => x.date === DT).map((x) => x.qty + '건 ' + x.cut).join();
 ok(l === '30건 3000', '13 아이디를 적은 칸: 업체 건수가 있어도 그 아이디 건수만 (' + l + ')');
+// 같은 날·업체·노선을 두 칸에 (아이디 있음/없음) · 실지급액은 둘째 줄에만
+ev("stlRead_('stl_yongcha').filter(function (r) { return r.date; }).forEach(function (r) { var b = {}; Object.keys(STL_TABS.stl_yongcha).forEach(function (k) { b[k] = ''; }); stlSetRow_('stl_yongcha', r._row, b); }); stlBump_(); 1");
+ev("stlAppend_('stl_yongcha', [{ date: '" + DT + "', who: '히어로용차', route: '212A', mode: '건당', payer: '기사B', payerId: 'bdrv01', unitCut: 100, memo: 'a (아이디 cdrv01)' }, { date: '" + DT + "', who: '히어로용차', route: '212A', mode: '건당', payer: '기사A', payerId: 'adrv01', unitCut: 50, vendorPay: '500000', memo: 'b' }]); stlBump_(); 1");
+call('adm_stlImport', [tok, { month: '2026-11', round: 1, file: 't4.xlsx', raw: raw.concat([row('cdrv01', '212A', DT, 30, 1000)]), loss: [] }]);
+sum = month();
+const yr = (nm) => (slip(sum, nm).yong || []).filter((x) => x.date === DT);
+const lines2 = yr('기사B').concat(yr('기사A'));
+ok(lines2.filter((x) => x.sales > 0).length === 1 && lines2.filter((x) => x.vendorPay === 500000).length === 1, '14 두 줄이어도 매출은 한 번 · 둘째 줄의 실지급액도 반영 ' + JSON.stringify(lines2.map((x) => [x.sales, x.vendorPay, x.cut])));
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);
