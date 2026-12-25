@@ -26473,7 +26473,8 @@ function adm_schWorkerLink(token, ownerId, workerId, apply) {
       if (schCellIds_(wv).indexOf(str_(o.loginId).toLowerCase()) >= 0) return; // 근무자 칸에 이미 그 아이디로 적혀 있음
       if (wv && !/^(휴무|고정휴무|추가휴무|휴가)$/.test(wv)) { conflicts.push({ date: d, owner: ov, worker: wv }); return; }
       const ox = ctxOf(o, d), wx = ctxOf(w, d);
-      let route = /^출근/.test(ov) ? normCode_(str_(ox.base).replace(/\([^)]*\)|\[[^\]]*]/g, '')) : ov.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim();
+      const ro = (ov.match(/^출근\s*(\(\s*[DF]\d[^)]*\))/i) || [])[1] || ''; // (S989-33) 「출근 (D1)」 = 그 회전만 (예전: 옮기면 노선 전체가 됨)
+      let route = /^출근/.test(ov) ? normCode_(str_(ox.base).replace(/\([^)]*\)|\[[^\]]*]/g, '')) + ro.replace(/\s+/g, '') : ov.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim();
       if (!/\d{3,4}[A-Za-z]/.test(route)) { conflicts.push({ date: d, owner: ov, worker: wv, why: '노선을 알 수 없음' }); return; }
       if (/^\d/.test(route) && shortOf(ox.camp) && shortOf(ox.camp) !== shortOf(wx.camp)) route = shortOf(ox.camp) + ' ' + route;
       moves.push({ date: d, from: ov, to: route + ' (' + str_(o.loginId) + ') 업무등록', was: wv });

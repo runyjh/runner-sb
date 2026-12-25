@@ -1,0 +1,27 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index d2747d9..541922b 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -23211,7 +23211,7 @@
+           const find = (rx) => h.findIndex((x) => rx.test(x));
+           const date = find(/거래일시|거래일자|거래일|일시|일자|날짜/), amt = find(/^(거래)?금액(\(원\))?$/), inn = find(/입금금액|입금액|맡기신|^입금(\(원\))?$/), out = find(/출금금액|출금액|지급금액|찾으신|^(출금|지급)(\(원\))?$/), bal = find(/잔액/);
+           if (date >= 0 && (amt >= 0 || inn >= 0 || out >= 0)) {
+-            hi = i; const io = find(/^구분$|입출금구분|거래구분$/), m0 = find(/거래내용|기재내용/), memo = m0 >= 0 ? m0 : find(/적요|내용|메모|거래처|보낸분|받는분|상대/) /* (S989-28) 「적요」(거래 종류)와 「기재내용」(이름)이 따로면 이름 쪽 */, k0 = h.findIndex((x, j) => j !== io && /거래구분|거래유형|거래종류|구분/.test(x)), kind = k0 >= 0 ? k0 : h.findIndex((x, j) => j !== memo && /^적요$/.test(x));
++            hi = i; const io = find(/^구분$|입출금구분|거래구분$/), m0 = find(/거래내용|기재내용/), memo = [m0, find(/내용/), find(/보낸분|받는분|상대|거래처/), find(/메모/), find(/적요/)].find((j) => j >= 0) ?? -1 /* (S989-33) 「적요」는 맨 나중 (이름은 「내용」 · 「보낸분/받는분」에 있음) */ /* (S989-28) 「적요」(거래 종류)와 「기재내용」(이름)이 따로면 이름 쪽 */, k0 = h.findIndex((x, j) => j !== io && /거래구분|거래유형|거래종류|구분/.test(x)), kind = k0 >= 0 ? k0 : h.findIndex((x, j) => j !== memo && /^적요$/.test(x));
+             const more = h.map((x, j) => j).filter((j) => j !== memo && j !== io && j !== date && /적요|내용|메모|거래처|보낸분|받는분|상대/.test(h[j])).sort((p, q) => (p === kind) - (q === kind)); // (S989-32) 그 칸이 빈 줄은 다른 이름 칸으로 (「보낸분」에만 이름이 있는 파일)
+             map = { date, amt, inn, out, bal, io, memo, kind, more }; break;
+           }
+diff --git a/src/SchLink.gs b/src/SchLink.gs
+index ee36118..3fb838b 100644
+--- a/src/SchLink.gs
++++ b/src/SchLink.gs
+@@ -66,7 +66,8 @@ function adm_schWorkerLink(token, ownerId, workerId, apply) {
+       if (schCellIds_(wv).indexOf(str_(o.loginId).toLowerCase()) >= 0) return; // 근무자 칸에 이미 그 아이디로 적혀 있음
+       if (wv && !/^(휴무|고정휴무|추가휴무|휴가)$/.test(wv)) { conflicts.push({ date: d, owner: ov, worker: wv }); return; }
+       const ox = ctxOf(o, d), wx = ctxOf(w, d);
+-      let route = /^출근/.test(ov) ? normCode_(str_(ox.base).replace(/\([^)]*\)|\[[^\]]*]/g, '')) : ov.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim();
++      const ro = (ov.match(/^출근\s*(\(\s*[DF]\d[^)]*\))/i) || [])[1] || ''; // (S989-33) 「출근 (D1)」 = 그 회전만 (예전: 옮기면 노선 전체가 됨)
++      let route = /^출근/.test(ov) ? normCode_(str_(ox.base).replace(/\([^)]*\)|\[[^\]]*]/g, '')) + ro.replace(/\s+/g, '') : ov.replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim();
+       if (!/\d{3,4}[A-Za-z]/.test(route)) { conflicts.push({ date: d, owner: ov, worker: wv, why: '노선을 알 수 없음' }); return; }
+       if (/^\d/.test(route) && shortOf(ox.camp) && shortOf(ox.camp) !== shortOf(wx.camp)) route = shortOf(ox.camp) + ' ' + route;
+       moves.push({ date: d, from: ov, to: route + ' (' + str_(o.loginId) + ') 업무등록', was: wv });
