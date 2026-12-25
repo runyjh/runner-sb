@@ -1,0 +1,63 @@
+diff --git a/src/Board.gs b/src/Board.gs
+index 3236753..86e468d 100644
+--- a/src/Board.gs
++++ b/src/Board.gs
+@@ -162,6 +162,8 @@ function api_bdSave(token, post) {
+         bdTouch_();
+         return { ok: true, id: x.p.id };
+       }
++      const was = sameNew_(SH.BPOST, Object.assign({ status: BD_ST.OPEN }, f), ['cat', 'title', 'body', 'status'], 'authorId', u.id);
++      if (was) return { ok: true, id: str_(readObj_(SH.BPOST, was).id) };
+       const id = uniqId_('P');
+       appendObj_(SH.BPOST, Object.assign({ id: id, authorId: u.id, author: u.info.name, attach: attachUrl || '', status: BD_ST.OPEN, likes: '', cmts: '0', reports: '0', createdAt: now, updatedAt: now }, f));
+       bdTouch_();
+diff --git a/src/Code.gs b/src/Code.gs
+index a36d5c1..735bdda 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -889,6 +889,14 @@ function fail_(msg) { const e = new Error(msg); e.userMsg = msg; throw e; }
+ 
+ // ───────────────────────── 값 정리 (사람이 직접 입력한 값도 같은 규칙으로) ─────────────────────────
+ function nowText_() { return Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'); }
++/** (S989-42) 저장은 됐는데 답만 끊겨 같은 내용을 다시 보낸 것: 5분 안에 똑같은 새 줄이 있으면 그 줄 번호(없으면 0). keys = 견줄 칸, who = 만든 사람 칸 */
++function sameNew_(sheet, f, keys, who, whoVal) {
++  const from = msText_(Date.now() - 300000);
++  const o = readAll_(sheet).filter(function (o) {
++    return o.id && str_(o.createdAt) >= from && str_(o[who]) === str_(whoVal) && keys.every(function (k) { return str_(o[k]) === str_(f[k]); });
++  }).pop();
++  return o ? o._row : 0;
++}
+ function msText_(ms) { return Utilities.formatDate(new Date(ms), CFG.TZ, 'yyyy-MM-dd HH:mm:ss'); }
+ /** 셀 값 → 글자. 시트가 날짜로 바꿔 버린 값도 원래 글자 모양으로 되돌린다. */
+ function str_(v) {
+@@ -3241,6 +3249,8 @@ function memoSave_(a, memo) {
+       const now = nowText_();
+       if (!memo.id) {
+         if (!f.date || !f.content) fail_('날짜와 내용을 입력해 주세요.');
++        const was = sameNew_(SH.MEMO, { date: f.date, time: f.time || '', content: f.content, cat: f.cat || '', until: f.until || '', rep: f.rep || '', done: f.done || '', pin: f.pin || '', color: f.color || '' }, ['date', 'time', 'content', 'cat', 'until', 'rep', 'done', 'pin', 'color'], 'author', a.name);
++        if (was) return { ok: true, memo: memoView_(readObj_(SH.MEMO, was)) };
+         const id = newMemoId_();
+         const row = appendObj_(SH.MEMO, {
+           id: id, date: f.date, time: f.time || '', content: f.content, done: f.done || '', cat: f.cat || '',
+@@ -3757,6 +3767,8 @@ function noticeSave_(a, n) {
+       const now = nowText_();
+       let row;
+       if (!n.id) {
++        const was = sameNew_(SH.NOTICE, f, ['title', 'body', 'important', 'target', 'targetDrv', 'start', 'end', 'status'], 'author', a.name);
++        if (was) return { ok: true, notice: noticeView_(readObj_(SH.NOTICE, was)) }; // 알림도 두 번 안 감
+         f.attach = newUrls.slice(0, NT_MAX_PHOTOS).join('\n');
+         const clsRow = n.clsId ? clsNoticeCheck_(n.clsId) : 0; // (S720) 본사 메일에서 옮긴 공지: 공지를 만들기 전에 메일 · 주의·협조 묶음 확인
+         const nid = newNoticeId_();
+diff --git a/src/Tax.gs b/src/Tax.gs
+index b2ba68f..3b2fa14 100644
+--- a/src/Tax.gs
++++ b/src/Tax.gs
+@@ -131,6 +131,8 @@ function adm_tiSave(token, t) {
+         logAdmin_(a, '세금계산서 수정', t.id, row.supName + ' ' + row.total);
+         return { ok: true, id: t.id };
+       }
++      const was = sameNew_(SH.TAXINV, row, Object.keys(row), 'admin', a.name);
++      if (was) return { ok: true, id: str_(readObj_(SH.TAXINV, was).id) };
+       const next = tiNewId_(), id = next();
+       appendObj_(SH.TAXINV, Object.assign({ id: id, createdAt: now, updatedAt: now, admin: a.name }, row));
+       next.save();
