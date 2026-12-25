@@ -1,0 +1,138 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 397923a..aa75934 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -9658,6 +9658,7 @@ function rcKeepCellCamp_(driverId, days, toCampId, toRoute) {
+     if (v === '출근') { if (baseOk) nv = pre + base; }
+     else if (/^\d{3,4}[A-Za-z]/.test(v)) { if (!sameCamp) nv = pre + v; }
+     else if (/^\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)\s*업무등록$/.test(v)) { if (baseOk) nv = pre + base + ' ' + v; }
++    else if (!sameCamp) { const y = rcYongLine_(v, function (t) { return /^\d{3,4}[A-Za-z]/.test(t) ? pre + t : t; }); if (y !== null) nv = y; } // (S989-54) 노선이 적힌 용차 칸도
+     if (nv !== v) { rng.setValue(nv); n++; }
+   });
+   return n;
+@@ -9727,7 +9728,7 @@ function adm_rcCancel(token, id) {
+       //  (예전: 먼저 등록한 것부터 취소하면 두 번호가 같이 적힌 칸이 새 번호로 남음)
+       if (c.kind === RCK.MOVE) {
+         const pOf = {}; readAll_(SH.RCHG).forEach(function (x) { if (x.parentId) pOf[x.id] = x.parentId; }); // (S986) 이관이 만든 기사 예약 → 그 이관
+-        const key = function (z) { return z.r || z.g || z.v || z.j ? JSON.stringify([z.r, z.g, z.v, z.j, z.d]) : ''; }; // 기사 예약 기록은 뺌
++        const key = function (z) { return z.r || z.g || z.v || z.j || z.y ? JSON.stringify([z.r, z.g, z.v, z.j, z.d, z.y]) : ''; }; // 기사 예약 기록은 뺌
+         const hit = function (x, y) { // x 가 y 위에 덧바꿨나
+           const X = rcLog_(x.id), by = {}; rcLog_(y.id).forEach(function (z) { const k = key(z); if (k) (by[k] = by[k] || []).push(JSON.stringify(z.n)); });
+           if (X.some(function (z) { return z.w && (pOf[z.w] === y.id || rcLog_(y.id).some(function (q) { return q.u === z.w; })) || z.u && pOf[z.u] === y.id || z.u && rcLog_(y.id).some(function (q) { return q.u === z.u && str_(q.n) === str_(z.o) && (!q.nc || !z.oc || q.nc === z.oc); }); })) return true; // (S986) y 가 만든(바꾼) 기사 예약을 x 가 갈음했거나 또 바꿨으면 x 부터 (예전: 두 노선 기사의 예약이 이관을 모두 취소해도 새 번호로 남음)
+@@ -9880,11 +9881,6 @@ function adm_rcMove(token, f, dry) {
+       const un = schUnvRead_().filter(function (x) { return x.date >= date && x.campId === fromCamp.id && re.test(x.code); });
+       if (un.length) warn.push('담당 없음 노선의 용차업체 지정 ' + un.length + '일(' + un[0].date.slice(5).replace('-', '/') + (un.length > 1 ? '~' : '') + ')이 옛 번호입니다. 적용된 뒤 기사스케줄에서 다시 지정해 주세요.');
+     } catch (e) { /* 스케줄 없음 */ }
+-    try {
+-      const re = new RegExp('(^|[^0-9])' + fromNum + '(?![0-9])');
+-      const yo = stlRead_('stl_yongcha').filter(function (y) { return stlYmd_(y.date) >= date && re.test(str_(y.route)) && drivers.some(function (d) { return d.name === str_(y.payer); }); });
+-      if (yo.length) warn.push('용차 차액 청구 ' + yo.length + '건이 옛 번호입니다. 정산관리 › 품앗이/용차 지정에서 노선을 바꿔 주세요.');
+-    } catch (e) { /* 정산 DB 없음 */ }
+     const plan = {
+       ok: true, dry: !!dry, date: date, applyNow: date <= today,
+       from: { campId: fromCamp.id, camp: fromCamp.name, num: fromNum, codes: olds.map(function (r) { return r.code; }) },
+@@ -9896,7 +9892,13 @@ function adm_rcMove(token, f, dry) {
+     const pick = {}; (Array.isArray(f.backups) ? f.backups : []).forEach(function (id) { pick[str_(id)] = 1; });
+     const withBk = backups.filter(function (x) { return pick[x.id]; });
+     // 적용일부터 스케줄 칸에 적힌 옛 번호 (백업 기사가 적어 둔 '서초1 404ABC' 등) → 새 번호로 바꿀 칸 수
+-    try { plan.cellFix = rcMoveFix_(a, mvP, true, true).cells.length; } catch (e) { plan.cellFix = 0; }
++    let yFix = {};
++    try { const mf = rcMoveFix_(a, mvP, true, true); plan.cellFix = mf.cells.length; yFix = mf.yong; } catch (e) { plan.cellFix = 0; }
++    try {
++      const re = new RegExp('(^|[^0-9])' + fromNum + '(?![0-9])');
++      const yo = stlRead_('stl_yongcha').filter(function (y) { return stlYmd_(y.date) >= date && !yFix[y._row] && re.test(str_(y.route)) && drivers.some(function (d) { return d.name === str_(y.payer); }); });
++      if (yo.length) warn.push('용차 차액 청구 ' + yo.length + '건이 옛 번호입니다. 정산관리 › 품앗이/용차 지정에서 노선을 바꿔 주세요.');
++    } catch (e) { /* 정산 DB 없음 */ }
+     if (dry) return plan;
+     const lock = scriptLock_();
+     lock.waitLock(30000);
+@@ -10027,10 +10029,23 @@ function rcUndoRun_(mvId) {
+       });
+     }
+   }
++  try { // (S989-54) 용차 청구 줄의 노선
++    const L = log.filter(function (x) { return x.y; }); let ch = false;
++    if (L.length) stlRead_('stl_yongcha').forEach(function (y) {
++      const i = L.findIndex(function (x) { return x.d === stlYmd_(y.date) && x.n === str_(y.route) && str_(y.memo).indexOf('스케줄 자동 [' + x.y + ']') === 0; }); if (i < 0) return;
++      stlSetRow_('stl_yongcha', y._row, { route: L.splice(i, 1)[0].o }); ch = true;
++    });
++    if (ch) stlBump_();
++  } catch (e) { softFail_('이관 취소: 용차 청구 줄 되돌리기 실패', e); }
+   try { rcOrigUndo_(log); } catch (e) { softFail_('이관 취소: 기억해 둔 원래 칸 되돌리기 실패', e); }
+   try { PropertiesService.getScriptProperties().deleteProperty(RC_UNDO + mvId); _props = null; } catch (e) { /* 남아도 다시 쓰지 않음 */ }
+   return n;
+ }
++/** (S989-54) 노선이 적힌 용차 칸(용차 업체 (청구없음) [212A · 부담 …]): 대괄호 속 노선 글자만 one 으로 바꿈 (예전: 이관 뒤에도 옛 번호로 남아 어드민 업로드 · 건당 부담에서 빠짐) · 용차 칸이 아니면 null */
++function rcYongLine_(ln, one) {
++  const m = str_(ln).match(/^(용차\s[^\[]*\[)([^\[\]]*)(\][\s\S]*)$/);
++  return m ? m[1] + m[2].split('·').map(function (p) { const t = p.trim(); return /^부담\s/.test(t) || !/\d{2,4}[A-Za-z]/.test(t) ? p : p.replace(t, function () { return one(t); }); }).join('·') + m[3] : null;
++}
+ function rcBackupCells_(ids, date, fromCampName, fromNum, toNum) {
+   if (!ids.length || !props_().SCH_DB_ID || !schSS_().getSheetByName(SCH.SHEET)) return 0;
+   const h = schHeader_(), sh = schSheet_(), last = sh.getLastRow();
+@@ -10049,10 +10064,11 @@ function rcBackupCells_(ids, date, fromCampName, fromNum, toNum) {
+     days.forEach(function (dt) {
+       const k = h.dates[dt] - c0, v = vals[k] instanceof Date ? '' : str_(vals[k]);
+       if (!v) return;
+-      const nv = v.split(/\r?\n/).map(function (ln) {
++      const one = function (ln) {
+         if (!/^\s*\d{3,4}[A-Za-z]/.test(ln)) return ln; // 캠프 이름이 적힌 칸 · 휴무 · 메모는 그대로
+         return has.test(ln) ? swap(ln) : pre + ' ' + ln.trim();
+-      }).join('\n');
++      };
++      const nv = v.split(/\r?\n/).map(function (ln) { const y = rcYongLine_(ln, one); return y === null ? one(ln) : y; }).join('\n');
+       if (nv !== v) { vals[k] = nv; changed = true; n++; if (_rcCellLog) _rcCellLog.push({ r: str_(id), d: dt, o: v, n: nv }); }
+     });
+     if (changed) rng.setValues([vals]);
+@@ -10068,7 +10084,7 @@ function rcBackupCells_(ids, date, fromCampName, fromNum, toNum) {
+  * → { drivers: [{ id, name, from, to }], cells: [{ row, col, date, name, old, value }] }
+  */
+ function rcMoveFix_(a, mv, dry, skipDrivers, virt) {
+-  const out = { drivers: [], cells: [] };
++  const out = { drivers: [], cells: [], yong: {} };
+   const fromNum = str_(mv.fromRoute).replace(/[^0-9]/g, ''), toNum = str_(mv.toRoute).replace(/[^0-9]/g, ''), date = str_(mv.date);
+   if (!fromNum || !toNum || !date || (fromNum === toNum && mv.fromCampId === mv.toCampId)) return out;
+   virt = virt || { base: {}, cell: {} };
+@@ -10107,7 +10123,7 @@ function rcMoveFix_(a, mv, dry, skipDrivers, virt) {
+   const inh = rcInherit_(mv);
+   // 한 칸 글자를 새 번호로 (camp = 그날 그 기사 캠프)
+   const fixT = function (v, camp) {
+-    return v.split(/\r?\n/).map(function (ln) {
++    const one = function (ln) {
+       if (!has.test(ln)) return ln;
+       const pm = ln.match(/^(\s*)((?:[A-Za-z]+_)?[가-힣]+\s?\d+)(\s+)([\s\S]*)$/);
+       if (pm) return pm[2].replace(/\s+/g, '') === fromShort && has.test(pm[4]) ? pm[1] + toShort + pm[3] + swap(pm[4]) : ln; // 캠프 이름이 적힌 칸: 옛 캠프일 때만
+@@ -10115,7 +10131,8 @@ function rcMoveFix_(a, mv, dry, skipDrivers, virt) {
+       if (camp === mv.toCampId && (sameCamp || !toHasOld)) return swap(ln);                // 같은 캠프 번호 바뀜 · 같이 옮겨 간 기사
+       if (camp === mv.fromCampId && !sameCamp) return toShort + ' ' + swap(ln.trim());      // 옛 캠프에 남은 기사가 적어 둔 옛 번호 → '새캠프 새번호'
+       return ln;
+-    }).join('\n');
++    };
++    return v.split(/\r?\n/).map(function (ln) { const y = rcYongLine_(ln, one); return y === null ? one(ln) : y; }).join('\n');
+   };
+   ids.forEach(function (id, i) {
+     if (!id || /^NOTE\d+$/.test(id) || id.indexOf(SCH_PM_PREFIX) === 0) return;
+@@ -10132,6 +10149,23 @@ function rcMoveFix_(a, mv, dry, skipDrivers, virt) {
+       if (dry) virt.cell[vk] = nv; else { sh.getRange(i + 2, c + 1).setValue(nv); if (_rcCellLog) _rcCellLog.push({ r: id, d: dt, o: v, n: nv }); }
+     });
+   });
++  try { // (S989-54) 스케줄 용차 칸이 만든 정산 「품앗이/용차 지정」 줄의 노선도 (예전: 옛 번호로 남아 그날 건수가 0 → 차감 안 됨)
++    const sy = {}; out.cells.forEach(function (x) { sy[ids[x.row - 2] + '|' + x.date] = 1; });
++    let ch = false;
++    if (props_().STL_DB_ID && typeof stlRead_ === 'function') stlRead_('stl_yongcha').forEach(function (y) {
++      const g = str_(y.memo).match(/^스케줄 자동 \[([^\]]+)\]/), dt = stlYmd_(y.date), i = g ? ids.indexOf(g[1]) : -1, d = g && drv[g[1]];
++      if (!d || i < 0 || !(dt >= date) || h.dates[dt] === undefined || !has.test(str_(y.route)) || (mv.until && dt >= mv.until) || inh(d.id, dt)) return;
++      const raw = block[i][h.dates[dt] - c0], yp = schYongParse_(raw instanceof Date ? '' : str_(raw)); if (!yp) return;
++      if (!sy[d.id + '|' + dt]) { // 노선이 안 적힌 용차 칸: 그날 담당 노선 기준
++        if (yp.route) return;
++        const v = at(d, dt); if ([mv.fromCampId, mv.toCampId].indexOf(v.campId) < 0 || !rcUnits_(v.baseRoute).units.some(function (u) { return u.num === fromNum || u.num === toNum; })) return;
++      }
++      out.yong[y._row] = 1; if (dry) return;
++      const n = swap(y.route); if (_rcCellLog) _rcCellLog.push({ y: d.id, d: dt, o: str_(y.route), n: n });
++      stlSetRow_('stl_yongcha', y._row, { route: n }); ch = true;
++    });
++    if (ch) stlBump_();
++  } catch (e) { softFail_('이관: 용차 청구 줄 맞추기 실패', e); }
+   if (!dry) { try { rcOrigFix_(date, function (id, dt, v) { const d = drv[id]; return d && !((mv.until && dt >= mv.until) || inh(id, dt)) ? fixT(str_(v), at(d, dt).campId) : str_(v); }, fromNum, toNum); } catch (e) { softFail_('이관: 기억해 둔 원래 칸 맞추기 실패', e); } }
+   return out;
+ }
