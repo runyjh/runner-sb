@@ -29,11 +29,11 @@ const evq = async (src) => { let d = JSON.parse(await (await fetch('http://127.0
   const btn = await p.evaluate(() => [...document.querySelectorAll('#ceBody button')].map((x) => x.textContent.trim()).filter((t) => /저장|등록|확인/.test(t)));
   await p.locator('#ceBody button', { hasText: btn[btn.length - 1] }).last().click(); await p.waitForTimeout(3500);
   const c1 = await cell(S.names[0]);
-  ok(c1 && /용차/.test(c1.t) && /527AB/.test(c1.t) && /100/.test(c1.t), '2 칸 표시: ' + (c1 && c1.t));
+  ok(c1 && /용차/.test(c1.t) && /527AB/.test(c1.t) && !/100|50 |원/.test(c1.t), '2 칸에는 용차 + 노선만 (금액 없음): ' + (c1 && c1.t));
   const lines = await evq("JSON.stringify(stlRead_('stl_yongcha').filter(function (r) { return r.date; }).map(function (r) { return r.payer + ':' + r.unitCut + ':' + r.route; }))");
   ok(lines.length === 2, '3 정산 줄 두 개 ' + lines.join(', '));
   const pl = await p.evaluate(() => [...document.querySelectorAll('#sGrid tr.calc.mi .cc-sub')].map((x) => x.textContent).filter((t) => /🚚/.test(t)));
-  ok(pl.some((x) => /527AB/.test(x) && /용차/.test(x)), '4 미입차 줄 아래 안내: ' + pl.join(' | '));
+  ok(pl.some((x) => /527AB/.test(x) && /용차/.test(x)) && !pl.some((x) => /원/.test(x)), '4 미입차 줄 아래 안내: ' + pl.join(' | '));
   const o1 = await cell(S.names[1]);
   ok(o1 && /추가휴무/.test(o1.t) && !/⚠/.test(o1.t), '7 노선 주인 칸에 ⚠ 없음: ' + (o1 && o1.t));
   if (shots) await p.screenshot({ path: shots + '/S999_스케줄.png' });

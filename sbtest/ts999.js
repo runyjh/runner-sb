@@ -44,6 +44,7 @@ const cutOf = (nm) => (slip(sum, nm).lines || []).filter((l) => l.method === '�
 ok(Math.abs(cutOf('기사B')) === 20000 && Math.abs(cutOf('기사A')) === 10000, '3 정산: 기사B 건당 100 × 200 = ' + cutOf('기사B') + ' · 기사A 건당 50 × 200 = ' + cutOf('기사A'));
 const v = slip(sum, '히어로용차');
 ok(!v.lines.some((l) => /용차수행/.test(l.method) && l.amt), '4 업체 지급은 업체 아이디 배송 그대로 (더해지거나 겹치지 않음)');
+ok(ev("seenPlain_('" + CELL + "')") === '용차' && J("seenChangeView_({ key: 'd', old: '휴무', text: '" + CELL + "' })").value === '용차' && ev("schNoBear_('" + CELL + "')") === '용차 히어로용차 (청구없음)', '9 기사에게 가는 알림 · 칸에는 부담 금액 없음');
 // 부담을 지우면 줄도 없어짐
 call('adm_schSave', [tok, [{ row: D.B, date: DT, value: '용차 히어로용차 (청구없음) [212A]', old: CELL }]]);
 ok(J("stlRead_('stl_yongcha').filter(function (r) { return r.date; })").length === 0, '5 부담을 비우면 청구 줄 없음 (러너 부담)');

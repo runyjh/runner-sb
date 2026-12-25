@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 36bf4c4..180a488 100644
+index 36bf4c4..333d5f0 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -15901,7 +15901,15 @@
@@ -51,7 +51,7 @@ index 36bf4c4..180a488 100644
      // 비고 줄(업무스케줄 일정)은 노선 규칙으로 읽지 않고 적은 글 그대로 (괄호 · 숫자 · 영문이 꼬리표나 노선으로 바뀌지 않게) · 끝난 일정(✓)은 흐리게
      if (/^NOTE\d+$/.test(String(row))) return '<span class="cv">' + s.split(/\r?\n/).map((ln) => '<span class="nl' + (/ ✓$/.test(ln) ? ' dn' : '') + '">' + esc(ln) + '</span>').join('') + '</span>';
      const yg = yongParse(s);
-+    if (yg && yg.vendor && yg.route) return '<span class="cv">용차 ' + esc(yg.route) + '<i class="cv-yv">' + esc((yg.shares || []).length ? yg.shares.map((x) => x.name + ' ' + x.unit).join(' · ') : '러너 부담') + '</i></span>';
++    if (yg && yg.vendor && yg.route) return '<span class="cv">용차<i class="cv-yv">' + esc(yg.route) + '</i></span>';
      if (yg && yg.vendor) return '<span class="cv">용차<i class="cv-yv">' + esc(yg.vendor) + (yg.charge ? '' : ' · 청구없음') + '</i>' + (yg.id ? '<i class="cv-yv id">' + esc(yg.id) + '</i>' : '') + '</span>';
      const subs = cellSubsOf(row);
      const n = cellNorm(s, row, dt);
@@ -65,7 +65,7 @@ index 36bf4c4..180a488 100644
 +      const y = yongParse(sget(d.id, dt)); if (!y || !y.vendor || !y.route) return a;
 +      const own = shortCamp(d.camp || ''), m0 = y.route.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s/);
 +      if (!campOk(m0 ? m0[1] : own)) return a;
-+      a.push((m0 || !own ? '' : own + ' ') + y.route + (y.vendor.endsWith('용차') ? ' ' + y.vendor : ' ' + y.vendor + ' 용차') + ' · ' + yongBear(y));
++      a.push((m0 || !own ? '' : own + ' ') + y.route + (y.vendor.endsWith('용차') ? ' ' + y.vendor : ' ' + y.vendor + ' 용차'));
 +      return a;
 +    }, []));
 +    let html = line('mi gtop', '미입차', '미입차 노선 (자동)', scalc.missing.map((l, i) => unMerge(l.filter((x) => campOk(x.split(' ')[0])).concat(unMi[i])).map((x) => esc(groupRoutes(x)).replace(/,/g, ',<wbr>')).join('<br>') + unVd[i].map((x) => '<div class="cc-sub" style="color:#5f3dc4">🚚 ' + esc(x) + ' 용차</div>').join('') + unYg[i].map((x) => '<div class="cc-sub" style="color:#5f3dc4">🚚 ' + esc(x) + '</div>').join('') + subLines(dates[i])));
@@ -95,7 +95,7 @@ index 36bf4c4..180a488 100644
      }
      if (!v) return { top: '', kind: 'none', sub: '', full: '' };
 -    if (yg) return { top: '용차', kind: 'k-yong', sub: yg.vendor, full: '용차' + (yg.vendor ? ' ' + yg.vendor : '') };
-+    if (yg) return { top: '용차', kind: 'k-yong', sub: yg.route || yg.vendor, full: '용차' + (yg.vendor ? ' ' + yg.vendor : '') + (yg.route ? ' ' + yg.route + ' · ' + yongBear(yg) : '') };
++    if (yg) return { top: '용차', kind: 'k-yong', sub: yg.route || yg.vendor, full: '용차' + (yg.vendor ? ' ' + yg.vendor : '') + (yg.route ? ' ' + yg.route : '') };
      if (n) return { top: groupRoutes(n.text), kind: n.kind, sub: n.ids.join(', '), full: groupRoutes(n.text) };
      return { top: v.split(/\n/)[0], kind: cellKindRow(v, r.row, dt), sub: '', full: v.replace(/\n/g, ' ') };
    }
@@ -207,9 +207,18 @@ index 36bf4c4..180a488 100644
      const yr = t.closest('[data-ceyrun]'); if (yr) { c.yrun = yr.dataset.ceyrun === '1'; c.touched = true; cePaint(); if (c.yrun) { const i = $('#ceYid'); if (i) i.focus(); } return; }
      if (t.closest('[data-cenoiss]')) { c.noIss = !ceNoIss(); return cePaint(); }
 diff --git a/src/Code.gs b/src/Code.gs
-index 432e3a2..f30fe1b 100644
+index 432e3a2..92eb0db 100644
 --- a/src/Code.gs
 +++ b/src/Code.gs
+@@ -6648,7 +6648,7 @@ function api_mySchedule(token, month) {
+     // 내 줄 찾기: 지난번에 찾은 줄 번호를 기억해 두고, 그 줄의 행ID 가 그대로면 한 번만 읽는다 (줄이 밀렸으면 예전처럼 다시 찾음)
+     const sh0 = schSheet_(), idCol = h.fixed['행ID'], rk = 'schrow:' + rowId, takeRow = function (vals) {
+       rowVals = vals;
+-      dates.forEach(function (d) { const c = h.dates[d]; if (c !== undefined) { const v = str_(vals[c]); if (v) out.cells[d] = v; } });
++      dates.forEach(function (d) { const c = h.dates[d]; if (c !== undefined) { const v = str_(vals[c]); if (v) out.cells[d] = schNoBear_(v); } });
+     };
+     let done = false;
+     const memo = Number(cache_().get(rk) || 0);
 @@ -6802,7 +6802,7 @@ function api_campSchedule(token, month, campId) {
      // 캠프 짧은 이름 → ID (칸 글자 '강서1 527B' 에서 캠프 찾기 · 긴 이름부터)
      const shortOf = {}; realCamps.forEach(function (c) { shortOf[String(c.name).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '')] = c.id; });
@@ -219,7 +228,33 @@ index 432e3a2..f30fe1b 100644
      stg_('camp');
      // 배차 확정 품앗이 (이 기간) → 캠프별 날짜 목록 · 내 달력 칸
      let pmJobs = [];
-@@ -8365,6 +8365,21 @@ function schBuildUpload_(data, opt) {
+@@ -6868,7 +6868,7 @@ function api_campSchedule(token, month, campId) {
+             if (!inCamp[x.id].days[d] && !(x.me && !x.guest)) return; // (S338) 본인 줄은 이 캠프에 없는 날(노선 변경 예약으로 캠프가 바뀌는 달)에도 칸을 채움 — 달력의 내 칸이 비어 보였음 (그날 목록에서는 off 로 빠짐)
+             const c = h.dates[d]; if (c === undefined) return;
+             const v = str_(block[i][c - c0]); if (!v) return;
+-            x.cells[d] = v;
++            x.cells[d] = schNoBear_(v);
+             const oc = campInCell(v.split(/,\s*(?=(?:[A-Za-z]+_)?[가-힣]+\d*\s+\d)/)[0]); if (oc && oc !== cid) x.away[d] = campNameOf(oc); // 소속 기사가 그날 다른 캠프로 · (S287) 「출근, 강서1 527B」 는 내 캠프 출근 + 추가 배정이라 목록에 그대로 (한 달 화면 S230 과 같게)
+           });
+         });
+@@ -6881,7 +6881,7 @@ function api_campSchedule(token, month, campId) {
+     const home = noHome ? (function () {
+       // 소속 없음: 내 줄만 (그날 칸 그대로) · 갈 캠프가 없는 날은 앱이 '입차 캠프 없음'으로 보여 줌
+       const cells = {};
+-      if (hasSheet) dates.forEach(function (d) { const v = cellAt(String(me.id), d); if (v) cells[d] = v; });
++      if (hasSheet) dates.forEach(function (d) { const v = cellAt(String(me.id), d); if (v) cells[d] = schNoBear_(v); });
+       return { drivers: [{ id: me.id, name: me.name, route: me.baseRoute || '', type: me.driverType || '', subIds: schSubIdsOf_(me), alias: lk.aliasOf[me.id] || [], me: true, guest: false, homeCamp: '', cells: cells, away: {} }], backup: {}, pm: {} };
+     })() : buildCamp(myCampId, false);
+     out.drivers = home.drivers; out.backup = home.backup; out.pm = home.pm;
+@@ -6917,6 +6917,7 @@ function api_campSchedule(token, month, campId) {
+   });
+ }
+ /** (S118) 동료에게 보이는 칸 글자: 쉬는 날 종류는 '휴무' 하나로, [대괄호 메모] · (괄호 메모)는 지움 */
++function schNoBear_(v) { return /^용차\s/.test(str_(v)) ? str_(v).replace(/\s*\[[^\]]*\]/g, '') : v; } // (S999) 기사앱으로 가는 칸에는 부담 금액을 싣지 않음
+ function schPeerCell_(v) {
+   let t = schMemoCut_(v);
+   if (!t) return '';
+@@ -8365,6 +8366,21 @@ function schBuildUpload_(data, opt) {
          const pm = flat.match(/\(([A-Za-z][A-Za-z0-9_]{2,})\)/);
          const idFromParen = pm ? pm[1] : '';
          if (/미입차/.test(flat)) { explicitMi.push({ date: date, baseCamp: baseCamp, defRt: base.routes }); return; }
@@ -301,6 +336,29 @@ index 0299e4e..fa38286 100644
      if (!p.charge) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
      const base = ex ? str_((extraAssignOf_(d).filter(function (y) { return y.c === ex.campId; })[0] || {}).r) : ctxOf(d, x.date).base;
      const route = /^\d/.test(base) ? normCode_(base.replace(/\([^)]*\)|\[[^\]]*]/g, '')) : '';
+diff --git a/src/Seen.gs b/src/Seen.gs
+index b9aea3b..73872c5 100644
+--- a/src/Seen.gs
++++ b/src/Seen.gs
+@@ -102,7 +102,7 @@ function seenAppend_(objs) {
+ }
+ /** (S103) 기사앱 미리 보기용: 그 기사가 이미 본 것의 대상 목록 (공지 ID · 지시사항 날짜|글 지문) — 읽기만 */
+ function seenPvKeys_(driverId, kind) { return readAll_(SH.SEEN).filter(function (o) { return o.driverId === String(driverId) && o.kind === kind && o.key; }).map(function (o) { return str_(o.key); }); }
+-function seenChangeView_(o) { return { date: o.key, old: o.old, value: o.text, at: o.at }; }
++function seenChangeView_(o) { return { date: o.key, old: seenDrv_(o.old), value: seenDrv_(o.text), at: o.at }; }
+ 
+ /**
+  * 기사 앱: 본 것을 기록하고(처음 한 번만), 아직 확인하지 않은 스케줄 변경을 돌려준다.
+@@ -198,7 +198,8 @@ function api_seenAck(token, dates) {
+  * 오늘 이후 날짜만 · 처음 채우는 칸(빈칸 → 값)은 변경이 아님 · 확인 전에 또 바뀌면 그 줄을 고치고, 원래 값으로 돌아가면 취소로 닫는다
+  */
+ // 서브아이디 업무등록 표기만 붙거나 빠진 것은 기사에게 바뀐 것이 없으므로 기록하지 않는다
+-function seenPlain_(v) { return str_(v).replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim(); }
++function seenDrv_(v) { return /^용차\s/.test(str_(v)) ? '용차' : str_(v); } // (S999) 업체 · 아이디 · 부담 금액은 기사에게 안 보냄
++function seenPlain_(v) { return seenDrv_(v).replace(/\(\s*[A-Za-z][A-Za-z0-9_.]{2,}\s*\)/g, ' ').replace(/업무등록/g, ' ').replace(/\s+/g, ' ').trim(); }
+ /**
+  * 기사에게 알릴 변경만 고르기 (오늘 이후 · 기사 줄 · 원래 글자가 있던 칸) — 시트를 읽지 않음
+  *  (S100) 다음 주 이후 날짜도 기록은 남긴다 (그 주 일요일부터 기사앱에 뜸 · seenOpenChanges_). 그 전에 원래 값으로 돌아가면 취소로 닫힘
 diff --git a/src/Settle.gs b/src/Settle.gs
 index 5aaaa63..734450c 100644
 --- a/src/Settle.gs
