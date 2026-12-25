@@ -44,7 +44,7 @@ const cutOf = (nm) => (slip(sum, nm).lines || []).filter((l) => l.method === '�
 ok(Math.abs(cutOf('기사B')) === 20000 && Math.abs(cutOf('기사A')) === 10000, '3 정산: 기사B 건당 100 × 200 = ' + cutOf('기사B') + ' · 기사A 건당 50 × 200 = ' + cutOf('기사A'));
 const v = slip(sum, '히어로용차');
 ok(!v.lines.some((l) => /용차수행/.test(l.method) && l.amt), '4 업체 지급은 업체 아이디 배송 그대로 (더해지거나 겹치지 않음)');
-ok(ev("seenPlain_('" + CELL + "')") === '용차' && J("seenChangeView_({ key: 'd', old: '휴무', text: '" + CELL + "' })").value === '용차' && ev("schNoBear_('" + CELL + "')") === '용차 히어로용차 (청구없음)', '9 기사에게 가는 알림 · 칸에는 부담 금액 없음');
+ok(ev("seenPlain_('" + CELL + "')") === '용차' && J("seenChangeView_({ key: 'd', old: '휴무', text: '" + CELL + "' })").value === '용차' && ev("schNoBear_('" + CELL + "')") === '용차', '9 기사에게 가는 알림 · 칸에는 부담 금액 없음');
 // 부담을 지우면 줄도 없어짐
 call('adm_schSave', [tok, [{ row: D.B, date: DT, value: '용차 히어로용차 (청구없음) [212A]', old: CELL }]]);
 ok(J("stlRead_('stl_yongcha').filter(function (r) { return r.date; })").length === 0, '5 부담을 비우면 청구 줄 없음 (러너 부담)');
@@ -61,4 +61,16 @@ const a = up('용차 히어로용차 (청구없음) [212A]');
 ok(a.miss.some((x) => /212A/.test(x) && /히어로용차/.test(x)) && !a.rows.some((x) => /212A/.test(x)), '7 업체 아이디: 미입차 「용차업체」 ' + a.miss.join(' / '));
 const b = up('용차 히어로용차 (rid777) (청구없음) [212A]');
 ok(b.rows.some((x) => /rid777/.test(x) && /212A/.test(x)) && !b.miss.some((x) => /212A/.test(x)), '8 러너 아이디: 그 아이디로 입차 ' + b.rows.filter((x) => /212A/.test(x)).join(' / '));
+const c = up('용차 히어로용차 (hero1@df) (청구없음) [212A]');
+ok(c.miss.some((x) => /212A/.test(x)) && !c.rows.some((x) => /212A/.test(x)), '10 업체 등록 아이디를 적어도 미입차');
+const yl = () => J("stlRead_('stl_yongcha').filter(function (r) { return r.date === '" + DT + "'; })");
+up('용차 히어로용차 (청구없음) [212A · 부담 기사B 100, 없는사람 50]');
+ok(yl().length === 0, '11 부담 기사 한 명을 못 찾으면 한 줄도 안 만듦');
+up('용차 히어로용차 [212A]');
+ok(yl().length === 0, '12 노선만 있고 부담이 없으면 청구 없음');
+up('용차 히어로용차 (cdrv01) (청구없음) [212A · 부담 기사B 100]');
+call('adm_stlImport', [tok, { month: '2026-11', round: 3, file: 't3.xlsx', raw: [row('cdrv01', '212A', DT, 30, 1000)], loss: [] }]);
+sum = month();
+const l = (slip(sum, '기사B').yong || []).filter((x) => x.date === DT).map((x) => x.qty + '건 ' + x.cut).join();
+ok(l === '30건 3000', '13 아이디를 적은 칸: 업체 건수가 있어도 그 아이디 건수만 (' + l + ')');
 console.log(bad ? '문제 ' + bad + '건' : '모두 통과'); process.exit(bad ? 1 : 0);

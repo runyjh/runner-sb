@@ -9842,7 +9842,7 @@ function api_campSchedule(token, month, campId) {
   });
 }
 /** (S118) 동료에게 보이는 칸 글자: 쉬는 날 종류는 '휴무' 하나로, [대괄호 메모] · (괄호 메모)는 지움 */
-function schNoBear_(v) { return /^용차\s/.test(str_(v)) ? str_(v).replace(/\s*\[[^\]]*\]/g, '') : v; } // (S999) 기사앱으로 가는 칸에는 부담 금액을 싣지 않음
+function schNoBear_(v) { return /^용차\s/.test(str_(v)) ? '용차' : v; } // (S999) 업체 · 아이디 · 청구 · 부담 금액은 기사앱으로 보내지 않음
 function schPeerCell_(v) {
   let t = schMemoCut_(v);
   if (!t) return '';
@@ -11301,7 +11301,9 @@ function schBuildUpload_(data, opt) {
           const mR = t.match(/\(([^)]+)\)/), rot = mR ? normRot(mR[1]) : [];
           const rl = routeExpand(t.replace(/\([^)]*\)/g, '').trim()), rots = rot.length ? rot : defRotArr(camp, date);
           if (rl.length && campReal[camp]) {
-            if (yg.id) { addPresent(date, camp, rl, rots, yg.id, nm(yg.id), per); pushEntry(date, camp, yg.id, nm(yg.id), rots, rl, '', 1, true); }
+            let vid = false; // 업체 등록 아이디면 쿠팡 어드민은 미입차
+            if (yg.id) { try { vid = stlVendors_().list.some(function (vv) { return (vv.ids || []).some(function (i) { return stlLogin_(i) === stlLogin_(yg.id); }); }); } catch (e) { vid = false; } }
+            if (yg.id && !vid) { addPresent(date, camp, rl, rots, yg.id, nm(yg.id), per); pushEntry(date, camp, yg.id, nm(yg.id), rots, rl, '', 1, true); }
             else rl.forEach(function (rt) { const bk = [date, camp, rt].join('|'); baseRouteSet[bk] = 1; const a = vendorOwner[bk] || (vendorOwner[bk] = []); if (a.indexOf(yg.vendor) < 0) a.push(yg.vendor); });
           }
           return;
@@ -26800,23 +26802,29 @@ function schYongSync_(savedList) {
     if (!v) { res.warn.push('용차업체 「' + p.vendor + '」 가 정산관리 용차업체 목록에 없습니다. 업체를 등록해야 정산에 잡힙니다.'); return; }
     if (p.id && !v.ids.some(function (y) { return stlLogin_(y) === stlLogin_(p.id); })) res.warn.push('아이디 ' + p.id + ' 는 ' + v.name + ' 아이디로 등록되어 있지 않습니다. 정산관리 › 아이디 관리에서 그 아이디의 용차업체를 ' + v.name + ' 로 지정해야 업체 정산에 잡힙니다.');
     if (p.shares.length) { // (S999) 부담 기사를 직접 고른 칸: 사람마다 한 줄 · 건당 금액 × 쿠팡 건수
-      const rt = p.route.replace(/^(?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+/, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '');
+      const rt = normCode_(p.route.replace(/^(?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+/, '').replace(/\([^)]*\)/g, ''));
       if (!rt) { res.warn.push(md(x.date) + ' ' + d.name + ': 노선이 없어 부담 줄을 만들지 못했습니다.'); return; }
+      const seen = {}, found = [], miss = [];
       p.shares.forEach(function (sh) {
+        if (seen[sh.name]) return; seen[sh.name] = 1;
         let who = sh.name === d.name ? d : null;
         if (!who) {
           if (all === null) all = readAll_(SH.DRIVERS);
-          const hit = all.filter(function (o) { return o.id && o.name === sh.name && str_(o.workStatus) !== '퇴사'; });
+          let hit = all.filter(function (o) { return o.id && o.name === sh.name && str_(o.workStatus) !== '퇴사'; });
+          if (!hit.length) hit = all.filter(function (o) { return o.id && o.name === sh.name; });
           if (hit.length === 1) who = hit[0];
         }
-        if (!who || !who.loginId) { res.warn.push(md(x.date) + ' 부담 기사 「' + sh.name + '」 를 찾지 못해(이름이 겹치거나 아이디 없음) 청구 줄을 만들지 못했습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
-        stlAppend_('stl_yongcha', [{ date: x.date, who: v.name, whoId: '', route: rt, mode: '건당', price: '', qty: '', payer: who.name, payerId: who.loginId, payerPrice: '', memo: tag + ' ' + d.name + ' 칸 용차' + (p.id ? ' (아이디 ' + p.id + ')' : ''), gain: '', vendorPay: '', unitCut: sh.unit }]);
-        rows.push({ date: x.date, who: v.name, payer: who.name, payerId: who.loginId, memo: tag });
+        if (who && who.loginId) found.push({ who: who, unit: sh.unit }); else miss.push(sh.name);
+      });
+      if (miss.length) { res.warn.push(md(x.date) + ' 부담 기사 「' + miss.join(', ') + '」 를 찾지 못해(이름이 겹치거나 아이디 없음) 이 칸의 청구 줄을 하나도 만들지 않았습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
+      found.forEach(function (f) {
+        stlAppend_('stl_yongcha', [{ date: x.date, who: v.name, whoId: '', route: rt, mode: '건당', price: '', qty: '', payer: f.who.name, payerId: f.who.loginId, payerPrice: '', memo: tag + ' ' + d.name + ' 칸 용차' + (p.id ? ' (아이디 ' + p.id + ')' : ''), gain: '', vendorPay: '', unitCut: f.unit }]);
+        rows.push({ date: x.date, who: v.name, payer: f.who.name, payerId: f.who.loginId, memo: tag });
         res.added++;
       });
       return;
     }
-    if (!p.charge) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
+    if (!p.charge || p.route) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
     const base = ex ? str_((extraAssignOf_(d).filter(function (y) { return y.c === ex.campId; })[0] || {}).r) : ctxOf(d, x.date).base;
     const route = /^\d/.test(base) ? normCode_(base.replace(/\([^)]*\)|\[[^\]]*]/g, '')) : '';
     if (!route) { res.warn.push(md(x.date) + ' ' + d.name + ': 담당 노선이 없어 차액 청구 줄을 만들지 못했습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
@@ -29709,7 +29717,7 @@ function stlCompute_(month, opts) {
   const pmAuto = stlPmAuto_(month, D, X, yongMan), pmSkip = pmAuto.skip || [];
   const yong = yongMan.concat(pmAuto);
   const pmSplitWait = [], pmSplitBad = [], pmPieceUsed = {}; // (S705) 같은 노선을 둘이 나눈 맡긴 아이디 조각 · 건수 입력 전
-  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [], ucSeen = {};
+  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [], yongU0 = [], ucSeen = {};
   const pmNopayWait = [], pmNopayDone = []; // (S791) 미수행: 금액 미정(보류) · 러너가 정한 건당 금액으로 반영
   yong.forEach(function (y) {
     const date = stlYmd_(y.date), routes = stlYongRoutes_(y.route);
@@ -29815,21 +29823,24 @@ function stlCompute_(month, opts) {
     }
     const uc = stlNum_(y.unitCut); // (S999) 부담 건당: 수행자 지급은 그대로 · 차액부담자에게서 이 금액 × 건수
     if (uc > 0) {
-      let qtyU = qty; // 러너 아이디로 뛴 용차: 업체 아이디에는 배송이 없으므로 칸에 적힌 아이디의 그날 · 그 노선 건수
-      const idm = !(qtyU > 0) && String(y.memo || '').match(/\(아이디 ([^)]+)\)/);
-      if (idm) (byDateLogin[date + '|' + stlLogin_(idm[1])] || []).forEach(function (x) { if (route ? x.route === route : rset ? rset[x.route] : true) qtyU += x.qty; });
-      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + whoKey + '|' + routeLabel;
+      let qtyU = qty; // 칸에 아이디를 적었으면 그 아이디의 그날 · 그 노선 건수만 (건수를 직접 적었으면 그 값)
+      const idm = String(y.memo || '').match(/\(아이디 ([^)]+)\)/), byId = !!idm && !stlNum_(y.qty);
+      if (byId) qtyU = 0;
+      if (byId) (byDateLogin[date + '|' + stlLogin_(idm[1])] || []).forEach(function (x) { if (route ? x.route === route : rset ? rset[x.route] : true) qtyU += x.qty; });
+      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + (whoKey || y.who) + '|' + routeLabel + '|' + (idm ? stlLogin_(idm[1]) : '');
       const again = !!ucSeen[key]; ucSeen[key] = 1; // 둘이 나눠 부담: 같은 배송의 매출·지급은 첫 줄에만
       if (!pU) yongSelf.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.payer + ' (부담 기사 정산 아이디를 못 찾음)');
-      const paidU = vPay || existing;
+      const paidU = vPay || existing, extraU = !again && vPay ? vPay - existing : 0; // 업체 실지급액을 같이 적은 줄: 업체 지급은 그 금액
+      if (!(qtyU > 0) && date <= rawMax) yongU0.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.who + ' ' + routeLabel + ' · ' + y.payer);
       const lineU = {
-        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: vPay, qty: qtyU, autoQty: found ? autoQty : '',
-        payAmt: again ? 0 : paidU, charge: cutU, defUnit: uc, vendor: isVendor, whoStaff: false, toRunner: true, gain: '러너 몫', runnerGain: pU ? cutU : 0,
-        sales: again ? 0 : sales, profit: again ? 0 : sales - paidU, camp: camp, existing: again ? 0 : existing, extra: 0,
+        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: again ? 0 : vPay, qty: qtyU, autoQty: found ? autoQty : '',
+        payAmt: again ? 0 : paidU, charge: cutU, defUnit: uc, vendor: isVendor, whoStaff: false, toRunner: true, gain: '러너 몫', runnerGain: (pU ? cutU : 0) - extraU,
+        sales: again ? 0 : sales, profit: again ? 0 : sales - paidU, camp: camp, existing: again ? 0 : existing, extra: extraU,
         payer: pU ? stlAcctLabel_(X, D, pU) : y.payer, payerId: pU, payerPrice: uc, cut: pU ? cutU : 0, memo: y.memo + ' · 부담 건당 ' + won_(uc) + '원', _row: y._row, unitCut: uc,
         auto: false, jobId: '', from: '', bear: ''
       };
       yongOut.push(lineU);
+      if (wg && extraU) { const s1 = sum(whoKey); s1.yongPay += extraU; s1.yongLines.push(lineU); }
       if (pU && cutU) { const s2 = sum(pU); s2.yongCut += cutU; s2.yongLines.push(lineU); }
       company.yongGain += lineU.runnerGain;
       return;
@@ -30219,6 +30230,7 @@ function stlCompute_(month, opts) {
   W('pmNopay', '품앗이 미수행 · 러너가 정한 건당 금액으로 반영', pmNopayDone, 'info');
   W('pmLow', '품앗이 일감 단가가 수행자 평소 단가보다 낮음 → 평소 단가로만 지급 (추가지급·공제 0)', pmLow, 'warn');
   W('pmAuto', '품앗이 자동 반영 (배차 확정 + 실제 수행 · 일감 단가 · 비우면 노선관리 품앗이단가 · 맡긴 쪽이 러너·직원이면 러너 부담)', pmApplied, 'info');
+  W('yongU0', '용차 부담 건당: 그날 그 노선의 쿠팡 건수가 0 — 차감되지 않음 (노선 · 아이디를 확인하거나 품앗이/용차 지정의 건수를 직접 적어 주세요)', yongU0, 'warn');
   W('yongNoP', '품앗이 단가 없음 (노선관리 품앗이단가가 비어 있어 원래 단가로만 지급 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)', yongNoP, 'warn');
   W('yongNoP5', '외부용차단가 없음 (용차업체·외부 수행 노선의 노선관리 외부용차단가가 비어 있어 업체 단가로만 청구 · 러너 몫 0 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)', yongNoP5, 'warn');
   W('advPrepaid', '이번 정산에 상계할 가불금인데 상환금이 이미 적혀 있어 자동 공제 안 됨 (아직 안 받은 돈이면 가불금 목록에서 상환금을 지우거나 받은 만큼만 남겨 주세요)', advPrepaid, 'warn');

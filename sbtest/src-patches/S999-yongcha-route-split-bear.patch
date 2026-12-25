@@ -1,5 +1,5 @@
 diff --git a/src/Admin.html b/src/Admin.html
-index 36bf4c4..333d5f0 100644
+index 36bf4c4..bfd7a0d 100644
 --- a/src/Admin.html
 +++ b/src/Admin.html
 @@ -15901,7 +15901,15 @@
@@ -77,7 +77,7 @@ index 36bf4c4..333d5f0 100644
            const v = vNoPerf(yg.vendor); if (!v) return;
            if (yg.id && !(v.ids || []).some((x) => String(x).replace(/@.*/, '').toLowerCase() === yg.id.toLowerCase())) return; // 러너 아이디로 뛴 날은 수행률 유지
 -          baseU.get(r, dt).forEach((u) => addV(shortCamp(r.camp), u, i, { kind: 'vend', why: yg.vendor + ' 용차', names: [r.d.name], row: r.key || r.row, cause: yg.vendor + ' 용차가 ' + r.d.name + ' 노선 수행 — 수행률 보존 안 되는 업체 (업체 아이디)' }));
-+          (yg.route ? SchedCalc.routeExpand(yg.route.replace(/^\D*\d{1,2}\s+/, '').replace(/\([^)]*\)/g, '')) : baseU.get(r, dt)).forEach((u) => addV(shortCamp(r.camp), u, i, { kind: 'vend', why: yg.vendor + ' 용차', names: [r.d.name], row: r.key || r.row, cause: yg.vendor + ' 용차가 ' + r.d.name + ' 노선 수행 — 수행률 보존 안 되는 업체 (업체 아이디)' }));
++          (yg.route ? SchedCalc.routeExpand(yg.route.replace(/^\D*\d{1,2}\s+/, '').replace(/\([^)]*\)/g, '')) : baseU.get(r, dt)).forEach((u) => addV((yg.route && (yg.route.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s/) || [])[1]) || shortCamp(r.camp), u, i, { kind: 'vend', why: yg.vendor + ' 용차', names: [r.d.name], row: r.key || r.row, cause: yg.vendor + ' 용차가 ' + r.d.name + ' 노선 수행 — 수행률 보존 안 되는 업체 (업체 아이디)' }));
          });
          unVdM[i].forEach((x) => { if (vNoPerf(x.vendor)) x.units.forEach((u) => addV(x.camp, u, i, { kind: 'vend', why: x.vendor + ' 용차', names: ['담당 없음'], row: '', un: true, cause: '용차 ' + x.vendor + ' 수행 (담당 없는 노선) — 수행률 보존 안 되는 업체' })); });
        });
@@ -104,33 +104,35 @@ index 36bf4c4..333d5f0 100644
      const x0 = (CE_ISS.test(v) ? issOf(did, dt).find((x) => x.result === v) : n && n.mine && !n.whole && d.type !== '백업' ? issOf(did, dt).find((x) => x.result === '물량조율') : null) || null; // 이 칸에 붙어 있는 이슈
      const ik = x0 && x0.kind !== IS.unset ? x0.kind : '';
 -    CE = { mode: 'cell', pmJobs: jobs0, r: r, dt: dt, d: d, did: did, v0: v, st: st, sub: sub, subs: subs, pk: pk, open: !!rv, touched: false, alt: '', ins: ins0, ins0: ins0, busy: false, yv: yg0 ? yg0.vendor : '', yid: yg0 ? yg0.id : '', ych: yg0 ? yg0.charge : true, yrun: !!(yg0 && yg0.id),
-+    CE = { mode: 'cell', pmJobs: jobs0, r: r, dt: dt, d: d, did: did, v0: v, st: st, sub: sub, subs: subs, pk: pk, open: !!rv, touched: false, alt: '', ins: ins0, ins0: ins0, busy: false, yv: yg0 ? yg0.vendor : '', yid: yg0 ? yg0.id : '', ych: yg0 ? yg0.charge : true, yrun: !!(yg0 && yg0.id), yr: null, ys: {},
++    CE = { mode: 'cell', pmJobs: jobs0, r: r, dt: dt, d: d, did: did, v0: v, st: st, sub: sub, subs: subs, pk: pk, open: !!rv, touched: false, alt: '', ins: ins0, ins0: ins0, busy: false, yv: yg0 ? yg0.vendor : '', yid: yg0 ? yg0.id : '', ych: yg0 && !yg0.route ? yg0.charge : true, yrun: !!(yg0 && yg0.id), yr: null, ys: {},
        end: x0 && x0.date === dt ? (x0.end || dt) : dt, x0: x0, noIss: false, ik: ik, ir: x0 ? x0.reason || '' : '', isub: x0 ? x0.sub || '' : '', ik0: ik, ir0: x0 ? x0.reason || '' : '', isub0: x0 ? x0.sub || '' : '' };
      if (!x0 && !CE_ISS.test(v) && cePartial()) CE.noIss = true; // 이슈 없이 일부만 타는 칸 (예전에 '이슈 아님'으로 저장) → 그대로 이슈 아님
      ceShow();
-@@ -19453,9 +19482,30 @@
+@@ -19453,9 +19482,32 @@
      const all = sdCampRots(d.campId || ''), rots = b.rots.length ? b.rots : all;
      return CE.pk.campId === (d.campId || '') && ceRouteText(d.campId || '') === composeUnits(b.units, '', rots, all, b.per || {});
    }
 +  /** (S999) 용차가 뛰는 노선 (처음 값: 적혀 있던 값 → 칸에 있던 노선 → 담당 노선) */
 +  function ceYr() {
-+    const c = CE; if (c.yr !== null) return String(c.yr).replace(/[\[\]·]/g, '').trim();
++    const c = CE, clean = (t) => { const r = String(t).replace(/[\[\]·]/g, '').trim().replace(/([0-9][A-Za-z]+)[\s,]+(?=[0-9]{2})/g, '$1,').replace(/[0-9]{2,4}[A-Za-z]+/g, (m) => m.toUpperCase()); return /[0-9]{2,4}[A-Za-z]/.test(r) ? r : ''; };
++    if (c.yr !== null) return clean(c.yr);
 +    const y = yongParse(c.v0); if (y) return y.route || '';
 +    const v = String(c.v0 || '').replace(/\([A-Za-z][A-Za-z0-9_.]{2,}\)|업무등록|\[[^\]]*\]/g, '').trim();
-+    if (/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+)?\d{2,4}[A-Za-z]/.test(v)) return v;
-+    const b = String(c.d.baseRoute || '').trim(); return /^\d/.test(b) && /^(|출근)$/.test(v) ? b : '';
++    if (/^\d/.test(String(c.d.baseRoute || ''))) return ''; // 자기 담당 노선이 있는 기사: 노선을 직접 고르기 전에는 예전 「차액 청구」 그대로
++    if (/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+)?\d{2,4}[A-Za-z]/.test(v)) return clean(v);
++    return '';
 +  }
 +  /** (S999) 부담 후보: 칸 기사 + 그 노선이 담당인 기사 */
 +  function cePayers() {
 +    const c = CE, rt = ceYr(), m0 = rt.match(/^((?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2})\s+/), camp = m0 ? m0[1] : shortCamp(c.d.camp || '');
 +    const want = new Set(SchedCalc.routeExpand(rt.slice(m0 ? m0[0].length : 0).replace(/\([^)]*\)/g, '')));
 +    const owners = SD.drivers.filter((x) => x.id !== c.d.id && shortCamp(x.camp || '') === camp && /^\d/.test(x.baseRoute || '') && SchedCalc.routeExpand(String(x.baseRoute).replace(/\([^)]*\)/g, '')).some((u) => want.has(u)));
-+    const names = owners.map((x) => x.name).concat(c.d.name);
-+    const y = yongParse(c.v0); if (y) y.shares.forEach((s) => { if (!names.includes(s.name)) names.push(s.name); });
++    const names = Array.from(new Set(owners.map((x) => x.name).concat(c.d.name)));
++    const y = yongParse(c.v0); if (y && y.route === rt) y.shares.forEach((s) => { if (!names.includes(s.name)) names.push(s.name); });
 +    return names;
 +  }
 +  function ceShares() {
-+    const c = CE, y = yongParse(c.v0), had = {}; if (y) y.shares.forEach((s) => { had[s.name] = s.unit; });
++    const c = CE, y = yongParse(c.v0), had = {}; if (y && y.route === ceYr()) y.shares.forEach((s) => { had[s.name] = s.unit; });
 +    return cePayers().map((n) => ({ name: n, unit: Math.round(Number(String(c.ys[n] !== undefined ? c.ys[n] : had[n] || '').replace(/[,\s원]/g, '')) || 0) })).filter((s) => s.unit > 0);
 +  }
    function ceValue() {
@@ -140,7 +142,7 @@ index 36bf4c4..333d5f0 100644
      if (c.st && c.st !== '출근') return c.st;
      if (c.st === '출근') {
        if (c.sub && ceCodes()) return (c.pk.campId && c.pk.campId !== (c.d.campId || '') && ceCampName(c.pk.campId) ? ceCampName(c.pk.campId) + ' ' : '') + ceCodes() + ' (' + c.sub + ') 업무등록';
-@@ -19482,7 +19532,28 @@
+@@ -19482,7 +19534,28 @@
    const ceOurs = (s) => s === '업체백업' || s === '품앗이';
    const ceAltOn = () => CE_VACANT.test(CE.st) && !!CE.pk.units.length && CE.end === CE.dt && (!ceIssOn() || !CE.isub || ceOurs(CE.isub));
    const ceAltDrv = () => (ceAltOn() && CE.alt ? SD.drivers.find((x) => x.id === CE.alt) || null : null);
@@ -170,7 +172,7 @@ index 36bf4c4..333d5f0 100644
    function cePaint() {
      const c = CE; if (!c) return;
      if (c.mode === 'multi') return cePaintMulti();
-@@ -19537,8 +19608,7 @@
+@@ -19537,8 +19610,7 @@
            Array.from(new Set(SD.drivers.reduce((a, x) => a.concat([x.loginId || ''], x.subIds || []), []).filter(Boolean))).sort().map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist>' +
            (String(c.yid || '').trim() && vOn && !(vOn.ids || []).some((x) => String(x).toLowerCase() === String(c.yid).trim().toLowerCase()) ? '<div class="ce-hint" style="color:#b45309">이 아이디는 ' + esc(c.yv) + ' 아이디로 등록되어 있지 않습니다. 정산관리 › 아이디 관리에서 용차업체를 지정해야 업체 정산에 잡힙니다.</div>' : '')
            : '<div class="ce-hint">' + (vOn && (vOn.ids || []).length ? esc(c.yv) + ' 등록 아이디 ' + vOn.ids.length + '개로 배송' : '업체가 자기 아이디로 배송') + '</div>') + '</div></div>' +
@@ -180,16 +182,16 @@ index 36bf4c4..333d5f0 100644
      }
      let altRow = '';
      if (CE_VACANT.test(c.st)) {
-@@ -19553,7 +19623,7 @@
+@@ -19553,7 +19625,7 @@
      const pvL = [];
      pvL.push(val === c.v0 && nDays === 1 ? esc(d.name) + ' 칸 그대로 (' + esc(ceDisp(c.v0, c.r.row, c.dt)) + ')' : esc(d.name) + ' 칸 <b>' + esc(ceDisp(val, c.r.row, c.dt)) + '</b>' + (nDays > 1 ? ' · ' + esc(ceMd(c.dt)) + ' ~ ' + esc(ceMd(c.end)) + ' (' + nDays + '일)' : ''));
      if (alt) pvL.push(esc(alt.name) + ' 칸 <b>' + esc(ceRouteText(alt.campId || '')) + '</b>');
 -    if (c.st === '용차' && c.yv && val !== c.v0) pvL.push('정산 <b>' + esc(c.yv) + '</b> 용차' + (c.ych ? ' · ' + esc(d.name) + ' 에게 차액 청구' : ' · 청구 없음'));
-+    if (c.st === '용차' && c.yv && val !== c.v0) pvL.push('정산 <b>' + esc(c.yv) + '</b> 용차<span id="ceYpv">' + ceYpv() + '</span>');
++    if (c.st === '용차' && c.yv && (val !== c.v0 || ceYr())) pvL.push('정산 <b>' + esc(c.yv) + '</b> 용차<span id="ceYpv">' + ceYpv() + '</span>');
      if (ceNoIss() && c.x0) pvL.push('이슈 <b>지움</b> (이슈 아님 · 칸은 그대로)');
      if (ceIssOn() && (val !== c.v0 || issChg)) pvL.push('이슈 <b>' + esc(ceIssRes()) + '</b>' + (c.ik ? ' · 사유 ' + esc(c.ik) : ' · 사유 미정') + (c.isub || alt ? ' · 대체 ' + esc(c.isub || '업체백업') + (alt ? ' ' + esc(alt.name) : '') : ''));
      if (String(c.ins || '').trim() !== String(c.ins0 || '').trim()) pvL.push(String(c.ins || '').trim() ? '지시사항 저장' : '지시사항 지움');
-@@ -19621,7 +19691,7 @@
+@@ -19621,7 +19693,7 @@
        try { if (!$('#view-issue').classList.contains('hidden')) loadIssue(); } catch (e) { /* 무시 */ }
      }).catch(() => { back(pre); toast('저장하지 못했습니다. 칸을 눌러 다시 저장해 주세요.'); });
    }
@@ -198,7 +200,7 @@ index 36bf4c4..333d5f0 100644
    $('#ceBody').addEventListener('keydown', (e) => { if ((e.target.id === 'ceIns' || e.target.id === 'ceIr') && e.key === 'Enter' && !e.altKey && !e.shiftKey && !e.isComposing) { e.preventDefault(); ceSave(); } });
    $('#ceBody').addEventListener('click', (e) => {
      const c = CE; if (!c) return;
-@@ -19645,6 +19715,7 @@
+@@ -19645,6 +19717,7 @@
      if (sb) { c.st = sb.dataset.cest; c.touched = true; if (c.st !== '출근') c.sub = ''; if (!CE_VACANT.test(c.st)) { c.alt = ''; c.end = c.dt; } return cePaint(); }
      const gb = t.closest('[data-cegrp]');
      if (gb) { const g = CE_GRP.find((x) => x[0] === gb.dataset.cegrp); if (!g[1].includes(c.st)) c.st = g[1][0]; c.touched = true; if (c.st !== '출근') c.sub = ''; if (!CE_VACANT.test(c.st)) { c.alt = ''; c.end = c.dt; } return cePaint(); }
@@ -207,7 +209,7 @@ index 36bf4c4..333d5f0 100644
      const yr = t.closest('[data-ceyrun]'); if (yr) { c.yrun = yr.dataset.ceyrun === '1'; c.touched = true; cePaint(); if (c.yrun) { const i = $('#ceYid'); if (i) i.focus(); } return; }
      if (t.closest('[data-cenoiss]')) { c.noIss = !ceNoIss(); return cePaint(); }
 diff --git a/src/Code.gs b/src/Code.gs
-index 432e3a2..92eb0db 100644
+index 432e3a2..a8b7cb2 100644
 --- a/src/Code.gs
 +++ b/src/Code.gs
 @@ -6648,7 +6648,7 @@ function api_mySchedule(token, month) {
@@ -250,11 +252,11 @@ index 432e3a2..92eb0db 100644
    });
  }
  /** (S118) 동료에게 보이는 칸 글자: 쉬는 날 종류는 '휴무' 하나로, [대괄호 메모] · (괄호 메모)는 지움 */
-+function schNoBear_(v) { return /^용차\s/.test(str_(v)) ? str_(v).replace(/\s*\[[^\]]*\]/g, '') : v; } // (S999) 기사앱으로 가는 칸에는 부담 금액을 싣지 않음
++function schNoBear_(v) { return /^용차\s/.test(str_(v)) ? '용차' : v; } // (S999) 업체 · 아이디 · 청구 · 부담 금액은 기사앱으로 보내지 않음
  function schPeerCell_(v) {
    let t = schMemoCut_(v);
    if (!t) return '';
-@@ -8365,6 +8366,21 @@ function schBuildUpload_(data, opt) {
+@@ -8365,6 +8366,23 @@ function schBuildUpload_(data, opt) {
          const pm = flat.match(/\(([A-Za-z][A-Za-z0-9_]{2,})\)/);
          const idFromParen = pm ? pm[1] : '';
          if (/미입차/.test(flat)) { explicitMi.push({ date: date, baseCamp: baseCamp, defRt: base.routes }); return; }
@@ -268,7 +270,9 @@ index 432e3a2..92eb0db 100644
 +          const mR = t.match(/\(([^)]+)\)/), rot = mR ? normRot(mR[1]) : [];
 +          const rl = routeExpand(t.replace(/\([^)]*\)/g, '').trim()), rots = rot.length ? rot : defRotArr(camp, date);
 +          if (rl.length && campReal[camp]) {
-+            if (yg.id) { addPresent(date, camp, rl, rots, yg.id, nm(yg.id), per); pushEntry(date, camp, yg.id, nm(yg.id), rots, rl, '', 1, true); }
++            let vid = false; // 업체 등록 아이디면 쿠팡 어드민은 미입차
++            if (yg.id) { try { vid = stlVendors_().list.some(function (vv) { return (vv.ids || []).some(function (i) { return stlLogin_(i) === stlLogin_(yg.id); }); }); } catch (e) { vid = false; } }
++            if (yg.id && !vid) { addPresent(date, camp, rl, rots, yg.id, nm(yg.id), per); pushEntry(date, camp, yg.id, nm(yg.id), rots, rl, '', 1, true); }
 +            else rl.forEach(function (rt) { const bk = [date, camp, rt].join('|'); baseRouteSet[bk] = 1; const a = vendorOwner[bk] || (vendorOwner[bk] = []); if (a.indexOf(yg.vendor) < 0) a.push(yg.vendor); });
 +          }
 +          return;
@@ -277,7 +281,7 @@ index 432e3a2..92eb0db 100644
  
          let m = flat.match(/^([0-9A-Za-z,]+)\s+업무등록$/);
 diff --git a/src/SchYong.gs b/src/SchYong.gs
-index 0299e4e..fa38286 100644
+index 0299e4e..5e543eb 100644
 --- a/src/SchYong.gs
 +++ b/src/SchYong.gs
 @@ -18,10 +18,20 @@ function schYongParse_(v) {
@@ -312,30 +316,38 @@ index 0299e4e..fa38286 100644
    list.forEach(function (x) {
      const ex = schExParse_(x.row), drvId = ex ? ex.driverId : String(x.row).split('~')[0];
      if (drvOf[drvId] === undefined) drvOf[drvId] = driverById_(drvId) || null;
-@@ -70,6 +80,23 @@ function schYongSync_(savedList) {
+@@ -70,7 +80,30 @@ function schYongSync_(savedList) {
      const v = V.by[stlVendorKey_(p.vendor)];
      if (!v) { res.warn.push('용차업체 「' + p.vendor + '」 가 정산관리 용차업체 목록에 없습니다. 업체를 등록해야 정산에 잡힙니다.'); return; }
      if (p.id && !v.ids.some(function (y) { return stlLogin_(y) === stlLogin_(p.id); })) res.warn.push('아이디 ' + p.id + ' 는 ' + v.name + ' 아이디로 등록되어 있지 않습니다. 정산관리 › 아이디 관리에서 그 아이디의 용차업체를 ' + v.name + ' 로 지정해야 업체 정산에 잡힙니다.');
+-    if (!p.charge) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
 +    if (p.shares.length) { // (S999) 부담 기사를 직접 고른 칸: 사람마다 한 줄 · 건당 금액 × 쿠팡 건수
-+      const rt = p.route.replace(/^(?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+/, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '');
++      const rt = normCode_(p.route.replace(/^(?:[A-Za-z]+_)?[가-힣]+[0-9]{1,2}\s+/, '').replace(/\([^)]*\)/g, ''));
 +      if (!rt) { res.warn.push(md(x.date) + ' ' + d.name + ': 노선이 없어 부담 줄을 만들지 못했습니다.'); return; }
++      const seen = {}, found = [], miss = [];
 +      p.shares.forEach(function (sh) {
++        if (seen[sh.name]) return; seen[sh.name] = 1;
 +        let who = sh.name === d.name ? d : null;
 +        if (!who) {
 +          if (all === null) all = readAll_(SH.DRIVERS);
-+          const hit = all.filter(function (o) { return o.id && o.name === sh.name && str_(o.workStatus) !== '퇴사'; });
++          let hit = all.filter(function (o) { return o.id && o.name === sh.name && str_(o.workStatus) !== '퇴사'; });
++          if (!hit.length) hit = all.filter(function (o) { return o.id && o.name === sh.name; });
 +          if (hit.length === 1) who = hit[0];
 +        }
-+        if (!who || !who.loginId) { res.warn.push(md(x.date) + ' 부담 기사 「' + sh.name + '」 를 찾지 못해(이름이 겹치거나 아이디 없음) 청구 줄을 만들지 못했습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
-+        stlAppend_('stl_yongcha', [{ date: x.date, who: v.name, whoId: '', route: rt, mode: '건당', price: '', qty: '', payer: who.name, payerId: who.loginId, payerPrice: '', memo: tag + ' ' + d.name + ' 칸 용차' + (p.id ? ' (아이디 ' + p.id + ')' : ''), gain: '', vendorPay: '', unitCut: sh.unit }]);
-+        rows.push({ date: x.date, who: v.name, payer: who.name, payerId: who.loginId, memo: tag });
++        if (who && who.loginId) found.push({ who: who, unit: sh.unit }); else miss.push(sh.name);
++      });
++      if (miss.length) { res.warn.push(md(x.date) + ' 부담 기사 「' + miss.join(', ') + '」 를 찾지 못해(이름이 겹치거나 아이디 없음) 이 칸의 청구 줄을 하나도 만들지 않았습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
++      found.forEach(function (f) {
++        stlAppend_('stl_yongcha', [{ date: x.date, who: v.name, whoId: '', route: rt, mode: '건당', price: '', qty: '', payer: f.who.name, payerId: f.who.loginId, payerPrice: '', memo: tag + ' ' + d.name + ' 칸 용차' + (p.id ? ' (아이디 ' + p.id + ')' : ''), gain: '', vendorPay: '', unitCut: f.unit }]);
++        rows.push({ date: x.date, who: v.name, payer: f.who.name, payerId: f.who.loginId, memo: tag });
 +        res.added++;
 +      });
 +      return;
 +    }
-     if (!p.charge) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
++    if (!p.charge || p.route) return; // 청구 없음: 업체 정산은 업체 아이디 배송으로 자동, 기사 청구 줄만 안 만든다
      const base = ex ? str_((extraAssignOf_(d).filter(function (y) { return y.c === ex.campId; })[0] || {}).r) : ctxOf(d, x.date).base;
      const route = /^\d/.test(base) ? normCode_(base.replace(/\([^)]*\)|\[[^\]]*]/g, '')) : '';
+     if (!route) { res.warn.push(md(x.date) + ' ' + d.name + ': 담당 노선이 없어 차액 청구 줄을 만들지 못했습니다. 정산관리 › 품앗이/용차 지정에 직접 적어 주세요.'); return; }
 diff --git a/src/Seen.gs b/src/Seen.gs
 index b9aea3b..73872c5 100644
 --- a/src/Seen.gs
@@ -360,7 +372,7 @@ index b9aea3b..73872c5 100644
   * 기사에게 알릴 변경만 고르기 (오늘 이후 · 기사 줄 · 원래 글자가 있던 칸) — 시트를 읽지 않음
   *  (S100) 다음 주 이후 날짜도 기록은 남긴다 (그 주 일요일부터 기사앱에 뜸 · seenOpenChanges_). 그 전에 원래 값으로 돌아가면 취소로 닫힘
 diff --git a/src/Settle.gs b/src/Settle.gs
-index 5aaaa63..734450c 100644
+index 5aaaa63..a1a8b47 100644
 --- a/src/Settle.gs
 +++ b/src/Settle.gs
 @@ -48,7 +48,7 @@ const STL_TABS = {
@@ -377,31 +389,34 @@ index 5aaaa63..734450c 100644
    const yong = yongMan.concat(pmAuto);
    const pmSplitWait = [], pmSplitBad = [], pmPieceUsed = {}; // (S705) 같은 노선을 둘이 나눈 맡긴 아이디 조각 · 건수 입력 전
 -  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [];
-+  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [], ucSeen = {};
++  const yongOut = [], yongNoP = [], yongNoP5 = [], pmNoPerf = [], pmApplied = [], pmNoPrice = [], pmLow = [], yongSelf = [], yongU0 = [], ucSeen = {};
    const pmNopayWait = [], pmNopayDone = []; // (S791) 미수행: 금액 미정(보류) · 러너가 정한 건당 금액으로 반영
    yong.forEach(function (y) {
      const date = stlYmd_(y.date), routes = stlYongRoutes_(y.route);
-@@ -2099,6 +2099,27 @@ function stlCompute_(month, opts) {
+@@ -2099,6 +2099,30 @@ function stlCompute_(month, opts) {
        company.yongGain += lineN.runnerGain;
        return;
      }
 +    const uc = stlNum_(y.unitCut); // (S999) 부담 건당: 수행자 지급은 그대로 · 차액부담자에게서 이 금액 × 건수
 +    if (uc > 0) {
-+      let qtyU = qty; // 러너 아이디로 뛴 용차: 업체 아이디에는 배송이 없으므로 칸에 적힌 아이디의 그날 · 그 노선 건수
-+      const idm = !(qtyU > 0) && String(y.memo || '').match(/\(아이디 ([^)]+)\)/);
-+      if (idm) (byDateLogin[date + '|' + stlLogin_(idm[1])] || []).forEach(function (x) { if (route ? x.route === route : rset ? rset[x.route] : true) qtyU += x.qty; });
-+      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + whoKey + '|' + routeLabel;
++      let qtyU = qty; // 칸에 아이디를 적었으면 그 아이디의 그날 · 그 노선 건수만 (건수를 직접 적었으면 그 값)
++      const idm = String(y.memo || '').match(/\(아이디 ([^)]+)\)/), byId = !!idm && !stlNum_(y.qty);
++      if (byId) qtyU = 0;
++      if (byId) (byDateLogin[date + '|' + stlLogin_(idm[1])] || []).forEach(function (x) { if (route ? x.route === route : rset ? rset[x.route] : true) qtyU += x.qty; });
++      const pU = stlAcct_(X, D, y.payer, y.payerId), cutU = stlR0_(uc * qtyU), key = date + '|' + (whoKey || y.who) + '|' + routeLabel + '|' + (idm ? stlLogin_(idm[1]) : '');
 +      const again = !!ucSeen[key]; ucSeen[key] = 1; // 둘이 나눠 부담: 같은 배송의 매출·지급은 첫 줄에만
 +      if (!pU) yongSelf.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.payer + ' (부담 기사 정산 아이디를 못 찾음)');
-+      const paidU = vPay || existing;
++      const paidU = vPay || existing, extraU = !again && vPay ? vPay - existing : 0; // 업체 실지급액을 같이 적은 줄: 업체 지급은 그 금액
++      if (!(qtyU > 0) && date <= rawMax) yongU0.push(Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) + ' ' + y.who + ' ' + routeLabel + ' · ' + y.payer);
 +      const lineU = {
-+        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: vPay, qty: qtyU, autoQty: found ? autoQty : '',
-+        payAmt: again ? 0 : paidU, charge: cutU, defUnit: uc, vendor: isVendor, whoStaff: false, toRunner: true, gain: '러너 몫', runnerGain: pU ? cutU : 0,
-+        sales: again ? 0 : sales, profit: again ? 0 : sales - paidU, camp: camp, existing: again ? 0 : existing, extra: 0,
++        date: date, who: wg ? stlAcctLabel_(X, D, whoKey) : y.who, whoId: whoKey, route: routeLabel, mode: '건당', price: '', vendorPay: again ? 0 : vPay, qty: qtyU, autoQty: found ? autoQty : '',
++        payAmt: again ? 0 : paidU, charge: cutU, defUnit: uc, vendor: isVendor, whoStaff: false, toRunner: true, gain: '러너 몫', runnerGain: (pU ? cutU : 0) - extraU,
++        sales: again ? 0 : sales, profit: again ? 0 : sales - paidU, camp: camp, existing: again ? 0 : existing, extra: extraU,
 +        payer: pU ? stlAcctLabel_(X, D, pU) : y.payer, payerId: pU, payerPrice: uc, cut: pU ? cutU : 0, memo: y.memo + ' · 부담 건당 ' + won_(uc) + '원', _row: y._row, unitCut: uc,
 +        auto: false, jobId: '', from: '', bear: ''
 +      };
 +      yongOut.push(lineU);
++      if (wg && extraU) { const s1 = sum(whoKey); s1.yongPay += extraU; s1.yongLines.push(lineU); }
 +      if (pU && cutU) { const s2 = sum(pU); s2.yongCut += cutU; s2.yongLines.push(lineU); }
 +      company.yongGain += lineU.runnerGain;
 +      return;
@@ -409,7 +424,15 @@ index 5aaaa63..734450c 100644
      let payAmt, defUnit = 0;
      if (isAmt) payAmt = stlR0_(stlNum_(y.price));
      else if (stlNum_(y.price)) payAmt = stlR0_(stlNum_(y.price) * qty);
-@@ -4478,7 +4499,7 @@ const STL_EDIT = {
+@@ -2484,6 +2508,7 @@ function stlCompute_(month, opts) {
+   W('pmNopay', '품앗이 미수행 · 러너가 정한 건당 금액으로 반영', pmNopayDone, 'info');
+   W('pmLow', '품앗이 일감 단가가 수행자 평소 단가보다 낮음 → 평소 단가로만 지급 (추가지급·공제 0)', pmLow, 'warn');
+   W('pmAuto', '품앗이 자동 반영 (배차 확정 + 실제 수행 · 일감 단가 · 비우면 노선관리 품앗이단가 · 맡긴 쪽이 러너·직원이면 러너 부담)', pmApplied, 'info');
++  W('yongU0', '용차 부담 건당: 그날 그 노선의 쿠팡 건수가 0 — 차감되지 않음 (노선 · 아이디를 확인하거나 품앗이/용차 지정의 건수를 직접 적어 주세요)', yongU0, 'warn');
+   W('yongNoP', '품앗이 단가 없음 (노선관리 품앗이단가가 비어 있어 원래 단가로만 지급 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)', yongNoP, 'warn');
+   W('yongNoP5', '외부용차단가 없음 (용차업체·외부 수행 노선의 노선관리 외부용차단가가 비어 있어 업체 단가로만 청구 · 러너 몫 0 · 단가 칸에 직접 넣거나 노선관리에서 채워 주세요)', yongNoP5, 'warn');
+   W('advPrepaid', '이번 정산에 상계할 가불금인데 상환금이 이미 적혀 있어 자동 공제 안 됨 (아직 안 받은 돈이면 가불금 목록에서 상환금을 지우거나 받은 만큼만 남겨 주세요)', advPrepaid, 'warn');
+@@ -4478,7 +4503,7 @@ const STL_EDIT = {
    tmp: { sheet: 'stl_tmp', scope: 'all', cols: [['name', '기사', 'person', 'driverId'], ['from', '시작일', 'date'], ['to', '종료일', 'date'], ['price', '일시단가 (VAT포함)', 'money'], ['routes', '적용 노선 (비우면 전체)', 'text'], ['memo', '메모', 'text']] },
    adjust: { sheet: 'stl_adjust', scope: 'month', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['item', '항목', 'item'], ['amt', '금액', 'money'], ['memo', '정산서 메모 (기사 정산서에 보임)', 'text'], ['note', '관리자 메모 (정산서에 안 보임)', 'text']] },
    advance: { sheet: 'stl_advance', scope: 'all', cols: [['name', '명의자 (정산 아이디)', 'acct', 'acct'], ['date', '지급일', 'date'], ['amt', '가불금', 'money'], ['bank', '지급 통장', 'bank'], ['due', '상계 예정일', 'date'], ['paid', '상환금', 'money'], ['memo', '메모', 'text']] },
