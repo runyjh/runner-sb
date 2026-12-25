@@ -9421,6 +9421,7 @@ function schNoteSave_(a, changes) {
       const news = g.news.filter(function (t) { return String(t).trim() !== ''; }).map(function (t) { return { v: schNoteParseLine_(t), to: null, drop: false }; }), used = [];
       const ro = []; g.olds.forEach(function (b) { if (!b.ed) b.t.split('\n').forEach(function (l) { ro.push({ b: b, v: schNoteParseLine_(l) }); }); });
       const edv = eds.map(function (b) { return { b: b, v: schNoteParseLine_(b.t) }; });
+      const nOld = edv.length + ro.length;
       const takeE = function (w, q) { w.to = edv[q].b; used.push(w.to); edv.splice(q, 1); }, takeR = function (w, q) { w.drop = true; used.push(ro[q].b); ro.splice(q, 1); };
       const hit = function (L, w, tm) { for (let q = 0; q < L.length; q++) if (L[q].v.content === w.v.content && (!tm || L[q].v.time === w.v.time)) return q; return -1; };
       news.forEach(function (w) { let q = hit(edv, w, true); if (q >= 0) return takeE(w, q); q = hit(ro, w, true); if (q >= 0) takeR(w, q); });
@@ -9428,7 +9429,7 @@ function schNoteSave_(a, changes) {
         if (w.to || w.drop) return;
         const e = hit(edv, w, false), o = hit(ro, w, false); if (e < 0 && o < 0) return;
         // 글은 보기만인 메모와 같지만 시각은 고칠 수 있는 메모의 것이면 = 그 메모의 글을 고친 것 (반복 「09:00 점검」을 지우고 「15:00 고객 전화」를 「15:00 점검」으로)
-        if (e < 0) { for (let q = 0; q < edv.length; q++) if (w.v.time && edv[q].v.time === w.v.time && !news.some(function (x) { return x !== w && !x.to && !x.drop && x.v.content === edv[q].v.content; })) return takeE(w, q); return takeR(w, o); }
+        if (e < 0) { if (news.length < nOld) for (let q = 0; q < edv.length; q++) if (w.v.time && /* (S989-31) 줄 수가 그대로면 자리끼리 짝 */ edv[q].v.time === w.v.time && !news.some(function (x) { return x !== w && !x.to && !x.drop && x.v.content === edv[q].v.content; })) return takeE(w, q); return takeR(w, o); }
         const rest = news.filter(function (x) { return !x.to && !x.drop && x.v.content === w.v.content; }).length, olds = edv.concat(ro).filter(function (x) { return x.v.content === w.v.content; }).length;
         if ((o < 0 || rest < olds || g.olds.indexOf(edv[e].b) < g.olds.indexOf(ro[o].b))) takeE(w, e); else takeR(w, o);
       });
