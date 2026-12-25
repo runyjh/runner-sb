@@ -16621,17 +16621,19 @@ function frFind_(date) {
       const v = rcAt_(cur, rcBy[srcId], d, today);
       return { camp: frCampKey_(v.camp), route: v.baseRoute };
     };
+    const linesOf = function (v) { return kind === 'pm' ? str_(v).split(/\r?\n/) : [v]; }; // (S989-45) 품앗이 칸은 한 줄이 일감 하나 (하루 두 건이면 캠프가 서로 다를 수 있음)
     dcols.forEach(function (x) {
-      const r = frCell_(row[x.c], defOf(x.d), camps);
-      if (!r) return;
-      p.seenCamp[r.camp] = 1;
-      r.units.forEach(function (u) { p.seen[r.camp + '|' + u] = 1; }); // 글자 없이 '708' 만 적힌 날은 '708' 로 남아 708C · 708D 를 모두 가 본 것으로 본다
+      linesOf(row[x.c]).forEach(function (v) {
+        const r = frCell_(v, defOf(x.d), camps);
+        if (!r) return;
+        p.seenCamp[r.camp] = 1;
+        r.units.forEach(function (u) { p.seen[r.camp + '|' + u] = 1; });
+      }); // 글자 없이 '708' 만 적힌 날은 '708' 로 남아 708C · 708D 를 모두 가 본 것으로 본다
     });
     const tv = str_(row[cT]);
     if (!tv || owner) return;
     if (kind !== 'pm' && !schWorkDay_(tv, lk.subsOf(id))) return; // (S118) 명의 아이디 업무등록 칸도 근무
-    const r = frCell_(tv, defOf(date), camps);
-    if (r) p.tom.push({ r: r, cell: tv });
+    linesOf(tv).forEach(function (v) { const r = frCell_(v, defOf(date), camps); if (r) p.tom.push({ r: r, cell: v }); });
   });
   const out = []; let edges = null;
   Object.keys(P).forEach(function (id) {
@@ -24796,6 +24798,9 @@ function api_routeNoteSave(token, n) {
     if (text.length > RN_MAX) fail_('내용은 ' + RN_MAX + '자까지 쓸 수 있습니다.');
     if (text) bdCheck_(text);
     const route = str_(n.route).toUpperCase().replace(/\s+/g, '').slice(0, 20);
+    // (S989-45) 답이 끊겨 같은 글을 다시 보낸 것이면 먼저 올라간 글을 돌려줌 (두 번 올라가지 않게)
+    const wasR = n.id ? 0 : ridRow_(SH.RNOTE, n.rid), was = wasR ? readObj_(SH.RNOTE, wasR) : null;
+    if (was && was.authorId === u.id) return { ok: true, note: rnView_(was, u.id) };
     // 고칠 글 먼저 확인 (사진 올리기 전에)
     let old = null;
     if (n.id) {
@@ -24830,6 +24835,7 @@ function api_routeNoteSave(token, n) {
       } else {
         const r = appendObj_(SH.RNOTE, { id: uniqId_('N'), campId: c.id, campName: c.name, route: route, text: text, photos: rnPhotoCell_(photos), authorId: u.id, author: u.info.name, status: RN_ST.OPEN, createdAt: now, updatedAt: now });
         out = rnView_(readObj_(SH.RNOTE, r), u.id);
+        ridPut_(n.rid, out.id);
       }
     } catch (e) {
       rnTrash_(added.map(function (x) { return x.f; })); // 저장 실패 → 방금 올린 사진 정리
