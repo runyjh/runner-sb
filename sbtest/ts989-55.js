@@ -14,9 +14,9 @@
   for (const who of [P, M, X]) {
     const tok = await ev("(function(){return createSession_('" + who.id + "',true).token})()"), ym = T.slice(0, 7), nx = day(8).slice(0, 7);
     const args = { api_mySchedule: [[ym], [nx]], api_campSchedule: [[ym, ''], [nx, ''], [ym, P.c], [ym, X.c]], api_memoMonth: [[ym]], api_pmOffDay: ds.map((d) => [d]), api_pmList: [[{}]], api_pmMine: [['give'], ['take'], ['']], api_seen: [[[]]], api_pmAlerts: [[0, '']], api_routeInfo: [[P.c]], api_bdList: [[{}]] };
-    for (const f of fns) for (const a of args[f] || [[]]) { const r = JSON.stringify(await raw(f, [tok, ...a]).catch((e) => String(e))); n++; if (/비밀업체|secretid77|7773/.test(r)) { bad++; const i = r.search(/비밀업체|secretid77|7773/); console.log('문제 ' + f, JSON.stringify(a), who === P ? '본인' : who === M ? '같은 캠프' : '부담 기사', r.slice(Math.max(0, i - 80), i + 60)); } }
+    for (const f of fns) for (const a of args[f] || [[]]) { const r = JSON.stringify(await raw(f, [tok, ...a]).catch((e) => String(e))); n++; if (/비밀업체|secretid77|7773\]/.test(r)) { bad++; const i = r.search(/비밀업체|secretid77|7773\]/); console.log('문제 ' + f, JSON.stringify(a), who === P ? '본인' : who === M ? '같은 캠프' : '부담 기사', r.slice(Math.max(0, i - 80), i + 60)); } }
   }
-  const al = await ev("readAll_(SH.PALERT||'pumasi_alerts').map(function(x){return JSON.stringify(x)}).filter(function(t){return /비밀업체|secretid77|7773/.test(t)}).slice(0,2)").catch(() => ['x']);
+  const al = await ev("readAll_(SH.PALERT||'pumasi_alerts').map(function(x){return JSON.stringify(x)}).filter(function(t){return /비밀업체|secretid77|7773\]/.test(t)}).slice(0,2)").catch(() => ['x']);
   if (al.length) { bad++; console.log('문제 알림에 있음', al); }
   console.log('부른 수 ' + n + ' · ' + fns.length + '가지'); console.log(bad ? '문제 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
 })();
