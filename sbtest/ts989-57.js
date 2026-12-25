@@ -37,14 +37,19 @@
   // 5 같은 노선 두 번 청구 안 함 · 다른 노선은 자기 줄
   await put(B.id, '용차 히어로시험 (청구없음) [' + P.b + ' · 부담 ' + P.name + ' 100]'); await put(P.id, '용차 히어로시험'); ok((await lines()).length === 1, '5 같은 노선 한 줄 ' + (await lines()));
   await put(B.id, ''); ok(String(await lines()) === P.name + ':' + P.b + ':', '5 다른 칸을 지우면 자기 줄이 생김 ' + (await lines()));
-  await put(P.id, ''); await put(B.id, ''); await put(P.id, '용차 히어로시험'); r = await put(B.id, '용차 히어로시험 (청구없음) [' + P.b + ' · 부담 ' + P.name + ' 100]'); ok(/두 번 공제/.test(JSON.stringify(r)), '5 거꾸로 넣으면 알림');
+  await put(P.id, ''); await put(B.id, ''); await put(P.id, '용차 히어로시험'); await put(B.id, '용차 히어로시험 (청구없음) [' + P.b + ' · 부담 ' + P.name + ' 100]'); ok(String(await lines()) === P.name + ':' + P.b + ':100', '5 거꾸로 넣어도 한 줄 ' + (await lines()));
+  await put(P.id, ''); await put(B.id, ''); await ev("(function(){var o=driverById_('" + P.id + "');writeFields_(SH.DRIVERS,o._row,{baseRoute:'" + P.b + ",995B'});return 1})()");
+  for (const rev of [0, 1]) { const A = () => put(B.id, '용차 히어로시험 (청구없음) [' + P.b + ' · 부담 ' + P.name + ' 100]'), Z = () => put(P.id, '용차 히어로시험'); await (rev ? Z() : A()); await (rev ? A() : Z()); ok(String(await lines()) === P.name + ':' + P.b + ':100,' + P.name + ':995B:', '5 일부만 겹치면 나머지 노선만 ' + (await lines())); await put(B.id, ''); ok(String(await lines()) === P.name + ':' + P.b + ',995B:', '5 풀면 다시 전부 ' + (await lines())); await put(P.id, ''); }
+  await ev("(function(){var o=driverById_('" + P.id + "');writeFields_(SH.DRIVERS,o._row,{baseRoute:'" + P.b + "'});return 1})()");
   await put(P.id, ''); await put(B.id, '용차 히어로시험 (청구없음) [995B · 부담 ' + P.name + ' 100]'); await put(P.id, '용차 히어로시험'); ok((await lines()).length === 2, '5 다른 노선은 두 줄 ' + (await lines()));
+  // 5-2 다른 노선의 부담 줄을 풀 때 자기 줄에 손으로 고친 값은 그대로 (자기 노선이 아닌 부담)
+  await ev("(function(){var y=stlRead_('stl_yongcha').filter(function(r){return r.date&&r.route==='" + P.b + "'})[0];stlSetRow_('stl_yongcha',y._row,{payerPrice:'777'});stlBump_();return 1})()"); await put(B.id, ''); ok(await ev("stlRead_('stl_yongcha').some(function(r){return r.date&&str_(r.payerPrice)==='777'})"), '5-2 고친 값 그대로'); await put(P.id, '');
   // 6 일시단가
   const tm = (routes, camp, route) => ev("stlTmpFor_({tmp:{X:[{price:'1200',routes:'" + routes + "'}]}},'X',{date:'" + D + "',camp:'" + camp + "',route:'" + route + "'})");
   ok(await tm('시흥 2|708C', '시흥2', '708C') === 1200 && await tm('시흥 2|708C', '군포1', '708C') === 0, '6 「시흥 2|708C」 는 시흥2만');
   ok(await tm('708CD', '시흥2', '708CD') === 1200 && await tm('시흥2 708CD', '시흥2', '708CD') === 1200 && await tm('708C', '시흥2', '708CD') === 0, '6 묶음 코드 줄');
   // 7 기사앱 변경 기록
   const sd = (t) => ev('seenDrv_(' + JSON.stringify(t) + ')'), Y = '용차 히어로 (청구없음) [212A · 부담 가기사 100, 나기사 50]';
-  ok(await sd('출근, 강서1 ' + Y) === '출근, 강서1 용차' && await sd(Y) === '용차' && await sd(Y + ', 휴무') === '용차, 휴무' && await sd('강서1 용차 히어로') === '강서1 용차' && await sd('추가 배정 ' + Y) === '추가 배정 용차' && await sd('서초1-2 ' + Y) === '서초1-2 용차' && await sd('212A (용차 아님)') === '212A (용차 아님)', '7 합쳐 적힌 용차 기록 ' + await sd('출근, 강서1 ' + Y));
+  ok(await sd('출근, 강서1 ' + Y) === '출근, 강서1 용차' && await sd(Y) === '용차' && await sd(Y + ', 휴무') === '용차, 휴무' && await sd('강서1 용차 히어로') === '강서1 용차' && await sd('용차 한빛물류, 강서지점 (청구없음) [404A · 부담 김 100]') === '용차' && await sd('추가 배정 ' + Y) === '추가 배정 용차' && await sd('서초1-2 ' + Y) === '서초1-2 용차' && await sd('212A (용차 아님)') === '212A (용차 아님)', '7 합쳐 적힌 용차 기록 ' + await sd('출근, 강서1 ' + Y));
   console.log(bad ? '문제 ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
 })();
