@@ -1,0 +1,18 @@
+// (S989-43) 완료를 켰다 껐는데 둘 다 거절되면 원래대로 · 알림 스위치 A 저장 실패 뒤 B 가 성공해도 A 가 서버 값으로 돌아오는지
+//  준비: SB_URL=http://127.0.0.1:8765/sbfake 사본을 SEED=./seed-big.js _uisrv.js 로 띄움 · 사용: node sbtest/ts989-43-browser.js
+const { chromium } = require('playwright'), PORT = process.env.PORT || 8765; let bad = 0; const ok = (n, c, d) => { console.log((c ? 'OK   ' : 'FAIL ') + n + (c ? '' : ' → ' + JSON.stringify(d))); if (!c) bad++; };
+process.on('unhandledRejection', (e) => { console.log('FAIL', String(e).slice(0, 300)); process.exit(1); });
+(async () => {
+  const b = await chromium.launch(), q = await b.newPage({ viewport: { width: 1500, height: 900 }, timezoneId: 'Asia/Seoul' }); q.on('dialog', (d) => d.accept());
+  await q.goto('http://127.0.0.1:' + PORT + '/runner-sb/admin/'); await q.waitForSelector('#sbEm', { state: 'visible' }); await q.fill('#sbEm', 'me@x'); await q.fill('#sbPw', 'pw'); await q.click('#sbBox button.pri'); await q.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await q.fill('#lgId', 'boss'); await q.fill('#lgPw', 'anything1'); await q.click('#lgBtn'); await q.waitForTimeout(3000);
+  let plan = []; await q.route(/functions\/v1\/api/, async (r) => { if (!/adm_memoSave/.test(r.request().postData() || '') || !plan.length) return r.continue().catch(() => {}); const p = plan.shift(); await new Promise((x) => setTimeout(x, p[0])); if (p[1] === 'no') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ out: { ok: false, msg: '시험 거절' } }) }); if (p[1] === 'cut') return r.abort(); r.continue().catch(() => {}); });
+  const open = async () => { await q.evaluate(() => document.querySelector('.nav a[data-view="memo"]').click()); await q.waitForTimeout(1200); }, T = '차례시험' + Date.now() % 1e5, box = q.locator('#memoList .memo', { hasText: T }).locator('[data-act="done"]');
+  await open(); await q.fill('#memoText', T); await q.evaluate(() => document.querySelector('#memoText').closest('form').requestSubmit()); await box.waitFor({ timeout: 5000 });
+  const run = async (name, p, n, want) => { plan = p; for (let i = 0; i < n; i++) { await box.click(); await q.waitForTimeout(60); } await q.waitForTimeout(1400); const scr = await box.isChecked(); await q.evaluate(() => localStorage.removeItem('runner.pq')); await q.reload(); await q.waitForTimeout(2500); await open(); const srv = await box.isChecked(); ok(name, scr === want && srv === want, { 화면: scr, 서버: srv }); };
+  await run('켰다 끔 · 둘 다 거절 → 완료 아님', [[300, 'no'], [50, 'no']], 2, false); await run('켰다 끔 · 둘 다 끊김 → 완료 아님', [[300, 'cut'], [50, 'cut']], 2, false); await run('켬 거절 · 끔 성공 → 완료 아님', [[300, 'no'], [50]], 2, false);
+  let np = []; await q.route(/functions\/v1\/api/, async (r) => { if (!/adm_pushSet/.test(r.request().postData() || '') || !np.length) return r.fallback().catch(() => {}); const p = np.shift(); await new Promise((x) => setTimeout(x, p[0])); return p[1] ? r.abort() : r.continue(); });
+  await q.evaluate(() => document.querySelector('#anOpen').click()); await q.waitForSelector('#anKinds [data-ank]', { state: 'attached', timeout: 8000 }); const A = () => q.evaluate(() => [...document.querySelectorAll('#anKinds [data-ank]')].map((c) => c.checked).join()), a0 = await A();
+  np = [[300, 1], [50]]; await q.evaluate(() => { const L = document.querySelectorAll('#anKinds [data-ank]'); L[0].click(); L[1].click(); }); await q.waitForTimeout(2500); const a1 = await A(); await q.evaluate(() => { document.querySelector('#anClose').click(); document.querySelector('#anOpen').click(); }); await q.waitForTimeout(1200); const a2 = await A();
+  ok('알림: 앞 스위치 실패 · 뒤 성공 → 화면 = 서버', a1 === a2 && a1 !== a0, [a0, a1, a2]);
+  console.log(bad ? 'FAIL ' + bad : '모두 통과'); await b.close(); process.exit(bad ? 1 : 0);
+})();
