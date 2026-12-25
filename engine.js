@@ -2481,7 +2481,7 @@ function api_bdDelete(token, id) {
     try {
       const x = bdPostById_(id);
       if (x.p.authorId !== u.id) fail_('내가 쓴 글만 지울 수 있습니다.');
-      writeFields_(SH.BPOST, x.row, { status: BD_ST.DEL, updatedAt: nowText_() });
+      writeFields_(SH.BPOST, x.row, { status: BD_ST.DEL }); /* (S1005) 고친 때(updatedAt)는 그대로 둠 — 예전: 글쓴이가 지운 글을 사무실이 [다시 공개]하면 고친 적 없는 글에 「수정됨」이 붙음 (S989-71 과 같은 규칙) */
       bdTouch_();
       return { ok: true };
     } finally { lock.releaseLock(); }
@@ -20874,6 +20874,7 @@ function api_pmJob(token, id) {
     const today = todayText_(), d = pmData_();
     let j = d.jobs.filter(function (x) { return x.id === id; })[0];
     if (j && j.status === PST.CANCEL && str_(j.parentId) && j.posterId !== u.id) { const nj = d.jobs.filter(function (x) { return str_(x.parentId) === str_(j.parentId) && x.status === PST.DONE && x.acceptedId === u.id; })[0]; if (nj) j = nj; } /* (S1002) 사무실이 나누기를 고치면 조각이 새 번호로 다시 만들어짐 → 예전 「배차 확정」 알림을 눌러도 지금 맡은 조각을 엶 (예전: 아직 맡고 있는데 「일감을 찾을 수 없습니다」) */
+    if (j && j.status === PST.CANCEL && !str_(j.parentId) && j.posterId !== u.id) { const jA = pmJobAt_(j), re = d.jobs.filter(function (x) { return x.id !== j.id && x.status !== PST.CANCEL && str_(x.posterId) === str_(j.posterId) && pmDate_(x.date) === pmDate_(j.date) && str_(x.kind) === str_(j.kind) && !str_(x.parentId) && !pmHidden_(x, u.id) && pmJobHits_(x, jA).length; }).sort(function (p, q) { return str_(q.createdAt).localeCompare(str_(p.createdAt)); })[0]; if (re) j = re; } /* (S1003) 맡긴 기사가 취소한 뒤 같은 날 같은 노선을 다시 맡기면 새 번호 → 예전 알림 · 「받은 일감」 카드를 눌러도 살아 있는 새 일감을 엶 (예전: 「일감을 찾을 수 없습니다」 · 화면은 S556 · S562 부터 이미 한 묶음으로 봄). 다시 맡긴 것이 없으면 예전 안내 그대로 */
     if (!j || j.status === PST.CANCEL && j.posterId !== u.id || pmHidden_(j, u.id)) fail_('일감을 찾을 수 없습니다. 지워졌거나 취소된 일감입니다.');
     const mine = j.posterId === u.id, accepted = j.acceptedId === u.id && j.status === PST.DONE;
     const out = pmCard_(j, u.id, d.apps, today);
@@ -21668,7 +21669,8 @@ function api_pmCancelApply(token, id) {
       pmCancelOne_(u, id, out);
       pmAlertAdd_(out);
       pmTouch_();
-      return { ok: true };
+      let gone = false; try { gone = pmJobById_(id).status === PST.CANCEL; } catch (e) { gone = true; } /* (S1004) 나눈 조각을 받은 기사가 취소하면 그 조각은 「취소」(S703) → 화면이 같은 번호로 다시 열면 「일감을 찾을 수 없습니다」 — 취소는 됐는데 실패처럼 보임. 없어졌다고 알려 주면 화면이 목록으로 나감 */
+      return gone ? { ok: true, gone: true } : { ok: true };
     } finally {
       lock.releaseLock();
       pmAfter_(out);
