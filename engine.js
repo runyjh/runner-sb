@@ -18340,12 +18340,12 @@ function mailXlsx_(bytes) {
   while ((ms = reS.exec(wb)) !== null) {
     const t = String(target[attr(ms[1], 'r:id')] || '').replace(/^\/?xl\//, '').replace(/^\//, '');
     const doc = text('xl/' + t), rows = [];
-    const reR = /<row(\s[^>]*)?>([\s\S]*?)<\/row>/g; let mr, ri = 0;
+    const reR = /<row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/row>)/g; /* (S989-30) 빈 줄 <row …/> 이 다음 줄을 삼켜 한 줄씩 밀리던 것 */ let mr, ri = 0;
     while ((mr = reR.exec(doc)) !== null) {
       const rn = (+(attr(mr[1] || '', 'r')) || ri + 1) - 1, arr = rows[rn] = []; ri = rn + 1;
       let auto = 0;
       const reC = /<c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/c>)/g; let mc;
-      while ((mc = reC.exec(mr[2])) !== null) {
+      while ((mc = reC.exec(mr[2] || '')) !== null) {
         const at = mc[1] || '', ref = attr(at, 'r'), ci = ref ? colNum(ref) : auto; auto = ci + 1;
         const typ = attr(at, 't'), body = mc[2] || '', mv = body.match(/<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/), v = mv ? ent(mv[1]) : '';
         let val = '';
@@ -18462,7 +18462,8 @@ function mailSave_(U, name, sheets, f) {
     const round = Math.min(9, (ri.latest || 0) + 1);
     const sv = need(adm_stlSaveFile(tok, month, round, name, String(f.b64)));
     const r = need(adm_stlImport(tok, { month: month, round: round, file: sv.name, url: sv.url, raw: P.raw, loss: P.loss, legacy: !!ri.legacy }));
-    return { status: MAIL_ST.SAVED, period: pd + ' ' + round + '차', detail: (r.legacy ? '쿠팡 매출만 반영 (기존 정산 이식 달) · ' : '') + sum + (P.loss.length ? ' · 분실파손 ' + P.loss.length + '줄 ' + won(P.lossAmt) + '원' : '') + (r.changed ? ' · 변동 ID ' + r.changed : '') + (r.newIds && r.newIds.length ? ' · 새 아이디 ' + r.newIds.length + '개 (아이디 관리에서 확인)' : '') + ' #' + sig };
+    if (P.noId.length) _upNeed = true; // (S989-30)
+    return { status: MAIL_ST.SAVED, period: pd + ' ' + round + '차', detail: (P.noId.length ? '아이디가 비어 있어 뺀 줄 ' + P.noId.length + '개 ' + won(P.noId.reduce(function (x, y) { return x + y; }, 0)) + '원 · ' : '') + (r.legacy ? '쿠팡 매출만 반영 (기존 정산 이식 달) · ' : '') + sum + (P.loss.length ? ' · 분실파손 ' + P.loss.length + '줄 ' + won(P.lossAmt) + '원' : '') + (r.changed ? ' · 변동 ID ' + r.changed : '') + (r.newIds && r.newIds.length ? ' · 새 아이디 ' + r.newIds.length + '개 (아이디 관리에서 확인)' : '') + ' #' + sig };
   }
   if (U.kind === 'sla') {
     const out = [];
@@ -18622,8 +18623,10 @@ const MailParse_ = (function () {
     const num = (v) => Number(String(v).replace(/[,\s원]/g, '')) || 0;
     const monthOf = (d) => { if (!d) return ''; const y = +d.slice(0, 4), m = +d.slice(5, 7), dd = +d.slice(8, 10); const x = dd >= 26 ? new Date(y, m, 1) : new Date(y, m - 1, 1); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2); };
     const ids = new Set(rawRows.map((a) => a[1]));
+    // (S989-29) 아이디가 빈 줄은 뺌 → 금액이 있으면 알려 줌 (예전: 말없이 빠짐) · 이름표 없는 합계 줄(금액 = 전체 합)은 아님
+    const all = rawRows.reduce((s, a) => s + num(a[13]), 0), noId = raw.rows.filter((r) => !String(r[raw.map.cid] == null ? '' : r[raw.map.cid]).trim() && !(r || []).some((v) => /합계|총계|소계/.test(String(v == null ? '' : v)))).map((r) => num(r[raw.map.total])).filter((v) => v && Math.abs(v - all) > 1);
     return { raw: rawRows, loss: lossRows, rawSheet: raw.sheet, lossSheet: loss ? loss.sheet : '', from: dates[0] || '', to: dates[dates.length - 1] || '', month: (() => { const c = {}; dates.forEach((d) => { const m = monthOf(d); c[m] = (c[m] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; })(), // 정산월 = 배송일이 가장 많이 속한 달 (경계일 9/26 같은 줄이 섞여도)
-      ids: ids.size, total: rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), lossAmt: lossRows.reduce((s, a) => s + num(a[6]), 0), qty: rawRows.reduce((s, a) => s + num(a[7]) + num(a[8]), 0) };
+      noId, ids: ids.size, total: rawRows.reduce((s, a) => s + num(a[13]) + num(a[14]), 0), lossAmt: lossRows.reduce((s, a) => s + num(a[6]), 0), qty: rawRows.reduce((s, a) => s + num(a[7]) + num(a[8]), 0) };
   }
   function parsePerfSheet(sheets, fileName) {
     const txt = (v) => (v == null ? '' : String(v)).trim();
