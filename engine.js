@@ -2566,6 +2566,7 @@ function api_bdLike(token, id) {
     lock.waitLock(20000);
     try {
       const x = bdPostById_(id);
+      if (bdStatus_(x.p) === BD_ST.DEL || (bdStatus_(x.p) === BD_ST.HIDE && x.p.authorId !== u.id)) fail_('글을 찾을 수 없습니다. 지워졌거나 가려진 글입니다.'); /* (S1013) 지워진 · 가려진 글에는 공감이 안 들어감 (댓글 · 신고 · 글 보기와 같게) */
       const likes = bdLikes_(x.p), i = likes.indexOf(u.id);
       if (i >= 0) likes.splice(i, 1); else likes.push(u.id);
       writeFields_(SH.BPOST, x.row, { likes: likes.join(',') });
@@ -5583,13 +5584,13 @@ function driverFields_(changes, o) {
         break;
       case 'leaveDate': {
         const d = str_(v);
-        if (d && !parseYmd_(d)) fail_('퇴사일을 확인해 주세요.');
+        if (d && normDate_(d) !== d) fail_('퇴사일을 확인해 주세요.'); /* (S1011) 12-32 · 02-30 처럼 없는 날짜가 다음 달 날짜로 바뀌어 저장되지 않게 */
         f.leaveDate = d ? ymd_(parseYmd_(d)) : '';
         break;
       }
       case 'leaveReq': case 'leavePlan': { // (S814) 퇴사 요청일 · 퇴사예정일
         const d = str_(v);
-        if (d && !parseYmd_(d)) fail_((k === 'leaveReq' ? '퇴사 요청일' : '퇴사예정일') + '을 확인해 주세요.');
+        if (d && normDate_(d) !== d) fail_((k === 'leaveReq' ? '퇴사 요청일' : '퇴사예정일') + '을 확인해 주세요.'); /* (S1011) */
         f[k] = d ? ymd_(parseYmd_(d)) : '';
         break;
       }
@@ -14783,7 +14784,7 @@ function api_eodSave(token, p) {
     if (!w) fail_('오늘은 기사스케줄에 근무가 없어 보고할 수 없습니다.');
     const intOf = function (v) { return (typeof v === 'number' || typeof v === 'string') && /^\d{1,5}$/.test(String(v).trim()) ? Number(String(v).trim()) : NaN; };
     const qty = intOf(p.qty);
-    if (!(qty >= 0 && qty <= EOD_MAX_QTY)) fail_('① 업무 마감 수량을 0 이상 숫자로 넣어 주세요.');
+    if (!(qty >= 0 && qty <= EOD_MAX_QTY)) fail_(qty > EOD_MAX_QTY ? '① 업무 마감 수량은 ' + EOD_MAX_QTY + '건까지 넣을 수 있어요. 숫자를 확인해 주세요.' : '① 업무 마감 수량을 0 이상 숫자로 넣어 주세요.'); /* (S1012) 한도를 넘은 숫자에 「0 이상 숫자로」라고 하던 것 */
     const memo = str_(p.memo).replace(/\s+/g, ' ').slice(0, 200), routeDiff = str_(p.routeDiff).replace(/\s+/g, ' ').slice(0, 100);
     if (!Array.isArray(p.items)) fail_('화면이 오래되었습니다. 새로 열어 주세요.'); // 빈 값으로 기존 줄이 지워지지 않게
     const raw = p.items, seenId = {};
@@ -14799,7 +14800,7 @@ function api_eodSave(token, p) {
         if (mine.indexOf(login) >= 0) fail_(n + '내 아이디로 한 협업은 적지 않아요. 다른 기사 아이디로 협업했을 때만 적어 주세요.');
         if (!/^[a-z0-9_.@-]{3,60}$/.test(login)) fail_(n + '아이디를 확인해 주세요.');
         const q = intOf(x.qty);
-        if (!(q >= 1 && q <= EOD_MAX_QTY)) fail_(n + '협업 수량을 1 이상 숫자로 넣어 주세요.');
+        if (!(q >= 1 && q <= EOD_MAX_QTY)) fail_(n + (q > EOD_MAX_QTY ? '협업 수량은 ' + EOD_MAX_QTY + '건까지 넣을 수 있어요. 숫자를 확인해 주세요.' : '협업 수량을 1 이상 숫자로 넣어 주세요.')); /* (S1012) */
         const key = kind + '|' + login + '|' + route;
         if (seenKey[key]) fail_(n + '같은 아이디 · 같은 노선이 두 번 있습니다. 한 줄로 합쳐 주세요.');
         seenKey[key] = 1;

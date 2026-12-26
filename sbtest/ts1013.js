@@ -1,0 +1,32 @@
+// (S1013) 게시판 공감: 지워진 글 · 사무실이 가린 글에도 공감이 들어가던 것 (댓글 · 신고 · 글 보기는 막음) → 막음
+//  사용: node sbtest/ts1013.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-01T17:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => s.J(fn + "(" + a.map((x) => JSON.stringify(x)).join(",") + ")");
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_(\x27" + d + "\x27, false).token"); });
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const CAT = s.J('BD_CATS[0]');
+const likes = (id) => s.J("readAll_(SH.BPOST).filter(function (p) { return p.id === '" + id + "'; })[0].likes") || '';
+const A = call('api_bdSave', tk.d1, { cat: CAT, title: '글 하나', body: '내용입니다' });
+let r = call('api_bdLike', tk.d2, A.id);
+ok(r.ok && r.liked && r.likes === 1, '1 공개 글 공감은 예전대로');
+call('api_bdDelete', tk.d1, A.id);
+r = call('api_bdLike', tk.d3, A.id);
+ok(!r.ok && String(likes(A.id)).indexOf('d3') < 0, '2 지워진 글에는 공감이 안 들어감: ' + JSON.stringify(r).slice(0, 100) + ' / ' + likes(A.id));
+r = call('api_bdLike', tk.d1, A.id);
+ok(!r.ok, '3 글쓴이도 지운 글에는 안 됨');
+const B = call('api_bdSave', tk.d1, { cat: CAT, title: '글 둘', body: '내용입니다 둘' });
+call('adm_bdAction', s.tok, '글', B.id, 'hide');
+r = call('api_bdLike', tk.d2, B.id);
+ok(!r.ok && String(likes(B.id)).indexOf('d2') < 0, '4 가려진 글에 다른 기사 공감은 안 들어감: ' + JSON.stringify(r).slice(0, 100));
+call('adm_bdAction', s.tok, '글', B.id, 'show');
+r = call('api_bdLike', tk.d2, B.id);
+ok(r.ok && r.liked, '5 다시 공개하면 공감 됨');
+r = call('api_bdLike', tk.d2, B.id);
+ok(r.ok && !r.liked && r.likes === 0, '6 한 번 더 누르면 취소(예전대로)');
+end();

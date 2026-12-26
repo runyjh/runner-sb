@@ -1,0 +1,36 @@
+// (S1012) 마감 보고: 수량이 한도(2000건)를 넘으면 「0 이상 숫자로 넣어 주세요」라고 틀리게 안내하던 것 → 한도를 알려 줌
+//  사용: node sbtest/ts1012.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-01T17:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => s.J(fn + "(" + a.map((x) => JSON.stringify(x)).join(",") + ")");
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_(\x27" + d + "\x27, false).token"); });
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: '군포1캠프', rot: 'D1,D2' }); return adm_routeAll(" + T + ").camps[0].id; })()");
+['200A', '200B', '300A'].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: '" + C1 + "', code: '" + r + "' })"));
+s.ev("(function () { ['d1','d2','d3'].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: '" + C1 + "', schCamp: '군포1캠프', baseRoute: i === 0 ? '200AB' : i === 1 ? '300A' : '', qualNo: '123456789' }); forgetDriver_(o); }); return 1; })()");
+const rows = s.J("adm_schWeek(" + T + ").drivers.map(function (d) { return { id: d.id, name: d.name }; })");
+const row = (n) => rows.find((x) => x.name === '기사' + n).id;
+call('adm_schSave', s.tok, [[0, '200AB'], [1, '300A']].map(([n, v]) => ({ row: row(n), date: '2026-12-01', value: v, old: '' })));
+const sv = (q, items) => call('api_eodSave', tk.d1, { date: '2026-12-01', qty: q, memo: '', routeDiff: '', items: items || [], ver: '' });
+const m = (r) => String((r && (r.msg || r.error || r.message)) || JSON.stringify(r));
+let r = sv('2001');
+ok(!r.ok && /2000/.test(m(r)) && !/0 이상/.test(m(r)), '1 수량 2001 → 한도(2000)를 알려 줌: ' + m(r));
+r = sv('99999');
+ok(!r.ok && /2000/.test(m(r)), '2 수량 99999 → 한도 안내: ' + m(r));
+r = sv('abc');
+ok(!r.ok && /0 이상 숫자/.test(m(r)), '3 숫자가 아니면 예전 안내 그대로: ' + m(r));
+r = sv('-1');
+ok(!r.ok && /0 이상 숫자/.test(m(r)), '4 음수는 예전 안내 그대로: ' + m(r));
+const CO = s.J('EOD_KIND.CO');
+r = sv('10', [{ kind: CO, login: 'd2x', route: '300A', qty: '2001' }]);
+ok(!r.ok && /협업 수량은 2000건까지/.test(m(r)), '5 협업 수량 2001 → 한도 안내: ' + m(r));
+r = sv('10', [{ kind: CO, login: 'd2x', route: '300A', qty: '0' }]);
+ok(!r.ok && /협업 수량을 1 이상 숫자/.test(m(r)), '6 협업 수량 0 은 예전 안내 그대로: ' + m(r));
+r = sv('2000');
+ok(r.ok, '7 2000 은 저장됨: ' + m(r));
+end();
