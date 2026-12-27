@@ -1,0 +1,29 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 234aae9..754c9ca 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -4492,7 +4492,7 @@
+     'adm_live', 'adm_routeAll', 'adm_routeNotes', 'adm_campThumbs', 'adm_pmMeta', 'adm_rcList', 'adm_noticeList', 'adm_seenList', 'adm_stlMonth', 'adm_stlDrivers',     'adm_perfList', 'adm_fbpList', 'adm_slaList', 'adm_lineageList', 'adm_fbList', 'adm_peakList', 'adm_routeVolumes', 'adm_companyGet', 'adm_einvList', 'adm_insRepList', 'adm_tiList', 'adm_accCats', 'adm_bdList', 'adm_mailStatus', 'adm_memoPastUndone']);
+   const BQ = { q: [], t: null, MAX: 12, WAIT: 30 };
+   /* (S989-44) 새로 만드는 저장에 요청 번호: 답을 못 받고 같은 내용을 다시 보내면 같은 번호 → 서버가 두 번 넣지 않음 (답을 받은 뒤 또 저장하는 것은 새 번호 = 새 줄) */
+-  const RID = { fn: { adm_tiSave: 1, adm_noticeSave: 1, adm_memoSave: 1, api_ntAdmSave: 1, api_memoSave: 1, api_bdSave: 1 }, lost: {} };
++  const RID = { fn: { adm_tiSave: 1, adm_noticeSave: 1, adm_memoSave: 1, api_ntAdmSave: 1, api_memoSave: 1, api_bdSave: 1, adm_accSave: 1 /* (S1016) 계정 추가 */ }, lost: {} };
+   function ridCall(fn, args, go) {
+     const o = args && args[1]; if (!RID.fn[fn] || !o || typeof o !== 'object' || o.id) return go(args);
+     const j = JSON.stringify(o), B = RID.lost /* (S989-48) 기다리는 사이 다른 사람이 로그인하면(목록을 새로 씀) 앞 사람 목록에만 적음 */, L = B[fn] = B[fn] || [], was = L.find((x) => x.j === j), rid = was ? was.rid : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+diff --git a/src/Code.gs b/src/Code.gs
+index fd82804..0717e7f 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -3911,7 +3911,10 @@ function adm_accSave(token, x) {
+       let row;
+       if (f.category && accCats_().indexOf(f.category) < 0) accCatWrite_(accCats_().concat([f.category]));
+       if (!x.id) {
+-        row = appendObj_(SH.ACC, Object.assign({ id: newAccId_(), author: a.name, createdAt: now, updatedAt: now }, f));
++        const was = ridRow_(SH.ACC, x.rid, a.name); /* (S1016) 답만 끊겨 같은 요청 번호로 다시 온 추가 → 처음 만든 계정을 돌려줌 (두 개 안 생김) */
++        if (was) return { ok: true, account: accView_(readObj_(SH.ACC, was)) };
++        const aid = newAccId_();
++        row = appendObj_(SH.ACC, Object.assign({ id: aid, author: a.name, createdAt: now, updatedAt: now }, f)); ridPut_(SH.ACC, x.rid, a.name, aid);
+         logAdmin_(a, '계정 등록', f.service + (f.camp ? ' (' + f.camp + ')' : ''), f.loginId);
+       } else {
+         row = findRow_(SH.ACC, 'id', String(x.id));

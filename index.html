@@ -17,7 +17,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://www.gstatic.com/firebasejs/ https://t1.daumcdn.net https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data: https://postcode.map.daum.net https://postcode.map.kakao.com; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-747d5f6e","vat":1798309430297,"upd":"S940 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-ec270dc4","vat":1798351261756,"upd":"S940 수파베이스"};</script>
 <script src="app.js?v=86369be1"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -7470,6 +7470,13 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
       (p.status === '공개' ? '<div class="bdin"><div class="to' + (bdReply ? '' : ' hidden') + '" id="bpTo"><span>↳ ' + escH(bdReply ? bdReply.name : '') + ' 님께 답글</span><a id="bpToX">취소</a></div>' +
         '<div class="row2"><textarea id="bpIn" maxlength="500" placeholder="댓글을 입력하세요"></textarea><button class="btn" type="button" id="bpSend">등록</button></div></div>' : '');
   }
+  /* (S1018) 댓글 요청 번호: 답을 못 받고 같은 댓글을 다시 보내면 같은 번호 → 서버가 두 번 달지 않음 (답을 받은 뒤 또 다는 것은 새 번호) */
+  function bdCmtRid(post, parent, body) {
+    const k = [post, parent, body].join('\n'), L = bdCmtRid.lost || {};
+    if (L.k !== k) bdCmtRid.lost = { k: k, rid: Date.now().toString(36) + Math.random().toString(36).slice(2, 10) };
+    bdCmtRid.done = function (rid) { if (bdCmtRid.lost && bdCmtRid.lost.rid === rid) bdCmtRid.lost = null; };
+    return bdCmtRid.lost.rid;
+  }
   function bdRun(fn, args, okMsg, after) {
     const token = pmTok(); if (!token) return Promise.resolve();
     return api(fn, token, ...args).then((r) => { if (pmOk(r)) { if (okMsg) toast(okMsg); (after || (() => loadBdPost(true)))(r); } }).catch(netErr);
@@ -7483,7 +7490,8 @@ const PM_NOPAY_TAKE = '\n※ 미수행(물량조율, 프레시백 회수율) 완
       const v = $('#bpIn').value.trim(); if (!v) return toast('댓글을 입력해 주세요.');
       if (/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(v) && !confirm('전화번호처럼 보이는 내용이 있습니다. 그래도 올릴까요?')) return;
       t.disabled = true;
-      return bdRun('api_bdComment', [bdCurId, v, bdReply ? bdReply.id : ''], '', () => { bdReply = null; const i = $('#bpIn'); if (i) i.value = ''; /* (S419) 올린 댓글은 입력 칸에서 비움 */ loadBdPost(true); }).finally(() => { t.disabled = false; });
+      const cr = bdCmtRid(bdCurId, bdReply ? bdReply.id : '', v);
+      return bdRun('api_bdComment', [bdCurId, v, bdReply ? bdReply.id : '', cr], '', () => { bdCmtRid.done(cr); bdReply = null; const i = $('#bpIn'); if (i) i.value = ''; /* (S419) 올린 댓글은 입력 칸에서 비움 */ loadBdPost(true); }).finally(() => { t.disabled = false; });
     }
     const cd = t.closest('[data-cdel]');
     if (cd) return pmAsk('댓글을 지울까요?', '', '삭제').then((v) => { if (v !== null) bdRun('api_bdCommentDel', [cd.dataset.cdel], '댓글을 지웠습니다.'); });

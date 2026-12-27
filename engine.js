@@ -2504,7 +2504,7 @@ function api_bdAttach(token, id) {
   });
 }
 /** 댓글 (parentId = 답글 대상 댓글) → 글쓴이·원댓글 작성자에게 알림 */
-function api_bdComment(token, postId, body, parentId) {
+function api_bdComment(token, postId, body, parentId, rid) {
   return run_(function () {
     const u = pmUser_(token);
     bdCanWrite_(u);
@@ -2515,6 +2515,7 @@ function api_bdComment(token, postId, body, parentId) {
     const lock = scriptLock_(), out = [];
     lock.waitLock(20000);
     try {
+      if (ridRow_(SH.BCMT, rid, u.id)) return { ok: true }; /* (S1018) 답만 끊겨 같은 요청 번호로 다시 온 댓글 → 한 번만 (댓글 수 · 알림도 한 번) */
       const x = bdPostById_(postId);
       if (bdStatus_(x.p) !== BD_ST.OPEN) fail_('댓글을 달 수 없는 글입니다.');
       let parent = null;
@@ -2525,7 +2526,9 @@ function api_bdComment(token, postId, body, parentId) {
         else if (parent.parentId) parentId = parent.parentId; // 답글의 답글은 같은 묶음으로
       }
       const now = nowText_();
-      appendObj_(SH.BCMT, { id: uniqId_('C'), postId: x.p.id, parentId: parentId || '', authorId: u.id, author: u.info.name, body: body, status: BD_ST.OPEN, reports: '0', createdAt: now, updatedAt: now });
+      const cid = uniqId_('C');
+      appendObj_(SH.BCMT, { id: cid, postId: x.p.id, parentId: parentId || '', authorId: u.id, author: u.info.name, body: body, status: BD_ST.OPEN, reports: '0', createdAt: now, updatedAt: now });
+      ridPut_(SH.BCMT, rid, u.id, cid);
       writeFields_(SH.BPOST, x.row, { cmts: String((Number(x.p.cmts) || 0) + 1) });
       const short = (x.p.title || '').slice(0, 20);
       if (x.p.authorId !== u.id) out.push(bdA_(x.p.authorId, x.p.author, x.p.id, '💬 새 댓글', u.info.name + ' 기사님이 "' + short + '" 글에 댓글을 달았습니다: ' + body.slice(0, 40)));
@@ -5715,13 +5718,15 @@ function adm_createDriver(token, fields, tempPw) {
     const lock = scriptLock_();
     lock.waitLock(20000);
     try {
+      const wasNew = ridRow_(SH.DRIVERS, fields.rid, a.name); /* (S1017) 답만 끊겨 같은 요청 번호로 다시 온 등록 → 처음 등록한 기사를 돌려줌 (두 명 안 생김 · 「이미 다른 기사가 쓰는 아이디」로 안 막힘) */
+      if (wasNew) return { ok: true, driver: detailOf_(readObj_(SH.DRIVERS, wasNew)), subMsg: [] };
       const r = driverFields_(fields, { _row: -1, loginId: '', approvedAt: '' });
       const now = nowText_();
       const row = Object.assign({ id: newDriverId_(), createdAt: now, updatedAt: now }, r.f);
       if (!row.driverCode) row.driverCode = nextDriverCode_();
       if (row.status === ST.ACTIVE) row.approvedAt = now;
       if (pw) { Object.assign(row, passwordFields_(pw)); row.pwMustChange = 'Y'; }
-      const at = appendObj_(SH.DRIVERS, row);
+      const at = appendObj_(SH.DRIVERS, row); ridPut_(SH.DRIVERS, fields.rid, a.name, row.id);
       if (row.loginId) forgetDriver_({ loginId: row.loginId });
       logAdmin_(a, '기사 등록', row.name + ' (' + row.id + ')', [row.driverType, row.driverCode].filter(String).join(' ') + (pw ? ', 임시 비밀번호 지정' : ''));
       const made = readObj_(SH.DRIVERS, at);
@@ -6841,7 +6846,10 @@ function adm_accSave(token, x) {
       let row;
       if (f.category && accCats_().indexOf(f.category) < 0) accCatWrite_(accCats_().concat([f.category]));
       if (!x.id) {
-        row = appendObj_(SH.ACC, Object.assign({ id: newAccId_(), author: a.name, createdAt: now, updatedAt: now }, f));
+        const was = ridRow_(SH.ACC, x.rid, a.name); /* (S1016) 답만 끊겨 같은 요청 번호로 다시 온 추가 → 처음 만든 계정을 돌려줌 (두 개 안 생김) */
+        if (was) return { ok: true, account: accView_(readObj_(SH.ACC, was)) };
+        const aid = newAccId_();
+        row = appendObj_(SH.ACC, Object.assign({ id: aid, author: a.name, createdAt: now, updatedAt: now }, f)); ridPut_(SH.ACC, x.rid, a.name, aid);
         logAdmin_(a, '계정 등록', f.service + (f.camp ? ' (' + f.camp + ')' : ''), f.loginId);
       } else {
         row = findRow_(SH.ACC, 'id', String(x.id));
