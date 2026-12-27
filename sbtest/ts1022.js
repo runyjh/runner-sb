@@ -1,0 +1,33 @@
+// (S1022) 연도를 잘못 넣은 날짜(2099 · 0020 · 2150)로 스케줄을 열거나 저장하면 날짜 칸이 수만 개 생기던 것 → 3년 전 ~ 2년 뒤 밖은 거절
+//  사용: node sbtest/ts1022.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-28T10:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_(\x27" + d + "\x27, false).token"); });
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: \x27군포1캠프\x27, rot: \x27D1,D2\x27 }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "200B", "300A", "400A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: \x27" + C1 + "\x27, code: \x27" + r + "\x27 })"));
+s.ev("(function () { [\x27d1\x27,\x27d2\x27,\x27d3\x27].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: \x27" + C1 + "\x27, schCamp: \x27군포1캠프\x27, baseRoute: i === 0 ? \x27200AB\x27 : i === 1 ? \x27300A\x27 : \x27400A\x27, qualNo: \x27123456789\x27 }); forgetDriver_(o); }); return 1; })()");
+const cell = (id, d) => s.J("(schCellsOf_(\x27" + id + "\x27, [\x27" + d + "\x27])[\x27" + d + "\x27] || \x27\x27)");
+const set = (id, d, v, old) => call("adm_schSave", s.tok, [{ row: id, date: d, value: v, old: old === undefined ? cell(id, d) : old }]);
+const my = (k, m) => call("api_mySchedule", tk[k], m || "2026-12");
+const iss = () => s.J("schIssues_().map(function (x) { return { id: x.id, driverId: x.driverId, date: x.date, kind: x.kind, result: x.result, reason: x.reason }; })");
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+["d1", "d2", "d3"].forEach((k) => set(k, "2026-12-29", "출근", ""));
+const cols = () => s.J("schSheet_().getLastColumn()");
+const c0 = cols();
+const bad = (label, fn, ...a) => { const r = call(fn, ...a); ok(r && r.ok === false && cols() === c0, label + " 는 거절되고 날짜 칸이 안 늘어남: ok " + (r && r.ok) + " · 칸 " + c0 + " → " + cols()); };
+bad("1 열기 2099-12-28", "adm_schWeek", s.tok, "2099-12-28");
+bad("2 열기 0020-12-28", "adm_schWeek", s.tok, "0020-12-28");
+bad("3 기간 열기 2150", "adm_schRange", s.tok, "2150-01-01", "2150-01-07");
+bad("4 칸 저장 2150-01-01", "adm_schSave", s.tok, [{ row: "d1", date: "2150-01-01", value: "휴무", old: "" }]);
+ok(cell("d1", "2026-12-29") === "출근", "5 있던 칸은 그대로");
+const g1 = call("adm_schWeek", s.tok, "2027-06-01"), g2 = call("adm_schWeek", s.tok, "2028-03-01"), g3 = call("adm_schWeek", s.tok, "2025-06-01");
+ok(g1.ok && g2.ok && g3.ok, "6 가까운 해(2025 · 2027 · 2028)는 예전대로 열림: " + [g1.ok, g2.ok, g3.ok].join(","));
+ok(set("d1", "2027-03-02", "휴무", "").ok && cell("d1", "2027-03-02") === "휴무", "7 내년 칸 저장은 예전대로");
+ok(call("adm_schWeek", s.tok, "2026-12-29").ok, "8 이번 주 열기");
+end();

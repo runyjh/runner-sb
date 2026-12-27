@@ -8748,6 +8748,7 @@ function schHeader_(fresh) {
 function schEnsureDates_(from, to) {
   let h = schHeader_();
   if (h.dates[ymd_(from)] !== undefined && h.dates[ymd_(to)] !== undefined) return h;
+  { const y = new Date().getFullYear(); if (from.getFullYear() < y - 3 || to.getFullYear() > y + 2) fail_('볼 수 없는 날짜입니다. 날짜를 확인해 주세요.'); } /* (S1022) 연도를 잘못 넣은 날짜(2099 · 0020)로 열거나 저장하면 날짜 칸이 수만 개 생겨 표 전체가 무거워지던 것 — 3년 전 ~ 2년 뒤 밖은 거절 (기사앱은 앞뒤 12개월) */
   const lock = scriptLock_();
   lock.waitLock(30000);
   try {
@@ -10682,6 +10683,7 @@ function schIssueSave_(a, o) {
       if (o.id && hit && !!hit.pm !== !!pmIt) fail_(hit.pm ? '품앗이 노선 이슈는 내 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.' : '내 노선 이슈를 품앗이 노선 이슈로 바꿀 수 없습니다. 지우고 새로 등록해 주세요.'); // (S791)
       if (o.id && hit && hit.pm && pmIt && hit.pm.j !== pmIt.pm.j) fail_('다른 품앗이 일감으로 바꾸려면 지우고 새로 등록해 주세요.');
       if (!o.id && result && kind !== '지시') hit = list.filter(function (x) { return x.driverId === drv.id && x.date === date && x.result === result && str_(x.cut) === cut && x.kind !== '지시' && (pmIt ? !!x.pm && x.pm.j === pmIt.pm.j : !x.pm); })[0] || null;
+      if (!o.id && kind === '지시') hit = list.filter(function (x) { return x.driverId === drv.id && x.date === date && x.kind === '지시'; })[0] || null; /* (S1020) 지시사항은 한 칸에 하나: 화면이 모르는 채(답이 끊김 · 다른 관리자가 먼저 적음) 새로 보낸 지시는 있는 줄을 고친다 — 예전: 두 줄이 되어 올인원은 첫 줄 · 기사앱은 마지막 줄을 보여 주고, 지워도 기사앱에 남음 */
       // 기간: end 가 있으면 그대로, 없으면 예전 방식(mi + miDays)
       let end = parseYmd_(o.end) ? ymd_(parseYmd_(o.end)) : '';
       if (!result && kind !== '지시') {
@@ -17446,10 +17448,15 @@ function issWriteCells_(a, driverId, map) {
   if (!dates.length) return [];
   const h = schEnsureDates_(parseYmd_(dates[0]), parseYmd_(dates[dates.length - 1]));
   const sh = schSheet_(), last = sh.getLastRow();
-  if (last < 2) return [];
-  const cell = sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).createTextFinder(String(driverId)).matchEntireCell(true).matchCase(true).findNext();
-  if (!cell) return [];
-  const r = cell.getRow(), out = [];
+  const cell = last < 2 ? null : sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).createTextFinder(String(driverId)).matchEntireCell(true).matchCase(true).findNext();
+  let r = cell ? cell.getRow() : 0; const out = [];
+  if (!r) { /* (S1021) 스케줄 표에 아직 줄이 없는 기사(칸을 한 번도 안 적은 새 기사)는 칸 저장(adm_schSave)과 같이 줄을 만들고 쓴다 — 예전: 이슈 · 대체 배정은 저장됐다는데 그 기사 칸은 빈칸 */
+    if (!dates.some(function (d) { return str_(map[d]) !== ''; })) return []; /* 적을 글자가 없으면(되돌리기) 빈 줄을 만들지 않음 */
+    const o = driverById_(String(driverId)); if (!o) return [];
+    const line = new Array(5).fill(''); line[h.fixed['행ID']] = o.id; line[h.fixed['구분']] = SCH.KIND_DRIVER; line[h.fixed['캠프']] = o.schCamp; line[h.fixed['이름']] = o.name; line[h.fixed['기본노선']] = o.baseRoute;
+    r = Math.max(last, 1) + 1; if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
+    sh.getRange(r, 1, 1, 5).setNumberFormat('@').setValues([line.map(safeText_)]);
+  }
   dates.forEach(function (d) {
     const c = h.dates[d];
     if (c === undefined) return;

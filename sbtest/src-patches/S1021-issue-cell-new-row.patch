@@ -1,0 +1,24 @@
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index ab11436..32aa563 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -167,10 +167,15 @@ function issWriteCells_(a, driverId, map) {
+   if (!dates.length) return [];
+   const h = schEnsureDates_(parseYmd_(dates[0]), parseYmd_(dates[dates.length - 1]));
+   const sh = schSheet_(), last = sh.getLastRow();
+-  if (last < 2) return [];
+-  const cell = sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).createTextFinder(String(driverId)).matchEntireCell(true).matchCase(true).findNext();
+-  if (!cell) return [];
+-  const r = cell.getRow(), out = [];
++  const cell = last < 2 ? null : sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).createTextFinder(String(driverId)).matchEntireCell(true).matchCase(true).findNext();
++  let r = cell ? cell.getRow() : 0; const out = [];
++  if (!r) { /* (S1021) 스케줄 표에 아직 줄이 없는 기사(칸을 한 번도 안 적은 새 기사)는 칸 저장(adm_schSave)과 같이 줄을 만들고 쓴다 — 예전: 이슈 · 대체 배정은 저장됐다는데 그 기사 칸은 빈칸 */
++    if (!dates.some(function (d) { return str_(map[d]) !== ''; })) return []; /* 적을 글자가 없으면(되돌리기) 빈 줄을 만들지 않음 */
++    const o = driverById_(String(driverId)); if (!o) return [];
++    const line = new Array(5).fill(''); line[h.fixed['행ID']] = o.id; line[h.fixed['구분']] = SCH.KIND_DRIVER; line[h.fixed['캠프']] = o.schCamp; line[h.fixed['이름']] = o.name; line[h.fixed['기본노선']] = o.baseRoute;
++    r = Math.max(last, 1) + 1; if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
++    sh.getRange(r, 1, 1, 5).setNumberFormat('@').setValues([line.map(safeText_)]);
++  }
+   dates.forEach(function (d) {
+     const c = h.dates[d];
+     if (c === undefined) return;

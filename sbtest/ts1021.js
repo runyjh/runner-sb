@@ -1,0 +1,38 @@
+// (S1021) 스케줄 표에 아직 줄이 없는 기사(칸을 한 번도 안 적은 새 기사): 이슈 · 대체 배정은 저장됐다는데 그 기사 칸은 빈칸이던 것 → 칸 저장과 같이 줄을 만들고 씀
+//  사용: node sbtest/ts1021.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-28T10:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_(\x27" + d + "\x27, false).token"); });
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: \x27군포1캠프\x27, rot: \x27D1,D2\x27 }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "200B", "300A", "400A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: \x27" + C1 + "\x27, code: \x27" + r + "\x27 })"));
+s.ev("(function () { [\x27d1\x27,\x27d2\x27,\x27d3\x27].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: \x27" + C1 + "\x27, schCamp: \x27군포1캠프\x27, baseRoute: i === 0 ? \x27200AB\x27 : i === 1 ? \x27300A\x27 : \x27400A\x27, qualNo: \x27123456789\x27 }); forgetDriver_(o); }); return 1; })()");
+const cell = (id, d) => s.J("(schCellsOf_(\x27" + id + "\x27, [\x27" + d + "\x27])[\x27" + d + "\x27] || \x27\x27)");
+const set = (id, d, v, old) => call("adm_schSave", s.tok, [{ row: id, date: d, value: v, old: old === undefined ? cell(id, d) : old }]);
+const my = (k, m) => call("api_mySchedule", tk[k], m || "2026-12");
+const iss = () => s.J("schIssues_().map(function (x) { return { id: x.id, driverId: x.driverId, date: x.date, kind: x.kind, result: x.result, reason: x.reason }; })");
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const D = "2026-12-30";
+set("d2", D, "출근", "");
+const rows = () => s.J("schSheet_().getDataRange().getValues().slice(1).map(function (r) { return String(r[0]); })");
+ok(rows().indexOf("d3") < 0 && rows().indexOf("d1") < 0, "0 차림: d1 · d3 는 표에 줄이 없음");
+let r = call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d2", result: "노쇼", kind: "개인사정", reason: "x", sub: "업체백업", subWho: "d3" });
+ok(r.ok, "1 노쇼 + 대체 저장: " + JSON.stringify(r).slice(0, 120));
+ok(cell("d3", D) !== "", "2 줄이 없던 대체 기사 칸에 노선이 들어감: " + JSON.stringify(cell("d3", D)));
+ok((my("d3").cells || {})[D], "3 대체 기사의 기사앱에도 보임: " + JSON.stringify((my("d3").cells || {})[D] || ""));
+ok(rows().filter((x) => x === "d3").length === 1, "4 대체 기사 줄은 하나");
+const hd = s.J("(function () { var v = schSheet_().getDataRange().getValues(), h = schHeader_(true), r = v.filter(function (x) { return String(x[h.fixed['행ID']]) === 'd3'; })[0]; return !r ? [] : [r[h.fixed['구분']], r[h.fixed['캠프']], r[h.fixed['이름']], r[h.fixed['기본노선']]]; })()");
+ok(hd[0] === s.J("SCH.KIND_DRIVER") && hd[1] === "군포1캠프" && hd[3] === "400A", "5 새 줄 머리(구분 · 캠프 · 기본노선)가 칸 저장과 같음: " + JSON.stringify(hd));
+ok(call("adm_schIssueDel", s.tok, r.issue.id).ok && cell("d3", D) === "" && cell("d2", D) === "출근", "6 이슈를 지우면 두 칸 모두 되돌아감: " + cell("d2", D) + " / " + JSON.stringify(cell("d3", D)));
+r = call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d1", result: "미입차", kind: "차량고장", reason: "x" });
+ok(r.ok && (r.cells || []).length === 1 && cell("d1", D) !== "", "7 줄이 없던 기사 본인의 미입차 이슈도 칸에 들어감: " + JSON.stringify(cell("d1", D)));
+ok(rows().filter((x) => x === "d1").length === 1 && rows().length === new Set(rows()).size, "8 겹친 줄 없음: " + rows().join(","));
+set("d3", "2026-12-31", "백업", ""); set("d2", "2026-12-31", "출근", "");
+r = call("adm_schIssueSave", s.tok, { id: "", date: "2026-12-31", driverId: "d2", result: "노쇼", kind: "개인사정", reason: "x", sub: "업체백업", subWho: "d3" });
+ok(r.ok && rows().filter((x) => x === "d3").length === 1, "9 줄이 있는 기사는 예전 그대로(새 줄 없음)");
+end();

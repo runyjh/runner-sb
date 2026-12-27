@@ -1,0 +1,38 @@
+// (S1020) 지시사항은 한 칸에 하나: 화면이 모르는 채 새로 보낸 지시(답이 끊김 · 다른 관리자가 먼저 적음)가 둘째 줄이 되어 올인원 · 기사앱이 서로 다른 지시를 보던 것
+//  사용: node sbtest/ts1020.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-28T10:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_(\x27" + d + "\x27, false).token"); });
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: \x27군포1캠프\x27, rot: \x27D1,D2\x27 }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "200B", "300A", "400A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: \x27" + C1 + "\x27, code: \x27" + r + "\x27 })"));
+s.ev("(function () { [\x27d1\x27,\x27d2\x27,\x27d3\x27].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: \x27" + C1 + "\x27, schCamp: \x27군포1캠프\x27, baseRoute: i === 0 ? \x27200AB\x27 : i === 1 ? \x27300A\x27 : \x27400A\x27, qualNo: \x27123456789\x27 }); forgetDriver_(o); }); return 1; })()");
+const cell = (id, d) => s.J("(schCellsOf_(\x27" + id + "\x27, [\x27" + d + "\x27])[\x27" + d + "\x27] || \x27\x27)");
+const set = (id, d, v, old) => call("adm_schSave", s.tok, [{ row: id, date: d, value: v, old: old === undefined ? cell(id, d) : old }]);
+const my = (k, m) => call("api_mySchedule", tk[k], m || "2026-12");
+const iss = () => s.J("schIssues_().map(function (x) { return { id: x.id, driverId: x.driverId, date: x.date, kind: x.kind, result: x.result, reason: x.reason }; })");
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const D = "2026-12-29", D2 = "2026-12-30";
+const a = call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d1", kind: "지시", reason: "A: 7시 입차" });
+const b = call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d1", kind: "지시", reason: "B: 8시 입차" });
+const inst = () => iss().filter((x) => x.kind === "지시" && x.date === D && x.driverId === "d1");
+ok(a.ok && b.ok, "1 두 번 모두 저장됨");
+ok(inst().length === 1, "2 같은 기사 · 같은 날 지시는 한 줄: " + inst().length);
+ok(inst().length && inst()[0].reason === "B: 8시 입차", "3 나중에 보낸 글로 고쳐짐");
+ok(b.issue && a.issue && b.issue.id === a.issue.id, "4 같은 이슈 번호를 돌려줌");
+const wk = call("adm_schWeek", s.tok, D), adm = (wk.issues || []).filter((x) => x.driverId === "d1" && x.date === D && x.kind === "지시")[0];
+ok(adm && adm.reason === (my("d1").inst || {})[D], "5 올인원(첫 줄)과 기사앱이 같은 지시: " + (adm && adm.reason) + " / " + (my("d1").inst || {})[D]);
+ok(call("adm_schIssueDel", s.tok, adm.id).ok && !(my("d1").inst || {})[D] && inst().length === 0, "6 지우면 기사앱에서도 사라짐: " + (my("d1").inst || {})[D]);
+call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d1", kind: "지시", reason: "가" });
+call("adm_schIssueSave", s.tok, { id: "", date: D2, driverId: "d1", kind: "지시", reason: "나" });
+call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d2", kind: "지시", reason: "다" });
+ok(iss().filter((x) => x.kind === "지시").length === 3, "7 다른 날 · 다른 기사의 지시는 따로: " + iss().filter((x) => x.kind === "지시").length);
+set("d2", D, "출근", "");
+const m = call("adm_schIssueSave", s.tok, { id: "", date: D, driverId: "d2", result: "미입차", kind: "차량고장", reason: "x" });
+ok(m.ok && iss().filter((x) => x.driverId === "d2" && x.date === D).length === 2, "8 지시가 있는 날의 미입차 이슈는 따로 한 줄");
+end();
