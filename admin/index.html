@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-7a7f7bd7","vat":1798423025651,"upd":"S1026 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-26919b53","vat":1798423636603,"upd":"S1027 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -13069,18 +13069,32 @@
   const PST_FF = 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
   const PST_PHONE = 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z';
   /** 포스터 조각 목록: { t: 'draw', blocks: [...] } | { t: 'map', url, ri } */
-  // (S1025) 내용이 하나도 없는 지역(조건 · 지도 · 장점이 모두 빈칸)은 지역 제목까지 통째로 뺌 — 빈 소제목 · 빈 지역 제목을 안 남김
-  const pstHas = (R) => (R.facts || []).some((f) => String(f.v || '').trim() || String(f.s || '').trim()) || !!R.map || pstLines(R.adv).length > 0;
-  function pstSegs(P) {
-    const segs = []; let cur = { t: 'draw', blocks: [{ k: 'head' }] };
+  // (S1027) 규칙(대표 12-28): 편집 칸에 글이 있으면 포스터에 표시, 없으면 뺌 — 빈칸을 기본 글로 채워 넣지 않음
+  //  단, 처음부터 채워져 있는 기본 제목 · 항목 이름(모집지역 · 배송 구역 지도 · 이 노선은 … · 문의전화 · 편하게 …)은 딸린 내용이 비어 있으면 안 보임 · 직접 고쳐 쓴 것은 그것만 있어도 보임
+  function pstClean(P0) {
+    const P = JSON.parse(JSON.stringify(P0)), D = pstNew(), DR = pstRegion(), t = (v) => String(v || '').trim(), DL = DR.facts.map((f) => f.l);
+    ['badge', 'camp', 'title', 'intro', 'telLabel', 'telSub'].forEach((k) => { P[k] = t(P[k]); });
+    if (!pstLines(P.tels).length) ['telLabel', 'telSub'].forEach((k) => { if (P[k] === D[k]) P[k] = ''; });
+    P.regions = (P.regions || []).map((R, i) => {
+      ['name', 'mapTitle', 'mapNote', 'advTitle', 'map'].forEach((k) => { R[k] = t(R[k]); }); R.no = i;
+      R.facts = (R.facts || []).map((f) => ({ l: t(f.l), v: t(f.v), s: t(f.s) })).filter((f) => f.v || f.s || (f.l && DL.indexOf(f.l) < 0));
+      if (!R.map && !R.mapNote && R.mapTitle === DR.mapTitle) R.mapTitle = '';
+      if (!pstLines(R.adv).length && R.advTitle === DR.advTitle) R.advTitle = '';
+      return R;
+    }).filter((R) => R.name || R.facts.length || R.map || R.mapTitle || R.mapNote || R.advTitle || pstLines(R.adv).length);
+    return P;
+  }
+  function pstSegs(P0) {
+    const P = pstClean(P0), segs = []; let cur = { t: 'draw', blocks: [{ k: 'head' }] };
     P.regions.forEach((R, i) => {
-      if (!pstHas(R)) return;
-      if (String(R.name || '').trim()) cur.blocks.push({ k: 'rhead', R: R, i: i });
-      if ((R.facts || []).some((f) => String(f.v || '').trim() || String(f.s || '').trim())) cur.blocks.push({ k: 'facts', R: R });
-      if (R.map) { cur.blocks.push({ k: 'mhead', R: R }); segs.push(cur); segs.push({ t: 'map', url: R.map, ri: i }); cur = { t: 'draw', blocks: [] }; }
-      if (pstLines(R.adv).length) cur.blocks.push({ k: 'adv', R: R });
+      if (R.name) cur.blocks.push({ k: 'rhead', R: R, i: R.no });
+      if (R.facts.length) cur.blocks.push({ k: 'facts', R: R });
+      if (R.mapTitle || R.mapNote) cur.blocks.push({ k: 'mhead', R: R });
+      if (R.map) { if (cur.blocks.length) segs.push(cur); segs.push({ t: 'map', url: R.map, ri: i }); cur = { t: 'draw', blocks: [] }; }
+      if (R.advTitle || pstLines(R.adv).length) cur.blocks.push({ k: 'adv', R: R });
     });
-    cur.blocks.push({ k: 'foot' }); segs.push(cur);
+    if (P.telLabel || P.telSub || pstLines(P.tels).length) cur.blocks.push({ k: 'foot' });
+    if (cur.blocks.length) segs.push(cur);
     return segs;
   }
   /** 조각 하나 그리기 — 시안 2 「그림 옐로」 (S753): 강조색(노랑) 바탕 · 바탕색(남색) 큰 제목 · 흰 판 조건 · 체크 장점 · 남색 문의 판 (폭 1080 · 높이는 내용만큼) */
@@ -13104,14 +13118,14 @@
         y += 70;
         if (S.badge || S.camp) { let bx = X; if (S.badge) { font(800, 26); const bw = tw(S.badge) + 44; if (d) { ctx.fillStyle = NAVY; rr(X, y, bw, 56, 28); ctx.fill(); txt(S.badge, X + 22, y + 29, YEL); } bx = X + bw + 18; }
           if (S.camp && d) { font(700, 26); txt(S.camp, bx, y + 29, NAVY); } y += 56 + 44; }
-        font(900, 92, -4); const TL = wrap(S.title, CW); if (d) TL.forEach((t, i) => txt(t, X, y + 50 + i * 108, NAVY)); y += Math.max(1, TL.length) * 108 + 10;
+        font(900, 92, -4); const TL = wrap(S.title, CW); if (d) TL.forEach((t, i) => txt(t, X, y + 50 + i * 108, NAVY)); y += TL.length * 108 + 10;
         font(600, 30); const IL = wrap(S.intro, CW); if (d && IL.length) { const r = sub(0.82); IL.forEach((t, i) => txt(t, X, y + 22 + i * 46, NAVY)); r(); } y += IL.length * 46;
         return y - y0 + 10; },
       rhead: (y0, d, o) => { const y = y0 + 40, tag = '지역 ' + (o.i + 1);
         if (d) { ctx.fillStyle = NAVY; rr(X - 16, y, CW + 32, 84, 24); ctx.fill(); font(800, 24); const cw = tw(tag) + 40; ctx.fillStyle = YEL; rr(X + 8, y + 18, cw, 48, 24); ctx.fill(); txt(tag, X + 8 + cw / 2, y + 43, NAVY, 'center');
           if (o.R.name) { fit(o.R.name, 900, 38, CW - cw - 60, 18, -1.2); txt(o.R.name, X + 8 + cw + 22, y + 43, '#FFFFFF'); } }
         return 40 + 84; },
-      facts: (y0, d, o) => { const list = (o.R.facts || []).filter((f) => String(f.v || '').trim() || String(f.s || '').trim()); const top = y0 + 30, vx = X + 230, vw = W - X - 16 - vx;
+      facts: (y0, d, o) => { const list = o.R.facts || []; const top = y0 + 30, vx = X + 230, vw = W - X - 16 - vx;
         const rows = list.map((f) => { font(900, 46, -1.5); const va = wrap(f.v, vw); font(600, 26); const sa = wrap(f.s, vw); return { f: f, va: va, sa: sa, h: Math.max(96, va.length * 56 + sa.length * 36 + 40) }; });
         const h = 24 + rows.reduce((a, r) => a + r.h, 0) + 8;
         if (d) { card(X - 16, top, CW + 32, h, 28); let y = top + 24;
@@ -13129,7 +13143,7 @@
         return y - 18 - y0; },
       foot: (y0, d) => { const nums = pstLines(S.tels); if (!nums.length && !S.telLabel && !S.telSub) return 0;
         const joined = nums.join('  /  '); let size = 54; font(900, size, -1.5); while (size > 40 && tw(joined) > CW - 80) { size -= 2; font(900, size, -1.5); }
-        const single = tw(joined) <= CW - 80, nh = single ? 70 : nums.length * 66, y = y0 + 40, bh = 120 + nh + 40;
+        const single = tw(joined) <= CW - 80, nh = !nums.length ? 0 : single ? 70 : nums.length * 66, y = y0 + 40, bh = 120 + nh + 40;
         if (d) { ctx.fillStyle = NAVY; rr(X, y, CW, bh, 32); ctx.fill();
           ctx.save(); ctx.translate(X + 44, y + 44); ctx.scale(56 / 24, 56 / 24); ctx.strokeStyle = YEL; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(new Path2D(PST_PHONE)); ctx.restore();
           font(800, 32); txt(S.telLabel || '', X + 120, y + 72, YEL); font(500, 24); txt(S.telSub || '', X + CW - 44, y + 72, '#B9C6DA', 'right');
@@ -13147,6 +13161,7 @@
   }
   const pstFonts = (P) => (document.fonts && document.fonts.load ? Promise.all([400, 500, 600, 700, 800, 900].map((w) => document.fonts.load(w + ' 30px Pretendard', JSON.stringify(P) + '지역0123456789'))).catch(() => {}) : Promise.resolve());
   const pstSig = (P) => JSON.stringify(P);
+  const PST_RV = '2026-12-29'; // (S1027) 그리는 법이 바뀐 날 — 그 전에 저장한 그림 광고는 내용이 그대로여도 [저장]하면 그림을 새로 만듦
   /** 조각 하나 그리기 — 시안 4 「그림 네이비」: 남색 바탕 · 흰 큰 제목 · 노란 항목 이름 · 조건은 줄 목록(값 오른쪽) · 01 02 장점 · 노란 문의 판 */
   function pstDrawN(cv, S, blocks) {
     const ctx = cv.getContext('2d'), W = 1080, X = 72, CW = 936, BG = '#0B1A33', AC = '#FFB400', SUB = '#8FA3C4', DIV = 'rgba(255,255,255,0.12)';
@@ -13163,7 +13178,7 @@
       head: (y0, d) => { let y = y0 + 80;
         if (d) { ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = AC; ctx.beginPath(); ctx.arc(W - 40, y0 + 60, 260, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
         if (S.badge) { if (d) { font(700, 26, 4); txt('RECRUIT  ·  ' + S.badge, X, y + 16, AC); } y += 56; }
-        font(900, 90, -3.5); const TL = wrap(S.title, CW); if (d) TL.forEach((t, i) => txt(t, X, y + 50 + i * 106, '#FFFFFF')); y += Math.max(1, TL.length) * 106 + 4;
+        font(900, 90, -3.5); const TL = wrap(S.title, CW); if (d) TL.forEach((t, i) => txt(t, X, y + 50 + i * 106, '#FFFFFF')); y += TL.length * 106 + 4;
         font(500, 30); const IL = wrap(S.intro, CW); if (d) IL.forEach((t, i) => txt(t, X, y + 22 + i * 46, '#B8C4D9')); y += IL.length * 46;
         if (S.camp) { y += 24; if (d) { font(600, 26); txt(S.camp, X, y + 18, SUB); } y += 36; }
         return y - y0 + 10; },
@@ -13171,7 +13186,7 @@
         if (d) { ctx.fillStyle = AC; rr(X - 16, y, CW + 32, 84, 24); ctx.fill(); font(800, 24); const cw = tw(tag) + 40; ctx.fillStyle = BG; rr(X + 8, y + 18, cw, 48, 24); ctx.fill(); txt(tag, X + 8 + cw / 2, y + 43, AC, 'center');
           if (o.R.name) { fit(o.R.name, 900, 38, CW - cw - 60, 18, -1.2); txt(o.R.name, X + 8 + cw + 22, y + 43, BG); } }
         return 40 + 84; },
-      facts: (y0, d, o) => { const list = (o.R.facts || []).filter((f) => String(f.v || '').trim() || String(f.s || '').trim()); let y = y0 + 40; const vw = CW - 260;
+      facts: (y0, d, o) => { const list = o.R.facts || []; let y = y0 + 40; const vw = CW - 260;
         list.forEach((f) => { font(800, 44, -1.5); const va = wrap(f.v, vw); font(500, 24); const sa = wrap(f.s, vw); const h = Math.max(116, va.length * 54 + sa.length * 34 + 44);
           if (d) { ctx.fillStyle = DIV; ctx.fillRect(X, y, CW, 2); font(700, 28); txt(f.l || '', X, y + h / 2, AC);
             let ty = y + (h - (va.length * 54 + sa.length * 34)) / 2; font(800, 44, -1.5); va.forEach((t) => { txt(t, X + CW, ty + 27, '#FFFFFF', 'right'); ty += 54; }); font(500, 24); sa.forEach((t) => { txt(t, X + CW, ty + 17, SUB, 'right'); ty += 34; }); }
@@ -13188,7 +13203,7 @@
         return y - 16 - y0; },
       foot: (y0, d) => { const nums = pstLines(S.tels); if (!nums.length && !S.telLabel && !S.telSub) return 0;
         const joined = nums.join('  /  '); let size = 52; font(900, size, -1.5); while (size > 38 && tw(joined) > CW - 100) { size -= 2; font(900, size, -1.5); }
-        const single = tw(joined) <= CW - 100, nh = single ? 70 : nums.length * 66, y = y0 + 50, bh = 130 + nh + 36;
+        const single = tw(joined) <= CW - 100, nh = !nums.length ? 0 : single ? 70 : nums.length * 66, y = y0 + 50, bh = 130 + nh + 36;
         if (d) { const g = ctx.createLinearGradient(X, 0, X + CW, 0); g.addColorStop(0, '#FFC933'); g.addColorStop(1, '#FFA800'); rr(X, y, CW, bh, Math.min(120, bh / 2)); ctx.fillStyle = g; ctx.fill();
           ctx.save(); ctx.translate(X + 64, y + 50); ctx.scale(60 / 24, 60 / 24); ctx.strokeStyle = BG; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(new Path2D(PST_PHONE)); ctx.restore();
           font(900, 34); txt(S.telLabel || '', X + 150, y + 80, BG); font(600, 24); txt(S.telSub || '', X + CW - 60, y + 80, '#5A3E00', 'right');
@@ -13204,34 +13219,34 @@
     const H = run(false); cv.width = W; cv.height = Math.max(1, H); ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H); run(true);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
-  const pstDraw = (cv, S, blocks) => (S.style === 'n' ? pstDrawN : pstDrawY)(cv, S, blocks);
+  const pstDraw = (cv, S, blocks) => (S.style === 'n' ? pstDrawN : pstDrawY)(cv, pstClean(S), blocks);
   function pstTextH(P) {
     // 시안 3 '형광펜 · 체크형' (대표 12-16): 초록 소제목 · 조건 값 형광펜 · ✅ 👍 📞 — 글자 꾸밈(span 색 · 바탕 · 둥근 모서리)만 씀
     const G = '#03A678', t = (v) => esc(String(v || '').trim()), out = [], gap = () => out.push('<p><br></p>');
     const para = (h, st) => out.push('<p' + (st ? ' style="' + st + '"' : '') + '>' + h + '</p>'), S = (h, st) => '<span style="' + st + '">' + h + '</span>';
     const HL = (h) => S(h, 'background-color:#D9F7EC;font-weight:bold;padding:0px 3px'), sec = (h) => { gap(); para(S('▌' + h, 'font-size:18px;font-weight:bold;color:' + G)); };
-    para(S('【 ' + (t(P.badge) || '배송기사 모집') + ' 】', 'color:' + G + ';font-weight:bold;font-size:15px'));
+    if (P.badge) para(S('【 ' + t(P.badge) + ' 】', 'color:' + G + ';font-weight:bold;font-size:15px'));
     const title = pstLines(P.title).map(t).join(' ');
     if (title) para(S(title, 'font-size:23px;font-weight:bold;color:#111111'));
     if (String(P.camp || '').trim()) para(S(t(P.camp), 'color:#777777;font-size:14px'));
     if (String(P.intro || '').trim()) { gap(); para('💬 ' + t(P.intro)); }
     P.regions.forEach((R, i) => {
-      if (!pstHas(R)) return; // (S1025) 빈 지역은 통째로 뺌
       if (String(R.name || '').trim()) { gap(); /* (S1026) 지역 이름이 빈칸이면 지역 제목 안 넣음 */ para(S('📌 ' + t(R.name), 'font-size:20px;font-weight:bold;color:#111111;background-color:#D9F7EC;padding:2px 8px;border-radius:4px')); }
-      if ((R.facts || []).some((f) => String(f.v || '').trim())) sec('모집 조건'); // (S1025) 조건이 하나도 없으면 「모집 조건」 소제목도 뺌
-      (R.facts || []).forEach((f) => { if (!String(f.v || '').trim()) return; para('✅ ' + (t(f.l) ? S(t(f.l), 'color:#666666') + ' ' : '') + HL(t(f.v)) + (String(f.s || '').trim() ? S(' · ' + t(f.s), 'color:#999999;font-size:13px') : '')); });
+      if (R.facts.length) sec('모집 조건'); // (S1025) 조건이 하나도 없으면 「모집 조건」 소제목도 뺌
+      R.facts.forEach((f) => { para('✅ ' + (f.l ? S(t(f.l), 'color:#666666') + ' ' : '') + (f.v ? HL(t(f.v)) : '') + (String(f.s || '').trim() ? S(' · ' + t(f.s), 'color:#999999;font-size:13px') : '')); });
+      if (R.mapTitle) sec(t(R.mapTitle)); else if (R.map || R.mapNote) gap();
+      if (R.mapNote) para(S('📍 ' + t(R.mapNote), 'color:#666666;font-size:14px'));
       if (R.map) {
-        sec(t(R.mapTitle) || '배송 구역 지도');
-        if (String(R.mapNote || '').trim()) para(S('📍 ' + t(R.mapNote), 'color:#666666;font-size:14px'));
         para('<a href="' + esc(R.map) + '" target="_blank"><img src="' + esc(R.map) + '" style="width:100%"></a>');
         para(S('지도를 누르면 크게 볼 수 있어요', 'color:#aaaaaa;font-size:12px'), 'text-align:center');
       }
       const adv = pstLines(R.adv);
-      if (adv.length) { sec(t(R.advTitle) || '장점'); adv.forEach((l) => para('👍 ' + t(l))); }
+      if (R.advTitle) sec(t(R.advTitle)); else if (adv.length) gap();
+      if (adv.length) { adv.forEach((l) => para('👍 ' + t(l))); }
     });
     const tels = pstLines(P.tels);
-    if (tels.length) {
-      sec(t(P.telLabel) || '문의전화');
+    if (P.telLabel || P.telSub || tels.length) {
+      if (P.telLabel) sec(t(P.telLabel)); else gap();
       tels.forEach((n) => para('📞 ' + S(t(n), 'font-size:22px;font-weight:bold;color:#111111;background-color:#D9F7EC;padding:2px 8px;border-radius:4px')));
       if (String(P.telSub || '').trim()) para(S(t(P.telSub), 'color:#888888;font-size:14px'));
     }
@@ -13245,33 +13260,33 @@
     const LINE = () => para(S('━━━━━━━━━━━━━━━━', 'color:#d6dbe3'), C);
     const sec = (e, h) => { gap(); LINE(); para(S(e + ' ' + h, 'font-size:18px;font-weight:bold;color:#222222'), C); LINE(); };
     const NUM = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
-    para(S('🚚 ' + (t(P.badge) || '배송기사 모집'), 'color:' + O + ';font-weight:bold;font-size:15px'), C);
+    if (P.badge) para(S('🚚 ' + t(P.badge), 'color:' + O + ';font-weight:bold;font-size:15px'), C);
     pstLines(P.title).forEach((l) => para(S(t(l), 'font-size:24px;font-weight:bold;color:#222222'), C));
     if (String(P.camp || '').trim()) para(S(t(P.camp), 'color:' + O + ';font-size:14px;font-weight:bold'), C);
     if (String(P.intro || '').trim()) { gap(); para(S(t(P.intro), 'color:#444444;font-size:15px'), C); }
     P.regions.forEach((R, i) => {
-      if (!pstHas(R)) return; // (S1025) 빈 지역은 통째로 뺌
       if (String(R.name || '').trim()) { gap(); /* (S1026) 지역 이름이 빈칸이면 지역 제목 안 넣음 */ para(S('📌 ' + t(R.name), 'font-size:21px;font-weight:bold;color:' + O), C); }
-      if ((R.facts || []).some((f) => String(f.v || '').trim())) sec('📋', '모집 조건'); // (S1025) 조건이 없으면 소제목도 뺌
-      (R.facts || []).forEach((f) => { if (!String(f.v || '').trim()) return; para('▪️ ' + (t(f.l) ? S(t(f.l), 'font-weight:bold;color:#222222') + ' : ' : '') + S(t(f.v), 'color:' + O + ';font-weight:bold') + (String(f.s || '').trim() ? S(' (' + t(f.s) + ')', 'color:#888888;font-size:13px') : '')); });
+      if (R.facts.length) sec('📋', '모집 조건'); // (S1025) 조건이 없으면 소제목도 뺌
+      R.facts.forEach((f) => { para('▪️ ' + (f.l ? S(t(f.l), 'font-weight:bold;color:#222222') + (f.v ? ' : ' : '') : '') + (f.v ? S(t(f.v), 'color:' + O + ';font-weight:bold') : '') + (String(f.s || '').trim() ? S(' (' + t(f.s) + ')', 'color:#888888;font-size:13px') : '')); });
+      if (R.mapTitle) sec('🗺️', t(R.mapTitle)); else if (R.map || R.mapNote) gap();
+      if (R.mapNote) para(S(t(R.mapNote), 'color:#888888;font-size:14px'), C);
       if (R.map) {
-        sec('🗺️', t(R.mapTitle) || '배송 구역 지도');
-        if (String(R.mapNote || '').trim()) para(S(t(R.mapNote), 'color:#888888;font-size:14px'), C);
         para('<a href="' + esc(R.map) + '" target="_blank"><img src="' + esc(R.map) + '" style="width:100%"></a>');
         para(S('지도를 누르면 크게 볼 수 있어요', 'color:#aaaaaa;font-size:12px'), C);
       }
       const adv = pstLines(R.adv);
-      if (adv.length) { sec('💪', t(R.advTitle) || '장점'); adv.forEach((l, k) => para((NUM[k] || '▪️') + ' ' + t(l))); }
+      if (R.advTitle) sec('💪', t(R.advTitle)); else if (adv.length) gap();
+      if (adv.length) { adv.forEach((l, k) => para((NUM[k] || '▪️') + ' ' + t(l))); }
     });
     const tels = pstLines(P.tels);
-    if (tels.length) {
-      sec('📞', t(P.telLabel) || '문의전화');
+    if (P.telLabel || P.telSub || tels.length) {
+      if (P.telLabel) sec('📞', t(P.telLabel)); else gap();
       tels.forEach((n) => para(S(t(n), 'font-size:24px;font-weight:bold;color:' + O), C));
       if (String(P.telSub || '').trim()) para(S(t(P.telSub) + ' 😊', 'color:#888888;font-size:14px'), C);
     }
     return out.join('');
   }
-  const pstText = (P) => (P.style === 'h' ? pstTextH : pstTextE)(P);
+  const pstText = (P) => (P.style === 'h' ? pstTextH : pstTextE)(pstClean(P)); // (S1027) 빈칸은 뺀 것으로 그림
   /** 미리보기 = 카페에 올라갈 본문 그대로 (그림 시안: 그림 조각 · 지도 / 글 시안: 글) */
   function pstPaint() {
     const v = $('#pstPv'); if (!v || !PST.on) return;
@@ -13308,7 +13323,7 @@
   }
   function pstOpen(e, isNew) { PST.on = !!e.pst || isNew; PST.d = e.pst ? Object.assign(pstNew(), JSON.parse(JSON.stringify(e.pst))) : pstNew(); if (!Array.isArray(PST.d.regions) || !PST.d.regions.length) PST.d.regions = [pstRegion()];
     const png = /^<p><img /.test(String(e.content || '')); if (e.pst && !e.pst.style) PST.d.style = png ? 'y' : 'h'; // 시안 고르기 전 광고: S753 그림 = 2 · S754 글 = 8
-    PST.busy = 0; PST.sig0 = e.pst && pstImg(PST.d) && png ? pstSig(PST.d) : ''; }
+    PST.busy = 0; PST.sig0 = e.pst && pstImg(PST.d) && png && String(e.at || '') >= PST_RV ? pstSig(PST.d) : ''; }
   function pstMount() { const box = $('#pstBox'); if (!box || !NCA.ed) return; box.innerHTML = pstBox(NCA.ed); if (PST.on) pstPaint(); }
   /** 입력 칸만 다시 그림 (지역 · 조건을 더하거나 뺄 때) */
   function pstReform(focusSel) { const f = $('#pstForm'); if (!f) return; f.innerHTML = pstForm(); pstRedraw(); if (focusSel) { const n = f.querySelector(focusSel); if (n) n.focus(); } }

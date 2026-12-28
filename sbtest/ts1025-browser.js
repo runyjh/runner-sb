@@ -68,6 +68,26 @@ const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll('.toast,#
     for (const sty of dr) { const hh = async () => { await p.waitForTimeout(500); return p.$$eval('#pstPv canvas', (L) => L.reduce((a, c) => a + c.height, 0)); };
       await p.click('#pstForm [data-pa="sty"][data-v="' + sty + '"]'); const h0 = await hh(); await p.fill('#pstForm [data-pr="1"] [data-pk="name"]', '이름'); const h1 = await hh(); await p.fill('#pstForm [data-pr="1"] [data-pk="name"]', '');
       ok(h0 > 0 && h1 > h0, T + '5 (S1026) 그림 시안 ' + sty + ': 이름이 빈칸이면 지역 제목 칸 없음 ' + h0 + ' < ' + h1); }
+    // (S1027) 규칙: 칸에 글이 있으면 표시 · 없으면 뺌 (모든 칸)
+    const F = '#pstForm ', RG = F + '[data-pr="0"] ', set = async (q, v) => { await p.fill(q, v); };
+    const txt = async () => { await p.waitForTimeout(250); return p.$eval('#pstPv', (x) => x.innerText); };
+    const hgt = async () => { await p.waitForTimeout(500); return p.$$eval('#pstPv canvas', (L) => L.reduce((a, c) => a + c.height, 0)); };
+    const DEF = ['배송기사 모집', '문의전화', '편하게 연락 주세요', '배송 구역 지도', '이 노선은 이런 장점이 있어요', '모집 조건', '모집지역', '장점'];
+    while ((await p.$$(F + '[data-pr]')).length > 1) { await p.click(F + '[data-pr="1"] [data-pa="rdel"]'); await p.waitForTimeout(100); }
+    const KEYS = [['badge', F], ['camp', F], ['title', F], ['intro', F], ['telLabel', F], ['telSub', F], ['tels', F], ['name', RG], ['mapTitle', RG], ['mapNote', RG], ['advTitle', RG], ['adv', RG]];
+    for (const [k, q] of KEYS) await set(q + '[data-pk="' + k + '"]', '');
+    while ((await p.$$(RG + '[data-pf]')).length) { await p.click(RG + '[data-pf="0"] [data-pa="fdel"]'); await p.waitForTimeout(60); }
+    for (const sty of ['h', 'e', 'y', 'n']) {
+      await p.click(F + '[data-pa="sty"][data-v="' + sty + '"]'); const im = sty === 'y' || sty === 'n';
+      const t0 = im ? await hgt() : (await txt()).trim();
+      ok(im ? t0 < 320 : t0 === '', T + '6 (S1027) 시안 ' + sty + ': 모든 칸이 빈칸이면 아무 글도 안 들어감 (기본 글로 채우지 않음) ' + JSON.stringify(t0));
+      const bad = []; for (const [k, q] of KEYS) { const el = q + '[data-pk="' + k + '"]'; await set(el, '가나' + k); const r = im ? await hgt() : await txt(); if (im ? !(r > t0) : !r.includes('가나' + k)) bad.push(k); await set(el, ''); }
+      ok(!bad.length, T + '7 (S1027) 시안 ' + sty + ': 칸 하나만 써도 그 글은 표시 (12칸) ' + bad.join());
+      await p.click(RG + '[data-pa="fadd"]'); const fb = []; for (const k of ['l', 'v', 's']) { const el = RG + '[data-pf="0"] [data-pk="' + k + '"]'; await set(el, '조건' + k); const r = im ? await hgt() : await txt(); if (im ? !(r > t0) : !r.includes('조건' + k)) fb.push(k); await set(el, ''); } await p.click(RG + '[data-pf="0"] [data-pa="fdel"]');
+      ok(!fb.length, T + '8 (S1027) 시안 ' + sty + ': 조건의 항목 · 내용 · 작은 글씨도 하나만 써도 표시 ' + fb.join());
+    }
+    await p.click(F + '[data-pa="sty"][data-v="h"]'); await p.click(F + '[data-pa="radd"]'); await set(F + '[data-pk="telLabel"]', '문의전화'); await set(F + '[data-pk="telSub"]', '편하게 연락 주세요');
+    const d0 = await txt(); ok(DEF.every((x) => !d0.includes(x)), T + '9 (S1027) 처음부터 채워진 기본 제목 · 항목 이름은 딸린 내용이 없으면 안 보임 ' + JSON.stringify(d0.trim()));
     ok(!errs.length, T + '3 화면 오류 없음 ' + errs.join(' / '));
     await ctx.close();
   }
