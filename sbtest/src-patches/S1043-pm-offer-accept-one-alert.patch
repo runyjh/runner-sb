@@ -1,0 +1,31 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index e5c5648..0a39ab3 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1336,7 +1336,7 @@ function api_pmDecide(token, jobId, appId, action) {
+   return run_(function () { return pmDecide_(pmUser_(token).id, jobId, appId, action); });
+ }
+ /** posterId 가 비어 있으면 관리자 (아무 일감이나) */
+-function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
++function pmDecide_(posterId, jobId, appId, action, autoBy, sink, byOffer) {
+   {
+     const lock = scriptLock_(), out = sink || []; // (S176) sink: 여러 건을 한 번에 정할 때 알림 · 스케줄 작업을 모았다가 한 번에
+     lock.waitLock(20000);
+@@ -1413,7 +1413,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
+       if (action === 'reject' || action === 'back') pmOfferOrphan_(j.id, now);
+       if (autoBy) out.push(pmA_(j.posterId, j.poster, j, 'autoOk', autoBy)); // (S110) 사무실 모집 일감에 기사가 지원해 바로 확정 → 맡긴 기사에게 누가 맡았는지
+       else if (!posterId) out.push(pmA_(j.posterId, j.poster, j, 'admin', action));
+-      else if (action === 'accept') out.push(pmA_(j.posterId, j.poster, j, 'picked', a.name)); // (S202) 맡긴 기사가 직접 골라 확정해도 확정 알림 (여러 명 고르기 · 한 명 확정 모두)
++      else if (action === 'accept' && !byOffer) out.push(pmA_(j.posterId, j.poster, j, 'picked', a.name)); /* (S1043) 제안 수락으로 확정된 것은 「제안 수락」 알림 하나만 */ // (S202) 맡긴 기사가 직접 골라 확정해도 확정 알림 (여러 명 고르기 · 한 명 확정 모두)
+       if (!sink) pmAlertAdd_(out);
+       pmTouch_();
+       return { ok: true };
+@@ -1876,7 +1876,7 @@ function api_pmOfferReply(token, jobId, yes) {
+       pmAfter_(out);
+     }
+     if (yes) {
+-      pmDecide_(j.posterId, j.id, appId, 'accept'); // 배차 확정 (확정 알림·스케줄 반영은 기존 방식 그대로)
++      pmDecide_(j.posterId, j.id, appId, 'accept', '', null, true); // 배차 확정 (확정 알림·스케줄 반영은 기존 방식 그대로)
+       const o2 = [pmA_(j.posterId, j.poster, j, 'offerOk', u.info.name)];
+       const lk = scriptLock_();
+       lk.waitLock(20000);

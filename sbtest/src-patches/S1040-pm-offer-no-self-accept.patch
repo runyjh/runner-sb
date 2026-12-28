@@ -1,0 +1,20 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 88d5ac0..df3a49b 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1347,6 +1347,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
+       const apps = readAll_(SH.PAPP).filter(function (a) { return a.jobId === j.id; });
+       const a = apps.filter(function (x) { return x.id === appId; })[0];
+       if (!a || a.status === PAST.CANCEL) fail_('지원자를 찾을 수 없습니다. 지원을 취소했을 수 있습니다.');
++      if (posterId && a.status === PAST.OFFER && action !== 'reject') fail_('아직 답을 기다리는 제안입니다. 받는 기사님이 수락해야 배차 확정됩니다.'); /* (S1040) 답 없는 제안을 맡긴 기사가 직접 확정 · 지원으로 바꾸던 틈 — 수락은 api_pmOfferReply(자격 · 출근일 검사)로만 */
+       const now = nowText_();
+       if (action === 'talk') {
+         if (j.status === PST.DONE) fail_('이미 배차가 확정되었습니다. 확정을 먼저 풀어 주세요.');
+@@ -1463,6 +1464,7 @@ function api_pmPick(token, appIds) {
+         if (j.status !== PST.OPEN && j.status !== PST.TALK) fail_(josa_(j.route || '이 일감', '은', '는') + ' 이미 ' + (j.status === PST.DONE ? (j.accepted || '') + ' 기사님으로 확정되었습니다.' : '마감 · 취소된 일감입니다.'));
+         if (pmPast_(j)) fail_('배차일이 지난 일감입니다. (야간은 그날 아침 7시에 끝남)');
+         if (a.status === PAST.CANCEL || a.status === PAST.NO) fail_(a.name + ' 기사님은 ' + (j.route || '') + ' 지원을 취소했거나 미선정입니다. 새로고침해 주세요.');
++        if (a.status === PAST.OFFER) fail_(a.name + ' 기사님은 아직 제안에 답하지 않았습니다. 수락하면 바로 배차 확정됩니다.'); /* (S1040) 여러 명 고르기에서도 — 앞 코드만 확정되고 멈추지 않게 미리 */
+         return { a: a, j: j };
+       });
+       const seenJob = {};

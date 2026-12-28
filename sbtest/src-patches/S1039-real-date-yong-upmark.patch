@@ -1,0 +1,48 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 142f559..5115b0f 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -7612,7 +7612,7 @@ function adm_schUpMark(token, p) {
+       markIds = rowIds; // (S782-15) 품앗이 정리는 기준표를 저장한 뒤에
+     } else {
+       const week = str_(p.week).slice(0, 10), target = str_(p.target).slice(0, 10), to = str_(p.to).slice(0, 10);
+-      if (!parseYmd_(week) || !parseYmd_(target) || !parseYmd_(to) || parseYmd_(week).getDay() !== 0 || to < target) fail_('주차 날짜를 확인해 주세요.');
++      if (!realYmd_(week) || !realYmd_(target) || !realYmd_(to) || parseYmd_(week).getDay() !== 0 || to < target) fail_('주차 날짜를 확인해 주세요.'); /* (S1039) 없는 날짜(12-34)로 기준표가 저장되던 것 */
+       const rows = upsRows_(p.rows).filter(function (r) { return r[0] >= target && r[0] <= to; });
+       adds.push({ id: uid(), week: week, target: target, to: to, at: at, by: who, how: how, n: rows.length, rows: JSON.stringify(rows) });
+     }
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 7199cc6..88d5ac0 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -4162,7 +4162,7 @@ function pmGotOf_(driverId, date) {
+ function adm_pmDoneOf(token, driverId, date) {
+   return run_(function () {
+     requireAdmin_(token);
+-    const d = parseYmd_(date);
++    const d = realYmd_(date); /* (S1039) */
+     if (!d) fail_('날짜를 확인해 주세요.');
+     return { ok: true, list: pmGotOf_(str_(driverId), ymd_(d)) };
+   });
+diff --git a/src/SchYong.gs b/src/SchYong.gs
+index b3bba39..45e559f 100644
+--- a/src/SchYong.gs
++++ b/src/SchYong.gs
+@@ -162,7 +162,7 @@ function adm_schUnVendor(token, o) {
+   return run_(function () {
+     const a = requireAdmin_(token);
+     o = o || {};
+-    const d = parseYmd_(o.date); if (!d) fail_('날짜를 확인해 주세요.');
++    const d = realYmd_(o.date); if (!d) fail_('날짜를 확인해 주세요.'); /* (S1039) 달력에 없는 날짜(02-30)는 거절 — 예전: 다음 달 날짜에 용차업체 지정 */
+     const date = ymd_(d), campId = str_(o.campId), code = str_(o.code), vendor = str_(o.vendor);
+     if (!campId || !code) fail_('캠프 · 노선을 확인해 주세요.');
+     if (vendor) {
+@@ -206,7 +206,7 @@ function adm_schRouteMiss(token, o) {
+     if (result && SCH_RMISS.RESULTS.indexOf(result) < 0) fail_('결과를 확인해 주세요.');
+     const want = {};
+     (o.items || []).forEach(function (it) {
+-      const d = parseYmd_(it && it.date), camp = str_(it && it.camp).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '');
++      const d = realYmd_(it && it.date) /* (S1039) 없는 날짜는 건너뜀 — 예전: 다음 달 날짜에 미입차 확정 */, camp = str_(it && it.camp).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '');
+       if (!d || !camp) return;
+       (it.units || []).forEach(function (u) { u = str_(u).toUpperCase(); if (/^\d{2,4}[A-Z]$/.test(u)) want[ymd_(d) + '|' + camp + '|' + u] = { date: ymd_(d), camp: camp, unit: u }; });
+     });

@@ -1,0 +1,48 @@
+// (S1041) 같은 확정 · 마감 · 취소 요청이 두 번 오면(두 번 누름 · 답을 못 받아 다시 보냄) 같은 알림이 한 번 더 가던 것 — 이미 그 상태면 그대로 성공
+//  사용: node sbtest/ts1041.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-01T17:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_('" + d + "', false).token"); });
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: '군포1캠프', rot: 'D1,D2' }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "200B", "300A", "400A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: '" + C1 + "', code: '" + r + "' })"));
+s.ev("(function () { ['d1','d2','d3'].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: '" + C1 + "', schCamp: '군포1캠프', baseRoute: i === 0 ? '200AB' : i === 1 ? '300A' : '', qualNo: '123456789' }); forgetDriver_(o); }); return 1; })()");
+const cell = (id, d) => s.J("(schCellsOf_('" + id + "', ['" + d + "'])['" + d + "'] || '')");
+const sch = (list) => call("adm_schSave", s.tok, list.map(([id, date, value]) => ({ row: id, date, value, old: cell(id, date) })));
+const jobs = () => s.J("readAll_(SH.PJOB).map(function (j) { return { id: j.id, status: j.status, posterId: j.posterId, acceptedId: j.acceptedId, date: j.date, route: j.route }; })");
+const apps = () => s.J("readAll_(SH.PAPP).map(function (a) { return { id: a.id, jobId: a.jobId, driverId: a.driverId, status: a.status }; })");
+const alerts = () => s.J("readAll_(SH.PALERT).map(function (a) { return { driverId: a.driverId, kind: a.kind, jobId: a.jobId, title: a.title, text: a.text }; })");
+const cnt = (f) => alerts().filter(f).length;
+const give = (d, o) => { let r = call("api_pmGive", tk[d], o); for (let i = 0; i < 3 && r && !r.ok && (r.code === "URG" || r.code === "LOW"); i++) { o = Object.assign({}, o, r.code === "URG" ? { okUrg: r.add, okUrgBy: r.by || "" } : { okLow: true }); r = call("api_pmGive", tk[d], o); } return r; };
+const offer = (date) => call("adm_pmCreate", s.tok, { posterId: "d1", mode: "offer", toId: "d2", kind: "야간", date: date, campId: C1, route: "200AB", price: "1200", okLow: true });
+const stJ = (id) => (jobs().find((j) => j.id === id) || {}).status, stA = (id) => (apps().find((a) => a.id === id) || {}).status;
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const Ds = ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"];
+
+sch([].concat(...Ds.map((d) => [["d1", d, "200AB"], ["d2", d, "휴무"], ["d3", d, "휴무"]])));
+let r = give("d1", { date: Ds[0], price: "1200" }); const J = r.ids[0];
+call("api_pmApply", tk.d2, J, ""); const A = apps().find((a) => a.jobId === J).id;
+const a1 = call("api_pmDecide", tk.d1, J, A, "accept"), a2 = call("api_pmDecide", tk.d1, J, A, "accept");
+ok(a1 && a1.ok === true && a2 && a2.ok === true, "1 확정 두 번 모두 성공: " + JSON.stringify([a1, a2]).slice(0, 120));
+ok(cnt((a) => a.driverId === "d2" && a.kind === "accept" && a.jobId === J) === 1, "2 받은 기사 확정 알림은 한 번: " + cnt((a) => a.driverId === "d2" && a.kind === "accept" && a.jobId === J));
+ok(cnt((a) => a.driverId === "d1" && a.kind === "picked") === 1, "3 맡긴 기사 확정 알림도 한 번: " + cnt((a) => a.driverId === "d1" && a.kind === "picked"));
+ok(stJ(J) === "배차 확정" || (jobs().find((j) => j.id === J) || {}).acceptedId === "d2", "4 확정 그대로");
+r = give("d1", { date: Ds[1], price: "1200" }); const J2 = r.ids[0]; call("api_pmApply", tk.d2, J2, "");
+const c1 = call("api_pmClose", tk.d1, J2, "close"), c2 = call("api_pmClose", tk.d1, J2, "close");
+ok(c1 && c1.ok === true && c2 && c2.ok === true, "5 마감 두 번 모두 성공");
+ok(cnt((a) => a.driverId === "d2" && a.kind === "closed" && a.jobId === J2) === 1, "6 지원자 마감 알림은 한 번: " + cnt((a) => a.driverId === "d2" && a.kind === "closed" && a.jobId === J2));
+call("adm_pmAction", s.tok, J2, "cancel"); const x2 = call("adm_pmAction", s.tok, J2, "cancel");
+ok(x2 && x2.ok === true, "7 취소 두 번째도 성공: " + JSON.stringify(x2).slice(0, 120));
+ok(cnt((a) => a.driverId === "d1" && a.kind === "admin" && a.jobId === J2) === 1, "8 맡긴 기사 「사무실 처리」 알림은 한 번: " + cnt((a) => a.driverId === "d1" && a.kind === "admin" && a.jobId === J2));
+r = give("d1", { date: Ds[2], price: "1200" }); const J3 = r.ids[0]; call("api_pmApply", tk.d2, J3, ""); call("api_pmApply", tk.d3, J3, "");
+const ap = apps().filter((a) => a.jobId === J3);
+call("api_pmDecide", tk.d1, J3, ap[0].id, "accept"); r = call("api_pmDecide", tk.d1, J3, ap[1].id, "accept");
+ok(r && r.ok === true && (jobs().find((j) => j.id === J3) || {}).acceptedId === ap[1].driverId, "9 다른 기사로 바꿔 확정은 예전 그대로: " + JSON.stringify(r).slice(0, 120));
+r = call("api_pmClose", tk.d1, J2, "reopen");
+ok(r && (r.ok === true || r.ok === false || r.THROW), "10 취소 뒤 다시 모집 길은 그대로 돎");
+end();

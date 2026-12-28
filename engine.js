@@ -10545,7 +10545,7 @@ function adm_schUpMark(token, p) {
       markIds = rowIds; // (S782-15) 품앗이 정리는 기준표를 저장한 뒤에
     } else {
       const week = str_(p.week).slice(0, 10), target = str_(p.target).slice(0, 10), to = str_(p.to).slice(0, 10);
-      if (!parseYmd_(week) || !parseYmd_(target) || !parseYmd_(to) || parseYmd_(week).getDay() !== 0 || to < target) fail_('주차 날짜를 확인해 주세요.');
+      if (!realYmd_(week) || !realYmd_(target) || !realYmd_(to) || parseYmd_(week).getDay() !== 0 || to < target) fail_('주차 날짜를 확인해 주세요.'); /* (S1039) 없는 날짜(12-34)로 기준표가 저장되던 것 */
       const rows = upsRows_(p.rows).filter(function (r) { return r[0] >= target && r[0] <= to; });
       adds.push({ id: uid(), week: week, target: target, to: to, at: at, by: who, how: how, n: rows.length, rows: JSON.stringify(rows) });
     }
@@ -21836,7 +21836,7 @@ function api_pmDecide(token, jobId, appId, action) {
   return run_(function () { return pmDecide_(pmUser_(token).id, jobId, appId, action); });
 }
 /** posterId 가 비어 있으면 관리자 (아무 일감이나) */
-function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
+function pmDecide_(posterId, jobId, appId, action, autoBy, sink, byOffer) {
   {
     const lock = scriptLock_(), out = sink || []; // (S176) sink: 여러 건을 한 번에 정할 때 알림 · 스케줄 작업을 모았다가 한 번에
     lock.waitLock(20000);
@@ -21847,6 +21847,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
       const apps = readAll_(SH.PAPP).filter(function (a) { return a.jobId === j.id; });
       const a = apps.filter(function (x) { return x.id === appId; })[0];
       if (!a || a.status === PAST.CANCEL) fail_('지원자를 찾을 수 없습니다. 지원을 취소했을 수 있습니다.');
+      if (posterId && a.status === PAST.OFFER && action !== 'reject') fail_('아직 답을 기다리는 제안입니다. 받는 기사님이 수락해야 배차 확정됩니다.'); /* (S1040) 답 없는 제안을 맡긴 기사가 직접 확정 · 지원으로 바꾸던 틈 — 수락은 api_pmOfferReply(자격 · 출근일 검사)로만 */
       const now = nowText_();
       if (action === 'talk') {
         if (j.status === PST.DONE) fail_('이미 배차가 확정되었습니다. 확정을 먼저 풀어 주세요.');
@@ -21854,9 +21855,11 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
         writeFields_(SH.PJOB, jr, { status: PST.TALK, updatedAt: now });
         out.push(pmA_(a.driverId, a.name, j, 'talk'));
       } else if (action === 'accept') {
+        if (j.status === PST.DONE && j.acceptedId === a.driverId && a.status === PAST.OK) return { ok: true }; /* (S1041) 이미 이 기사로 확정된 일감에 같은 확정이 또 오면(두 번 누름 · 다시 보냄) 그대로 성공 — 예전: 확정 알림이 받은 기사 · 맡긴 기사에게 한 번 더 */
         if (pmPast_(j)) fail_('배차일이 지난 일감입니다. (야간은 그날 아침 7시에 끝남)');
         if (pmBusyDay_(a.driverId, j.date, j.id, j.kind, j.posterId)) fail_(a.name + ' 기사님은 ' + j.date + ' 에 이미 배차 확정된 ' + (j.kind || '') + ' 품앗이가 있습니다.');
         { const wk = pmWorkOf_(a.driverId, j).block; if (wk) fail_(a.name + ' 기사님은 ' + j.date + ' 에 출근하는 날입니다 (기사스케줄: ' + wk + '). 품앗이로 확정할 수 없습니다.'); } // (S183)
+        { const ad = driverById_(a.driverId); if (!ad || ad.status !== ST.ACTIVE) fail_(a.name + ' 기사님은 지금 앱을 쓸 수 없는 상태(정지)라 배차 확정할 수 없습니다.'); } /* (S1042) 지원한 뒤 정지된 기사 — 바로 확정(pmDirectTgt_) · 사무실 등록(adm_pmCreate)과 같은 기준 */
         if (pmLeaveBlock_(driverById_(a.driverId), j.date)) fail_(a.name + ' 기사님은 ' + j.date + ' 에 이미 퇴사한 기사입니다.'); // (S142) // (S125) 같은 날 같은 구분 한 건
         apps.forEach(function (x) {
           if (x.id === a.id) { writeFields_(SH.PAPP, x._row, { status: PAST.OK, updatedAt: now }); out.push(pmA_(x.driverId, x.name, j, 'accept')); }
@@ -21910,7 +21913,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
       if (action === 'reject' || action === 'back') pmOfferOrphan_(j.id, now);
       if (autoBy) out.push(pmA_(j.posterId, j.poster, j, 'autoOk', autoBy)); // (S110) 사무실 모집 일감에 기사가 지원해 바로 확정 → 맡긴 기사에게 누가 맡았는지
       else if (!posterId) out.push(pmA_(j.posterId, j.poster, j, 'admin', action));
-      else if (action === 'accept') out.push(pmA_(j.posterId, j.poster, j, 'picked', a.name)); // (S202) 맡긴 기사가 직접 골라 확정해도 확정 알림 (여러 명 고르기 · 한 명 확정 모두)
+      else if (action === 'accept' && !byOffer) out.push(pmA_(j.posterId, j.poster, j, 'picked', a.name)); /* (S1043) 제안 수락으로 확정된 것은 「제안 수락」 알림 하나만 */ // (S202) 맡긴 기사가 직접 골라 확정해도 확정 알림 (여러 명 고르기 · 한 명 확정 모두)
       if (!sink) pmAlertAdd_(out);
       pmTouch_();
       return { ok: true };
@@ -21963,12 +21966,14 @@ function api_pmPick(token, appIds) {
         if (j.status !== PST.OPEN && j.status !== PST.TALK) fail_(josa_(j.route || '이 일감', '은', '는') + ' 이미 ' + (j.status === PST.DONE ? (j.accepted || '') + ' 기사님으로 확정되었습니다.' : '마감 · 취소된 일감입니다.'));
         if (pmPast_(j)) fail_('배차일이 지난 일감입니다. (야간은 그날 아침 7시에 끝남)');
         if (a.status === PAST.CANCEL || a.status === PAST.NO) fail_(a.name + ' 기사님은 ' + (j.route || '') + ' 지원을 취소했거나 미선정입니다. 새로고침해 주세요.');
+        if (a.status === PAST.OFFER) fail_(a.name + ' 기사님은 아직 제안에 답하지 않았습니다. 수락하면 바로 배차 확정됩니다.'); /* (S1040) 여러 명 고르기에서도 — 앞 코드만 확정되고 멈추지 않게 미리 */
         return { a: a, j: j };
       });
       const seenJob = {};
       sel.forEach(function (x) { if (seenJob[x.j.id]) fail_(x.j.route + ' 에 두 기사님을 고를 수 없습니다. 코드 하나에 한 기사님입니다.'); seenJob[x.j.id] = 1; });
       sel.forEach(function (x) {
         if (pmBusyDay_(x.a.driverId, x.j.date, x.j.id, x.j.kind, x.j.posterId)) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 다른 기사님의 품앗이가 이미 확정되어 맡길 수 없습니다.');
+        { const ad = driverById_(x.a.driverId); if (!ad || ad.status !== ST.ACTIVE) fail_(x.a.name + ' 기사님은 지금 앱을 쓸 수 없는 상태(정지)라 배차 확정할 수 없습니다.'); } /* (S1042) 확정 단계와 같은 검사를 미리 */
         if (pmLeaveBlock_(driverById_(x.a.driverId), x.j.date)) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 이미 퇴사한 기사입니다.');
         { const wk = pmWorkOf_(x.a.driverId, x.j).block; if (wk) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 출근하는 날입니다 (기사스케줄: ' + wk + '). 품앗이로 확정할 수 없습니다.'); } /* (S833) 확정 단계(pmDecide_)와 같은 검사를 미리 — 예전: 앞 코드만 확정되고 멈춤 */
       });
@@ -21998,6 +22003,7 @@ function pmClose_(posterId, id, action, sink, opt) {
       if (posterId && j.posterId !== posterId) fail_('내가 올린 일감만 바꿀 수 있습니다.');
       if (action === 'close') {
         if (j.status === PST.DONE) fail_('배차가 확정된 일감입니다.');
+        if (j.status === PST.CLOSED) return { ok: true }; /* (S1041) 이미 마감된 일감 — 같은 요청이 또 와도 알림을 다시 보내지 않음 */
         writeFields_(SH.PJOB, jr, { status: PST.CLOSED, updatedAt: now });
         readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id && (x.status === PAST.APPLY || x.status === PAST.TALK)) out.push(pmA_(x.driverId, x.name, j, 'closed')); });
       } else if (action === 'reopen') {
@@ -22013,6 +22019,7 @@ function pmClose_(posterId, id, action, sink, opt) {
         // (S110) 다시 모집 = 다시 공개 → 기사들에게 새 일감 알림 (올린 기사 · 이미 알림을 받은 이 일감 지원자 빼고)
         { const skip = [j.posterId]; readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id) { skip.push(x.driverId); if (x.status === PAST.APPLY || x.status === PAST.TALK || x.status === PAST.NO) out.push(pmA_(x.driverId, x.name, j, 'reopen')); } }); /* (S114) 이 일감에 지원했던 기사에게는 「다시 모집」 */ pmNewJobAlerts_(Object.assign({}, j, { status: PST.OPEN }), j.byOffice ? '' : j.poster, skip).forEach(function (a) { out.push(a); }); }
       } else if (action === 'cancel') {
+        if (j.status === PST.CANCEL) return { ok: true }; /* (S1041) 이미 취소된 일감 — 맡긴 기사에게 「사무실 처리」 알림이 또 가던 것 */
         if (str_(j.split) && readAll_(SH.PJOB).some(function (x) { return str_(x.parentId) === j.id && x.status === PST.DONE; })) fail_('여러 기사에게 나눈 일감입니다. 확정된 조각을 먼저 취소하거나 품앗이 나누기에서 빼 주세요.'); // (S703 검토) 조각만 남지 않게
         if (j.parentId && j.status === PST.DONE && !(opt && opt.split) && pmSplitGiveSib_(j)) fail_('맡긴 기사 아이디로 뛰는 조각이 함께 있는 나눈 일감입니다. 조각 하나만 취소하면 그 아이디에 남는 칸 몫이 섞입니다. 품앗이 나누기 창 「나누기 고치기」에서 바꿔 주세요.'); // (S703-3 검토)
         if (posterId && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)
@@ -22369,7 +22376,7 @@ function api_pmOfferReply(token, jobId, yes) {
       pmAfter_(out);
     }
     if (yes) {
-      pmDecide_(j.posterId, j.id, appId, 'accept'); // 배차 확정 (확정 알림·스케줄 반영은 기존 방식 그대로)
+      pmDecide_(j.posterId, j.id, appId, 'accept', '', null, true); // 배차 확정 (확정 알림·스케줄 반영은 기존 방식 그대로)
       const o2 = [pmA_(j.posterId, j.poster, j, 'offerOk', u.info.name)];
       const lk = scriptLock_();
       lk.waitLock(20000);
@@ -24662,7 +24669,7 @@ function pmGotOf_(driverId, date) {
 function adm_pmDoneOf(token, driverId, date) {
   return run_(function () {
     requireAdmin_(token);
-    const d = parseYmd_(date);
+    const d = realYmd_(date); /* (S1039) */
     if (!d) fail_('날짜를 확인해 주세요.');
     return { ok: true, list: pmGotOf_(str_(driverId), ymd_(d)) };
   });
@@ -27087,7 +27094,7 @@ function adm_schUnVendor(token, o) {
   return run_(function () {
     const a = requireAdmin_(token);
     o = o || {};
-    const d = parseYmd_(o.date); if (!d) fail_('날짜를 확인해 주세요.');
+    const d = realYmd_(o.date); if (!d) fail_('날짜를 확인해 주세요.'); /* (S1039) 달력에 없는 날짜(02-30)는 거절 — 예전: 다음 달 날짜에 용차업체 지정 */
     const date = ymd_(d), campId = str_(o.campId), code = str_(o.code), vendor = str_(o.vendor);
     if (!campId || !code) fail_('캠프 · 노선을 확인해 주세요.');
     if (vendor) {
@@ -27131,7 +27138,7 @@ function adm_schRouteMiss(token, o) {
     if (result && SCH_RMISS.RESULTS.indexOf(result) < 0) fail_('결과를 확인해 주세요.');
     const want = {};
     (o.items || []).forEach(function (it) {
-      const d = parseYmd_(it && it.date), camp = str_(it && it.camp).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '');
+      const d = realYmd_(it && it.date) /* (S1039) 없는 날짜는 건너뜀 — 예전: 다음 달 날짜에 미입차 확정 */, camp = str_(it && it.camp).replace(/\s*캠프\s*$/, '').replace(/\s+/g, '');
       if (!d || !camp) return;
       (it.units || []).forEach(function (u) { u = str_(u).toUpperCase(); if (/^\d{2,4}[A-Z]$/.test(u)) want[ymd_(d) + '|' + camp + '|' + u] = { date: ymd_(d), camp: camp, unit: u }; });
     });

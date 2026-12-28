@@ -1,0 +1,28 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index df3a49b..7ebdd0e 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1355,6 +1355,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
+         writeFields_(SH.PJOB, jr, { status: PST.TALK, updatedAt: now });
+         out.push(pmA_(a.driverId, a.name, j, 'talk'));
+       } else if (action === 'accept') {
++        if (j.status === PST.DONE && j.acceptedId === a.driverId && a.status === PAST.OK) return { ok: true }; /* (S1041) 이미 이 기사로 확정된 일감에 같은 확정이 또 오면(두 번 누름 · 다시 보냄) 그대로 성공 — 예전: 확정 알림이 받은 기사 · 맡긴 기사에게 한 번 더 */
+         if (pmPast_(j)) fail_('배차일이 지난 일감입니다. (야간은 그날 아침 7시에 끝남)');
+         if (pmBusyDay_(a.driverId, j.date, j.id, j.kind, j.posterId)) fail_(a.name + ' 기사님은 ' + j.date + ' 에 이미 배차 확정된 ' + (j.kind || '') + ' 품앗이가 있습니다.');
+         { const wk = pmWorkOf_(a.driverId, j).block; if (wk) fail_(a.name + ' 기사님은 ' + j.date + ' 에 출근하는 날입니다 (기사스케줄: ' + wk + '). 품앗이로 확정할 수 없습니다.'); } // (S183)
+@@ -1500,6 +1501,7 @@ function pmClose_(posterId, id, action, sink, opt) {
+       if (posterId && j.posterId !== posterId) fail_('내가 올린 일감만 바꿀 수 있습니다.');
+       if (action === 'close') {
+         if (j.status === PST.DONE) fail_('배차가 확정된 일감입니다.');
++        if (j.status === PST.CLOSED) return { ok: true }; /* (S1041) 이미 마감된 일감 — 같은 요청이 또 와도 알림을 다시 보내지 않음 */
+         writeFields_(SH.PJOB, jr, { status: PST.CLOSED, updatedAt: now });
+         readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id && (x.status === PAST.APPLY || x.status === PAST.TALK)) out.push(pmA_(x.driverId, x.name, j, 'closed')); });
+       } else if (action === 'reopen') {
+@@ -1515,6 +1517,7 @@ function pmClose_(posterId, id, action, sink, opt) {
+         // (S110) 다시 모집 = 다시 공개 → 기사들에게 새 일감 알림 (올린 기사 · 이미 알림을 받은 이 일감 지원자 빼고)
+         { const skip = [j.posterId]; readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id) { skip.push(x.driverId); if (x.status === PAST.APPLY || x.status === PAST.TALK || x.status === PAST.NO) out.push(pmA_(x.driverId, x.name, j, 'reopen')); } }); /* (S114) 이 일감에 지원했던 기사에게는 「다시 모집」 */ pmNewJobAlerts_(Object.assign({}, j, { status: PST.OPEN }), j.byOffice ? '' : j.poster, skip).forEach(function (a) { out.push(a); }); }
+       } else if (action === 'cancel') {
++        if (j.status === PST.CANCEL) return { ok: true }; /* (S1041) 이미 취소된 일감 — 맡긴 기사에게 「사무실 처리」 알림이 또 가던 것 */
+         if (str_(j.split) && readAll_(SH.PJOB).some(function (x) { return str_(x.parentId) === j.id && x.status === PST.DONE; })) fail_('여러 기사에게 나눈 일감입니다. 확정된 조각을 먼저 취소하거나 품앗이 나누기에서 빼 주세요.'); // (S703 검토) 조각만 남지 않게
+         if (j.parentId && j.status === PST.DONE && !(opt && opt.split) && pmSplitGiveSib_(j)) fail_('맡긴 기사 아이디로 뛰는 조각이 함께 있는 나눈 일감입니다. 조각 하나만 취소하면 그 아이디에 남는 칸 몫이 섞입니다. 품앗이 나누기 창 「나누기 고치기」에서 바꿔 주세요.'); // (S703-3 검토)
+         if (posterId && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)

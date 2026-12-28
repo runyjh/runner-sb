@@ -1,0 +1,20 @@
+diff --git a/src/Pumasi.gs b/src/Pumasi.gs
+index 7ebdd0e..e5c5648 100644
+--- a/src/Pumasi.gs
++++ b/src/Pumasi.gs
+@@ -1359,6 +1359,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink) {
+         if (pmPast_(j)) fail_('배차일이 지난 일감입니다. (야간은 그날 아침 7시에 끝남)');
+         if (pmBusyDay_(a.driverId, j.date, j.id, j.kind, j.posterId)) fail_(a.name + ' 기사님은 ' + j.date + ' 에 이미 배차 확정된 ' + (j.kind || '') + ' 품앗이가 있습니다.');
+         { const wk = pmWorkOf_(a.driverId, j).block; if (wk) fail_(a.name + ' 기사님은 ' + j.date + ' 에 출근하는 날입니다 (기사스케줄: ' + wk + '). 품앗이로 확정할 수 없습니다.'); } // (S183)
++        { const ad = driverById_(a.driverId); if (!ad || ad.status !== ST.ACTIVE) fail_(a.name + ' 기사님은 지금 앱을 쓸 수 없는 상태(정지)라 배차 확정할 수 없습니다.'); } /* (S1042) 지원한 뒤 정지된 기사 — 바로 확정(pmDirectTgt_) · 사무실 등록(adm_pmCreate)과 같은 기준 */
+         if (pmLeaveBlock_(driverById_(a.driverId), j.date)) fail_(a.name + ' 기사님은 ' + j.date + ' 에 이미 퇴사한 기사입니다.'); // (S142) // (S125) 같은 날 같은 구분 한 건
+         apps.forEach(function (x) {
+           if (x.id === a.id) { writeFields_(SH.PAPP, x._row, { status: PAST.OK, updatedAt: now }); out.push(pmA_(x.driverId, x.name, j, 'accept')); }
+@@ -1472,6 +1473,7 @@ function api_pmPick(token, appIds) {
+       sel.forEach(function (x) { if (seenJob[x.j.id]) fail_(x.j.route + ' 에 두 기사님을 고를 수 없습니다. 코드 하나에 한 기사님입니다.'); seenJob[x.j.id] = 1; });
+       sel.forEach(function (x) {
+         if (pmBusyDay_(x.a.driverId, x.j.date, x.j.id, x.j.kind, x.j.posterId)) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 다른 기사님의 품앗이가 이미 확정되어 맡길 수 없습니다.');
++        { const ad = driverById_(x.a.driverId); if (!ad || ad.status !== ST.ACTIVE) fail_(x.a.name + ' 기사님은 지금 앱을 쓸 수 없는 상태(정지)라 배차 확정할 수 없습니다.'); } /* (S1042) 확정 단계와 같은 검사를 미리 */
+         if (pmLeaveBlock_(driverById_(x.a.driverId), x.j.date)) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 이미 퇴사한 기사입니다.');
+         { const wk = pmWorkOf_(x.a.driverId, x.j).block; if (wk) fail_(x.a.name + ' 기사님은 ' + x.j.date + ' 에 출근하는 날입니다 (기사스케줄: ' + wk + '). 품앗이로 확정할 수 없습니다.'); } /* (S833) 확정 단계(pmDecide_)와 같은 검사를 미리 — 예전: 앞 코드만 확정되고 멈춤 */
+       });
