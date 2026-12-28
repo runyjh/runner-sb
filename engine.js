@@ -19460,10 +19460,11 @@ function qtClean_(o, id) {
   const items = (Array.isArray(o.items) ? o.items : []).slice(0, 10).map(function (x) {
     x = x || {};
     return { rid: s(x.rid, 40), campId: s(x.campId, 40), camp: s(x.camp, 40), code: s(x.code, 20), area: s(x.area, 60), adv: s(x.adv, 500), map: url(x.map),
+      wk: /^[56x]$/.test(str_(x.wk)) ? str_(x.wk) : '5', days: Math.max(1, num(x.days, 31) || 22), // (S1031) 근무일수는 노선마다
       units: (Array.isArray(x.units) ? x.units : []).slice(0, 5).map(function (u) { u = u || {}; return { c: s(u.c, 12), q: num(u.q, 99999), p: num(u.p, 99999) }; }) };
   }).filter(function (x) { return x.code && x.units.length; });
   if (!items.length) fail_('노선을 하나 이상 골라 주세요.');
-  return { id: id, to: s(o.to, 30), sty: /^[abc]$/.test(str_(o.sty)) ? str_(o.sty) : 'a', wk: /^[56x]$/.test(str_(o.wk)) ? str_(o.wk) : '5', days: Math.max(1, num(o.days, 31) || 22), work: s(o.work, 30), note: s(o.note, 500), tels: s(o.tels, 200), items: items, at: nowText_() };
+  return { id: id, to: s(o.to, 30), sty: /^[abc]$/.test(str_(o.sty)) ? str_(o.sty) : 'a', wk: /^[56x]$/.test(str_(o.wk)) ? str_(o.wk) : '5', days: Math.max(1, num(o.days, 31) || 22), simple: !!o.simple, work: s(o.work, 30), note: s(o.note, 500), tels: s(o.tels, 200), items: items, at: nowText_() };
 }
 function qtOut_() {
   let tels = '';
