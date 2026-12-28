@@ -1,0 +1,73 @@
+// (S1030) 견적 안내문 — 노선 고르기 → 최근 수량 × 고정단가 → 예상 매출 · 지도 · 시안 A · B · C 이미지 저장/복사 · 보관
+//  사용: SB_URL=http://127.0.0.1:8765/sbfake 로 만든 사본을 SB_OUT=<그 폴더> node sbtest/_uisrv746.js 로 띄운 뒤 node sbtest/ts1030-browser.js (SHOT=<길> 이면 사진)
+const { chromium } = require('/opt/npm-tools/node_modules/playwright'), fs = require('fs');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = async (p, src) => { const t = await p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src); try { return JSON.parse(JSON.parse(t)); } catch (e) { throw new Error(t.slice(0, 300)); } };
+const png = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  for (const vw of [1400, 390]) {
+    const T = vw + 'px ', ctx = await b.newContext({ viewport: { width: vw, height: 1000 }, bypassCSP: false, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+    await ctx.route('https://sbfake.test/storage/v1/object/public/cafeimg/**', async (r) => { const x = await ctx.request.get('http://127.0.0.1:8765/sbfake/pub/' + new URL(r.request().url()).pathname.split('/cafeimg/')[1]); return r.fulfill({ status: x.status(), body: await x.body(), headers: { 'content-type': 'image/jpeg', 'access-control-allow-origin': '*' } }); });
+    const F = process.env.FONT && fs.readFileSync(process.env.FONT);
+    await ctx.route('https://cdn.jsdelivr.net/**', (r) => !F ? r.abort() : /woff2/.test(r.request().url()) ? r.fulfill({ body: F, contentType: 'font/woff2', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: "@font-face{font-family:Pretendard;src:url(https://cdn.jsdelivr.net/pv.woff2);font-weight:45 920}" }));
+    const p = await ctx.newPage(), errs = [], csp = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200))); p.on('dialog', (d) => d.accept()); p.on('console', (m) => { if (/Content Security|tainted/i.test(m.text()) && !/sbfake\.test/.test(m.text()) /* 시험용 저장소 주소만 보안 목록에 없음 (진짜 주소는 있음) */) csp.push(m.text().slice(0, 200)); });
+    await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+    await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+    await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn'); await p.waitForTimeout(2500);
+    // 시험 자료: 첫 캠프의 노선 2개에 단가 (원청 9,111 은 절대 나오면 안 됨)
+    const info = await ev(p, `const P = PropertiesService.getScriptProperties(); P.deleteProperty('QT_LIST'); P.setProperty('NC_ADS', JSON.stringify([{ id: 'x', name: 'x', boards: [], times: [], days: [], pst: { tels: '010-1111-2222' } }])); _props = null;
+      const ms = master_(), c = ms.camps[0], rs = ms.routes.filter(function (r) { return r.campId === c.id; }).slice(0, 2); const rows = []; rs.forEach(function (r, i) { rows.push({ num: r.g1, level: 2, value: r.g2, p1: 9111, p2: 820 }); rows.push({ num: r.g1, level: 3, value: r.g3, p1: 9111, p2: i ? 820 : 770 }); });
+      const h = readAll_(SH.PRICES).filter(function (o) { return o.campId === c.id; }).length; JSON.stringify({ camp: c.name, id: c.id, codes: rs.map(function (r) { return r.code; }), rows: rows, had: h })`);
+    if (!info.had) await ev(p, `JSON.stringify(priceSaveCore_({ id: 'A1', loginId: 'boss', name: '대표' }, ${JSON.stringify(info.id)}, ${JSON.stringify(info.rows)}))`).catch((e) => console.log('price', e.message));
+    // 정산서 수량: 첫 노선의 A · B 만 있는 것으로 (둘째 노선은 없음 → 알림)
+    const cs = info.camp.replace(/\s*캠프$/, '').toUpperCase(), r0 = info.rows; await ev(p, `stlCachePut_('stl:vol5:' + rvVer_(), { ok: true, months: ['2026-11'], pm: '2026-11', pmPeriod: { from: '2026-10-26', to: '2026-11-25' }, vol: { ${JSON.stringify(cs + '|' + r0[0].num + r0[0].value)}: { avg: 234.2, qty: 6557, days: 28 }, ${JSON.stringify(cs + '|' + r0[1].num + r0[1].value)}: { avg: 239.8, qty: 6714, days: 28 } } }); JSON.stringify(1)`);
+    await p.evaluate(() => document.querySelector('.nav a[data-view="quote"]').click());
+    await p.addStyleTag({ content: '#instPop{display:none!important}' });
+    await p.waitForSelector('#qtForm [data-qr]', { timeout: 30000 });
+    ok(/^11월 정산서\(10\/26~11\/25\)/.test(await p.evaluate(() => { document.querySelector('#qtForm [data-qr]').click(); const v = document.querySelector('[data-qk="note"]').value; document.querySelector('#qtForm [data-qr]').click(); return v; })), T + '0 안내 문구에 정산서 기간');
+    ok(await p.evaluate(() => { const a = document.querySelector('.nav a[data-view="quote"]'); return !!a.closest('.g-com') && a.textContent === '견적 안내문'; }), T + '1 게시판관리 묶음에 「견적 안내문」');
+    ok(await p.evaluate(() => !document.querySelector('#qtNo').classList.contains('hidden') && [...document.querySelectorAll('.qt-act .btn')].every((x) => x.disabled)), T + '2 노선을 고르기 전: 안내 글 · 단추 잠김');
+    await p.selectOption('#qtCamp', info.id);
+    const chip = (c) => p.evaluate((c) => [...document.querySelectorAll('#qtForm [data-qr]')].find((x) => x.textContent.replace('✓ ', '') === c).click(), c);
+    await chip(info.codes[0]); await p.waitForSelector('[data-qi="0"]');
+    const u0 = await p.$$eval('[data-qi="0"] [data-qn]', (L) => L.map((x) => x.value)), W0 = () => p.$eval('[data-qi="0"] [data-qw]', (x) => (x.classList.contains('hidden') ? '' : x.textContent)), M0 = () => p.$eval('[data-qi="0"] [data-qm]', (x) => x.textContent);
+    ok(JSON.stringify(u0) === '["234","820","240","770"]' && !(await W0()), T + '3 글자(A · B)마다 정산서 평균 수량 · 고정단가를 저절로 불러옴 ' + JSON.stringify(u0));
+    const put = async (i, j, k, v) => { await p.fill(`[data-qi="${i}"] [data-qu="${j}"] [data-qn="${k}"]`, String(v)); };
+    ok(await M0() === '월 8,286,960원', T + '4 (234×820 + 240×770) × 22 = 8,286,960');
+    await put(0, 1, 'q', ''); ok(await M0() === '' && /수량 칸이 비어/.test(await W0()), T + '5 한 글자라도 비면 금액을 안 냄 (덜 센 금액 막기) · 알림: ' + await W0());
+    await p.click('[data-qa="reset"]'); ok(await M0() === '월 8,286,960원', T + '6 [노선관리 값으로] 되돌림');
+    await p.click('[data-qwk="6"]'); ok(await p.$eval('[data-qi="0"] [data-qm]', (x) => x.textContent) === '월 9,793,680원', T + '7 주 6일 26일 = 9,793,680');
+    await p.click('[data-qwk="x"]'); await p.fill('[data-qk="days"]', '20'); ok(await p.$eval('[data-qi="0"] [data-qm]', (x) => x.textContent) === '월 7,533,600원', T + '8 직접 20일 = 7,533,600');
+    await p.click('[data-qwk="5"]'); await p.fill('[data-qk="to"]', '홍길동'); await p.fill('[data-qi="0"] [data-qx="area"]', '목동5단지 아파트');
+    const img = process.env.MAP ? fs.readFileSync(process.env.MAP) : Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#dfe8d8'; g.fillRect(0, 0, 600, 400); g.strokeStyle = '#e00'; g.lineWidth = 8; g.strokeRect(4, 4, 592, 392); return c.toDataURL(); })).split(',')[1], 'base64');
+    const hgt = () => p.$eval('#qtCv', (c) => c.height), st = async () => { await p.waitForTimeout(700); return hgt(); };
+    const h0 = await st(); await p.click('[data-qi="0"] [data-qa="file"]'); await p.setInputFiles('#qtFile', { name: 'm.png', mimeType: 'image/png', buffer: img }); await p.waitForSelector('[data-qi="0"] .qt-mp > img'); const h1 = await st();
+    ok(h1 > h0 + 300, T + '9 지도를 올리면 안내문에 들어감 ' + h0 + ' → ' + h1);
+    const shot = async (n) => { for (const s of ['a', 'b', 'c']) { await p.click('[data-qs="' + s + '"]'); await p.waitForTimeout(700); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-qa="png"]')]), buf = fs.readFileSync(await dl.path()), z = png(buf); ok(buf.length > 20000 && z.w === 1080 && z.h === await hgt() && /^견적안내_홍길동_.*\.png$/.test(dl.suggestedFilename()), T + n + ' 시안 ' + s.toUpperCase() + ' 이미지 저장 ' + dl.suggestedFilename() + ' ' + z.w + '×' + z.h); if (process.env.SHOT && vw === 1400) fs.writeFileSync(process.env.SHOT + '-' + n + s + '.png', buf); } };
+    await shot('10');
+    await chip(info.codes[1]); await p.waitForSelector('[data-qi="1"]'); await put(1, 0, 'q', 147); await put(1, 1, 'q', 163); await p.fill('[data-qi="1"] [data-qx="adv"]', '엘베 없는 5층 저층 아파트');
+    ok(await p.$eval('[data-qi="1"] [data-qm]', (x) => x.textContent) === '월 5,592,400원', T + '11 노선 두 개째 (147 + 163) × 820 × 22 = 5,592,400');
+    await p.click('[data-qi="1"] [data-qa="file"]'); await p.setInputFiles('#qtFile', { name: 'm.png', mimeType: 'image/png', buffer: img }); await p.waitForSelector('[data-qi="1"] .qt-mp > img');
+    await shot('12');
+    await p.click('[data-qa="copy"]'); await p.waitForFunction(() => /복사했/.test(document.querySelector('#qtMsg').textContent), null, { timeout: 8000 }).catch(() => {});
+    const cp = await p.evaluate(async () => { try { const L = await navigator.clipboard.read(); const o = await L[0].getType('image/png'); return o.size; } catch (e) { return e.message; } }); ok(cp > 20000, T + '13 이미지 복사 → 클립보드에 PNG ' + cp);
+    await p.click('[data-qa="text"]'); await p.waitForTimeout(300); const tx = await p.evaluate(() => navigator.clipboard.readText());
+    ok(/8,286,960원/.test(tx) && /5,592,400원/.test(tx) && /010-1111-2222/.test(tx) && !/9,?111/.test(tx) && !/원청|수수료/.test(await p.$eval('#view-quote', (x) => x.innerText)), T + '14 글로 복사 · 전화번호는 모집광고 것 · 원청단가 · 수수료는 화면에도 글에도 없음');
+    if (vw === 1400) console.log(tx);
+    await p.click('[data-qi="1"] [data-qa="up"]'); ok((await p.$eval('[data-qi="0"] .qt-ih b', (x) => x.textContent)).endsWith(info.codes[1]), T + '15 ▲ 로 순서 바꿈'); await p.click('[data-qi="0"] [data-qa="dn"]');
+    await p.click('[data-qi="0"] [data-qa="pick"]'); ok(await p.evaluate(() => !!document.querySelector('.qt-pick') || /참고 이미지가 없습니다/.test(document.querySelector('#qtForm').innerText)), T + '16 참고 이미지 고르기'); await p.click('[data-qi="0"] [data-qa="pick"]');
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-ed' + vw + '.png', fullPage: true });
+    await p.click('[data-qa="save"]'); await p.waitForFunction(() => /^보관/.test(document.querySelector('#qtMsg').textContent) && !/중…/.test(document.querySelector('#qtMsg').textContent), null, { timeout: 15000 }); 
+    const sv = await ev(p, 'JSON.stringify(qtList_())'); ok(sv.length === 1 && sv[0].items.length === 2 && /^https:/.test(sv[0].items[0].map) && !/9111/.test(JSON.stringify(sv)), T + '17 보관 1건 · 지도는 올린 주소로 · 원청단가 없음 ' + await p.$eval('#qtMsg', (x) => x.textContent));
+    await p.click('[data-qa="save"]'); await p.waitForTimeout(1500); ok((await ev(p, 'JSON.stringify(qtList_())')).length === 1, T + '18 다시 보관하면 같은 줄에 (늘지 않음)');
+    await p.click('#qtNew'); await p.waitForTimeout(500); ok(!(await p.$('[data-qi]')), T + '19 새로 쓰기 → 빈 안내문');
+    await p.click('#qtSaved [data-qa="open"]'); await p.waitForSelector('[data-qi="1"]'); await p.waitForTimeout(800);
+    const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.click('[data-qa="png"]')]).catch((e) => [null]); ok(d2 && png(fs.readFileSync(await d2.path())).h === await hgt(), T + '20 보관한 것을 열어 이미지 저장 (올린 지도 주소로도 막히지 않음) ' + await p.$eval('#qtMsg', (x) => x.textContent));
+    await p.fill('[data-qi="0"] [data-qx="area"]', ''); await p.fill('[data-qk="note"]', ''); await p.fill('[data-qk="tels"]', ''); await p.fill('[data-qk="to"]', ''); const h3 = await st(); await p.fill('[data-qk="note"]', '안내'); await p.fill('[data-qk="tels"]', '010'); ok(await st() > h3, T + '21 빈칸은 안내문에서 빠짐');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), T + '22 옆으로 안 넘침');
+    await p.click('#qtSaved [data-qa="rm"]'); await p.waitForTimeout(1200); ok((await ev(p, 'JSON.stringify(qtList_())')).length === 0, T + '23 보관 삭제');
+    ok(!errs.length && !csp.length, T + '24 오류 · 보안 막힘 없음 ' + JSON.stringify([errs, csp])); await ctx.close();
+  }
+  await b.close();
+})().catch((e) => { console.log('ERR ' + e.message); process.exit(1); });
