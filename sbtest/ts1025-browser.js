@@ -56,6 +56,18 @@ const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll('.toast,#
     const h4 = await p.evaluate(() => { const t = document.querySelector('#pstPv').innerText, i = t.indexOf('신정3'); return i >= 0 && t.slice(i, t.indexOf('신정4')).indexOf('모집 조건') < 0; });
     ok(h4, T + '2-1 (S1025) 형광펜 시안도 조건 없는 지역(신정3)은 「모집 조건」 없음');
     if (process.env.SHOT) await (await p.$('.pst-view')).screenshot({ path: process.env.SHOT + '-pst.png' });
+    // (S1026) 지역 이름이 빈칸이면 지역 제목 없음 · 내용은 그대로
+    await p.fill('#pstForm [data-pr="1"] [data-pk="name"]', ''); await p.waitForTimeout(300);
+    for (const sty of ['h', 'e']) {
+      await p.click('#pstForm [data-pa="sty"][data-v="' + sty + '"]'); await p.waitForTimeout(300);
+      const r = await p.evaluate(() => { const t = document.querySelector('#pstPv').innerText; return { regs: (t.match(/📌/g) || []).length, no: !/지역 2/.test(t), adv: /엘베 없는 5층/.test(t) }; });
+      ok(r.regs === 4 && r.no && r.adv, T + '4 (S1026) 시안 ' + sty + ': 지역 이름이 빈칸이면 「📌 지역 2」 제목 없음 · 내용은 그대로 ' + JSON.stringify(r));
+      if (process.env.SHOT && sty === 'h') await (await p.$('.pst-view')).screenshot({ path: process.env.SHOT + '-noname.png' });
+    }
+    const dr = await p.evaluate(() => [...document.querySelectorAll('#pstForm [data-pa="sty"]')].map((x) => x.dataset.v).filter((v) => v !== 'h' && v !== 'e'));
+    for (const sty of dr) { const hh = async () => { await p.waitForTimeout(500); return p.$$eval('#pstPv canvas', (L) => L.reduce((a, c) => a + c.height, 0)); };
+      await p.click('#pstForm [data-pa="sty"][data-v="' + sty + '"]'); const h0 = await hh(); await p.fill('#pstForm [data-pr="1"] [data-pk="name"]', '이름'); const h1 = await hh(); await p.fill('#pstForm [data-pr="1"] [data-pk="name"]', '');
+      ok(h0 > 0 && h1 > h0, T + '5 (S1026) 그림 시안 ' + sty + ': 이름이 빈칸이면 지역 제목 칸 없음 ' + h0 + ' < ' + h1); }
     ok(!errs.length, T + '3 화면 오류 없음 ' + errs.join(' / '));
     await ctx.close();
   }
