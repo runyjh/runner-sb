@@ -1,0 +1,216 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 4abcd86..3e54783 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2471,6 +2471,7 @@
+   .qt-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; max-height: 300px; overflow: auto } .qt-pick button { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0; overflow: hidden; font-size: 12px; color: var(--sub) } .qt-pick [data-ph] { height: 76px; display: grid; place-items: center; background: #f2f4f6 } .qt-pick img { width: 100%; height: 76px; object-fit: cover; display: block } .qt-pick small { display: block; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+   .qt-sty { display: flex; gap: 6px; margin-bottom: 10px } .qt-sty button { flex: 1; padding: 0 6px } .qt-pv { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff } .qt-pv canvas { display: block; width: 100%; height: auto } .qt-pv p { padding: 40px 16px; text-align: center; margin: 0 }
+   .qt-sty { flex-wrap: wrap } .qt-sm { display: flex; gap: 6px; flex: 1 0 100% } .qt-wk { align-items: center; margin: 4px 0 12px } .qt-dn { display: inline-flex; align-items: center; gap: 5px } .qt-dn .inp { width: 64px; text-align: center } .qt-all { border-top: 1px solid var(--line); padding-top: 12px; margin: 0 }
++  .qt-q { width: 230px; max-width: 60%; font-weight: 400 } .qt-mr { margin-top: 10px }
+   .qt-more { width: auto; min-width: 118px; height: 36px } .qt-tot { margin: 10px 0 0; font-weight: 700; color: #1b64da } .qt-tot.bad { color: var(--danger) }
+   .qt-act { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px } .qt-act .btn { padding: 0 8px } .qt-sv { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); color: var(--ink) } .qt-sv:first-child { border-top: 0 } .qt-sv > span { flex: 1; min-width: 0; overflow-wrap: anywhere } .qt-sv small { color: var(--sub); margin-left: 6px }
+   @media (max-width: 1100px) { .qt { grid-template-columns: minmax(0, 1fr) } .qt-view { max-width: 460px; margin-bottom: 12px } }
+@@ -3150,7 +3151,7 @@
+         <p class="sub" id="qtMsg" aria-live="polite"></p>
+       </div>
+     </div>
+-    <div class="qt-box"><h4>보관한 안내문</h4><div id="qtSaved" class="sub">불러오는 중…</div></div>
++    <div class="qt-box"><h4><span>보관한 안내문 <small class="sub" id="qtCnt"></small></span><input class="inp qt-q" id="qtQ" type="search" placeholder="받는 분 · 노선 · 날짜 찾기" aria-label="보관한 안내문 찾기"></h4><div id="qtSaved" class="sub">불러오는 중…</div></div>
+     <input type="file" id="qtFile" accept="image/*" class="hidden">
+    </section>
+    <section id="view-cafead" class="hidden">
+@@ -13503,12 +13504,16 @@
+   /** 노선 이름: 모두 같은 캠프면 코드만 · 다르면 캠프까지 */
+   const qtView = (d) => { const cs = [...new Set(d.items.map((x) => x.camp))], one = cs.length === 1; return { camp: cs.join(' · '), one: one, nm: (x) => (one ? '' : x.camp + ' ') + x.code }; };
+ 
++  // (S1033) 보관함: 보관할 때마다 쌓임 · 최근 30건씩 · 찾기는 서버에서
++  const qtP = () => ({ q: QT.q || '', n: QT.n || 0 });
++  const qtGot = (r) => { QT.list = r.list || []; QT.total = r.total || 0; QT.hits = r.hits || 0; QT.tels = r.tels || ''; };
++  function qtFind() { const my = QT.fseq = (QT.fseq || 0) + 1; return call('adm_qtList', store.get(), qtP()).then((r) => { if (my !== QT.fseq) return; if (!r || !r.ok) return toast(r ? r.msg : '불러오지 못했습니다.'); qtGot(r); qtSaved(); }).catch(() => { if (my === QT.fseq) toast('불러오지 못했습니다.'); }); }
+   function loadQuote() {
+     $('#qtShare').classList.toggle('hidden', !qtCanShare());
+     const need = [];
+     if (!RT.camps.length) need.push(loadRoutes()); else if (!QT.fresh) need.push(api('adm_routeAll').then((r) => { if (r && r.ok) { RT.camps = r.camps; RT.routes = r.routes; RT.images = r.images; RT.addresses = r.addresses || []; RT.prices = r.prices || []; } }).catch(() => {}));
+     if (!RVOL) need.push(api('adm_routeVolumes').then((r) => { if (r && r.ok) RVOL = r; }).catch(() => {}));
+-    if (!QT.got) need.push(call('adm_qtList', store.get()).then((r) => { if (r && r.ok) { QT.got = true; QT.list = r.list || []; QT.tels = r.tels || ''; } else if (r) $('#qtSaved').textContent = r.msg || '불러오지 못했습니다.'; }).catch(() => { $('#qtSaved').textContent = '불러오지 못했습니다. 새로고침해 주세요.'; }));
++    if (!QT.got) need.push(call('adm_qtList', store.get(), qtP()).then((r) => { if (r && r.ok) { QT.got = true; qtGot(r); } else if (r) $('#qtSaved').textContent = r.msg || '불러오지 못했습니다.'; }).catch(() => { $('#qtSaved').textContent = '불러오지 못했습니다. 새로고침해 주세요.'; }));
+     if (!QT.d) $('#qtForm').innerHTML = '<div class="qt-box"><div class="spin"></div></div>';
+     if (QT.d && !need.length) return;
+     Promise.all(need).then(() => { QT.fresh = true; if (!QT.d) { QT.d = qtBlank(); QT.sig = qtSig(); } if (QT.got) qtSaved(); qtForm(); qtRedraw(); });
+@@ -13559,7 +13564,8 @@
+       w.textContent = [nq.length ? nq.join(', ') + ' 수량' : '', np.length ? np.join(', ') + ' 고정단가' : ''].filter(Boolean).join(' · ') + ' 칸이 비어 있어 예상 매출이 안내문에 안 나옵니다.'; w.classList.toggle('hidden', !nq.length && !np.length); });
+   }
+   function qtSaved() {
+-    $('#qtSaved').innerHTML = QT.list.map((q) => '<div class="qt-sv" data-qid="' + esc(q.id) + '"><span><b>' + esc(q.to || '받는 분 없음') + '</b> ' + esc(q.items.map((x) => x.camp + ' ' + x.code).join(', ')) + '<small>' + esc(String(q.at || '').slice(0, 16)) + '</small></span><button type="button" class="btn ghost sm" data-qa="open">열기</button><button type="button" class="btn ghost sm" data-qa="rm">삭제</button></div>').join('') || '보관한 안내문이 없습니다.';
++    $('#qtSaved').innerHTML = QT.list.map((q) => '<div class="qt-sv" data-qid="' + esc(q.id) + '"><span><b>' + esc(q.to || '받는 분 없음') + '</b> ' + esc(q.items.map((x) => x.camp + ' ' + x.code).join(', ')) + '<small>' + esc(String(q.at || '').slice(0, 16)) + '</small></span><button type="button" class="btn ghost sm" data-qa="open">열기</button><button type="button" class="btn ghost sm" data-qa="rm">삭제</button></div>').join('') + (QT.hits > QT.list.length ? '<button type="button" class="btn ghost sm qt-mr" data-qa="more">더 보기 (' + (QT.hits - QT.list.length) + '건)</button>' : '') || (QT.q ? '찾는 안내문이 없습니다.' : '보관한 안내문이 없습니다.');
++    $('#qtCnt').textContent = QT.total ? (QT.q ? QT.hits + ' / ' : '') + QT.total + '건' : '';
+   }
+   // ── 지도 그림: 주소 → 캔버스에 그릴 이미지 (다른 주소의 그림은 받아서 blob 으로 — 바로 쓰면 이미지 저장이 막힘)
+   function qtImg(src) {
+@@ -13674,13 +13680,14 @@
+   async function qtSave() {
+     const d = QT.d;
+     for (const x of d.items) { if (!/^data:/.test(x.map)) continue; const src = x.map, b = qtUnData(src); const r = await call('adm_ncImgStart', store.get(), [{ mime: b.type, size: b.size }]); if (!r || !r.ok) throw new Error(r ? r.msg : '지도를 올리지 못했습니다.'); await mfPut(r.list[0].up, b, b.type); QT.imgs[r.list[0].url] = QT.imgs[src]; if (x.map === src) x.map = r.list[0].url; }
+-    const send = JSON.parse(JSON.stringify(d)), s1 = qtSig(), r = await call('adm_qtSave', store.get(), send); if (!r || !r.ok) throw new Error(r ? r.msg : '보관하지 못했습니다.');
+-    d.id = r.id; QT.list = r.list; QT.tels = r.tels; if (QT.d === d) QT.sig = s1; qtSaved();
++    const send = JSON.parse(JSON.stringify(d)), s1 = qtSig(), r = await call('adm_qtSave', store.get(), send, qtP()); if (!r || !r.ok) throw new Error(r ? r.msg : '보관하지 못했습니다.');
++    d.id = r.id; QT.fseq = (QT.fseq || 0) + 1; qtGot(r); QT.same = r.same; if (QT.d === d) QT.sig = s1; qtSaved();
+   }
+   /** data: 주소 → Blob (보안 설정(CSP)이 fetch 로 data: 를 못 읽게 해서 직접) */
+   function qtUnData(u) { const m = u.match(/^data:([^;,]+);base64,(.*)$/), s = atob(m[2]), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: m[1] }); }
+   $('#qtNew').addEventListener('click', () => { if (!qtLeaveOk()) return; QT.d = qtBlank(); QT.pick = ''; QT.sig = qtSig(); qtForm(); qtRedraw(); });
+   $('#qtReload').addEventListener('click', () => { RVOL = null; QT.fresh = false; QT.got = false; loadQuote(); });
++  $('#qtQ').addEventListener('input', (e) => { clearTimeout(QT.qt); QT.qt = setTimeout(() => { QT.q = e.target.value.trim(); QT.n = 0; qtFind(); }, 300); });
+   $('#qtFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) qtMapFrom(QT.mapFor, f); });
+   $('#view-quote').addEventListener('input', (e) => {
+     const el = e.target, d = QT.d; if (!d) return;
+@@ -13715,9 +13722,10 @@
+     if (a === 'nomap') { x.map = ''; return again(); }
+     if (a === 'pick') { QT.pick = QT.pick === x.k ? '' : x.k; return qtForm(); }
+     if (a === 'file') { QT.mapFor = x.k; return $('#qtFile').click(); }
++    if (a === 'more') { QT.n = QT.list.length + 30; b.disabled = true; qtFind().finally(() => { b.disabled = false; }); return; }
+     if (a === 'open' || a === 'rm') { const id = b.closest('[data-qid]').dataset.qid, q = QT.list.find((y) => y.id === id); if (!q) return;
+       if (a === 'open') { if (!qtLeaveOk()) return; QT.d = qtUp(JSON.parse(JSON.stringify(q))); QT.pick = ''; QT.sig = qtSig(); again(); $('#view-quote').scrollIntoView(); return; }
+-      if (!confirm('보관한 안내문을 지울까요?')) return; call('adm_qtDel', store.get(), id).then((r) => { if (!r || !r.ok) return toast(r ? r.msg : '지우지 못했습니다.'); QT.list = r.list; if (d.id === id) { d.id = ''; QT.sig = ''; } qtSaved(); }).catch(() => toast('지우지 못했습니다.')); return; }
++      if (!confirm('보관한 안내문을 지울까요?')) return; call('adm_qtDel', store.get(), id, qtP()).then((r) => { if (!r || !r.ok) return toast(r ? r.msg : '지우지 못했습니다.'); QT.fseq = (QT.fseq || 0) + 1; qtGot(r); if (d.id === id) { d.id = ''; QT.sig = ''; } qtSaved(); }).catch(() => toast('지우지 못했습니다.')); return; }
+     if (QT.busy) return toast('지도를 넣는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+     const fail = (x) => { if (x && x.name === 'AbortError') return; msg.textContent = (x && x.message && !/[a-z]{4}/i.test(x.message) ? x.message : '실패했습니다. 이미지 저장으로 받아 주세요.'); };
+     msg.textContent = '';
+@@ -13725,7 +13733,7 @@
+     if (a === 'copy') { let why = null; const p = qtBlob().catch((x) => { why = x; throw x; }); p.catch(() => {}); try { navigator.clipboard.write([new ClipboardItem({ 'image/png': p })]).then(() => { msg.textContent = '이미지를 복사했습니다. 대화창에 붙여넣으세요.'; }, () => fail(why)); } catch (x) { fail(null); } } // 사파리: 누른 순간에 write 를 불러야 해서 그림은 약속(Promise)으로 넘김
+     if (a === 'share') qtBlob().then((o) => navigator.share({ files: [new File([o], qtName(), { type: 'image/png' })] })).catch(fail);
+     if (a === 'text') { const s = qtText(d); try { navigator.clipboard.writeText(s).then(() => { msg.textContent = '글을 복사했습니다.'; }, () => { msg.textContent = '글을 복사하지 못했습니다.'; }); } catch (x) { msg.textContent = '글을 복사하지 못했습니다.'; } }
+-    if (a === 'save') { QT.busy++; b.disabled = true; msg.textContent = '보관하는 중…'; qtSave().then(() => { msg.textContent = '보관했습니다.'; qtForm(); }).catch((x) => { msg.textContent = '보관하지 못했습니다. ' + (x && x.message || ''); }).finally(() => { QT.busy--; b.disabled = false; }); }
++    if (a === 'save') { QT.busy++; b.disabled = true; msg.textContent = '보관하는 중…'; qtSave().then(() => { msg.textContent = QT.same ? '방금 보관한 것과 내용이 같습니다.' : '새로 보관했습니다. (모두 ' + QT.total + '건)'; qtForm(); }).catch((x) => { msg.textContent = '보관하지 못했습니다. ' + (x && x.message || ''); }).finally(() => { QT.busy--; b.disabled = false; }); }
+   });
+   function ncEdRead() {
+     const e = NCA.ed; if (!e) return;
+diff --git a/src/Code.gs b/src/Code.gs
+index 3a9488d..7ba3939 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -42,7 +42,7 @@ const ST = { PENDING: '승인대기', ACTIVE: '승인', REJECTED: '반려', STOP
+ const SH = { DRIVERS: 'drivers', SESSIONS: 'sessions', ADMINS: 'admins', ALOG: 'admin_log', MEMO: 'work_memo', MCMT: 'work_memo_comments', MFILE: 'work_memo_files', BIB: 'bib_applications',
+   CAMPS: 'camps', CIMG: 'camp_images', ROUTES: 'routes', CADDR: 'camp_addresses', PRICES: 'route_prices', NOTICE: 'notices', ACC: 'accounts', ACAT: 'account_categories',
+   PJOB: 'pumasi_jobs', PAPP: 'pumasi_apps', PALERT: 'pumasi_alerts', PPUSH: 'push_tokens', PLOG: 'push_log', PAVAIL: 'pumasi_avail',
+-  BPOST: 'board_posts', BCMT: 'board_comments', BREP: 'board_reports', BBAN: 'board_bans', BWORD: 'board_words', APPSET: 'app_settings', NEGO: 'price_nego', NEGOLOG: 'price_nego_log', TAXINV: 'tax_invoices', RCHG: 'route_changes', PERF: 'perf_log', ERR: 'error_log', PDAY: 'perf_daily', RPERF: 'route_perf', RSLA: 'route_sla', RLIN: 'route_lineage', RFB: 'route_fb', RFAKE: 'route_fake', RFKC: 'route_fake_case', RFBP: 'route_fb_photo', RPK: 'route_peak', CTHUMB: 'camp_thumbs', RNOTE: 'route_notes', CPROS: 'coupang_roster', UPSNAP: 'upload_snaps', INVCHK: 'inv_checks', INSREP: 'ins_reports', SEEN: 'app_seen', MAILLOG: 'mail_log', CPFIX: 'cp_fix', EOD: 'eod_reports', EODI: 'eod_items', DREQ: 'doc_requests', CLSM: 'cls_mail', CLSB: 'cls_mail_body' };
++  BPOST: 'board_posts', BCMT: 'board_comments', BREP: 'board_reports', BBAN: 'board_bans', BWORD: 'board_words', APPSET: 'app_settings', NEGO: 'price_nego', NEGOLOG: 'price_nego_log', TAXINV: 'tax_invoices', RCHG: 'route_changes', PERF: 'perf_log', ERR: 'error_log', PDAY: 'perf_daily', RPERF: 'route_perf', RSLA: 'route_sla', RLIN: 'route_lineage', RFB: 'route_fb', RFAKE: 'route_fake', RFKC: 'route_fake_case', RFBP: 'route_fb_photo', RPK: 'route_peak', CTHUMB: 'camp_thumbs', RNOTE: 'route_notes', CPROS: 'coupang_roster', UPSNAP: 'upload_snaps', INVCHK: 'inv_checks', INSREP: 'ins_reports', SEEN: 'app_seen', MAILLOG: 'mail_log', CPFIX: 'cp_fix', EOD: 'eod_reports', EODI: 'eod_items', DREQ: 'doc_requests', CLSM: 'cls_mail', CLSB: 'cls_mail_body', QTN: 'quote_notices' };
+ 
+ // drivers 시트 열 정의. 값 = 시트 머리글 (머리글 이름은 바꾸지 말 것, 순서는 자유)
+ const D = {
+@@ -406,7 +406,7 @@ const TI = { id: '코드', month: '정산월', date: '작성일자', book1: '권
+ // 시트가 없으면 처음 쓸 때 자동으로 만든다 (setup 을 다시 실행하지 않아도 됨)
+ const AUTO_SHEETS = ['camps', 'camp_images', 'routes', 'camp_addresses', 'route_prices'];
+ // 없으면 처음 쓸 때 만드는 시트 (노선 기준 데이터 캐시와는 무관)
+-const AUTO_CREATE = AUTO_SHEETS.concat(['route_fb_photo', 'upload_snaps', 'price_nego', 'price_nego_log', 'notices', 'accounts', 'account_categories', 'work_memo', 'work_memo_comments', 'work_memo_files', 'pumasi_jobs', 'pumasi_apps', 'pumasi_alerts', 'push_tokens', 'push_log', 'pumasi_avail', 'board_posts', 'board_comments', 'board_reports', 'board_bans', 'board_words', 'app_settings', 'tax_invoices', 'route_changes', 'perf_log', 'error_log', 'perf_daily', 'route_perf', 'route_sla', 'route_lineage', 'route_fb', 'route_fake', 'route_fake_case', 'route_peak', 'camp_thumbs', 'route_notes', 'coupang_roster', 'inv_checks', 'ins_reports', 'app_seen', 'mail_log', 'cp_fix', 'eod_reports', 'eod_items', 'doc_requests', 'cls_mail', 'cls_mail_body']);
++const AUTO_CREATE = AUTO_SHEETS.concat(['route_fb_photo', 'upload_snaps', 'price_nego', 'price_nego_log', 'notices', 'accounts', 'account_categories', 'work_memo', 'work_memo_comments', 'work_memo_files', 'pumasi_jobs', 'pumasi_apps', 'pumasi_alerts', 'push_tokens', 'push_log', 'pumasi_avail', 'board_posts', 'board_comments', 'board_reports', 'board_bans', 'board_words', 'app_settings', 'tax_invoices', 'route_changes', 'perf_log', 'error_log', 'perf_daily', 'route_perf', 'route_sla', 'route_lineage', 'route_fb', 'route_fake', 'route_fake_case', 'route_peak', 'camp_thumbs', 'route_notes', 'coupang_roster', 'inv_checks', 'ins_reports', 'app_seen', 'mail_log', 'cp_fix', 'eod_reports', 'eod_items', 'doc_requests', 'cls_mail', 'cls_mail_body', 'quote_notices']);
+ 
+ /** 머리글 이름 바꿈 (예전 → 지금): 단가코드 = 고정·백업·품앗이·외부용차, 노선 단가도 같은 이름 + '단가' */
+ const HEAD_RENAME = {};
+@@ -464,6 +464,7 @@ SCHEMA[SH.EODI] = { id: 'ID', reportId: '보고ID', date: '근무일', kind: '
+ SCHEMA[SH.DREQ] = { id: 'ID', driverId: '기사ID', name: '이름', typeId: '서류ID', type: '서류', icon: '그림', sens: '민감', reason: '이유', date: '관련 날짜', issueId: '이슈ID', due: '기한', status: '상태', reqAt: '요청시각', reqBy: '요청한 사람', files: '파일', subAt: '제출시각', consentAt: '동의시각', chkAt: '확인시각', chkBy: '확인한 사람', reMsg: '다시 요청 사유', purgeAt: '파일 지울 날', purgedAt: '파일 지운 시각', remindAt: '다시 알림', seenAt: '기사 확인', upAt: '수정시각', keep: '보관일', ver: '제출번호', trash: '지울 파일', bibId: '배번호 신청ID', note: '기사 메모', fbpKey: '미회수 사진 키', svAt: '쿠팡 서베이 냄', svNote: '서베이 문구' }; // (S840) svNote = 쿠팡 서베이 「소명 내용」에 넣을 한 줄 // (S809) note · fbpKey = 프레시백 소명
+ // (S720) 본사 메일 (ClsMail.gs) — 쿠팡LS 메일 한 통 = 한 줄 (본문 글자 · 첨부는 이름만)
+ SCHEMA[SH.CLSM] = { id: '메일ID', at: '받은시각', mailAt: '메일시각', from: '보낸사람', subject: '제목', grp: '묶음', mine: '우리 전용', snip: '본문 앞부분', files: '첨부', link: '메일 주소', status: '상태', due: '회신 기한', dueAuto: '찾은 기한', memo: '메모', seenBy: '확인한 사람', seenAt: '확인시각', doneBy: '처리한 사람', doneAt: '처리시각', noticeId: '옮긴 공지ID' };
++SCHEMA[SH.QTN] = { id: '안내문ID', at: '보관일시', by: '보관한 관리자', to: '받는 분', codes: '노선', body: '내용' }; // (S1033) 견적 안내문 보관함 (NaverCafe.gs) — 보관할 때마다 한 줄씩 쌓임
+ SCHEMA[SH.CLSB] = { id: '메일ID', body: '본문' }; // (S720-2) 본문은 따로 (목록 · 대시보드는 안 읽음)
+ SCHEMA[SH.MAILLOG] = { at: '처리시각', from: '보낸사람', subject: '제목', mailAt: '메일시각', file: '파일', kind: '종류', status: '결과', period: '기간', detail: '내용', msgId: '메일ID' };
+ SCHEMA[SH.SEEN] = { kind: '종류', driverId: '기사ID', name: '이름', key: '대상', old: '이전', text: '내용', at: '시각', ackAt: '확인시각', by: '처리자' };
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index f196b0c..918e885 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -569,9 +569,25 @@ function ncAdsMigrate_() {
+   if (ch) ncSetProps_({ NC_ADS: JSON.stringify(L) });
+ }
+ 
+-/** ───── (S1030) 견적 안내문: 모집글을 보고 문의한 분에게 보낼 노선별 예상 매출 안내문 — 보관한 것만 스크립트 속성 QT_LIST 에 (노선 · 수량 · 단가는 화면이 노선관리에서 읽음 · 원청단가 · 수수료는 받지도 두지도 않음) ───── */
+-const QT_LIST = 'QT_LIST', QT_MAX = 100;
+-function qtList_() { try { const a = JSON.parse(props_()[QT_LIST] || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
++/** ───── (S1030) 견적 안내문: 모집글을 보고 문의한 분에게 보낼 노선별 예상 매출 안내문 — 보관한 것은 quote_notices 탭에 (노선 · 수량 · 단가는 화면이 노선관리에서 읽음 · 원청단가 · 수수료는 받지도 두지도 않음) ───── */
++const QT_LIST = 'QT_LIST', QT_PAGE = 30; // (S1033) 보관함 = quote_notices 탭: 보관할 때마다 새 줄 · 개수 제한 없음 (예전 S1030~32 는 스크립트 속성 QT_LIST 한 칸에 100개까지 · 다시 보관하면 덮어씀)
++/** 예전 보관함(속성)에 있던 것 → 탭으로 한 번만 옮김 */
++function qtMove_() {
++  if (!props_()[QT_LIST]) return;
++  const lock = scriptLock_(); lock.waitLock(20000);
++  try {
++    _props = null; let a = []; try { a = JSON.parse(props_()[QT_LIST] || '[]') || []; } catch (e) { a = []; }
++    const have = {}; readAll_(SH.QTN).forEach(function (o) { have[o.id] = 1; });
++    a.slice().reverse().forEach(function (q) { if (q && q.id && !have[q.id]) qtPut_(q, ''); });
++    ncSetProps_({ QT_LIST: null });
++  } finally { lock.releaseLock(); }
++}
++function qtCodes_(q) { return q.items.map(function (x) { return x.camp + ' ' + x.code; }).join(', '); }
++function qtPut_(q, by) { appendObj_(SH.QTN, { id: q.id, at: q.at, by: by, to: q.to, codes: qtCodes_(q), body: JSON.stringify(q) }); }
++/** 최근 것부터 · f(줄) 로 거름 */
++function qtRows_() { qtMove_(); return readAll_(SH.QTN).filter(function (o) { return o.id && o.body; }).reverse(); }
++function qtRead_(o) { try { return JSON.parse(o.body); } catch (e) { return null; } }
++function qtList_() { return qtRows_().map(qtRead_).filter(Boolean); }
+ function qtClean_(o, id) {
+   o = o || {};
+   const s = function (v, n) { return str_(v).slice(0, n); };
+@@ -586,34 +602,43 @@ function qtClean_(o, id) {
+   if (!items.length) fail_('노선을 하나 이상 골라 주세요.');
+   return { id: id, to: s(o.to, 30), sty: /^[abc]$/.test(str_(o.sty)) ? str_(o.sty) : 'a', wk: /^[56x]$/.test(str_(o.wk)) ? str_(o.wk) : '5', days: Math.max(1, num(o.days, 31) || 22), simple: !!o.simple, work: s(o.work, 30), note: s(o.note, 500), tels: s(o.tels, 200), items: items, at: nowText_() };
+ }
+-function qtOut_() {
++/** p = { q: 찾을 말(받는 분 · 노선 · 날짜), n: 보여 줄 수 } */
++function qtOut_(p) {
++  const all = qtRows_(), w = str_(p && p.q).trim().toLowerCase().replace(/\s+/g, ''), n = Math.max(QT_PAGE, Math.min(3000, Number(p && p.n) || 0));
++  const hit = w ? all.filter(function (o) { return (o.to + '|' + o.codes + '|' + o.at).toLowerCase().replace(/\s+/g, '').indexOf(w) >= 0; }) : all;
+   let tels = '';
+-  const L = qtList_();
+-  if (L.length) tels = str_(L[0].tels);
++  const last = all.length ? qtRead_(all[0]) : null;
++  if (last) tels = str_(last.tels);
+   else ncAds_().some(function (a) { tels = str_(a.pst && a.pst.tels); return !!tels; }); // 처음엔 모집광고에 적어 둔 전화번호
+-  return { ok: true, list: L, tels: tels };
++  return { ok: true, list: hit.slice(0, n).map(qtRead_).filter(Boolean), total: all.length, hits: hit.length, tels: tels };
+ }
+-function adm_qtList(token) { return run_(function () { requireAdmin_(token); return qtOut_(); }); }
+-function adm_qtSave(token, o) {
++function adm_qtList(token, p) { return run_(function () { requireAdmin_(token); return qtOut_(p); }); }
++/** (S1033) 보관할 때마다 새 줄로 쌓음 (앞의 것은 그대로) · 방금 보관한 것과 내용이 똑같으면 또 쌓지 않음(두 번 누름 · 다시 보냄) */
++function adm_qtSave(token, o, p) {
+   return run_(function () {
+-    const a = requireAdmin_(token), L = qtList_(), id = o && o.id ? str_(o.id) : '';
+-    const i = id ? L.findIndex(function (x) { return x.id === id; }) : -1;
+-    if (id && i < 0) fail_('없는 안내문입니다. 새로고침해 주세요.');
+-    if (i < 0 && L.length >= QT_MAX) fail_('안내문은 ' + QT_MAX + '개까지 보관합니다. 지난 것을 지워 주세요.');
+-    const q = qtClean_(o, i >= 0 ? id : 'qt' + Utilities.getUuid().replace(/-/g, '').slice(0, 10));
+-    if (i >= 0) L.splice(i, 1);
+-    L.unshift(q);
+-    ncSetProps_({ QT_LIST: JSON.stringify(L) });
+-    logAdmin_(a, '견적 안내문 보관', q.items.map(function (x) { return x.code; }).join(', '), '');
+-    return Object.assign(qtOut_(), { id: q.id });
++    const a = requireAdmin_(token), q = qtClean_(o, 'qt' + Utilities.getUuid().replace(/-/g, '').slice(0, 10)), key = function (x) { return JSON.stringify(Object.assign({}, x, { id: '', at: '' })); };
++    qtMove_();
++    const lock = scriptLock_(); lock.waitLock(20000);
++    let same = null;
++    try {
++      const old = qtRows_()[0], last = old ? qtRead_(old) : null;
++      if (last && key(last) === key(q)) same = last; else qtPut_(q, a.name);
++    } finally { lock.releaseLock(); }
++    if (!same) logAdmin_(a, '견적 안내문 보관', q.items.map(function (x) { return x.code; }).join(', '), '');
++    return Object.assign(qtOut_(p), { id: (same || q).id, same: !!same });
+   });
+ }
+-function adm_qtDel(token, id) {
++function adm_qtDel(token, id, p) {
+   return run_(function () {
+-    const a = requireAdmin_(token), L = qtList_(), q = L.find(function (x) { return x.id === id; });
+-    if (!q) fail_('없는 안내문입니다. 새로고침해 주세요.');
+-    ncSetProps_({ QT_LIST: JSON.stringify(L.filter(function (x) { return x.id !== id; })) });
+-    logAdmin_(a, '견적 안내문 삭제', q.items.map(function (x) { return x.code; }).join(', '), '');
+-    return qtOut_();
++    const a = requireAdmin_(token); qtMove_();
++    const lock = scriptLock_(); lock.waitLock(20000);
++    let codes = '';
++    try {
++      const row = findRow_(SH.QTN, 'id', str_(id));
++      if (!row) fail_('없는 안내문입니다. 새로고침해 주세요.');
++      codes = readObj_(SH.QTN, row).codes; sheet_(SH.QTN).deleteRow(row);
++    } finally { lock.releaseLock(); }
++    logAdmin_(a, '견적 안내문 삭제', codes, '');
++    return qtOut_(p);
+   });
+ }

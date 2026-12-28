@@ -16,7 +16,7 @@ const png = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
     await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
     await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn'); await p.waitForTimeout(2500);
     // 시험 자료: 첫 캠프의 노선 2개에 단가 (원청 9,111 은 절대 나오면 안 됨)
-    const info = await ev(p, `const P = PropertiesService.getScriptProperties(); P.deleteProperty('QT_LIST'); P.setProperty('NC_ADS', JSON.stringify([{ id: 'x', name: 'x', boards: [], times: [], days: [], pst: { tels: '010-1111-2222' } }])); _props = null;
+    const info = await ev(p, `const P = PropertiesService.getScriptProperties(); P.deleteProperty('QT_LIST'); { const L0 = readAll_(SH.QTN); delRows_(sheet_(SH.QTN), L0.map(function (o) { return o._row; })); } P.setProperty('NC_ADS', JSON.stringify([{ id: 'x', name: 'x', boards: [], times: [], days: [], pst: { tels: '010-1111-2222' } }])); _props = null;
       const ms = master_(), c = ms.camps[0], rs = ms.routes.filter(function (r) { return r.campId === c.id; }).slice(0, 2); const rows = []; rs.forEach(function (r, i) { rows.push({ num: r.g1, level: 2, value: r.g2, p1: 9111, p2: 820 }); rows.push({ num: r.g1, level: 3, value: r.g3, p1: 9111, p2: i ? 820 : 770 }); });
       const h = readAll_(SH.PRICES).filter(function (o) { return o.campId === c.id; }).length; JSON.stringify({ camp: c.name, id: c.id, codes: rs.map(function (r) { return r.code; }), rows: rows, had: h })`);
     if (!info.had) await ev(p, `JSON.stringify(priceSaveCore_({ id: 'A1', loginId: 'boss', name: '대표' }, ${JSON.stringify(info.id)}, ${JSON.stringify(info.rows)}))`).catch((e) => console.log('price', e.message));
@@ -77,7 +77,7 @@ const png = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
     if (vw === 1400) console.log(tx);
     // (S1032) 세부 조합 · 총 근무일
     { const n0 = info.codes[0].slice(0, 3), n1 = info.codes[1].slice(0, 3), nm = (i) => p.$eval(`[data-qi="${i}"] .qt-ih b`, (x) => x.textContent), tot = () => p.$eval('#qtTot', (x) => x.textContent);
-      await p.click('[data-qa="save"]'); await p.waitForFunction(() => document.querySelector('#qtMsg').textContent === '보관했습니다.'); await p.click('[data-qfa=""]');
+      await p.click('[data-qa="save"]'); await p.waitForFunction(() => document.querySelector('#qtMsg').textContent.startsWith('새로 보관했습니다.')); await p.click('[data-qfa=""]');
       ok(await tot() === '', T + '14-1 주 5일 · 주 6일만 있으면 총 근무일을 안 보임');
       await p.click(`[data-qi="0"] [data-qz="${n0}B"]`); ok((await nm(0)).endsWith(n0 + 'A') && await M(0) === '월 4,221,360원', T + '14-2 구역 B 를 끄면 A 만: 234×820×22 = 4,221,360 ' + await nm(0));
       await p.click(`[data-qi="0"] [data-qz="${n0}A"]`); ok((await p.$$('[data-qi="0"] [data-qu]')).length === 1, T + '14-3 마지막 구역은 못 끔');
@@ -93,23 +93,31 @@ const png = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
       await p.fill('[data-qi="2"] [data-qday]', '20'); ok(/31일\)을 넘습니다/.test(await tot()), T + '14-12 한 달을 넘으면 알림');
       await p.click('[data-qa="reset"]'); ok((await nm(0)).endsWith(n0 + 'A + ' + n1 + 'B') && await p.$eval('[data-qi="0"] [data-qu="0"] [data-qn="q"]', (x) => x.value) === '234', T + '14-13 [노선관리 값으로]는 조합을 그대로 두고 값만');
       await p.click('[data-qa="save"]'); await p.waitForTimeout(1500); const z = (await ev(p, 'JSON.stringify(qtList_())'))[0]; ok(z.items.length === 3 && z.items[0].units.length === 2 && z.items[0].code === n0 + 'A + ' + n1 + 'B', T + '14-14 조합 그대로 보관'); 
-      await ev(p, `ncSetProps_({ QT_LIST: null }); JSON.stringify(1)`); await p.click('#qtReload'); await p.waitForTimeout(1500); await p.click('#qtNew'); for (const c of info.codes) await chip(c);
+      await ev(p, `{ const L0 = readAll_(SH.QTN); delRows_(sheet_(SH.QTN), L0.map(function (o) { return o._row; })); } JSON.stringify(1)`); await p.click('#qtReload'); await p.waitForTimeout(1500); await p.click('#qtNew'); for (const c of info.codes) await chip(c);
       await p.fill('[data-qi="0"] [data-qx="area"]', '목동5단지 아파트'); await put(1, 0, 'q', 147); await put(1, 1, 'q', 163); await p.click('[data-qfa="25"]'); await p.fill('[data-qk="to"]', '홍길동');
       for (const i of [0, 1]) { await p.click(`[data-qi="${i}"] [data-qa="file"]`); await p.setInputFiles('#qtFile', { name: 'm.png', mimeType: 'image/png', buffer: img }); await p.waitForSelector(`[data-qi="${i}"] .qt-mp > img`); } }
     await p.click('[data-qi="1"] [data-qa="up"]'); ok((await p.$eval('[data-qi="0"] .qt-ih b', (x) => x.textContent)).endsWith(info.codes[1]), T + '15 ▲ 로 순서 바꿈'); await p.click('[data-qi="0"] [data-qa="dn"]');
     await p.click('[data-qi="0"] [data-qa="pick"]'); ok(await p.evaluate(() => !!document.querySelector('.qt-pick') || /참고 이미지가 없습니다/.test(document.querySelector('#qtForm').innerText)), T + '16 참고 이미지 고르기'); await p.click('[data-qi="0"] [data-qa="pick"]');
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-ed' + vw + '.png', fullPage: true });
-    await p.click('[data-qa="save"]'); await p.waitForFunction(() => /^보관/.test(document.querySelector('#qtMsg').textContent) && !/중…/.test(document.querySelector('#qtMsg').textContent), null, { timeout: 15000 }); 
+    await p.click('[data-qa="save"]'); await p.waitForFunction(() => /^(새로 )?보관|^방금/.test(document.querySelector('#qtMsg').textContent) && !/중…/.test(document.querySelector('#qtMsg').textContent), null, { timeout: 15000 }); 
     const sv = await ev(p, 'JSON.stringify(qtList_())'); ok(sv.length === 1 && sv[0].items.length === 2 && /^https:/.test(sv[0].items[0].map) && !/9111/.test(JSON.stringify(sv)), T + '17 보관 1건 · 지도는 올린 주소로 · 원청단가 없음 ' + await p.$eval('#qtMsg', (x) => x.textContent));
-    await p.click('[data-qa="save"]'); await p.waitForTimeout(1500); ok((await ev(p, 'JSON.stringify(qtList_())')).length === 1, T + '18 다시 보관하면 같은 줄에 (늘지 않음)');
+    await p.click('[data-qa="save"]'); await p.waitForTimeout(1500); ok((await ev(p, 'JSON.stringify(qtList_())')).length === 1, T + '18 내용이 똑같으면 또 쌓지 않음 ' + await p.$eval('#qtMsg', (x) => x.textContent));
     ok(sv[0].items.every((x) => x.wk === '5' && x.days === 22) && sv[0].simple === false, T + '18-1 근무일수는 노선마다 보관');
     ok(await keepFb(), T + '18-2 프레시백 25원도 보관');
-    await ev(p, `const L = qtList_(); L[0].wk = '6'; L[0].days = 26; L[0].items.forEach(function (x) { delete x.wk; delete x.days; delete x.fb; }); delete L[0].simple; ncSetProps_({ QT_LIST: JSON.stringify(L) }); JSON.stringify(1)`); await p.click('#qtReload'); await p.waitForTimeout(2500);
+    await ev(p, `const L = qtList_(); { const L0 = readAll_(SH.QTN); delRows_(sheet_(SH.QTN), L0.map(function (o) { return o._row; })); } L[0].wk = '6'; L[0].days = 26; L[0].items.forEach(function (x) { delete x.wk; delete x.days; delete x.fb; }); delete L[0].simple; ncSetProps_({ QT_LIST: JSON.stringify(L) }); JSON.stringify(1)`); await p.click('#qtReload'); await p.waitForTimeout(2500);
     await p.click('#qtNew'); await p.waitForTimeout(500); ok(!(await p.$('[data-qi]')), T + '19 새로 쓰기 → 빈 안내문');
     await p.click('#qtSaved [data-qa="open"]'); await p.waitForSelector('[data-qi="1"]'); await p.waitForTimeout(800); ok(await M(1) === '월 6,609,200원', T + '19-1 S1030 때 보관한 것(안내문 하나에 주 6일)도 그대로 열림 ' + await M(1));
     const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.click('[data-qa="png"]')]).catch((e) => [null]); ok(d2 && png(fs.readFileSync(await d2.path())).h === await hgt(), T + '20 보관한 것을 열어 이미지 저장 (올린 지도 주소로도 막히지 않음) ' + await p.$eval('#qtMsg', (x) => x.textContent));
     await p.fill('[data-qi="0"] [data-qx="area"]', ''); await p.fill('[data-qk="note"]', ''); await p.fill('[data-qk="tels"]', ''); await p.fill('[data-qk="to"]', ''); const h3 = await st(); await p.fill('[data-qk="note"]', '안내'); await p.fill('[data-qk="tels"]', '010'); ok(await st() > h3, T + '21 빈칸은 안내문에서 빠짐');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), T + '22 옆으로 안 넘침');
+    // (S1033) 누적 보관
+    { const W = () => p.waitForTimeout(1500), n = async () => (await ev(p, 'JSON.stringify(qtList_())')).length; ok(await n() === 1 && !(await ev(p, "JSON.stringify(PropertiesService.getScriptProperties().getProperty('QT_LIST') || '')")), T + '22-1 (S1033) 예전 보관함의 것이 새 보관함으로 한 번만 옮겨짐');
+      await p.fill('[data-qk="to"]', '김철수'); await p.click('[data-qa="save"]'); await W(); const L = await ev(p, 'JSON.stringify(qtList_())'); ok(L.length === 2 && L[0].to === '김철수' && L[1].to === '홍길동' && /모두 2건/.test(await p.$eval('#qtMsg', (x) => x.textContent)), T + '22-2 열어서 고친 뒤 보관하면 새로 쌓이고 앞의 것은 그대로 ' + await p.$eval('#qtMsg', (x) => x.textContent));
+      await ev(p, `const q = qtList_()[0]; for (let i = 0; i < 130; i++) { const y = JSON.parse(JSON.stringify(q)); y.id = 'zz' + i; y.to = '지원자' + i; qtPut_(y, 'x'); } JSON.stringify(1)`); await p.click('#qtReload'); await p.waitForTimeout(2500);
+      const c = () => p.$$eval('#qtSaved .qt-sv', (x) => x.length); ok(await c() === 30 && /132건/.test(await p.$eval('#qtCnt', (x) => x.textContent)), T + '22-3 100개를 넘어도 쌓임 (132건) · 최근 30건부터'); await p.click('[data-qa="more"]'); await W(); ok(await c() === 60, T + '22-4 더 보기 → 60건');
+      await p.fill('#qtQ', '김철수'); await W(); ok(await c() === 1, T + '22-5 받는 분으로 찾기'); if (process.env.SHOT) await (await p.$('#view-quote .qt-box:last-of-type')).screenshot({ path: process.env.SHOT + '-sv' + vw + '.png' }).catch(() => {});
+      await p.click('#qtSaved [data-qa="rm"]'); await W(); ok(await n() === 131 && await c() === 0, T + '22-6 고른 것 하나만 지워짐'); await p.fill('#qtQ', ''); await W(); if (process.env.SHOT) { await p.evaluate(() => document.querySelector('#qtSaved').scrollIntoView()); await p.screenshot({ path: process.env.SHOT + '-sl' + vw + '.png' }); }
+      await ev(p, `{ const L1 = readAll_(SH.QTN).filter(function (o) { return /^zz/.test(o.id); }); delRows_(sheet_(SH.QTN), L1.map(function (o) { return o._row; })); } JSON.stringify(1)`); await p.click('#qtReload'); await p.waitForTimeout(2500); }
     await p.click('#qtSaved [data-qa="rm"]'); await p.waitForTimeout(1200); ok((await ev(p, 'JSON.stringify(qtList_())')).length === 0, T + '23 보관 삭제');
     ok(!errs.length && !csp.length, T + '24 오류 · 보안 막힘 없음 ' + JSON.stringify([errs, csp])); await ctx.close();
   }
