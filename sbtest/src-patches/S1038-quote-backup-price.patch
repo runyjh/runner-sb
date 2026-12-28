@@ -1,0 +1,163 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index d8abc47..7e5f6b3 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -13460,24 +13460,29 @@
+     $('#ncEName').focus();
+   }
+   // ───── (S1030) 견적 안내문: 노선을 고르면 최근 수량(정산서 평균) × 고정단가로 예상 매출 → 이미지 한 장 (시안 A 견적서 · B 매출 강조 · C 계산 과정) ─────
+-  //  고정단가(p2)만 씀 — 원청단가 · 수수료 · 노선 메모는 안내문에 절대 안 들어감 · 빈칸은 안내문에서 뺌 (S1027 규칙)
++  //  고정단가(p2) · 백업단가(p3)만 씀 — 원청단가 · 수수료 · 노선 메모는 안내문에 절대 안 들어감 · 빈칸은 안내문에서 뺌 (S1027 규칙)
+   const QT = { d: null, list: [], tels: '', raf: 0, turn: 0, busy: 0, pick: '', mapFor: '', camp: '', imgs: {}, sig: '' };
+   const QT_STY = [['a', 'A 견적서'], ['b', 'B 매출 강조'], ['c', 'C 계산 과정']], QT_MAXR = 10;
+   const qtNote = () => { const P = RVOL && RVOL.pmPeriod || {}, md = (d) => String(d || '').slice(5).replace('-', '/').replace(/^0/, ''); return (RVOL && RVOL.pm ? (+RVOL.pm.slice(5)) + '월 정산서(' + md(P.from) + '~' + md(P.to) + ') 평균 수량 기준입니다. ' : '') + '실제 수량에 따라 달라질 수 있습니다. 부가세 포함, 산재·고용보험 공제 전 금액입니다.'; };
+   const qtBlank = () => ({ id: '', to: '', sty: QT.d ? QT.d.sty : 'a', wk: '5', days: 22, simple: false, work: '야간', note: qtNote(), tels: QT.tels, items: [] });
+   const qtCampName = (n) => String(n || '').replace(/^F_/, '');
+   /** 노선 → 글자(A · B)마다 최근 하루 평균 수량 · 고정단가 */
+-  function qtUnits(r) {
++  // (S1038) 단가 종류는 조합마다: pt 'b' = 백업단가(p3) · 그 밖 = 고정단가(p2) · 구역의 p = 지금 쓰는 단가, alt = 다른 쪽 단가(바꿔도 손으로 고친 값이 남게)
++  const qtBk = (x) => x.pt === 'b';
++  const qtPk = (x) => (qtBk(x) ? '백업 단가' : '고정 단가');
++  const qtNm = (x) => x.code + (qtBk(x) ? ' 백업' : '');
++  const qtSetPt = (x, b) => { if (qtBk(x) === b) return; const m = qtCampU(x.campId, b); x.units.forEach((u) => { const y = m.get(u.c), v = u.alt == null ? (y ? y.p : '') : u.alt; u.alt = u.p; u.p = v; }); x.pt = b ? 'b' : ''; };
++  function qtUnits(r, bk) {
+     const c = campById(r.campId), cs = c ? rpCamp(c.name).toUpperCase() : '', nodes = c ? priceNodes(c.id) : [];
+     const L = GK.slice(1).map((k, i) => [r[k], i + 2]).filter((x) => x[0]), codes = L.length ? L.map((x) => ({ L: x[0], lv: x[1], c: r.g1 + x[0] })) : [{ L: '', lv: 0, c: r.code }];
+-    return codes.map((x) => { const v = RVOL && RVOL.vol ? RVOL.vol[cs + '|' + x.c] : null, n = nodes.find((y) => y.num === r.g1 && y.level === x.lv && y.value === x.L), p = n && n.price ? Number(n.price.p2) : 0; return { c: x.c, q: v && Number(v.avg) ? Math.round(Number(v.avg)) : '', p: p || '' }; });
++    return codes.map((x) => { const v = RVOL && RVOL.vol ? RVOL.vol[cs + '|' + x.c] : null, n = nodes.find((y) => y.num === r.g1 && y.level === x.lv && y.value === x.L), pr = (k) => (n && n.price && Number(n.price[k])) || '', f = pr('p2'), b = pr('p3'); return { c: x.c, q: v && Number(v.avg) ? Math.round(Number(v.avg)) : '', p: bk ? b : f, alt: bk ? f : b }; });
+   }
+   // (S1032) 세부 조합: 노선 하나를 구역(글자)으로 나눠 켜고 끔 · 같은 캠프 다른 노선의 구역도 섞음 · 같은 노선을 여러 조합으로(복사) → 조합마다 열쇠(k)
+   let qtSeq = 0;
+   const qtKey = () => 'q' + (++qtSeq);
+   /** 구역들 → 이름: 204A · 204B · 205C → 204AB + 205C */
+   const qtLabel = (L) => { const m = new Map(); L.forEach((c) => { const g = String(c).match(/^(\d+)([A-Z]*)$/), n = g ? g[1] : c; m.set(n, (m.get(n) || '') + (g ? g[2] : '')); }); return [...m].map((x) => x[0] + x[1]).join(' + '); };
+-  const qtCampU = (id) => { const m = new Map(); routesOf(id).filter((r) => r.status !== '정지').forEach((r) => qtUnits(r).forEach((u) => { if (!m.has(u.c)) m.set(u.c, u); })); return m; };
++  const qtCampU = (id, bk) => { const m = new Map(); routesOf(id).filter((r) => r.status !== '정지').forEach((r) => qtUnits(r, bk).forEach((u) => { if (!m.has(u.c)) m.set(u.c, u); })); return m; };
+   const qtRe = (x) => { x.units.sort((a, b) => koSort(a.c, b.c)); x.code = qtLabel(x.units.map((u) => u.c)); };
+   const qtOkU = (u) => u.q !== '' && u.p !== '';
+   /** 하루 매출 — 수량이나 단가가 하나라도 빈 노선은 금액을 내지 않음 (덜 센 금액이 나가지 않게) */
+@@ -13502,7 +13507,7 @@
+   const qtWk = (d) => (d.wk === '5' ? '주 5일, 월 ' + d.days + '일' : d.wk === '6' ? '주 6일, 월 ' + d.days + '일' : '월 ' + d.days + '일');
+   const qtMon = (x) => { const v = qtDay(x); return v == null ? '' : qtW(v * x.days) + '원'; };
+   /** 노선 이름: 모두 같은 캠프면 코드만 · 다르면 캠프까지 */
+-  const qtView = (d) => { const cs = [...new Set(d.items.map((x) => x.camp))], one = cs.length === 1; return { camp: cs.join(' · '), one: one, nm: (x) => (one ? '' : x.camp + ' ') + x.code }; };
++  const qtView = (d) => { const cs = [...new Set(d.items.map((x) => x.camp))], one = cs.length === 1; return { camp: cs.join(' · '), one: one, nm: (x) => (one ? '' : x.camp + ' ') + qtNm(x) }; };
+ 
+   // (S1033) 보관함: 보관할 때마다 쌓임 · 최근 30건씩 · 찾기는 서버에서
+   const qtP = () => ({ q: QT.q || '', n: QT.n || 0 });
+@@ -13531,15 +13536,15 @@
+       (d.items.length ? '<div class="qt-box"><h4>수량과 단가 ' + B('reset', '노선관리 값으로') + '</h4>' + d.items.map((x, i) => {
+         const nq = x.units.filter((u) => u.q === '').map((u) => u.c), np = x.units.filter((u) => u.p === '').map((u) => u.c);
+         return '<div class="qt-it" data-qi="' + i + '"><div class="qt-ih"><b>' + esc(x.camp + ' ' + x.code) + '</b><span class="m" data-qm></span></div>' +
+-          qtZone(x) + '<div class="qt-u qt-uh"><span></span><span>하루 수량</span><span>고정 단가</span><span>하루 매출</span></div>' +
+-          x.units.map((u, j) => '<div class="qt-u" data-qu="' + j + '"><b>' + esc(u.c) + '</b><input class="inp" inputmode="numeric" data-qn="q" aria-label="' + esc(u.c) + ' 하루 수량" value="' + (u.q === '' ? '' : qtW(u.q)) + '"><input class="inp" inputmode="numeric" data-qn="p" aria-label="' + esc(u.c) + ' 고정 단가" value="' + (u.p === '' ? '' : qtW(u.p)) + '"><span data-qd></span></div>').join('') +
++          qtZone(x) + '<div class="qt-chips qt-wk"><span class="sub">단가</span>' + [['', '고정단가'], ['b', '백업단가']].map((w) => '<button type="button" data-qpt="' + w[0] + '" class="' + (qtBk(x) === !!w[0] ? 'on' : '') + '" aria-pressed="' + (qtBk(x) === !!w[0]) + '">' + w[1] + '</button>').join('') + '</div>' + '<div class="qt-u qt-uh"><span></span><span>하루 수량</span><span>' + qtPk(x) + '</span><span>하루 매출</span></div>' +
++          x.units.map((u, j) => '<div class="qt-u" data-qu="' + j + '"><b>' + esc(u.c) + '</b><input class="inp" inputmode="numeric" data-qn="q" aria-label="' + esc(u.c) + ' 하루 수량" value="' + (u.q === '' ? '' : qtW(u.q)) + '"><input class="inp" inputmode="numeric" data-qn="p" aria-label="' + esc(u.c) + ' ' + qtPk(x) + '" value="' + (u.p === '' ? '' : qtW(u.p)) + '"><span data-qd></span></div>').join('') +
+           '<div class="qt-chips qt-wk"><span class="sub">근무일수</span>' + QT_WK.map((w) => '<button type="button" data-qwk="' + w[0] + '" class="' + (x.wk === w[0] ? 'on' : '') + '" aria-pressed="' + (x.wk === w[0]) + '">' + w[1] + '</button>').join('') + (x.wk === 'x' ? '<span class="qt-dn"><input class="inp" inputmode="numeric" data-qday maxlength="2" aria-label="' + esc(x.code) + ' 월 근무일수" value="' + x.days + '"><span class="sub">일</span></span>' : '') + '</div>' +
+           '<div class="qt-chips qt-wk"><span class="sub">프레시백 인센티브</span><button type="button" data-qfb="">없음</button><button type="button" data-qfb="25">25원</button><span class="qt-dn"><input class="inp" inputmode="numeric" data-qfi maxlength="4" aria-label="' + esc(x.code) + ' 프레시백 인센티브 건당 금액" value="' + (x.fb || '') + '"><span class="sub">원/건</span></span><span class="sub" data-qfs></span></div>' +
+           '<p class="qt-warn' + (nq.length || np.length ? '' : ' hidden') + '" data-qw></p>' +
+           '<div class="qt-g">' + L('배송 지역', '<input class="inp" data-qx="area" maxlength="60" value="' + esc(x.area) + '" placeholder="예: 목동5단지 아파트">') + L('노선 장점 (한 줄에 하나)', '<textarea class="inp" rows="2" data-qx="adv" maxlength="500">' + esc(x.adv) + '</textarea>') + '</div>' +
+           '<div class="qt-mp">' + (x.map ? '<img src="' + esc(x.map) + '" alt="' + esc(x.code) + ' 지도">' : '') + B('pick', '참고 이미지') + B('file', x.map ? '지도 바꾸기' : '지도 올리기') + (x.map ? B('nomap', '지도 빼기') : '') + '<span style="flex:1"></span>' + B('up', '▲', ' aria-label="위로"' + (i ? '' : ' disabled')) + B('dn', '▼', ' aria-label="아래로"' + (i < d.items.length - 1 ? '' : ' disabled')) + B('dup', '조합 복사') + B('del', '빼기') + '</div>' +
+           (QT.pick === x.k ? qtPickHtml(x) : '') + '</div>';
+-      }).join('') + (d.items.length > 1 ? '<div class="qt-chips qt-wk qt-all"><span class="sub">모든 노선 한 번에</span>' + QT_WK.slice(0, 2).map((w) => '<button type="button" data-qwa="' + w[0] + '">' + w[1] + '</button>').join('') + '<button type="button" data-qfa="25">프레시백 25원</button><button type="button" data-qfa="">프레시백 없음</button></div><p class="qt-tot" id="qtTot"></p>' : '') + '</div>' +
++      }).join('') + (d.items.length > 1 ? '<div class="qt-chips qt-wk qt-all"><span class="sub">모든 노선 한 번에</span>' + QT_WK.slice(0, 2).map((w) => '<button type="button" data-qwa="' + w[0] + '">' + w[1] + '</button>').join('') + '<button type="button" data-qpa="">고정단가</button><button type="button" data-qpa="b">백업단가</button><button type="button" data-qfa="25">프레시백 25원</button><button type="button" data-qfa="">프레시백 없음</button></div><p class="qt-tot" id="qtTot"></p>' : '') + '</div>' +
+       '<div class="qt-box"><h4>안내 글</h4><div class="qt-g">' + L('근무 시간대', I('work', d.work, 30, '예: 야간')) + L('전화번호 (한 줄에 하나)', '<textarea class="inp" rows="2" data-qk="tels" maxlength="200">' + esc(d.tels) + '</textarea>') + '</div><div style="margin-top:10px">' + L('아래 안내 문구', '<textarea class="inp" rows="3" data-qk="note" maxlength="500">' + esc(d.note) + '</textarea>') + '</div></div>' : '');
+     $('#qtSty').innerHTML = QT_STY.map((s) => '<button type="button" data-qs="' + s[0] + '" class="' + (d.sty === s[0] ? 'on' : '') + '" aria-pressed="' + (d.sty === s[0]) + '">' + s[1] + '</button>').join('') + '<div class="qt-sm">' + [['', '자세히'], ['1', '간단히 (수량 · 금액만)']].map((s) => '<button type="button" data-qsm="' + s[0] + '" class="' + (!!d.simple === !!s[0] ? 'on' : '') + '" aria-pressed="' + (!!d.simple === !!s[0]) + '">' + s[1] + '</button>').join('') + '</div>';
+     qtSums(); if (QT.pick) loadThumbs(box);
+@@ -13561,7 +13566,7 @@
+       $$('[data-qfb]', el).forEach((b) => { const on = String(x.fb || '') === b.dataset.qfb; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('[data-qfs]', el).textContent = qtFbOn(x) ? '월 +' + qtW(qtFbD(x) * x.days) + '원' : '';
+       const m = qtMon(x); $('[data-qm]', el).textContent = m ? '월 ' + m : '';
+       const nq = x.units.filter((u) => u.q === '').map((u) => u.c), np = x.units.filter((u) => u.p === '').map((u) => u.c), w = $('[data-qw]', el);
+-      w.textContent = [nq.length ? nq.join(', ') + ' 수량' : '', np.length ? np.join(', ') + ' 고정단가' : ''].filter(Boolean).join(' · ') + ' 칸이 비어 있어 예상 매출이 안내문에 안 나옵니다.'; w.classList.toggle('hidden', !nq.length && !np.length); });
++      w.textContent = [nq.length ? nq.join(', ') + ' 수량' : '', np.length ? np.join(', ') + ' ' + qtPk(x) : ''].filter(Boolean).join(' · ') + ' 칸이 비어 있어 예상 매출이 안내문에 안 나옵니다.'; w.classList.toggle('hidden', !nq.length && !np.length); });
+   }
+   function qtSaved() {
+     $('#qtSaved').innerHTML = QT.list.map((q) => '<div class="qt-sv" data-qid="' + esc(q.id) + '"><span><b>' + esc(q.to || '받는 분 없음') + '</b> ' + esc(q.items.map((x) => x.camp + ' ' + x.code).join(', ')) + '<small>' + esc(String(q.at || '').slice(0, 16)) + '</small></span><button type="button" class="btn ghost sm" data-qa="open">열기</button><button type="button" class="btn ghost sm" data-qa="rm">삭제</button></div>').join('') + (QT.hits > QT.list.length ? '<button type="button" class="btn ghost sm qt-mr" data-qa="more">더 보기 (' + (QT.hits - QT.list.length) + '건)</button>' : '') || (QT.q ? '찾는 안내문이 없습니다.' : '보관한 안내문이 없습니다.');
+@@ -13586,7 +13591,7 @@
+     d.note = qtNoteOf(d);
+     const im = await Promise.all(d.items.map((x) => qtImg(x.map)));
+     d.items.forEach((x, i) => { x.im = im[i]; x.lost = !!x.map && !im[i]; });
+-    await pstFonts([d.to, d.work, d.note, d.items.map((x) => [x.camp, x.code, x.area, x.adv]), '노선견적안내입니다러너총합계조합월예상매출하루수량건당단가배송구역근무기준평균노선별주일문의하신궁금한점은편하게연락주세요님께곳별입니다프레시백인센티브포함회수율달성했을때지급한달에이만큼됩니다따른일수개원만']);
++    await pstFonts([d.to, d.work, d.note, d.items.map((x) => [x.camp, x.code, x.area, x.adv]), '노선견적안내입니다러너총합계조합월예상매출하루수량건당단가배송구역근무기준평균노선별주일문의하신백업궁금한점은편하게연락주세요님께곳별입니다프레시백인센티브포함회수율달성했을때지급한달에이만큼됩니다따른일수개원만']);
+     const cv = document.createElement('canvas'); qtDraw(cv, d); cv.lost = d.items.filter((x) => x.lost).map((x) => x.code); return cv;
+   }
+   function qtDraw(cv, d) {
+@@ -13610,7 +13615,7 @@
+       const dt = D.getFullYear() + '. ' + (D.getMonth() + 1) + '. ' + D.getDate() + '.'; t('러너 · ' + V.camp, X, y + 9, 500, 13, SUB, 'left', CW - 90); t(dt, X + CW, y + 9, 500, 13, SUB, 'right'); y += 32; hr(X, y, CW, INK, 2); y += 18;
+       const g = (T ? T + ' 님, ' : '') + '문의하신 노선의 예상 매출입니다.'; y += para(g, X, y, 500, 15, INK, CW, 23) + 10;
+       if (one) { const x = d.items[0], dv = qtDay(x), mv = qtMon(x);
+-        [['노선', V.camp + ' ' + x.code], ['배송 지역', x.area.trim()], ['근무', [work, qtWk(x)].filter(Boolean).join(' · ')], ['하루 평균 수량', qtQty(x)], ['건당 단가', SM ? '' : qtPrU(x)], ['프레시백 인센티브', !qtFbOn(x) ? '' : SM ? '건당 ' + x.fb + '원 포함' : '건당 ' + qtW(x.fb) + '원 · 월 ' + qtW(qtFbD(x) * x.days) + '원'], ['하루 예상 매출', SM || dv == null ? '' : qtW(dv) + '원']].filter((r) => r[1]).forEach((r) => { t(r[0], X + 4, y + 20, 500, 14, SUB); t(r[1], X + CW - 4, y + 20, 600, 14, INK, 'right', CW - 110); y += 39; hr(X, y, CW, LINE); y += 1; });
++        [['노선', V.camp + ' ' + qtNm(x)], ['배송 지역', x.area.trim()], ['근무', [work, qtWk(x)].filter(Boolean).join(' · ')], ['하루 평균 수량', qtQty(x)], [qtBk(x) ? '백업 단가' : '건당 단가', SM ? '' : qtPrU(x)], ['프레시백 인센티브', !qtFbOn(x) ? '' : SM ? '건당 ' + x.fb + '원 포함' : '건당 ' + qtW(x.fb) + '원 · 월 ' + qtW(qtFbD(x) * x.days) + '원'], ['하루 예상 매출', SM || dv == null ? '' : qtW(dv) + '원']].filter((r) => r[1]).forEach((r) => { t(r[0], X + 4, y + 20, 500, 14, SUB); t(r[1], X + CW - 4, y + 20, 600, 14, INK, 'right', CW - 110); y += 39; hr(X, y, CW, LINE); y += 1; });
+         if (mv) { box(X, y, CW, 58, 0, '#f0f5ff'); t('월 예상 매출', X + 12, y + 29, 700, 14, BLUE); t(mv, X + CW - 12, y + 29, 800, 21, BLUE, 'right'); y += 58; }
+       } else { const c2 = X + (SM ? 205 : 158), c3 = X + 242; t('노선', X + 2, y + 12, 500, 12.5, SUB); t(SM ? '하루 평균 수량' : '하루 수량', c2, y + 12, 500, 12.5, SUB, 'right'); if (!SM) t('단가', c3, y + 12, 500, 12.5, SUB, 'right'); t('월 예상 매출', X + CW, y + 12, 500, 12.5, SUB, 'right'); y += 28; hr(X, y, CW, INK); y += 1;
+         d.items.forEach((x) => { const ar = wrap(x.area.trim(), 500, 12, 96).concat(same ? [] : wrap(qtWk(x), 500, 12, SM ? 130 : 96), qtFbOn(x) ? wrap('프레시백 ' + qtW(x.fb) + '원 포함', 500, 12, SM ? 130 : 108) : []), nl = wrap(V.nm(x), 700, 14, 98), top = y + 11, h = 22 + ar.length * 16 + 2 + nl.length * 18, mid = y + h / 2; nl.forEach((l, i) => t(l, X + 2, top + 10 + i * 18, 700, 14, INK, 'left', 98)); ar.forEach((l, i) => t(l, X + 2, top + 10 + nl.length * 18 + i * 16, 500, 12, SUB)); t(qtQty(x) || '-', c2, mid, 600, 13.5, INK, 'right', 56); if (!SM) t(qtPr(x) || '-', c3, mid, 600, 13.5, INK, 'right', 80); t(qtMon(x) || '-', X + CW, mid, 800, 15.5, BLUE, 'right', 96); y += h; hr(X, y, CW, LINE); y += 1; });
+@@ -13625,11 +13630,11 @@
+       return y + 24; };
+     const Bd = () => { const P = 14, CW = W - 28, X = 24, HW = W - 48; let y = 26; const top = () => {
+         if (T) { t(T + ' 님께 안내드립니다', X, y + 9, 500, 14, 'rgba(255,255,255,.92)'); y += 26; }
+-        if (one) { const x = d.items[0], mv = qtDay(x); y += para(V.camp + ' ' + x.code + (x.area.trim() ? '\n' + x.area.trim() : ''), X, y, 700, 20, '#fff', HW, 27); if (mv != null) { y += 18; t('월 예상 매출', X, y + 9, 600, 14, '#fff'); y += 22; t(qtW(mv * x.days) + '원', X, y + 24, 800, 41, '#fff', 'left', HW); y += 52; if (qtFbOn(x)) { t('프레시백 인센티브 건당 ' + qtW(x.fb) + '원 포함', X, y + 9, 600, 13, '#fff'); y += 22; } } }
++        if (one) { const x = d.items[0], mv = qtDay(x); y += para(V.camp + ' ' + qtNm(x) + (x.area.trim() ? '\n' + x.area.trim() : ''), X, y, 700, 20, '#fff', HW, 27); if (mv != null) { y += 18; t('월 예상 매출', X, y + 9, 600, 14, '#fff'); y += 22; t(qtW(mv * x.days) + '원', X, y + 24, 800, 41, '#fff', 'left', HW); y += 52; if (qtFbOn(x)) { t('프레시백 인센티브 건당 ' + qtW(x.fb) + '원 포함', X, y + 9, 600, 13, '#fff'); y += 22; } } }
+         else { y += para(V.camp + (TT ? ' 노선 조합 ' + d.items.length + '개' : ' 노선 ' + d.items.length + '곳'), X, y, 700, 25, '#fff', HW, 34); t('월 예상 매출', X, y + 17, 700, 25, '#fff'); y += 38; }
+         if (base) { t(base, X, y + 9, 500, 13, 'rgba(255,255,255,.92)'); y += 18; } y += 24; };
+       const o = on; on = false; top(); const hh = y; on = o; if (on) { ctx.fillStyle = BLUE; ctx.fillRect(0, 0, W, hh); } y = 26; top(); y = hh + 14;
+-      if (one) { const x = d.items[0], dv = qtDay(x), G = [[SM ? '하루 평균 수량' : '하루 수량', qtQty(x)], ['건당 단가', SM ? '' : qtPr(x)], ['하루 매출', SM || dv == null ? '' : qtW(dv) + '원']].filter((g) => g[1]), gw = CW / G.length;
++      if (one) { const x = d.items[0], dv = qtDay(x), G = [[SM ? '하루 평균 수량' : '하루 수량', qtQty(x)], [qtBk(x) ? '백업 단가' : '건당 단가', SM ? '' : qtPr(x)], ['하루 매출', SM || dv == null ? '' : qtW(dv) + '원']].filter((g) => g[1]), gw = CW / G.length;
+         if (G.length) { box(P, y, CW, 74, 14, '#fff'); G.forEach((g, i) => { t(g[0], P + gw * (i + 0.5), y + 24, 500, 12.5, SUB, 'center'); t(g[1], P + gw * (i + 0.5), y + 49, 800, 18, INK, 'center', gw - 14); if (i) hr(P + gw * i, y + 16, 1, LINE, 42); }); y += 84; }
+         if (x.im) { const h = mapH(x.im, CW - 32); box(P, y, CW, h + 58, 14, '#fff'); t('배송 구역', P + 16, y + 22, 700, 15, INK); map(x.im, P + 16, y + 42, CW - 32); y += h + 68; }
+         if (pstLines(x.adv).length) { const f = on; on = false; const h = adv(x, 0, 0, CW - 32); on = f; box(P, y, CW, h + 28, 14, '#fff'); adv(x, P + 16, y + 14, CW - 32); y += h + 38; }
+@@ -13660,7 +13665,7 @@
+   function qtText(d) {
+     const V = qtView(d), L = [], same = qtSame(d), S = !!d.simple;
+     L.push((d.to.trim() ? d.to.trim() + ' 님, ' : '') + '문의하신 노선의 예상 매출입니다.', '', '[' + V.camp + '] ' + [d.work.trim(), same ? qtWk(d.items[0]) + ' 근무 기준' : ''].filter(Boolean).join(' · '));
+-    d.items.forEach((x) => { L.push('', '■ ' + V.nm(x) + (!S && x.area.trim() ? ' (' + x.area.trim() + ')' : '')); if (!same) L.push('- 근무: ' + qtWk(x)); if (qtQty(x)) L.push('- 하루 평균 수량: ' + qtQty(x)); if (!S && qtPr(x)) L.push('- 건당 단가: ' + qtPrU(x)); if (qtMon(x)) L.push('- 월 예상 매출: ' + qtMon(x) + (qtFbOn(x) ? ' (프레시백 인센티브 건당 ' + qtW(x.fb) + '원' + (S ? '' : ', 월 ' + qtW(qtFbD(x) * x.days) + '원') + ' 포함)' : '')); if (!S) pstLines(x.adv).forEach((a) => L.push('- ' + a)); });
++    d.items.forEach((x) => { L.push('', '■ ' + V.nm(x) + (!S && x.area.trim() ? ' (' + x.area.trim() + ')' : '')); if (!same) L.push('- 근무: ' + qtWk(x)); if (qtQty(x)) L.push('- 하루 평균 수량: ' + qtQty(x)); if (!S && qtPr(x)) L.push('- ' + (qtBk(x) ? '백업' : '건당') + ' 단가: ' + qtPrU(x)); if (qtMon(x)) L.push('- 월 예상 매출: ' + qtMon(x) + (qtFbOn(x) ? ' (프레시백 인센티브 건당 ' + qtW(x.fb) + '원' + (S ? '' : ', 월 ' + qtW(qtFbD(x) * x.days) + '원') + ' 포함)' : '')); if (!S) pstLines(x.adv).forEach((a) => L.push('- ' + a)); });
+     { const TT = qtTot(d); if (TT) L.push('', '총 근무일: ' + TT.days + '일' + (TT.sum == null ? '' : ' · 합계 월 예상 매출: ' + qtW(TT.sum) + '원')); }
+     if (qtNoteOf(d)) L.push('', qtNoteOf(d)); if (pstLines(d.tels).length) L.push('', '문의: ' + pstLines(d.tels).join(' / '));
+     return L.join('\n');
+@@ -13696,7 +13701,7 @@
+     qtSums(); qtRedraw();
+   });
+   $('#view-quote').addEventListener('change', (e) => {
+-    if ('qadd' in e.target.dataset) { const x = QT.d.items[+e.target.closest('[data-qi]').dataset.qi], u = qtCampU(x.campId).get(e.target.value); if (!u) return; if (x.units.length >= 10) return toast('한 조합에 구역은 10개까지입니다.'); x.units.push(Object.assign({}, u)); qtRe(x); qtForm(); qtRedraw(); }
++    if ('qadd' in e.target.dataset) { const x = QT.d.items[+e.target.closest('[data-qi]').dataset.qi], u = qtCampU(x.campId, qtBk(x)).get(e.target.value); if (!u) return; if (x.units.length >= 10) return toast('한 조합에 구역은 10개까지입니다.'); x.units.push(Object.assign({}, u)); qtRe(x); qtForm(); qtRedraw(); }
+     else if (e.target.id === 'qtCamp') { QT.camp = e.target.value; qtForm(); }
+     else if ('qday' in e.target.dataset) e.target.value = QT.d.items[+e.target.closest('[data-qi]').dataset.qi].days;
+     else if (e.target.dataset.qn) { const x = QT.d.items[+e.target.closest('[data-qi]').dataset.qi], v = x.units[+e.target.closest('[data-qu]').dataset.qu][e.target.dataset.qn]; e.target.value = v === '' ? '' : qtW(v); }
+@@ -13706,16 +13711,18 @@
+     const again = () => { qtForm(); qtRedraw(); };
+     if (D.qs) { d.sty = D.qs; return again(); }
+     if ('qsm' in D) { d.simple = !!D.qsm; return again(); }
++    if ('qpa' in D) { d.items.forEach((y) => qtSetPt(y, !!D.qpa)); return again(); }
+     if ('qfa' in D) { d.items.forEach((y) => { y.fb = +D.qfa || ''; }); return again(); }
+     if (D.qwa) { const w = QT_WK.find((y) => y[0] === D.qwa); d.items.forEach((y) => { y.wk = w[0]; y.days = w[2]; }); return again(); }
+-    if (D.qr) { const L = d.items.filter((x) => x.rid === D.qr); if (L.length) { if ((L.length > 1 || L.some((x) => x.map || x.adv.trim() || x.area.trim())) && !confirm(L.map((x) => x.code).join(', ') + '을(를) 뺄까요? 넣은 지도와 글도 지워집니다.')) return; d.items = d.items.filter((x) => x.rid !== D.qr); } else { if (d.items.length >= QT_MAXR) return toast('노선은 ' + QT_MAXR + '개까지 넣을 수 있습니다.'); const r = RT.routes.find((x) => x.id === D.qr), c = r && campById(r.campId); if (!r) return; d.items.push({ k: qtKey(), rid: r.id, campId: r.campId, camp: qtCampName(c ? c.name : ''), code: r.code, area: '', adv: '', map: '', wk: '5', days: 22, fb: '', units: qtUnits(r) }); } return again(); }
++    if (D.qr) { const L = d.items.filter((x) => x.rid === D.qr); if (L.length) { if ((L.length > 1 || L.some((x) => x.map || x.adv.trim() || x.area.trim())) && !confirm(L.map((x) => x.code).join(', ') + '을(를) 뺄까요? 넣은 지도와 글도 지워집니다.')) return; d.items = d.items.filter((x) => x.rid !== D.qr); } else { if (d.items.length >= QT_MAXR) return toast('노선은 ' + QT_MAXR + '개까지 넣을 수 있습니다.'); const r = RT.routes.find((x) => x.id === D.qr), c = r && campById(r.campId); if (!r) return; const bk = d.items.length > 0 && d.items.every(qtBk); d.items.push({ k: qtKey(), pt: bk ? 'b' : '', rid: r.id, campId: r.campId, camp: qtCampName(c ? c.name : ''), code: r.code, area: '', adv: '', map: '', wk: '5', days: 22, fb: '', units: qtUnits(r, bk) }); } return again(); }
+     const it = b.closest('[data-qi]'), i = it ? +it.dataset.qi : -1, x = d.items[i];
+-    if (D.qz) { const j = x.units.findIndex((u) => u.c === D.qz); if (j >= 0) { if (x.units.length < 2) return toast('구역을 하나는 남겨 주세요.'); x.units.splice(j, 1); } else { const u = qtCampU(x.campId).get(D.qz); x.units.push(u ? Object.assign({}, u) : { c: D.qz, q: '', p: '' }); } qtRe(x); return again(); }
++    if (D.qz) { const j = x.units.findIndex((u) => u.c === D.qz); if (j >= 0) { if (x.units.length < 2) return toast('구역을 하나는 남겨 주세요.'); x.units.splice(j, 1); } else { const u = qtCampU(x.campId, qtBk(x)).get(D.qz); x.units.push(u ? Object.assign({}, u) : { c: D.qz, q: '', p: '', alt: '' }); } qtRe(x); return again(); }
++    if ('qpt' in D) { qtSetPt(x, !!D.qpt); return again(); }
+     if ('qfb' in D) { x.fb = +D.qfb || ''; return again(); }
+     if (D.qwk) { const w = QT_WK.find((y) => y[0] === D.qwk); x.wk = w[0]; if (w[2]) x.days = w[2]; return again(); }
+     if (D.qim) { const im = RT.images.find((y) => y.id === D.qim); if (!im || !x) return; const rid = x.k; msg.textContent = '지도 불러오는 중…'; getImg(im, true).then((v) => qtMapFrom(rid, null, v)).catch(() => { msg.textContent = '참고 이미지를 불러오지 못했습니다.'; }); return; }
+     const a = D.qa; if (!a) return;
+-    if (a === 'reset') { d.items.forEach((y) => { const m = qtCampU(y.campId); y.units = y.units.map((u) => (m.has(u.c) ? Object.assign({}, m.get(u.c)) : u)); }); again(); return toast('노선관리 값으로 되돌렸습니다.'); }
++    if (a === 'reset') { d.items.forEach((y) => { const m = qtCampU(y.campId, qtBk(y)); y.units = y.units.map((u) => (m.has(u.c) ? Object.assign({}, m.get(u.c)) : u)); }); again(); return toast('노선관리 값으로 되돌렸습니다.'); }
+     if (a === 'up' || a === 'dn') { const j = i + (a === 'up' ? -1 : 1); if (d.items[j]) { d.items[i] = d.items[j]; d.items[j] = x; again(); } return; }
+     if (a === 'dup') { if (d.items.length >= QT_MAXR) return toast('노선은 ' + QT_MAXR + '개까지 넣을 수 있습니다.'); d.items.splice(i + 1, 0, Object.assign(JSON.parse(JSON.stringify(x)), { k: qtKey() })); return again(); }
+     if (a === 'del') { if ((x.map || x.adv.trim() || x.area.trim()) && !confirm(x.code + ' 노선을 뺄까요? 넣은 지도와 글도 지워집니다.')) return; d.items.splice(i, 1); return again(); }
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index 918e885..d721ebd 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -596,8 +596,9 @@ function qtClean_(o, id) {
+   const items = (Array.isArray(o.items) ? o.items : []).slice(0, 10).map(function (x) {
+     x = x || {};
+     return { rid: s(x.rid, 40), campId: s(x.campId, 40), camp: s(x.camp, 40), code: s(x.code, 60), area: s(x.area, 60), adv: s(x.adv, 500), map: url(x.map),
+-      wk: /^[56x]$/.test(str_(x.wk)) ? str_(x.wk) : '5', days: Math.max(1, num(x.days, 31) || 22), fb: num(x.fb, 9999) || '', // (S1031) 근무일수 · (S1032) 프레시백 인센티브(건당)는 노선마다
+-      units: (Array.isArray(x.units) ? x.units : []).slice(0, 10).map(function (u) { u = u || {}; return { c: s(u.c, 12), q: num(u.q, 99999), p: num(u.p, 99999) }; }) };
++      wk: /^[56x]$/.test(str_(x.wk)) ? str_(x.wk) : '5', days: Math.max(1, num(x.days, 31) || 22), fb: num(x.fb, 9999) || '', pt: x.pt === 'b' ? 'b' : '', // (S1038) pt b = 백업단가
++      // (S1031) 근무일수 · (S1032) 프레시백 인센티브(건당)는 노선마다
++      units: (Array.isArray(x.units) ? x.units : []).slice(0, 10).map(function (u) { u = u || {}; const y = { c: s(u.c, 12), q: num(u.q, 99999), p: num(u.p, 99999) }; if (u.alt != null) y.alt = num(u.alt, 99999); return y; }) };
+   }).filter(function (x) { return x.code && x.units.length; });
+   if (!items.length) fail_('노선을 하나 이상 골라 주세요.');
+   return { id: id, to: s(o.to, 30), sty: /^[abc]$/.test(str_(o.sty)) ? str_(o.sty) : 'a', wk: /^[56x]$/.test(str_(o.wk)) ? str_(o.wk) : '5', days: Math.max(1, num(o.days, 31) || 22), simple: !!o.simple, work: s(o.work, 30), note: s(o.note, 500), tels: s(o.tels, 200), items: items, at: nowText_() };

@@ -17,7 +17,7 @@ const png = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
     await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn'); await p.waitForTimeout(2500);
     // 시험 자료: 첫 캠프의 노선 2개에 단가 (원청 9,111 은 절대 나오면 안 됨)
     const info = await ev(p, `const P = PropertiesService.getScriptProperties(); P.deleteProperty('QT_LIST'); { const L0 = readAll_(SH.QTN); delRows_(sheet_(SH.QTN), L0.map(function (o) { return o._row; })); } P.setProperty('NC_ADS', JSON.stringify([{ id: 'x', name: 'x', boards: [], times: [], days: [], pst: { tels: '010-1111-2222' } }])); _props = null;
-      const ms = master_(), c = ms.camps[0], rs = ms.routes.filter(function (r) { return r.campId === c.id; }).slice(0, 2); const rows = []; rs.forEach(function (r, i) { rows.push({ num: r.g1, level: 2, value: r.g2, p1: 9111, p2: 820 }); rows.push({ num: r.g1, level: 3, value: r.g3, p1: 9111, p2: i ? 820 : 770 }); });
+      const ms = master_(), c = ms.camps[0], rs = ms.routes.filter(function (r) { return r.campId === c.id; }).slice(0, 2); const rows = []; rs.forEach(function (r, i) { rows.push({ num: r.g1, level: 2, value: r.g2, p1: 9111, p2: 820, p3: 850 }); rows.push({ num: r.g1, level: 3, value: r.g3, p1: 9111, p2: i ? 820 : 770, p3: 800 }); });
       const h = readAll_(SH.PRICES).filter(function (o) { return o.campId === c.id; }).length; JSON.stringify({ camp: c.name, id: c.id, codes: rs.map(function (r) { return r.code; }), rows: rows, had: h })`);
     if (!info.had) await ev(p, `JSON.stringify(priceSaveCore_({ id: 'A1', loginId: 'boss', name: '대표' }, ${JSON.stringify(info.id)}, ${JSON.stringify(info.rows)}))`).catch((e) => console.log('price', e.message));
     // 정산서 수량: 첫 노선의 A · B 만 있는 것으로 (둘째 노선은 없음 → 알림)
@@ -75,6 +75,18 @@ const png = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
     await p.click('[data-qa="text"]'); await p.waitForTimeout(300); const tx = await p.evaluate(() => navigator.clipboard.readText());
     ok(/8,547,660원/.test(tx) && /5,762,900원/.test(tx) && /010-1111-2222/.test(tx) && !/9,?111/.test(tx) && !/원청|수수료/.test(await p.$eval('#view-quote', (x) => x.innerText)), T + '14 글로 복사 · 전화번호는 모집광고 것 · 원청단가 · 수수료는 화면에도 글에도 없음');
     if (vw === 1400) console.log(tx);
+    // (S1038) 백업단가 (조합마다)
+    { await p.click('[data-qfa=""]'); const P = () => p.$$eval('[data-qi="0"] [data-qn="p"]', (L) => L.map((x) => x.value).join()), clip = async () => { await p.click('[data-qa="text"]'); await p.waitForTimeout(300); return p.evaluate(() => navigator.clipboard.readText()); };
+      await p.click('[data-qi="0"] [data-qpt="b"]'); ok(await P() === '850,800' && await M(0) === '월 8,599,800원' && await M(1) === '월 5,592,400원', T + '13-1 (S1038) 첫 노선만 백업단가: (234×850 + 240×800) × 22 = 8,599,800 ' + await P());
+      const t = await clip(); ok(/백업 단가: /.test(t) && /건당 단가: 820원/.test(t) && !/9,?111/.test(t), T + '13-2 글에 백업 단가 · 고정은 건당 단가 · 원청단가 없음'); await shot('13-3');
+      await put(0, 0, 'p', 860); await p.click('[data-qi="0"] [data-qpt=""]'); ok(await P() === '820,770', T + '13-4 고정단가로 되돌림'); await p.click('[data-qi="0"] [data-qpt="b"]'); ok(await P() === '860,800', T + '13-5 손으로 고친 백업단가가 남아 있음');
+      await p.click('[data-qa="reset"]'); ok(await P() === '850,800', T + '13-6 [노선관리 값으로] → 백업단가로 다시'); await put(1, 0, 'q', 147); await put(1, 1, 'q', 163);
+      const cs = await p.$$eval('[data-qi="0"] [data-qz]', (L) => L.map((x) => x.dataset.qz)); await p.click(`[data-qi="0"] [data-qz="${cs[1]}"]`); await p.click(`[data-qi="0"] [data-qz="${cs[1]}"]`); ok(await P() === '850,800', T + '13-7 구역을 껐다 켜도 백업단가');
+      if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-edb' + vw + '.png', fullPage: true });
+      await p.click('[data-qsm="1"]'); await shot('13-8'); ok(/백업/.test(await clip()), T + '13-9 간단히에도 백업 표시'); await p.click('[data-qsm=""]');
+      await p.click('[data-qpa="b"]'); ok(await M(1) === '월 ' + ((147 * 850 + 163 * 800) * 22).toLocaleString('ko-KR') + '원', T + '13-10 모든 노선 한 번에 백업단가 ' + await M(1));
+      await p.click('[data-qa="save"]'); await p.waitForFunction(() => document.querySelector('#qtMsg').textContent.startsWith('새로 보관했습니다.')); const v = (await ev(p, 'JSON.stringify(qtList_())'))[0]; ok(v.items.every((x) => x.pt === 'b') && v.items[0].units[0].alt === 820 && !/9111/.test(JSON.stringify(v)), T + '13-11 단가 종류도 보관');
+      await p.click('[data-qpa=""]'); ok(await P() === '820,770' && await M(0) === '월 8,286,960원', T + '13-12 모두 고정단가로'); await p.click('[data-qfa="25"]'); }
     // (S1032) 세부 조합 · 총 근무일
     { const n0 = info.codes[0].slice(0, 3), n1 = info.codes[1].slice(0, 3), nm = (i) => p.$eval(`[data-qi="${i}"] .qt-ih b`, (x) => x.textContent), tot = () => p.$eval('#qtTot', (x) => x.textContent);
       await p.click('[data-qa="save"]'); await p.waitForFunction(() => document.querySelector('#qtMsg').textContent.startsWith('새로 보관했습니다.')); await p.click('[data-qfa=""]');
