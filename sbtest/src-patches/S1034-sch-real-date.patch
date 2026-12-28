@@ -1,0 +1,46 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 7ba3939..a44876d 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -5715,6 +5715,8 @@ const HOLIDAYS = {
+ 
+ function ymd_(d) { return Utilities.formatDate(d, CFG.TZ, 'yyyy-MM-dd'); }
+ function parseYmd_(s) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
++/** (S1034) 입력을 받는 곳용: 달력에 실제로 있는 yyyy-MM-dd 만 (02-30 · 12-32 → null) — parseYmd_ 는 없는 날짜를 다음 달 날짜로 넘겨 줌 */
++function realYmd_(s) { const d = parseYmd_(s); return d && ymd_(d) === String(s) ? d : null; }
+ function addDays_(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+ function sundayOf_(d) { return addDays_(d, -d.getDay()); }
+ 
+@@ -6166,7 +6168,7 @@ function adm_schSave(token, changes) {
+   return run_(function () {
+     stg_();
+     const a = requireAdmin_(token); stg_('auth'); fsMark_('sch', { by: a.loginId }); stg_('mark');
+-    changes = (changes || []).filter(function (x) { return x && x.row && parseYmd_(x.date); });
++    changes = (changes || []).filter(function (x) { return x && x.row && realYmd_(x.date); }); /* (S1034) 달력에 없는 날짜 칸은 뺌 — 예전: 그 칸 하나 때문에 묶음이 통째로 「처리 중 오류」 */
+     if (!changes.length) return { ok: true, saved: 0, conflicts: [] };
+     if (changes.length > 3000) fail_('한 번에 3000칸까지 저장할 수 있습니다.');
+     // 배차 확정 품앗이 칸은 스케줄에서 못 바꾼다 (화면이 늦게 갱신된 상태에서 저장해도 서버가 막음 · 확정 글자를 그대로 둔 채 덧붙이는 것만 허용)
+@@ -7723,7 +7725,7 @@ function adm_schIssueSave(token, o) {
+ function schIssueSave_(a, o) {
+   {
+     o = o || {};
+-    if (!parseYmd_(o.date)) fail_('날짜를 확인해 주세요.');
++    if (!realYmd_(o.date) || (parseYmd_(o.end) && !realYmd_(o.end))) fail_('날짜를 확인해 주세요.'); /* (S1034) 02-30 · 01-32 처럼 없는 날짜가 다음 달 날짜의 이슈로 저장되지 않게 (퇴사일 S1011 과 같은 규칙) */
+     const date = ymd_(parseYmd_(o.date));
+     const drv = readAll_(SH.DRIVERS).filter(function (x) { return x.id === str_(o.driverId); })[0];
+     if (!drv) fail_('기사를 찾을 수 없습니다.');
+diff --git a/src/IssueSync.gs b/src/IssueSync.gs
+index 32aa563..62f3778 100644
+--- a/src/IssueSync.gs
++++ b/src/IssueSync.gs
+@@ -751,8 +751,8 @@ function adm_schCellApply(token, o) {
+   const au = run_(function () { requireAdmin_(token); return { ok: true }; });
+   if (!au || !au.ok) return au;
+   o = o || {};
+-  const row = str_(o.row), date = parseYmd_(o.date) ? ymd_(parseYmd_(o.date)) : '';
+-  if (!row || !date) return { ok: false, msg: '기사와 날짜를 확인해 주세요.' };
++  const row = str_(o.row), date = realYmd_(o.date) ? ymd_(parseYmd_(o.date)) : ''; /* (S1034) 달력에 없는 날짜(02-30)가 다음 달 칸에 적히지 않게 */
++  if (!row || !date || (parseYmd_(o.end) && !realYmd_(o.end))) return { ok: false, msg: '기사와 날짜를 확인해 주세요.' };
+   let end = parseYmd_(o.end) ? ymd_(parseYmd_(o.end)) : date;
+   if (end < date) end = date;
+   const dates = issDates_(date, end);

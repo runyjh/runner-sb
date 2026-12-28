@@ -1,0 +1,29 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index a44876d..142f559 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -2696,7 +2696,7 @@ function driverFields_(changes, o) {
+       }
+       case 'bizName': f.bizName = opt(v, '상호', 100); break;
+       case 'enr': f.enr = str_(v); if (f.enr && ['완료', '대상', '신고중'].indexOf(f.enr) < 0) fail_('입직신고는 완료 / 신고중 / 대상 중에서 골라 주세요.'); break;
+-      case 'enrAt': { const d = str_(v); if (d && !parseYmd_(d)) fail_('입직신고일을 확인해 주세요.'); f.enrAt = d ? ymd_(parseYmd_(d)) : ''; break; }
++      case 'enrAt': { const d = str_(v); if (d && !realYmd_(d)) fail_('입직신고일을 확인해 주세요.'); /* (S1035) 02-30 이 03-02 로 바뀌어 저장되지 않게 (퇴사일 S1011 과 같은 규칙) */ f.enrAt = d ? ymd_(parseYmd_(d)) : ''; break; }
+       case 'planPat': f.planPat = /^(y|yes|예|true|1)$/i.test(str_(v)) ? 'Y' : ''; break; // Y = 기사앱 한 달 달력 빈칸에 최근 3주 같은 요일 패턴을 '예정' 으로 보여 줌 (SchPlan.gs)
+       case 'tiOn': f.tiOn = /^(y|yes|예|역발행|true|1)$/i.test(str_(v)) ? 'Y' : ''; break; // Y = 기사 앱 정산서에 역발행 세금계산서를 보여 줌
+       case 'extraAssign': f.extraAssign = extraAssignNorm_(v, changes.schCampId !== undefined ? str_(changes.schCampId) : o.schCampId); break;
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index 800cc83..345a377 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -162,9 +162,9 @@ function adm_docReq(token, p) {
+     if (!ids.length) fail_('기사를 골라 주세요.');
+     if (ids.length > 200) fail_('한 번에 200명까지 보낼 수 있습니다.');
+     const due = str_(p.due) === 'auto' ? docDue_(t.due) : str_(p.due);
+-    if (due && !parseYmd_(due)) fail_('기한 날짜를 확인해 주세요.');
++    if (due && !realYmd_(due)) fail_('기한 날짜를 확인해 주세요.'); /* (S1035) 달력에 없는 날짜(02-30)가 기한으로 그대로 저장되지 않게 */
+     if (due && due < todayText_()) fail_('기한이 오늘보다 앞입니다.');
+-    const date = str_(p.date) && parseYmd_(str_(p.date)) ? str_(p.date) : '';
++    const date = str_(p.date) && realYmd_(str_(p.date)) ? str_(p.date) : '';
+     const reason = str_(p.reason).slice(0, 100), issueId = str_(p.issueId).slice(0, 40);
+     const drvs = ids.map(function (id) { const d = driverById_(id); if (!d) fail_('기사를 찾을 수 없습니다. 새로고침해 주세요.'); return d; });
+     if (t.fix === 'alien') drvs.forEach(function (d) { // (S706) 외국인등록증은 외국인 기사에게만 (기사정보 창에 칸이 있는 기사)

@@ -1,0 +1,36 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index 3e54783..c6576e4 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -20485,6 +20485,8 @@
+       $('#upTabs').insertAdjacentHTML('beforeend', '<button type="button" data-up="chg" class="' + (upTab === 'chg' ? 'on' : '') + ((u.diffs || []).some((x) => !x.late) ? ' up-need' : '') + '"' + (nc ? ' style="color:#b45309"' : '') + ' title="표를 복사하거나 엑셀을 받은 뒤 스케줄이 바뀌어 달라진 줄">올린 뒤 바뀜 ' + nc + '건</button><button type="button" data-up="log" class="' + (upTab === 'log' ? 'on' : '') + '">올린 기록</button>'); }
+     upTabsFit();
+   }
++  /* (S1036) 표가 없는 탭(올린 뒤 바뀜 · 올린 기록 · 빈 중복)에는 앞 탭의 표 도구줄(찾기 · ⬇ 엑셀 · N줄)을 남기지 않음 — 예전: 남은 [⬇ 엑셀]이 앞 탭의 표를 내려받음 */
++  function upBarOff() { const w = $('#upWrap'), b = w && w.previousElementSibling; if (b && b.classList.contains('tkbar') && !w.querySelector('table')) b.remove(); }
+   function upRenderChg() {
+     try { updLateNow(); } catch (e) { /* 목록 없음 */ } // (S782-16)
+     const u = UPSD.r || {}, L = u.diffs || [], M2 = updModel(u); // (S782-4) 스케줄 위 목록과 같은 표 (품앗이 한 줄 · 줄마다 [반영했어요])
+@@ -20493,11 +20495,13 @@
+     const late2 = M2.rows.some((o) => o.late), grp = updPmGroups(M2), err2 = u.cpErr ? '<div class="cperr">⚠ 품앗이 「쿠팡 어드민 수정」 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요 (그동안 반영 단추는 숨김).</div>' : '';
+     const rt2 = updRtBand(u);
+     $('#upWrap').innerHTML = L.length || grp || err2 || rt2 ? '<div class="upd-tw" style="padding:0 4px">' + err2 + rt2 + (L.length ? updMergedTable(M2.rows, u.cpErr) + '<div style="margin-top:10px;text-align:right">' + (u.cpErr ? '' : late2 ? '<span class="sub">마감 지난 줄이 있어 줄마다 [반영했어요]로 정리해 주세요</span>' : '<button type="button" class="btn sm" data-upd="done">모두 반영했어요</button>') + '</div>' : '') + grp + '</div>' : '<div class="empty">' + (u.has ? '올린 뒤 바뀐 줄이 없습니다.' : '아직 올린 기록이 없습니다.') + '</div>';
++    upBarOff();
+   }
+   function upRenderLog() {
+     const u = UPSD.r || {}, L = u.log || [];
+     $('#upInfo').textContent = '표를 복사하거나 엑셀을 받을 때마다 그 주차 표를 기록합니다 (주마다 최근 4번 · 2주 지난 주는 지움).';
+     $('#upWrap').innerHTML = L.length ? '<div class="upd-log" style="padding:0 4px">' + L.map((x) => '<div class="it"><span><b>' + updAt(x.at) + '</b> · ' + esc(x.by || '') + ' · ' + esc(x.how || '') + ' · ' + cpMd(x.target) + ' ~ ' + cpMd(x.to) + ' · 출근 ' + x.n + '줄</span><button type="button" class="btn sm ghost" data-upd="snap" data-id="' + esc(x.id) + '">그때 표 보기</button></div>').join('') + '</div>' : '<div class="empty">아직 올린 기록이 없습니다.</div>';
++    upBarOff();
+   }
+   function upSnapShow(id) {
+     api('adm_schUpSnap', id).then((r) => {
+@@ -20526,7 +20530,7 @@
+     }
+     // (S806) 고칠 것이 있는 주 = 표 위 주황 띠 (휴무로 바뀐 줄은 표에 없으니 이름을 띠에)
+     const band = nd && nd.n ? '<div class="up-need-band">✨ 이 주는 마지막으로 내보낸 뒤 <b>' + nd.n + '줄</b>이 바뀌었어요' + (nd.todo ? ' (그중 <b>' + nd.todo + '줄</b>은 아직 쿠팡 어드민 반영 전)' : ' (쿠팡 어드민 반영함)') + ' — 이 주 표를 다시 [복사]하거나 [엑셀]로 받으면 강조가 없어져요. ' + (rows.some((r) => nd.k[upRowK(r)]) ? '표에서 <b>주황으로 반짝이는 줄</b>' : '') + (nd.off.length ? (rows.some((r) => nd.k[upRowK(r)]) ? ' · ' : '') + '휴무로 바뀐 줄 ' + nd.off.length + '개 (' + esc(nd.off.slice(0, 3).map((x) => cpMd(x.date).replace(/ \(.\)$/, '') + ' ' + (x.name || x.id)).join(', ')) + (nd.off.length > 3 ? ' …' : '') + ')' : '') + (nd.todo ? '<button type="button" class="btn sm" data-up="chg">반영할 줄 보기</button>' : '') + '</div>' : '';
+-    if (!rows.length) { $('#upWrap').innerHTML = band + '<div class="empty">' + (upTab === 'dup' ? '중복이 없습니다.' : upTab === 'mi' ? '미입차가 없습니다.' : '해당하는 줄이 없습니다.') + '</div>'; return; }
++    if (!rows.length) { $('#upWrap').innerHTML = band + '<div class="empty">' + (upTab === 'dup' ? '중복이 없습니다.' : upTab === 'mi' ? '미입차가 없습니다.' : '해당하는 줄이 없습니다.') + '</div>'; upBarOff(); return; }
+     $('#upWrap').innerHTML = band + '<table class="up"><thead><tr><th></th>' + UP_HEAD.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+       rows.map((r, i) => (i === sepAt ? '<tr class="sep"><td colspan="12"></td></tr>' : '') +
+         '<tr class="' + cls(r, i) + '"><td class="n">' + (i + 1) + '</td>' + r.map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';

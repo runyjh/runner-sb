@@ -1,0 +1,32 @@
+// (S1035) 달력에 없는 날짜가 입직신고일 · 자료 요청 기한에 다음 달 날짜로 바뀌거나 그대로 저장되던 것 — 퇴사일(S1011)과 같은 규칙으로 거절
+//  사용: node sbtest/ts1035.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-28T10:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const T = JSON.stringify(s.tok);
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_(\x27" + d + "\x27, false).token"); });
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: \x27군포1캠프\x27, rot: \x27D1,D2\x27 }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "200B", "300A", "400A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: \x27" + C1 + "\x27, code: \x27" + r + "\x27 })"));
+s.ev("(function () { [\x27d1\x27,\x27d2\x27,\x27d3\x27].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: \x27" + C1 + "\x27, schCamp: \x27군포1캠프\x27, baseRoute: i === 0 ? \x27200AB\x27 : i === 1 ? \x27300A\x27 : \x27400A\x27, qualNo: \x27123456789\x27 }); forgetDriver_(o); }); return 1; })()");
+const cell = (id, d) => s.J("(schCellsOf_(\x27" + id + "\x27, [\x27" + d + "\x27])[\x27" + d + "\x27] || \x27\x27)");
+const set = (id, d, v, old) => call("adm_schSave", s.tok, [{ row: id, date: d, value: v, old: old === undefined ? cell(id, d) : old }]);
+const my = (k, m) => call("api_mySchedule", tk[k], m || "2026-12");
+const iss = () => s.J("schIssues_().map(function (x) { return { id: x.id, driverId: x.driverId, date: x.date, kind: x.kind, result: x.result, reason: x.reason }; })");
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const u1 = call("adm_updateDriver", s.tok, "d1", { enrAt: "2026-02-30" });
+ok(u1 && u1.ok === false && /입직신고일/.test(u1.msg || ""), "1 없는 입직신고일은 거절: " + JSON.stringify(u1).slice(0, 120));
+ok(s.J("(driverById_(\x27d1\x27).enrAt || \x27\x27)") === "", "2 다음 달 날짜로 저장되지 않음");
+const u2 = call("adm_updateDriver", s.tok, "d1", { enrAt: "2026-02-27" });
+ok(u2 && u2.ok && s.J("driverById_(\x27d1\x27).enrAt") === "2026-02-27", "3 있는 날짜는 그대로 저장: " + JSON.stringify(u2).slice(0, 100));
+const cfg = call("adm_docCfg", s.tok), ty = (cfg.types || (cfg.cfg && cfg.cfg.types) || []).filter((x) => x.on && !/^bib_/.test(x.id) && !x.fix)[0];
+const q1 = call("adm_docReq", s.tok, { driverIds: ["d1"], typeId: ty && ty.id, due: "2027-02-30", reason: "t" });
+ok(q1 && q1.ok === false && /기한/.test(q1.msg || ""), "4 없는 기한 날짜는 거절: " + JSON.stringify(q1).slice(0, 120));
+const reqs = () => s.J("readAll_(SH.DREQ).map(function (o) { return { due: o.due, date: o.date }; })");
+ok(reqs().length === 0, "5 요청이 만들어지지 않음: " + JSON.stringify(reqs()));
+const q2 = call("adm_docReq", s.tok, { driverIds: ["d1"], typeId: ty && ty.id, due: "2027-02-26", date: "2027-02-31", reason: "t" });
+ok(q2 && q2.ok && reqs().length === 1 && reqs()[0].due === "2027-02-26" && reqs()[0].date === "", "6 있는 기한은 저장 · 없는 관련 날짜는 비움: " + JSON.stringify(q2).slice(0, 80) + JSON.stringify(reqs()));
+end();
