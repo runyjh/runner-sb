@@ -19,6 +19,7 @@ out.a = ncAdBody_(ad, 'a').html; out.c = ncAdBody_(ad, 'c').html; out.d = ncAdBo
 out.lnk = ncRich_(${JSON.stringify('<p><a href="' + MAP + '" target="_blank"><img src="' + MAP + '" style="width:100%"></a></p>')});
 out.old = ncRich_('<table><tr><td onclick="x" style="padding:6px;position:fixed;border:9px solid red;display:none;border-radius:8px">가</td></tr></table><table border="0" cellpadding="999">');
 out.keep = ncAdClean_(Object.assign({}, ad, { boards: ${JSON.stringify(AD.boards)} }), ad);
+out.mp = ncPst_({ regions: [{ map: 'https://x/a.jpg', maps: Array.from({ length: 14 }, function (_, i) { return { mapTitle: 'ㄱ'.repeat(90), map: i === 1 ? 'http://x/b.jpg' : i === 2 ? 'javascript:1' : 'https://x/' + i + '.jpg', hack: 1 }; }) }, { map: '', maps: 'x' }] }).regions;
 JSON.stringify(out)`);
   const ad = r.ad;
   ok(JSON.stringify(ad.pst) === JSON.stringify(PST), '1 포스터 입력값(pst)을 광고에 그대로 보관 (지역 · 조건 · 지도 주소 · 색)');
@@ -36,4 +37,5 @@ JSON.stringify(out)`);
   ok(r.old === "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse'><tr><td style='padding:6px;border-radius:8px'>가</td></tr></table><table border='0' cellpadding='6' cellspacing='0' style='border-collapse:collapse'>", '12 꾸밈 검사: 숫자 없는 표는 예전처럼 테두리 1 · 여백 6 · 위치 고정/숨김/굵은 빨간 테두리/on… 은 뺌');
   ok(r.sty.join() === 'y,n,e,h,,,,', '14 (S755) 시안 값: y · n · e · h 만 보관 · 그 밖은 빈 값 (화면이 본문을 보고 정함)');
   ok(JSON.stringify(r.keep.pst) === JSON.stringify(PST) && r.keep.id === ad.id && r.keep.content === ad.content, '11 다시 저장해도 포스터 값 · 내용 그대로');
+  ok(r.mp[0].maps.length === 7 && r.mp[0].maps[0].mapTitle.length === 40 && !('hack' in r.mp[0].maps[0]) && r.mp[0].maps.every((m) => /^https:/.test(m.map)) && !('maps' in r.mp[1]), '15 (S1029) 더 넣은 지도: 9장까지 · https 그림만 · 제목 40자 · 모르는 칸은 버림');
 })().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });

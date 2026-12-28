@@ -1,0 +1,186 @@
+diff --git a/src/Admin.html b/src/Admin.html
+index cdd09cd..365e847 100644
+--- a/src/Admin.html
++++ b/src/Admin.html
+@@ -2467,7 +2467,7 @@
+   .pst-l { display: flex; flex-direction: column; gap: 3px; min-width: 0 } .pst-l > span { font-size: 12px; color: var(--sub) }
+   .pst-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+   .pst-rg { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0 } .pst-rh b { font-size: 14px }
+-  .pst-fact { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px } .pst-mv { display: flex; gap: 4px; align-items: center } .pst-mv .btn { min-width: 34px; padding-left: 8px; padding-right: 8px } .pst-mv .btn:disabled { opacity: .35; cursor: default }
++  .pst-fact { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px } .pst-mp { border-top: 1px dashed var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px } .pst-mp img { width: 56px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block } .pst-mv { display: flex; gap: 4px; align-items: center } .pst-mv .btn { min-width: 34px; padding-left: 8px; padding-right: 8px } .pst-mv .btn:disabled { opacity: .35; cursor: default }
+   .pst-opt { gap: 14px; margin-top: 2px } .pst-col { display: inline-flex; gap: 6px; align-items: center; font-size: 13px } .pst-col input { width: 40px; height: 30px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; background: #fff }
+   .pst-sty { display: flex; flex-wrap: wrap; gap: 6px } .pst-sty-n { margin: 6px 0 4px } #pstPv canvas.pst-seg { display: block; width: 100%; height: auto } #pstPv a.pst-seg { display: block } #pstPv a.pst-seg img { margin: 0 }
+   .pst-view { display: flex; flex-direction: column; gap: 6px; min-width: 0 } /* (S1025) 미리보기를 안쪽 스크롤 없이 끝까지 (지역을 더하면 더한 만큼 다 보임) */ .pst-pv { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px }
+@@ -13067,9 +13067,11 @@
+       ['name', 'mapTitle', 'mapNote', 'advTitle', 'map'].forEach((k) => { R[k] = t(R[k]); }); R.no = i;
+       R.facts = (R.facts || []).map((f) => ({ l: t(f.l), v: t(f.v), s: t(f.s) })).filter((f) => f.v || f.s || (f.l && DL.indexOf(f.l) < 0));
+       if (!R.map && !R.mapNote && R.mapTitle === DR.mapTitle) R.mapTitle = '';
++      // (S1029) 지도 여러 장: 첫 지도(예전 칸) + 더 넣은 지도(maps) → ML 한 줄로
++      R.ML = [{ mapTitle: R.mapTitle, mapNote: R.mapNote, map: R.map }].concat((R.maps || []).map((m) => ({ mapTitle: t(m.mapTitle), mapNote: t(m.mapNote), map: t(m.map) }))).filter((m) => m.mapTitle || m.mapNote || m.map);
+       if (!pstLines(R.adv).length && R.advTitle === DR.advTitle) R.advTitle = '';
+       return R;
+-    }).filter((R) => R.name || R.facts.length || R.map || R.mapTitle || R.mapNote || R.advTitle || pstLines(R.adv).length);
++    }).filter((R) => R.name || R.facts.length || R.ML.length || R.advTitle || pstLines(R.adv).length);
+     return P;
+   }
+   function pstSegs(P0) {
+@@ -13077,8 +13079,10 @@
+     P.regions.forEach((R, i) => {
+       if (R.name) cur.blocks.push({ k: 'rhead', R: R, i: R.no });
+       if (R.facts.length) cur.blocks.push({ k: 'facts', R: R });
+-      if (R.mapTitle || R.mapNote) cur.blocks.push({ k: 'mhead', R: R });
+-      if (R.map) { if (cur.blocks.length) segs.push(cur); segs.push({ t: 'map', url: R.map, ri: i }); cur = { t: 'draw', blocks: [] }; }
++      R.ML.forEach((M) => {
++        if (M.mapTitle || M.mapNote) cur.blocks.push({ k: 'mhead', R: M });
++        if (M.map) { if (cur.blocks.length) segs.push(cur); segs.push({ t: 'map', url: M.map, ri: i }); cur = { t: 'draw', blocks: [] }; }
++      });
+       if (R.advTitle || pstLines(R.adv).length) cur.blocks.push({ k: 'adv', R: R });
+     });
+     if (P.telLabel || P.telSub || pstLines(P.tels).length) cur.blocks.push({ k: 'foot' });
+@@ -13148,7 +13152,7 @@
+     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+   }
+   const pstFonts = (P) => (document.fonts && document.fonts.load ? Promise.all([400, 500, 600, 700, 800, 900].map((w) => document.fonts.load(w + ' 30px Pretendard', JSON.stringify(P) + '지역0123456789'))).catch(() => {}) : Promise.resolve());
+-  const pstSig = (P) => JSON.stringify(P);
++  const pstSig = (P) => JSON.stringify(P), PST_MMAX = 9; // 지역마다 더 넣는 지도 9장까지 (첫 지도 빼고)
+   const PST_RV = '2026-12-29'; // (S1027) 그리는 법이 바뀐 날 — 그 전에 저장한 그림 광고는 내용이 그대로여도 [저장]하면 그림을 새로 만듦
+   /** 조각 하나 그리기 — 시안 4 「그림 네이비」: 남색 바탕 · 흰 큰 제목 · 노란 항목 이름 · 조건은 줄 목록(값 오른쪽) · 01 02 장점 · 노란 문의 판 */
+   function pstDrawN(cv, S, blocks) {
+@@ -13222,12 +13226,14 @@
+       if (String(R.name || '').trim()) { gap(); /* (S1026) 지역 이름이 빈칸이면 지역 제목 안 넣음 */ para(S('📌 ' + t(R.name), 'font-size:20px;font-weight:bold;color:#111111;background-color:#D9F7EC;padding:2px 8px;border-radius:4px')); }
+       if (R.facts.length) sec('모집 조건'); // (S1025) 조건이 하나도 없으면 「모집 조건」 소제목도 뺌
+       R.facts.forEach((f) => { para('✅ ' + (f.l ? S(t(f.l), 'color:#666666') + ' ' : '') + (f.v ? HL(t(f.v)) : '') + (String(f.s || '').trim() ? S(' · ' + t(f.s), 'color:#999999;font-size:13px') : '')); });
+-      if (R.mapTitle) sec(t(R.mapTitle)); else if (R.map || R.mapNote) gap();
+-      if (R.mapNote) para(S('📍 ' + t(R.mapNote), 'color:#666666;font-size:14px'));
+-      if (R.map) {
+-        para('<a href="' + esc(R.map) + '" target="_blank"><img src="' + esc(R.map) + '" style="width:100%"></a>');
+-        para(S('지도를 누르면 크게 볼 수 있어요', 'color:#aaaaaa;font-size:12px'), 'text-align:center');
+-      }
++      R.ML.forEach((M) => { // (S1029) 지도 여러 장
++        if (M.mapTitle) sec(t(M.mapTitle)); else if (M.map || M.mapNote) gap();
++        if (M.mapNote) para(S('📍 ' + t(M.mapNote), 'color:#666666;font-size:14px'));
++        if (M.map) {
++          para('<a href="' + esc(M.map) + '" target="_blank"><img src="' + esc(M.map) + '" style="width:100%"></a>');
++          para(S('지도를 누르면 크게 볼 수 있어요', 'color:#aaaaaa;font-size:12px'), 'text-align:center');
++        }
++      });
+       const adv = pstLines(R.adv);
+       if (R.advTitle) sec(t(R.advTitle)); else if (adv.length) gap();
+       if (adv.length) { adv.forEach((l) => para('👍 ' + t(l))); }
+@@ -13256,12 +13262,14 @@
+       if (String(R.name || '').trim()) { gap(); /* (S1026) 지역 이름이 빈칸이면 지역 제목 안 넣음 */ para(S('📌 ' + t(R.name), 'font-size:21px;font-weight:bold;color:' + O), C); }
+       if (R.facts.length) sec('📋', '모집 조건'); // (S1025) 조건이 없으면 소제목도 뺌
+       R.facts.forEach((f) => { para('▪️ ' + (f.l ? S(t(f.l), 'font-weight:bold;color:#222222') + (f.v ? ' : ' : '') : '') + (f.v ? S(t(f.v), 'color:' + O + ';font-weight:bold') : '') + (String(f.s || '').trim() ? S(' (' + t(f.s) + ')', 'color:#888888;font-size:13px') : '')); });
+-      if (R.mapTitle) sec('🗺️', t(R.mapTitle)); else if (R.map || R.mapNote) gap();
+-      if (R.mapNote) para(S(t(R.mapNote), 'color:#888888;font-size:14px'), C);
+-      if (R.map) {
+-        para('<a href="' + esc(R.map) + '" target="_blank"><img src="' + esc(R.map) + '" style="width:100%"></a>');
+-        para(S('지도를 누르면 크게 볼 수 있어요', 'color:#aaaaaa;font-size:12px'), C);
+-      }
++      R.ML.forEach((M) => { // (S1029) 지도 여러 장
++        if (M.mapTitle) sec('🗺️', t(M.mapTitle)); else if (M.map || M.mapNote) gap();
++        if (M.mapNote) para(S(t(M.mapNote), 'color:#888888;font-size:14px'), C);
++        if (M.map) {
++          para('<a href="' + esc(M.map) + '" target="_blank"><img src="' + esc(M.map) + '" style="width:100%"></a>');
++          para(S('지도를 누르면 크게 볼 수 있어요', 'color:#aaaaaa;font-size:12px'), C);
++        }
++      });
+       const adv = pstLines(R.adv);
+       if (R.advTitle) sec('💪', t(R.advTitle)); else if (adv.length) gap();
+       if (adv.length) { adv.forEach((l, k) => para((NUM[k] || '▪️') + ' ' + t(l))); }
+@@ -13300,6 +13308,8 @@
+         ((R.facts || []).length < 12 ? '<div>' + sm('fadd', '+ 조건') + '</div>' : '') +
+         '<div class="pst-sub">배송 구역 지도</div><div class="pst-2">' + L('지도 제목', v('mapTitle', R.mapTitle, '', ' maxlength="40"')) + L('오른쪽 표기', v('mapNote', R.mapNote, '예: B01 / B02', ' maxlength="80"')) + '</div>' +
+         '<div class="nc-row">' + sm('map', R.map ? '지도 바꾸기' : '지도 넣기', '지도 캡처 사진') + (R.map ? sm('mapx', '지도 빼기') : '<span class="sub">지도가 없으면 조건 · 장점만 들어갑니다.</span>') + '</div>' +
++        (R.maps || []).map((m, j) => '<div class="pst-mp" data-pm="' + j + '"><div class="nc-row"><b>지도 ' + (j + 2) + '</b><a href="' + esc(m.map) + '" target="_blank" rel="noopener"><img src="' + esc(m.map) + '" alt="지도 ' + (j + 2) + '"></a><span style="flex:1"></span>' + sm('mup', '위로', '이 지도를 한 칸 위로') + sm('map', '지도 바꾸기') + sm('mapx', '지도 빼기') + '</div><div class="pst-2">' + L('지도 제목', v('mapTitle', m.mapTitle, '예: 2일 배송', ' maxlength="40"')) + L('오른쪽 표기', v('mapNote', m.mapNote, '', ' maxlength="80"')) + '</div></div>').join('') +
++        (R.map && (R.maps || []).length < PST_MMAX ? '<div>' + sm('madd', '+ 지도 추가', '사진을 여러 장 한꺼번에 골라도 됩니다') + '</div>' : '') +
+         '<div class="pst-sub">노선 장점</div>' + L('소제목', v('advTitle', R.advTitle, '', ' maxlength="60"')) + L('장점', '<textarea class="inp" data-pk="adv" rows="3" maxlength="1500" placeholder="한 줄에 하나씩">' + esc(R.adv) + '</textarea>') + '</div>').join('') +
+       (P.regions.length < 10 ? '<div>' + sm('radd', '+ 지역 추가', '다른 지역도 같은 포스터에 함께') + '</div>' : '') +
+       '<div class="pst-h">문의전화</div><div class="pst-2">' + L('표시', v('telLabel', P.telLabel, '', ' maxlength="20"')) + L('작은 글씨', v('telSub', P.telSub, '', ' maxlength="40"')) + '</div>' +
+@@ -13316,15 +13326,23 @@
+   function pstMount() { const box = $('#pstBox'); if (!box || !NCA.ed) return; box.innerHTML = pstBox(NCA.ed); if (PST.on) pstPaint(); }
+   /** 입력 칸만 다시 그림 (지역 · 조건을 더하거나 뺄 때) */
+   function pstReform(focusSel) { const f = $('#pstForm'); if (!f) return; f.innerHTML = pstForm(); pstRedraw(); if (focusSel) { const n = f.querySelector(focusSel); if (n) n.focus(); } }
+-  async function pstMapPick(file) {
+-    const R = PST.d.regions[PST.mapFor], msg = $('#pstMsg'); if (!R || !file) return;
+-    PST.busy++; if (msg) msg.textContent = '지도 올리는 중…';
++  async function pstMapPick(files) {
++    const R = PST.d.regions[PST.mapFor], at = PST.mapAt, msg = $('#pstMsg'); let L = [].concat(files || []).filter(Boolean); if (!R || !L.length) return;
++    const add = at === 'add', M = !add && at >= 0 ? (R.maps || [])[at] : R; if (!M) return;
++    if (add) { const room = PST_MMAX - (R.maps || []).length; if (L.length > room) { toast('지도는 지역마다 ' + (PST_MMAX + 1) + '장까지입니다. ' + room + '장만 넣습니다.'); L = L.slice(0, room); } } else L = L.slice(0, 1);
++    if (!L.length) return;
++    PST.busy++; let n = 0;
+     try {
+-      const s = await mfShrink(file, 1904, 0.9), blob = s || file, mime = s ? 'image/jpeg' : file.type;
+-      const r = await call('adm_ncImgStart', store.get(), [{ mime: mime, size: blob.size }]); if (!r || !r.ok) throw new Error(r ? r.msg : '실패');
+-      await mfPut(r.list[0].up, blob, mime);
+-      R.map = r.list[0].url; pstReform(); if (msg) msg.textContent = '지도를 넣었습니다.';
+-    } catch (x) { if (msg) msg.textContent = '지도를 넣지 못했습니다: ' + (x.message || x); } finally { PST.busy--; }
++      for (const file of L) {
++        if (msg) msg.textContent = '지도 올리는 중…' + (L.length > 1 ? ' (' + (n + 1) + '/' + L.length + ')' : '');
++        const s = await mfShrink(file, 1904, 0.9), blob = s || file, mime = s ? 'image/jpeg' : file.type;
++        const r = await call('adm_ncImgStart', store.get(), [{ mime: mime, size: blob.size }]); if (!r || !r.ok) throw new Error(r ? r.msg : '실패');
++        await mfPut(r.list[0].up, blob, mime);
++        if (add) (R.maps = R.maps || []).push({ mapTitle: '', mapNote: '', map: r.list[0].url }); else M.map = r.list[0].url;
++        n++; pstReform();
++      }
++      if (msg) msg.textContent = n > 1 ? '지도 ' + n + '장을 넣었습니다.' : '지도를 넣었습니다.';
++    } catch (x) { if (msg) msg.textContent = '지도를 넣지 못했습니다' + (n ? ' (' + n + '장은 넣음)' : '') + ': ' + (x.message || x); } finally { PST.busy--; }
+   }
+   /** 저장 직전: 글 시안 → 본문 = 글 / 그림 시안 → 조각마다 PNG 를 만들어 올리고 본문 = 그림 · 지도(원본 링크) · 그림 (포스터가 그대로면 다시 안 올림) */
+   async function pstCommit(e) {
+@@ -13338,7 +13356,8 @@
+     const segs = pstSegs(P), blobs = [];
+     for (const g of segs) { if (g.t !== 'draw') continue; const cv = document.createElement('canvas'); pstDraw(cv, P, g.blocks); const b = await new Promise((res) => cv.toBlob(res, 'image/png')); if (!b) throw pstErr('포스터 그림을 만들지 못했습니다.'); blobs.push(b); }
+     const msg = $('#pstMsg'); if (msg) msg.textContent = '포스터 그림 올리는 중… (0/' + blobs.length + ')';
+-    const r = await call('adm_ncImgStart', store.get(), blobs.map((b) => ({ mime: 'image/png', size: b.size }))); if (!r || !r.ok) throw pstErr(r ? r.msg : '포스터 그림 올릴 곳을 받지 못했습니다.');
++    const r = { list: [] }; // (S1029) 지도가 많으면 조각도 많음 → 10장씩 나눠 받음 (서버가 한 번에 10장까지)
++    for (let i = 0; i < blobs.length; i += 10) { const q = await call('adm_ncImgStart', store.get(), blobs.slice(i, i + 10).map((b) => ({ mime: 'image/png', size: b.size }))); if (!q || !q.ok) throw pstErr(q ? q.msg : '포스터 그림 올릴 곳을 받지 못했습니다.'); r.list.push(...q.list); }
+     for (let i = 0; i < blobs.length; i++) { try { await mfPut(r.list[i].up, blobs[i], 'image/png'); } catch (x) { throw pstErr('포스터 그림을 올리지 못했습니다. ' + (x.message || '')); } if (msg) msg.textContent = '포스터 그림 올리는 중… (' + (i + 1) + '/' + blobs.length + ')'; }
+     let k = 0;
+     e.content = segs.map((g) => g.t === 'map' ? '<p><a href="' + esc(g.url) + '" target="_blank"><img src="' + esc(g.url) + '" style="width:100%"></a></p>' : '<p><img src="' + esc(r.list[k++].url) + '" style="width:100%"></p>').join('');
+@@ -13347,10 +13366,11 @@
+   $('#ncEd').addEventListener('input', (ev) => {
+     const t = ev.target, k = t.dataset && t.dataset.pk; if (!k || !PST.on) return;
+     const P = PST.d, rg = t.closest('[data-pr]'), f = t.closest('[data-pf]'), R = rg ? P.regions[+rg.dataset.pr] : null;
++    const pm = t.closest('[data-pm]'); if (pm && R) { R.maps[+pm.dataset.pm][k] = t.value; return pstRedraw(); } // (S1029)
+     if (f && R) R.facts[+f.dataset.pf][k] = t.value; else if (R) R[k] = t.value; else P[k] = t.value;
+     pstRedraw();
+   });
+-  $('#ncEd').addEventListener('change', (ev) => { if (ev.target.id === 'pstFile') { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; pstMapPick(f); } });
++  $('#ncEd').addEventListener('change', (ev) => { if (ev.target.id === 'pstFile') { const f = [...(ev.target.files || [])]; ev.target.value = ''; pstMapPick(f); } });
+   $('#ncEd').addEventListener('click', (ev) => {
+     const b = ev.target.closest('[data-pa]'); if (!b) return;
+     const a = b.dataset.pa, P = PST.d, rg = b.closest('[data-pr]'), i = rg ? +rg.dataset.pr : -1, R = i >= 0 ? P.regions[i] : null;
+@@ -13367,8 +13387,11 @@
+     if (a === 'fup' || a === 'fdn') { const j = +b.closest('[data-pf]').dataset.pf, n = a === 'fup' ? j - 1 : j + 1; if (n < 0 || n >= R.facts.length) return; R.facts.splice(n, 0, R.facts.splice(j, 1)[0]);
+       return pstReform('[data-pr="' + i + '"] [data-pf="' + n + '"] [data-pa="' + (n === 0 ? 'fdn' : n === R.facts.length - 1 ? 'fup' : a) + '"]'); }
+     if (a === 'fdel') { R.facts.splice(+b.closest('[data-pf]').dataset.pf, 1); return pstReform(); }
+-    if (a === 'map') { PST.mapFor = i; return $('#pstFile').click(); }
+-    if (a === 'mapx') { R.map = ''; return pstReform(); }
++    // (S1029) 지도 여러 장 — 첫 지도를 빼면 다음 지도가 첫 자리로 올라옴
++    const pm = b.closest('[data-pm]'), mj = pm ? +pm.dataset.pm : -1, MK = ['mapTitle', 'mapNote', 'map'];
++    if (a === 'map' || a === 'madd') { const fi = $('#pstFile'); PST.mapFor = i; PST.mapAt = a === 'madd' ? 'add' : mj; fi.multiple = a === 'madd'; return fi.click(); }
++    if (a === 'mup' && pm) { const m = R.maps[mj]; if (mj > 0) { R.maps.splice(mj, 1); R.maps.splice(mj - 1, 0, m); } else MK.forEach((k) => { const x = R[k]; R[k] = m[k]; m[k] = x; }); return pstReform(); }
++    if (a === 'mapx') { if (pm) R.maps.splice(mj, 1); else if ((R.maps || []).length) { const m = R.maps.shift(); MK.forEach((k) => { R[k] = m[k]; }); } else R.map = ''; return pstReform(); }
+   });
+   // ───── (S622) 광고 목록 · 편집 · 지금 올리기 ─────
+   const NCA = { r: null, ed: null };
+diff --git a/src/NaverCafe.gs b/src/NaverCafe.gs
+index e2e4198..1a615b3 100644
+--- a/src/NaverCafe.gs
++++ b/src/NaverCafe.gs
+@@ -198,8 +198,12 @@ function ncPst_(p) {
+   const url = function (v) { v = str_(v); return /^https:\/\/[^\s'"<>]+$/.test(v) ? v.slice(0, 400) : ''; };
+   const regions = (Array.isArray(p.regions) ? p.regions : []).slice(0, 10).map(function (R) {
+     R = R || {};
+-    return { name: s(R.name, 60), facts: (Array.isArray(R.facts) ? R.facts : []).slice(0, 12).map(function (f) { f = f || {}; return { l: s(f.l, 20), v: s(f.v, 80), s: s(f.s, 80) }; }),
++    // (S1029) 지도 여러 장: 첫 장은 예전 칸(mapTitle · mapNote · map) 그대로, 더 넣은 지도만 maps (지역마다 9장까지 · 그림 없는 것은 버림)
++    const more = (Array.isArray(R.maps) ? R.maps : []).slice(0, 9).map(function (m) { m = m || {}; return { mapTitle: s(m.mapTitle, 40), mapNote: s(m.mapNote, 80), map: url(m.map) }; }).filter(function (m) { return m.map; });
++    const out = { name: s(R.name, 60), facts: (Array.isArray(R.facts) ? R.facts : []).slice(0, 12).map(function (f) { f = f || {}; return { l: s(f.l, 20), v: s(f.v, 80), s: s(f.s, 80) }; }),
+       mapTitle: s(R.mapTitle, 40), mapNote: s(R.mapNote, 80), advTitle: s(R.advTitle, 60), adv: s(R.adv, 1500), map: url(R.map) };
++    if (more.length) out.maps = more;
++    return out;
+   });
+   return { v: 1, badge: s(p.badge, 30), camp: s(p.camp, 60), title: s(p.title, 200), intro: s(p.intro, 300), regions: regions, telLabel: s(p.telLabel, 20), telSub: s(p.telSub, 40), tels: s(p.tels, 200),
+     main: col(p.main, '#0F2747'), accent: col(p.accent, '#FFB400'),

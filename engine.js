@@ -19078,8 +19078,12 @@ function ncPst_(p) {
   const url = function (v) { v = str_(v); return /^https:\/\/[^\s'"<>]+$/.test(v) ? v.slice(0, 400) : ''; };
   const regions = (Array.isArray(p.regions) ? p.regions : []).slice(0, 10).map(function (R) {
     R = R || {};
-    return { name: s(R.name, 60), facts: (Array.isArray(R.facts) ? R.facts : []).slice(0, 12).map(function (f) { f = f || {}; return { l: s(f.l, 20), v: s(f.v, 80), s: s(f.s, 80) }; }),
+    // (S1029) 지도 여러 장: 첫 장은 예전 칸(mapTitle · mapNote · map) 그대로, 더 넣은 지도만 maps (지역마다 9장까지 · 그림 없는 것은 버림)
+    const more = (Array.isArray(R.maps) ? R.maps : []).slice(0, 9).map(function (m) { m = m || {}; return { mapTitle: s(m.mapTitle, 40), mapNote: s(m.mapNote, 80), map: url(m.map) }; }).filter(function (m) { return m.map; });
+    const out = { name: s(R.name, 60), facts: (Array.isArray(R.facts) ? R.facts : []).slice(0, 12).map(function (f) { f = f || {}; return { l: s(f.l, 20), v: s(f.v, 80), s: s(f.s, 80) }; }),
       mapTitle: s(R.mapTitle, 40), mapNote: s(R.mapNote, 80), advTitle: s(R.advTitle, 60), adv: s(R.adv, 1500), map: url(R.map) };
+    if (more.length) out.maps = more;
+    return out;
   });
   return { v: 1, badge: s(p.badge, 30), camp: s(p.camp, 60), title: s(p.title, 200), intro: s(p.intro, 300), regions: regions, telLabel: s(p.telLabel, 20), telSub: s(p.telSub, 40), tels: s(p.tels, 200),
     main: col(p.main, '#0F2747'), accent: col(p.accent, '#FFB400'),

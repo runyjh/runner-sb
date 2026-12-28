@@ -98,6 +98,26 @@ const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll('.toast,#
       ok(dis === 'true,true,false' && a1 === '값0,값2,값1' && fo === 'fup1' && a2 === '값2,값0,값1' && a3 === '값0,값2,값1' && pv.indexOf('값0') < pv.indexOf('값2') && pv.indexOf('값2') < pv.indexOf('값1'), T + '10 (S1028) 조건 ▲ ▼: 옮기면 미리보기도 같은 차례 · 이어서 누를 수 있음 · 맨 위 ▲ · 맨 아래 ▼ 는 꺼짐 ' + [dis, a1, fo, a2, a3].join(' / '));
       ok(await p.evaluate((Q) => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll(Q + '[data-pf] input, ' + Q + '[data-pf] button')].every((x) => { const r = x.getBoundingClientRect(), f = document.querySelector('#pstForm').getBoundingClientRect(); return r.left >= f.left - 1 && r.right <= f.right + 1 && r.width > 28; }), Q), T + '11 (S1028) 칸 · 단추가 화면 밖으로 안 나감');
       if (process.env.SHOT) await (await p.$(Q)).screenshot({ path: process.env.SHOT + '-mv' + vw + '.png' }); }
+    // (S1029) 지도 여러 장
+    { const Q = '#pstForm [data-pr="0"] ', mk = async (c) => Buffer.from((await p.evaluate((c) => { const k = document.createElement('canvas'); k.width = 300; k.height = 200; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 300, 200); return k.toDataURL('image/png'); }, c)).split(',')[1], 'base64');
+      const up = async (sel, n) => { const files = []; for (let i = 0; i < n; i++) files.push({ name: 'm' + i + '.png', mimeType: 'image/png', buffer: await mk(['#cde', '#edc', '#dce'][i % 3]) }); const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click(sel)]); const mul = fc.isMultiple(); await fc.setFiles(files); await p.waitForFunction(() => /넣었습니다|못했습니다/.test(document.querySelector('#pstMsg').textContent), null, { timeout: 20000 }); await p.waitForTimeout(300); return mul; };
+      const no0 = await p.$(Q + '[data-pa="madd"]'); const m1 = await up(Q + '[data-pa="map"]', 1); await p.fill(Q + '> .pst-2 [data-pk="mapTitle"]', '1일 배송');
+      await p.evaluate(() => { document.querySelector('#pstMsg').textContent = ''; }); const m2 = await up(Q + '[data-pa="madd"]', 2);
+      await p.fill(Q + '[data-pm="0"] [data-pk="mapTitle"]', '2일 배송'); await p.fill(Q + '[data-pm="0"] [data-pk="mapNote"]', '7단지'); await p.waitForTimeout(300);
+      const g = async () => p.evaluate(() => ({ img: [...document.querySelectorAll('#pstPv img')].map((x) => x.getAttribute('src')), t: document.querySelector('#pstPv').innerText })), v1 = await g();
+      ok(!no0 && !m1 && m2 && v1.img.length === 3 && new Set(v1.img).size === 3 && v1.t.indexOf('1일 배송') >= 0 && v1.t.indexOf('1일 배송') < v1.t.indexOf('2일 배송') && /7단지/.test(v1.t), T + '12 (S1029) [+ 지도 추가]: 두 장을 한꺼번에 · 지도마다 제목 · 표기 · 미리보기에 3장 ' + JSON.stringify([!!no0, m1, m2, v1.img.length]));
+      if (process.env.SHOT) { await (await p.$(Q)).screenshot({ path: process.env.SHOT + '-maps' + vw + '.png' }); await (await p.$('.pst-view')).screenshot({ path: process.env.SHOT + '-mapspv' + vw + '.png' }); }
+      await p.click(Q + '[data-pm="0"] [data-pa="mup"]'); await p.waitForTimeout(300); const v2 = await g();
+      await p.click(Q + '> .nc-row [data-pa="mapx"]'); await p.waitForTimeout(300); const v3 = await g();
+      ok(v2.t.indexOf('2일 배송') < v2.t.indexOf('1일 배송') && v2.img[0] === v1.img[1] && v3.img.length === 2 && v3.img[0] === v1.img[0] && !/2일 배송/.test(v3.t), T + '13 (S1029) [위로]로 차례 바꾸기 · 첫 지도를 빼면 다음 지도가 첫 자리로');
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), T + '14 (S1029) 화면 밖으로 안 나감');
+      await p.evaluate(() => { document.querySelector('#pstMsg').textContent = ''; }); await up(Q + '[data-pa="madd"]', 12); const full = await p.$$eval(Q + '[data-pm]', (L) => L.length), btn = await p.$(Q + '[data-pa="madd"]');
+      for (let k = 0; k < 9; k++) await p.fill(Q + '[data-pm="' + k + '"] [data-pk="mapTitle"]', '지도' + k);
+      await p.click('#pstForm [data-pa="sty"][data-v="y"]'); await p.waitForTimeout(600); const segs = await p.$$eval('#pstPv .pst-seg', (L) => L.length);
+      await p.fill('#ncEName', '지도여러장'); await p.fill('#ncESubj', '지도 여러 장 시험'); await p.fill('#ncEBoards [data-k="url"]', 'https://cafe.naver.com/f-e/cafes/31828942/menus/2'); await p.fill('#pstForm [data-pk="title"]', '큰 제목');
+      await p.click('#ncESave'); await p.waitForFunction(() => document.querySelector('#ncEd').classList.contains('hidden'), null, { timeout: 40000 }).catch(() => {});
+      const ad = (await ev(p, 'JSON.stringify(ncAds_())')).find((x) => x.name === '지도여러장'), imgs = ad ? (ad.content.match(/<img/g) || []).length : 0;
+      ok(full === 9 && !btn && ad && ad.pst.regions[0].maps.length === 9 && ad.pst.regions[0].maps[8].mapTitle === '지도8' && imgs === segs && segs > 20 - 1, T + '15 (S1029) 지역마다 10장까지 · 그림 시안도 저장됨(조각 10장 넘어도) · 저장된 광고에 지도 · 제목 그대로 ' + JSON.stringify([full, imgs, segs, await toastTxt(p)])); }
     ok(!errs.length, T + '3 화면 오류 없음 ' + errs.join(' / '));
     await ctx.close();
   }
