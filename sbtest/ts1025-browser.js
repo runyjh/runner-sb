@@ -1,0 +1,63 @@
+// (S1025) 카페 모집광고 포스터 — 조건 없는 지역은 「모집 조건」 소제목 빼기 · 지역을 더하면 미리보기에 다 보이게
+// (S755) 카페 모집광고 — 시안 고르기: 2 그림 옐로 · 4 그림 네이비 (PNG) · 7 글 구분선·이모지 (기본) · 8 글 형광펜·체크 (S754)
+//   글 시안 = 본문 모두 글 · 지도 사진만 그림 / 그림 시안 = PNG 조각 · 지도 원본 · PNG 조각
+// (S754) 카페 모집광고 — 포스터 그림(PNG) 없앰
+// (ts746 · ts753 은 HTML · PNG 포스터 기준 — S754 부터 이 시험이 대신)
+// (S746) 카페 모집광고 — 내용 칸을 모집 포스터 편집으로 (네이버식 편집창 S626 대신): 지역별 조건 · 지도 · 장점 → 본문 = HTML 포스터(글자 · 표 · 칸 색 — 검색에 잡히게 그림이 아닌 글자) + 지도 그림
+//  사용: SB_URL=http://127.0.0.1:8765/sbfake 로 만든 사본을 SB_OUT=<그 폴더> node sbtest/_uisrv746.js 로 띄운 뒤 node sbtest/ts746-browser.js
+//  (_uisrv746.js = _uisrv.js + 공개 저장소 cafeimg 흉내 · 공개 주소 https://sbfake.test/… 는 여기서 시험 서버로 돌림)
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
+const ev = async (p, src) => JSON.parse(JSON.parse(await p.evaluate(async (src) => (await fetch('/__eval', { method: 'POST', body: src })).text(), src)));
+const ups = (p) => p.evaluate(async () => (await fetch('/__up')).json());
+const OLD = { id: 'adorig00001', name: '강서1캠프 527B', src: '', subject: '🚚퀵플렉스🔶강서1캠프🔶목동5단지 아파트🔶야간🔶고정기사님 모십니다‼️', content: "<p><img src='https://x.supabase.co/storage/v1/object/public/cafeimg/cafe/a.jpg'><b>모집지역</b> : 강서1캠프</p><table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse'><tbody><tr><td>근무</td><td>야간</td></tr></tbody></table>", rich: true, open: true,
+  boards: [{ club: '31828942', menu: '2', url: 'https://cafe.naver.com/f-e/cafes/31828942/menus/2', label: '' }], times: ['07:00', '18:00'], days: [1, 2, 3, 4, 5, 6, 7], on: true, at: '2026-12-16 12:14:45', last: null, fmt: 'b' };
+const MAP = { name: 'map.png', mimeType: 'image/png', buffer: null };
+const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll('.toast,#toast')].map((x) => x.textContent).join('|'));
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  for (const vw of [1400]) {
+    const ctx = await b.newContext({ viewport: { width: vw, height: 1100 }, bypassCSP: true });
+    await ctx.route('https://sbfake.test/storage/v1/object/public/cafeimg/**', async (r) => { const x = await ctx.request.get('http://127.0.0.1:8765/sbfake/pub/' + new URL(r.request().url()).pathname.split('/cafeimg/')[1]); return r.fulfill({ status: x.status(), headers: { 'content-type': x.headers()['content-type'] || 'image/jpeg', 'access-control-allow-origin': '*' }, body: await x.body() }); });
+    await ctx.route('https://x.supabase.co/**', (r) => r.abort());
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200))); p.on('dialog', (d) => d.accept());
+    await p.route('https://cdn.jsdelivr.net/**', (r) => r.abort()); await p.goto('http://127.0.0.1:8765/runner-sb/admin/');
+    await p.waitForSelector('#sbEm', { state: 'visible', timeout: 20000 }); await p.fill('#sbEm', 'me@x'); await p.fill('#sbPw', 'pw'); await p.click('#sbBox button.pri');
+    await p.waitForSelector('#lgId', { state: 'visible', timeout: 30000 }); await p.fill('#lgId', 'boss'); await p.fill('#lgPw', 'anything1'); await p.click('#lgBtn');
+    await p.waitForTimeout(2500);
+    await ev(p, 'const P = PropertiesService.getScriptProperties(); ["NC_LOG","NC_DONE","NC_POSTS"].forEach(function (k) { P.deleteProperty(k); }); ncSetProps_({ NC_RT: "x", NC_ADS: ' + JSON.stringify(JSON.stringify([OLD])) + ' }); JSON.stringify(1)');
+    if (!MAP.buffer) MAP.buffer = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#dfe8d8'; g.fillRect(0, 0, 600, 400); g.strokeStyle = '#e00'; g.lineWidth = 6; g.strokeRect(60, 50, 480, 300); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+    await p.addStyleTag({ content: '#instPop{display:none!important}' });
+    await p.evaluate(() => document.querySelector('.nav a[data-view="cafead"]').click());
+    await p.waitForSelector('#ncAdList .nc-ad', { timeout: 30000 });
+    const T = vw + 'px ', PV = () => p.$eval('#pstPv', (c) => c.innerText), n0 = (await ups(p)).length;
+    const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    // (S1025) 새 광고 → 지역 2 를 더하고 조건을 모두 비움
+    await p.click('#ncAdNew'); await p.waitForSelector('#pstForm');
+    await p.fill('#pstForm [data-pr="0"] [data-pk="name"]', '목동5단지아파트'); await p.fill('#pstForm [data-pr="0"] [data-pf="0"] [data-pk="v"]', '강서1캠프');
+    await p.click('#pstForm [data-pa="radd"]'); await p.waitForTimeout(200);
+    await p.fill('#pstForm [data-pr="1"] [data-pk="name"]', '목동7단지아파트');
+    for (let k = 0; k < 20; k++) { const n = await p.$$eval('#pstForm [data-pr="1"] [data-pf]', (L) => L.length); if (!n) break; await p.click('#pstForm [data-pr="1"] [data-pf="0"] [data-pa="fdel"]'); await p.waitForTimeout(80); }
+    await p.fill('#pstForm [data-pr="1"] [data-pk="adv"]', '엘베 없는 5층 저층 아파트 있음!'); await p.waitForTimeout(400);
+    for (const sty of ['h', 'e']) {
+      await p.click('#pstForm [data-pa="sty"][data-v="' + sty + '"]'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => { const t = document.querySelector('#pstPv').innerText, i7 = t.indexOf('목동7단지아파트'); return { all: (t.match(/모집 조건/g) || []).length, after7: i7 >= 0 && t.slice(i7).indexOf('모집 조건') < 0, adv: /엘베 없는 5층/.test(t.slice(i7)) }; });
+      ok(r.all === 1 && r.after7 && r.adv, T + '1 (S1025) 시안 ' + sty + ': 조건이 없는 지역은 「모집 조건」 소제목도 없음 · 조건 있는 지역은 그대로 ' + JSON.stringify(r));
+    }
+    for (let k = 0; k < 3; k++) { await p.click('#pstForm [data-pa="radd"]'); await p.waitForTimeout(150); }
+    const cnt = () => p.evaluate(() => { const t = document.querySelector('#pstPv').innerText; return { regs: (t.match(/📌/g) || []).length, empty: /지역 [345]/.test(t) }; });
+    const e0 = await cnt();
+    for (let k = 0; k < 12; k++) { const n = await p.$$eval('#pstForm [data-pr="3"] [data-pf]', (L) => L.length); if (!n) break; await p.click('#pstForm [data-pr="3"] [data-pf="0"] [data-pa="fdel"]'); await p.waitForTimeout(60); }
+    for (const i of [2, 3, 4]) { await p.fill('#pstForm [data-pr="' + i + '"] [data-pk="name"]', '신정' + i); await p.fill('#pstForm [data-pr="' + i + '"] [data-pk="adv"]', '장점 ' + i); }
+    await p.waitForTimeout(400);
+    const pv = await p.evaluate(() => { const v = document.querySelector('.pst-view'), cs = getComputedStyle(v), t = document.querySelector('#pstPv').innerText; return { mh: cs.maxHeight, inner: v.scrollHeight <= v.clientHeight + 1, regs: (t.match(/📌/g) || []).length, all: ['신정2', '신정3', '신정4', '장점 4'].every((x) => t.includes(x)), n: document.querySelectorAll('#pstForm [data-pr]').length }; });
+    ok(!e0.empty && pv.mh === 'none' && pv.inner && pv.regs === 5 && pv.all && pv.n === 5, T + '2 (S1025) 빈 지역은 제목까지 빠지고, 내용을 넣으면 더한 지역이 미리보기에 끝까지 다 보임 (안쪽 스크롤 · 높이 제한 없음) ' + JSON.stringify([e0, pv]));
+    await p.click('#pstForm [data-pa="sty"][data-v="h"]'); await p.waitForTimeout(300);
+    const h4 = await p.evaluate(() => { const t = document.querySelector('#pstPv').innerText, i = t.indexOf('신정3'); return i >= 0 && t.slice(i, t.indexOf('신정4')).indexOf('모집 조건') < 0; });
+    ok(h4, T + '2-1 (S1025) 형광펜 시안도 조건 없는 지역(신정3)은 「모집 조건」 없음');
+    if (process.env.SHOT) await (await p.$('.pst-view')).screenshot({ path: process.env.SHOT + '-pst.png' });
+    ok(!errs.length, T + '3 화면 오류 없음 ' + errs.join(' / '));
+    await ctx.close();
+  }
+  await b.close();
+})().catch((e) => { console.log('ERR', e.message); process.exitCode = 1; });
