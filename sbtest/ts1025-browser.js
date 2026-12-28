@@ -16,7 +16,7 @@ const MAP = { name: 'map.png', mimeType: 'image/png', buffer: null };
 const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll('.toast,#toast')].map((x) => x.textContent).join('|'));
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
-  for (const vw of [1400]) {
+  for (const vw of [1400, 390]) {
     const ctx = await b.newContext({ viewport: { width: vw, height: 1100 }, bypassCSP: true });
     await ctx.route('https://sbfake.test/storage/v1/object/public/cafeimg/**', async (r) => { const x = await ctx.request.get('http://127.0.0.1:8765/sbfake/pub/' + new URL(r.request().url()).pathname.split('/cafeimg/')[1]); return r.fulfill({ status: x.status(), headers: { 'content-type': x.headers()['content-type'] || 'image/jpeg', 'access-control-allow-origin': '*' }, body: await x.body() }); });
     await ctx.route('https://x.supabase.co/**', (r) => r.abort());
@@ -88,6 +88,16 @@ const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll('.toast,#
     }
     await p.click(F + '[data-pa="sty"][data-v="h"]'); await p.click(F + '[data-pa="radd"]'); await set(F + '[data-pk="telLabel"]', '문의전화'); await set(F + '[data-pk="telSub"]', '편하게 연락 주세요');
     const d0 = await txt(); ok(DEF.every((x) => !d0.includes(x)), T + '9 (S1027) 처음부터 채워진 기본 제목 · 항목 이름은 딸린 내용이 없으면 안 보임 ' + JSON.stringify(d0.trim()));
+    // (S1028) 모집 조건 위 · 아래로
+    { const Q = '#pstForm [data-pr="0"] ', V = () => p.$$eval(Q + '[data-pf] [data-pk="v"]', (L) => L.map((x) => x.value).join());
+      while ((await p.$$(Q + '[data-pf]')).length) { await p.click(Q + '[data-pf="0"] [data-pa="fdel"]'); await p.waitForTimeout(50); }
+      for (let k = 0; k < 3; k++) { await p.click(Q + '[data-pa="fadd"]'); await p.fill(Q + '[data-pf="' + k + '"] [data-pk="l"]', '항목' + k); await p.fill(Q + '[data-pf="' + k + '"] [data-pk="v"]', '값' + k); }
+      const dis = await p.evaluate((Q) => [Q + '[data-pf="0"] [data-pa="fup"]', Q + '[data-pf="2"] [data-pa="fdn"]', Q + '[data-pf="1"] [data-pa="fup"]'].map((x) => document.querySelector(x).disabled).join(), Q);
+      await p.click(Q + '[data-pf="2"] [data-pa="fup"]'); const a1 = await V(), fo = await p.evaluate(() => { const x = document.activeElement; return x.dataset.pa + x.closest('[data-pf]').dataset.pf; }); await p.keyboard.press('Enter'); const a2 = await V();
+      await p.click(Q + '[data-pf="0"] [data-pa="fdn"]'); const a3 = await V(); await p.waitForTimeout(300); const pv = await p.$eval('#pstPv', (x) => x.innerText);
+      ok(dis === 'true,true,false' && a1 === '값0,값2,값1' && fo === 'fup1' && a2 === '값2,값0,값1' && a3 === '값0,값2,값1' && pv.indexOf('값0') < pv.indexOf('값2') && pv.indexOf('값2') < pv.indexOf('값1'), T + '10 (S1028) 조건 ▲ ▼: 옮기면 미리보기도 같은 차례 · 이어서 누를 수 있음 · 맨 위 ▲ · 맨 아래 ▼ 는 꺼짐 ' + [dis, a1, fo, a2, a3].join(' / '));
+      ok(await p.evaluate((Q) => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll(Q + '[data-pf] input, ' + Q + '[data-pf] button')].every((x) => { const r = x.getBoundingClientRect(), f = document.querySelector('#pstForm').getBoundingClientRect(); return r.left >= f.left - 1 && r.right <= f.right + 1 && r.width > 28; }), Q), T + '11 (S1028) 칸 · 단추가 화면 밖으로 안 나감');
+      if (process.env.SHOT) await (await p.$(Q)).screenshot({ path: process.env.SHOT + '-mv' + vw + '.png' }); }
     ok(!errs.length, T + '3 화면 오류 없음 ' + errs.join(' / '));
     await ctx.close();
   }
