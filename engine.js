@@ -1745,7 +1745,7 @@ function bkContext_(rows) {
       try {
         const res = stlResult_(m, false), sum = res.summary, c = sum.company || {};
         (sum.drivers || []).forEach(function (d) { if (!d.net) return; const id = d.ownerId || d.id; (nets[id] = nets[id] || []).push({ month: m, id: d.id, name: d.name, net: d.net }); if (d.ownerId && d.ownerId !== d.id) (nets[d.id] = nets[d.id] || []).push({ month: m, id: d.id, name: d.name, net: d.net }); });
-        deposits[m] = Math.round((c.supplyCp || 0) * 1.1 - (c.lossCp || 0));
+        deposits[m] = c.invTotal != null ? c.invTotal : stlInvoiceOf_(c.supplyCp, c.lossCp, stlCfg_()).total; /* (S1055) 쿠팡 입금 예상액 = 자금배분 화면과 같은 세금계산서 합계 (예전: 분실 금액의 부가세만큼 크게 잡아 딱 맞는 입금도 「차이」) */
       } catch (e) { /* 그 달 자료 없음 */ }
     });
   }
@@ -1759,7 +1759,7 @@ function adm_bankPreview(token, p) {
     requireAdmin_(token);
     const rows = (p && Array.isArray(p.rows) ? p.rows : []).map(function (r) {
       return { bank: str_(r.bank || p.bank), acct4: bkAcct4_(r.acct || p.acct), date: stlYmd_(r.date), time: str_(r.time), io: r.io === '입금' || stlNum_(r.amt) > 0 && r.io !== '출금' ? '입금' : '출금', amt: Math.abs(stlNum_(r.amt)), bal: stlNum_(r.bal), memo: str_(r.memo).slice(0, 60), kind: str_(r.kind).slice(0, 20) };
-    }).filter(function (r) { return r.date && r.amt; });
+    }).filter(function (r) { return r.date && r.amt && realYmd_(r.date); }); /* (S1056) 달력에 없는 날짜 · 날짜가 아닌 글자 줄은 뺌 (예전: 「2026-13」 같은 달로 저장돼 목록에 안 나오고, 그 한 줄 때문에 파일 전체의 기사 · 쿠팡 입금 자동 맞춤이 안 됨) */
     if (!rows.length) fail_('읽은 거래 줄이 없습니다.');
     const ctx = bkContext_(rows);
     const months = {}; rows.forEach(function (r) { months[bkMonth_(r.date)] = 1; });
@@ -1791,7 +1791,7 @@ function adm_bankPreview(token, p) {
 function adm_bankSave(token, p) {
   return run_(function () {
     const a = requireAdmin_(token);
-    const rows = (p && Array.isArray(p.rows) ? p.rows : []).filter(function (r) { return r && r.key && r.date; });
+    const rows = (p && Array.isArray(p.rows) ? p.rows : []).filter(function (r) { return r && r.key && r.date && realYmd_(str_(r.date)); }); /* (S1056) */
     if (!rows.length) fail_('저장할 줄이 없습니다.');
     /* (S441) 이어진 값(ref)은 분류에 맞는 모양일 때만: 「기사 정산」 = 정산월|기사 · 「쿠팡 입금」 = 정산월. 올리는 창에서 「기사 정산」으로 자동 분류된 줄을 「쿠팡 입금」으로 바꾸면 예전 값(정산월|기사)이 남아, 자금 표에 「2026-10|기사」 같은 달 이름의 쿠팡 입금 줄이 생기던 것 */
     rows.forEach(function (r) { r.ref = bkRefFor_(r.cat, r.ref); });
@@ -28632,7 +28632,7 @@ function stlYmd_(v) {
   if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
   return s;
 }
-function stlMonthOk_(m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(str_(m)); } // (S130) 13월 · 00월은 받지 않음 (예전: 2026-13 도 통과 → 퇴사월 · 정기공제 달이 영영 안 맞음)
+function stlMonthOk_(m) { return typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m); } /* (S1057) 앞뒤 공백이 붙은 달 · 글자가 아닌 값은 안 받음 (예전: 「2026-11 」 로 마감하면 진짜 11월이 빈 내용으로 마감됨) */ // (S130) 13월 · 00월은 받지 않음 (예전: 2026-13 도 통과 → 퇴사월 · 정기공제 달이 영영 안 맞음)
 function stlAddMonth_(month, n) {
   const p = month.split('-').map(Number), d = new Date(p[0], p[1] - 1 + n, 1);
   return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);

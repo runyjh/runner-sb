@@ -1,0 +1,22 @@
+diff --git a/src/BankTx.gs b/src/BankTx.gs
+index 52c9a6f..9566133 100644
+--- a/src/BankTx.gs
++++ b/src/BankTx.gs
+@@ -147,7 +147,7 @@ function adm_bankPreview(token, p) {
+     requireAdmin_(token);
+     const rows = (p && Array.isArray(p.rows) ? p.rows : []).map(function (r) {
+       return { bank: str_(r.bank || p.bank), acct4: bkAcct4_(r.acct || p.acct), date: stlYmd_(r.date), time: str_(r.time), io: r.io === '입금' || stlNum_(r.amt) > 0 && r.io !== '출금' ? '입금' : '출금', amt: Math.abs(stlNum_(r.amt)), bal: stlNum_(r.bal), memo: str_(r.memo).slice(0, 60), kind: str_(r.kind).slice(0, 20) };
+-    }).filter(function (r) { return r.date && r.amt; });
++    }).filter(function (r) { return r.date && r.amt && realYmd_(r.date); }); /* (S1056) 달력에 없는 날짜 · 날짜가 아닌 글자 줄은 뺌 (예전: 「2026-13」 같은 달로 저장돼 목록에 안 나오고, 그 한 줄 때문에 파일 전체의 기사 · 쿠팡 입금 자동 맞춤이 안 됨) */
+     if (!rows.length) fail_('읽은 거래 줄이 없습니다.');
+     const ctx = bkContext_(rows);
+     const months = {}; rows.forEach(function (r) { months[bkMonth_(r.date)] = 1; });
+@@ -179,7 +179,7 @@ function adm_bankPreview(token, p) {
+ function adm_bankSave(token, p) {
+   return run_(function () {
+     const a = requireAdmin_(token);
+-    const rows = (p && Array.isArray(p.rows) ? p.rows : []).filter(function (r) { return r && r.key && r.date; });
++    const rows = (p && Array.isArray(p.rows) ? p.rows : []).filter(function (r) { return r && r.key && r.date && realYmd_(str_(r.date)); }); /* (S1056) */
+     if (!rows.length) fail_('저장할 줄이 없습니다.');
+     /* (S441) 이어진 값(ref)은 분류에 맞는 모양일 때만: 「기사 정산」 = 정산월|기사 · 「쿠팡 입금」 = 정산월. 올리는 창에서 「기사 정산」으로 자동 분류된 줄을 「쿠팡 입금」으로 바꾸면 예전 값(정산월|기사)이 남아, 자금 표에 「2026-10|기사」 같은 달 이름의 쿠팡 입금 줄이 생기던 것 */
+     rows.forEach(function (r) { r.ref = bkRefFor_(r.cat, r.ref); });
