@@ -22,6 +22,10 @@ const ev = async (p, src) => { const t = await p.evaluate(async (src) => (await 
   yes = false; await pk('ok'); await p.click('#irXlsx'); await wait(); x = await L(); ok(x.closed && x.size > 1000 && x.buf === '80,75' && !x.removed && dlg.length === 1 && /신고 완료/.test(dlg[0]) && /저장했습니다/.test(await toast()), '3 고른 곳에 엑셀이 저장된 뒤 신고 완료로 바꿀지 물음 ' + x.size);
   dlg.length = 0; await p.click('#irEnrX'); await wait(); x = await L(); ok(/^노무제공자_취득입직신고_2026-11\.xlsx$/.test(x.name) && x.act && dlg.length === 1 && x.removed && !x.closed && !(await ing()), '4 입직신고 엑셀도 저장 창 · 내용 확인에서 취소하면 빈 파일을 지우고 제출 표시 안 함 ' + JSON.stringify(dlg).slice(0, 80));
   yes = true; await p.click('#irEnrX'); await wait(3500); x = await L(); ok(x.closed && !x.removed && await ing() === 2, '5 확인하면 저장 · 제출 표시 ' + await ing() + '명');
+  // (S1046) 모두 신고 완료한 달: 다시 받기 · 취소가 아닌 오류면 다운로드로
+  yes = true; dlg.length = 0; await p.click('#irXlsx'); await wait(4000); const bt = () => p.$eval('#irXlsx', (e) => e.textContent), c0 = await n(); ok(await done() === 127 && /다시 받기/.test(await bt()), '5-1 신고 완료로 바꾸면 단추가 [' + await bt() + ']');
+  dlg.length = 0; await p.click('#irXlsx'); await wait(); x = await L(); ok(await n() === c0 + 1 && x.closed && /127명/.test(x.name) && !dlg.length && /이미 신고 완료한 명단/.test(await toast()), '5-2 다 신고 완료해도 저장 창이 뜨고 127명을 다시 받음 · 상태는 안 물음');
+  await p.evaluate(() => { window.showSaveFilePicker = async () => { throw new TypeError('x'); }; }); const [d0] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.click('#irXlsx')]); ok(fs.statSync(await d0.path()).size > 1000, '5-3 창을 못 띄우는 오류면 다운로드로 받음');
   await p.evaluate(() => { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; }); yes = false;
   const [d] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.click('#irXlsx')]); ok(fs.statSync(await d.path()).size > 1000, '6 저장 창이 없는 브라우저(휴대폰)는 예전처럼 다운로드');
   const xl = () => p.evaluate(() => [...document.querySelectorAll('#view-insrep button')].filter((b) => b.getClientRects().length && /엑셀/.test(b.textContent)).map((b) => b.textContent.trim()).join('|'));
