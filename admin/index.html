@@ -22,7 +22,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/ https://cdnjs.cloudflare.com/ajax/libs/xlsx/ https://oapi.map.naver.com https://*.map.naver.net https://*.pstatic.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/ https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/public/cafeimg/ https://*.pstatic.net https://*.map.naver.net https://*.naver.net; media-src 'self' blob: https://nlczahktyiwdbuakfncb.supabase.co/storage/v1/object/sign/; manifest-src 'self'; connect-src 'self' https://nlczahktyiwdbuakfncb.supabase.co https://*.map.naver.net https://*.map.naver.com https://*.pstatic.net https://kr-col-ext.nelo.navercorp.com; frame-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com/ajax/libs/pdf.js/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://nlczahktyiwdbuakfncb.supabase.co">
-<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-f48cd8b3","vat":1798519542844,"upd":"S1046 수파베이스"};</script>
+<script>window.SB_CFG = {"url":"https://nlczahktyiwdbuakfncb.supabase.co","key":"sb_publishable_90AZSDMvemYXkC17JGiHAg_GR9DnrWX","ref":"nlczahktyiwdbuakfncb","xv":"3a0c6974","ver":"sb-ede79143","vat":1798524598450,"upd":"S1050 수파베이스"};</script>
 <script src="boot.js?v=a94fcd56"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -8112,7 +8112,7 @@
     if (!cand.length) return toast(IR.sel.size ? '고른 기사 중 입직신고 대상이 없습니다.' : '입직신고 대상 기사가 없습니다.');
     const noStart = cand.filter((x) => !x.start), go = cand.filter((x) => x.start);
     if (!go.length) return toast('자격취득일이 없어 뺐습니다: ' + noStart.map((x) => x.name).join(', ') + ' — 기사 정보에서 먼저 넣어 주세요.');
-    const b = $('#irEnrX'), month = IR.month, name = '노무제공자_취득입직신고_' + month + '.xlsx'; if (b) b.disabled = true;
+    const b = $('#irEnrX'), month = IR.month, name = '노무제공자_취득입직신고_' + month + '.xlsx'; if (b && b.disabled) return; /* (S1048) 받는 중 */ if (b) b.disabled = true;
     const to = await irSaveTo(name); if (!to) { if (b) b.disabled = false; return toast('저장을 취소했습니다.'); }
     let put = '';
     return api('adm_insRepExport', month, go.map((x) => x.acct), {}).then(async (r) => {
@@ -8229,6 +8229,7 @@
   /** (S1046) 이 달에 새로 낼 사람은 없고 신고 완료한 사람은 있음 → [공단 업로드 엑셀] = 다시 받기 */
   const irAgain = () => { const L = IR.rows.filter((x) => irTarget(x) && irEnrEff(x) !== false); return L.length > 0 && L.every((x) => x.done); };
   async function irExport(accts) {
+    if ($('#irXlsx').disabled) return; /* (S1048) 받는 중 — [고른 기사만 엑셀] · [다시 신고 엑셀]을 또 눌러도 저장 창 · 「신고 완료로」 물음이 두 번 뜨지 않게 */
     const again = !(accts && accts.length) && irAgain(); // (S1046) 낼 사람이 다 신고 완료면 → 신고 완료한 명단을 다시 받음 (예전: 안내만 뜨고 아무것도 안 받음)
     const want = (accts && accts.length ? accts : IR.rows.filter((x) => irTarget(x) && (again || !x.done)).map((x) => x.acct));
     const list0 = IR.rows.filter((x) => want.includes(x.acct) && irTarget(x));
@@ -8259,7 +8260,7 @@
       put = await irSavePut(to, name, blob); if (!put) return;
       toast(r.rows.length + '명 엑셀을 저장했습니다 (' + put + ')' + (again ? ' · 이미 신고 완료한 명단입니다' : '') + (noEnr.length ? ' · 입직신고 대상 ' + noEnr.length + '명은 뺐습니다 (' + noEnr.slice(0, 6).map((x) => x.name).join(', ') + (noEnr.length > 6 ? ' 외' : '') + ' — 입직신고 먼저)' : '') + (r.noRrn.length ? ' · 주민등록번호 없음: ' + r.noRrn.join(', ') : ''));
       // 엑셀에 들어간 미신고 기사 → 신고 완료로 일괄 전환할지 묻기
-      const got = r.rows.map((x) => x.acct), left = IR.rows.filter((x) => got.includes(x.acct) && irTarget(x) && !x.done);
+      const got = r.rows.map((x) => x.acct), left = IR.month !== month ? [] /* (S1049) 받는 사이 달을 바꿨으면 묻지 않음 — 예전: 바꾼 달의 같은 기사가 신고 완료로 */ : IR.rows.filter((x) => got.includes(x.acct) && irTarget(x) && !x.done);
       if (left.length) setTimeout(() => {
         if (!confirm('공단 업로드 엑셀에 들어간 ' + left.length + '명을 [미신고 → 신고 완료]로 바꿀까요?\n\n' + left.slice(0, 12).map((x) => x.name).join(', ') + (left.length > 12 ? ' 외 ' + (left.length - 12) + '명' : '') + '\n\n신고일은 오늘(' + dToday() + ')로 들어갑니다. 공단 사이트에 업로드한 뒤 확인을 누르세요.')) return;
         const today = dToday();

@@ -21244,6 +21244,7 @@ function api_pmSave(token, job) {
     if (!f.date) fail_('배차일자를 입력해 주세요.');
     if (!job.id && pmPast_(f)) fail_(f.date < todayText_() ? '지난 날짜로는 올릴 수 없습니다.' : '야간 품앗이는 그날 아침 7시에 끝나 오늘 날짜로는 올릴 수 없습니다.');
     const ext = pmExtOn_(); // (S163) 내부용(기본): 입차시간 · 배송지 · 물량은 비워도 됨 · 지급은 러너 정산서 · 배송은 받는 기사 아이디
+    if (!job.id && !ext && schOpenLocked_(f.date, !!titleOf_(driverById_(u.id) || {}), todayText_())) fail_(schOpenCfg_().msg + ' 이 날은 아직 맡길 수 없습니다.'); /* (S1050) 스케줄 공개 전 날 — 새 맡기기(api_pmGive · S841)와 같게 · 예전: 이 길로는 올라가고 「통째로만 (노선)」 안내로 공개 전 내 노선이 보임 */
     f.time = t(job.time, 20, '입차시간', ext);
     f.area = t(job.area, 40, '배송지', ext);
     const camp = master_().camps.filter(function (c) { return c.id === str_(job.campId); })[0];
@@ -22004,6 +22005,7 @@ function pmClose_(posterId, id, action, sink, opt) {
       if (action === 'close') {
         if (j.status === PST.DONE) fail_('배차가 확정된 일감입니다.');
         if (j.status === PST.CLOSED) return { ok: true }; /* (S1041) 이미 마감된 일감 — 같은 요청이 또 와도 알림을 다시 보내지 않음 */
+        if (j.status === PST.CANCEL) fail_('취소된 일감입니다. 새로고침해 주세요.'); /* (S1047) 취소 전에 열어 둔 화면의 [모집 마감] — 예전: 취소된 일감이 「모집 마감」으로 바뀌고 맡긴 기사에게 「사무실 처리」 알림 */
         writeFields_(SH.PJOB, jr, { status: PST.CLOSED, updatedAt: now });
         readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id && (x.status === PAST.APPLY || x.status === PAST.TALK)) out.push(pmA_(x.driverId, x.name, j, 'closed')); });
       } else if (action === 'reopen') {
