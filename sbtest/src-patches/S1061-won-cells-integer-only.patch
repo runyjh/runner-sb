@@ -1,0 +1,22 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 90cbc6c..b4d956d 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -4513,6 +4513,8 @@ function fmtAccount_(d, bank) {
+ // ── 표 편집 (공제·가불·용차·설정 등) ──
+ // 열: [키, 제목, 종류, (찾은 ID 를 넣을 키)]
+ //  acct = 정산 묶음(명의자 또는 쿠팡ID) / acctOrText = 정산 묶음 또는 용차업체 이름 / person = 기사(사람)
++/** (S1061) 원 금액만 들어가는 칸: 소수 · 「50%」를 받으면 정산서 실입금이 3,371,809.56 처럼 되거나 50% 가 0.5원으로 들어감 (단가 · 건수 · 요율 칸은 소수가 맞는 값이라 그대로) */
++const STL_WON_COLS = { adjust: ['amt'], regular: ['amt'], advance: ['amt', 'paid'], leave: ['amt'] };
+ const STL_EDIT = {
+   ids: { sheet: 'stl_ids', scope: 'all', cols: [['owner', '명의자 (정산금 받는 기사)', 'person', 'ownerId'], ['vendor', '용차업체 (명의자 대신)', 'vendor'], ['cid', '쿠팡ID', 'cid'], ['role', '구분', STL_ROLES], ['main', '메인 아이디 (서브일 때)', 'text'],
+     ['type', '단가코드', [''].concat(STL_TYPES)], ['mode', '정산 방식 (빈칸=단가코드별 노선 단가)', STL_MODES], ['insEx', '산재·고용 제외', ['', 'Y']], ['fbCut', '프레시백 차감 (13% 또는 금액)', 'text'], ['status', '상태', STL_ID_STATUS], ['memo', '메모', 'text']] },
+@@ -4727,7 +4729,7 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       E.cols.forEach(function (c) {
+         let v = str_(r[c[0]]).slice(0, 300);
+         const t = c[2];
+-        if (t === 'money' && v) { if (!stlNumOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 숫자로 넣어 주세요. (예: 50000)'); const n = stlNum_(v); v = String(Math.round(n * 100) / 100); }
++        if (t === 'money' && v) { if (!stlNumOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 숫자로 넣어 주세요. (예: 50000)'); const n = stlNum_(v); if (STL_WON_COLS[name] && STL_WON_COLS[name].indexOf(c[0]) >= 0 && (/%/.test(v) || n !== Math.round(n))) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 원 단위 숫자로 넣어 주세요. (예: 50000)'); v = String(Math.round(n * 100) / 100); }
+         if (name === 'tmp' && c[0] === 'routes' && v && !had[v] && (!stlTmpRoutes_(v).length || stlTmpRoutes_(v).bad.length)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 노선 번호로 넣어 주세요. (예: 708C,708D)'); // (S989-52)
+         if (t === 'date' && v) { v = stlYmd_(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10-01 형식'); }
+         if (t === 'month' && v) { v = v.slice(0, 7); if (!stlMonthOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10 형식'); }

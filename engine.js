@@ -30008,6 +30008,7 @@ function stlCompute_(month, opts) {
         (byDateLogin[date + '|' + stlLogin_(c)] || []).forEach(function (x) {
           if (route && x.route !== route) return;
           if (rset && !rset[x.route]) return;
+          if (y._auto && y._camp && str_(x.camp) && stlShort_(x.camp) !== y._camp) return; /* (S1059) 품앗이 자동 줄: 일감의 캠프 배송만 셈 — 받은 기사가 같은 날 다른 캠프의 같은 번호 노선(본인 노선)도 뛰면 그 건수까지 품앗이 추가지급 · 맡긴 기사 공제에 들어가던 것 (S786-6 「다른 캠프의 같은 노선 번호와 안 섞이게」 · 협업 줄은 이미 캠프를 봄) */
           hits.push(x);
           // 기존지급 = 그날 실제로 받은 단가 (기본단가 + 프백 가중치) → 용차 단가(예 1,100)가 프백 가중치까지 포함한 건당 금액이 된다
           found = true; autoQty += x.qty; sales += x.sales; camp = camp || x.camp; perfUnitSum += x.qty * (x.unit + (x.inc || 0));
@@ -32482,6 +32483,8 @@ function fmtAccount_(d, bank) {
 // ── 표 편집 (공제·가불·용차·설정 등) ──
 // 열: [키, 제목, 종류, (찾은 ID 를 넣을 키)]
 //  acct = 정산 묶음(명의자 또는 쿠팡ID) / acctOrText = 정산 묶음 또는 용차업체 이름 / person = 기사(사람)
+/** (S1061) 원 금액만 들어가는 칸: 소수 · 「50%」를 받으면 정산서 실입금이 3,371,809.56 처럼 되거나 50% 가 0.5원으로 들어감 (단가 · 건수 · 요율 칸은 소수가 맞는 값이라 그대로) */
+const STL_WON_COLS = { adjust: ['amt'], regular: ['amt'], advance: ['amt', 'paid'], leave: ['amt'] };
 const STL_EDIT = {
   ids: { sheet: 'stl_ids', scope: 'all', cols: [['owner', '명의자 (정산금 받는 기사)', 'person', 'ownerId'], ['vendor', '용차업체 (명의자 대신)', 'vendor'], ['cid', '쿠팡ID', 'cid'], ['role', '구분', STL_ROLES], ['main', '메인 아이디 (서브일 때)', 'text'],
     ['type', '단가코드', [''].concat(STL_TYPES)], ['mode', '정산 방식 (빈칸=단가코드별 노선 단가)', STL_MODES], ['insEx', '산재·고용 제외', ['', 'Y']], ['fbCut', '프레시백 차감 (13% 또는 금액)', 'text'], ['status', '상태', STL_ID_STATUS], ['memo', '메모', 'text']] },
@@ -32696,7 +32699,7 @@ function adm_stlTableSave(token, name, month, rows, seen) {
       E.cols.forEach(function (c) {
         let v = str_(r[c[0]]).slice(0, 300);
         const t = c[2];
-        if (t === 'money' && v) { if (!stlNumOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 숫자로 넣어 주세요. (예: 50000)'); const n = stlNum_(v); v = String(Math.round(n * 100) / 100); }
+        if (t === 'money' && v) { if (!stlNumOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 숫자로 넣어 주세요. (예: 50000)'); const n = stlNum_(v); if (STL_WON_COLS[name] && STL_WON_COLS[name].indexOf(c[0]) >= 0 && (/%/.test(v) || n !== Math.round(n))) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 원 단위 숫자로 넣어 주세요. (예: 50000)'); v = String(Math.round(n * 100) / 100); }
         if (name === 'tmp' && c[0] === 'routes' && v && !had[v] && (!stlTmpRoutes_(v).length || stlTmpRoutes_(v).bad.length)) fail_((i + 1) + '번째 줄 ' + c[1] + ' 「' + v.slice(0, 20) + '」: 노선 번호로 넣어 주세요. (예: 708C,708D)'); // (S989-52)
         if (t === 'date' && v) { v = stlYmd_(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10-01 형식'); }
         if (t === 'month' && v) { v = v.slice(0, 7); if (!stlMonthOk_(v)) fail_((i + 1) + '번째 줄 ' + c[1] + ': 2026-10 형식'); }
@@ -32738,6 +32741,11 @@ function adm_stlTableSave(token, name, month, rows, seen) {
         });
       }
       if (E.scope === 'month') o.month = month;
+      /* (S1060) 날짜를 비운 품앗이 · 용차 줄: 저장은 되는데 어느 달 화면에도 안 나오고 정산에도 안 들어간 채 남던 것 → 내용이 있으면 날짜를 넣으라고 알리고, 지급구분만 남은 빈 줄은 버림 */
+      if (E.scope === 'date' && !o.date) {
+        if (E.cols.some(function (c) { return c[0] !== 'date' && c[2] !== 'readonly' && !Array.isArray(c[2]) && o[c[0]]; })) fail_((i + 1) + '번째 줄: 날짜를 넣어 주세요.');
+        E.cols.forEach(function (c) { if (Array.isArray(c[2])) o[c[0]] = ''; });
+      }
       if (E.scope === 'date' && o.date && stlMonthOfDate_(o.date) !== month) fail_((i + 1) + '번째 줄 날짜가 ' + month + ' 정산기간(' + stlPeriod_(month).from + ' ~ ' + stlPeriod_(month).to + ') 밖입니다.');
       return o;
     }).filter(function (o) { return E.cols.some(function (c) { return c[2] !== 'readonly' && o[c[0]]; }) || E.fixed; });
@@ -32766,6 +32774,16 @@ function adm_stlTableSave(token, name, month, rows, seen) {
       const seenRow = {}, byRow = {};
       rows.forEach(function (r0) { const rr = r0 && r0._row; if (rr == null || rr === '') return; if (seenRow[rr]) fail_('같은 직원 줄이 두 번 왔습니다. 새로고침한 뒤 다시 저장해 주세요.'); seenRow[rr] = 1; byRow[rr] = str_(r0.name).slice(0, 300); });
       oldS.forEach(function (r) { const n = str_(r.name); if (!n || !payN[n]) return; if (byRow[r._row] !== n) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요. (화면이 오래됐으면 새로고침)'); });
+    }
+    /* (S1058) 마감한 달의 퇴사 보류금 줄은 그 달 마감을 푼 뒤에만 고치거나 지움 — 마감한 정산서에서 실제로 뗀 금액과 줄이 달라지면 뒤 달의 「보류금 반환」이 뗀 것보다 많아지거나 없어지고 넘겨 둔 마이너스(S266 · S907)도 사라짐 (정산서 메모만 고치는 것 · 새 줄을 더하는 것은 그대로) */
+    if (name === 'leave') {
+      const lvCfg = stlCfg_(), lvKey = function (r) { const id = stlAcct_(X, D, r.name, r.acct), m = str_(r.month).slice(0, 7); return id && stlMonthOk_(m) ? id + '|' + m + '|' + (stlNum_(r.amt) || lvCfg.leaveAmt) : ''; };
+      const lvNew = {}; clean.forEach(function (o) { const k = lvKey(o); if (k) lvNew[k] = (lvNew[k] || 0) + 1; });
+      stlRead_('stl_leave').forEach(function (r) {
+        const k = lvKey(r), m = str_(r.month).slice(0, 7); if (!k || !stlClosedInfo_(m)) return;
+        if (!lvNew[k]) fail_(str_(r.name) + ': ' + Number(m.slice(5)) + '월 정산은 마감되어 그 달의 퇴사 보류금 줄을 고치거나 지울 수 없습니다. 고치려면 먼저 ' + Number(m.slice(5)) + '월 마감을 풀어 주세요.');
+        lvNew[k]--;
+      });
     }
     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다

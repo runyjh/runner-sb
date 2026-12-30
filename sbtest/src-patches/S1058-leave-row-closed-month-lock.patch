@@ -1,0 +1,21 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index 949fd2b..b199233 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -4797,6 +4797,16 @@ function adm_stlTableSave(token, name, month, rows, seen) {
+       rows.forEach(function (r0) { const rr = r0 && r0._row; if (rr == null || rr === '') return; if (seenRow[rr]) fail_('같은 직원 줄이 두 번 왔습니다. 새로고침한 뒤 다시 저장해 주세요.'); seenRow[rr] = 1; byRow[rr] = str_(r0.name).slice(0, 300); });
+       oldS.forEach(function (r) { const n = str_(r.name); if (!n || !payN[n]) return; if (byRow[r._row] !== n) fail_(n + ': 급여대장에 기록이 있어 지우거나 이름을 바꿀 수 없습니다. 그만뒀으면 종료월을 넣고 새 직원으로 넣어 주세요. (화면이 오래됐으면 새로고침)'); });
+     }
++    /* (S1058) 마감한 달의 퇴사 보류금 줄은 그 달 마감을 푼 뒤에만 고치거나 지움 — 마감한 정산서에서 실제로 뗀 금액과 줄이 달라지면 뒤 달의 「보류금 반환」이 뗀 것보다 많아지거나 없어지고 넘겨 둔 마이너스(S266 · S907)도 사라짐 (정산서 메모만 고치는 것 · 새 줄을 더하는 것은 그대로) */
++    if (name === 'leave') {
++      const lvCfg = stlCfg_(), lvKey = function (r) { const id = stlAcct_(X, D, r.name, r.acct), m = str_(r.month).slice(0, 7); return id && stlMonthOk_(m) ? id + '|' + m + '|' + (stlNum_(r.amt) || lvCfg.leaveAmt) : ''; };
++      const lvNew = {}; clean.forEach(function (o) { const k = lvKey(o); if (k) lvNew[k] = (lvNew[k] || 0) + 1; });
++      stlRead_('stl_leave').forEach(function (r) {
++        const k = lvKey(r), m = str_(r.month).slice(0, 7); if (!k || !stlClosedInfo_(m)) return;
++        if (!lvNew[k]) fail_(str_(r.name) + ': ' + Number(m.slice(5)) + '월 정산은 마감되어 그 달의 퇴사 보류금 줄을 고치거나 지울 수 없습니다. 고치려면 먼저 ' + Number(m.slice(5)) + '월 마감을 풀어 주세요.');
++        lvNew[k]--;
++      });
++    }
+     if (name === 'yongcha') clean.forEach(function (o, i) { if (o.whoId && o.whoId === o.payerId) fail_((i + 1) + '번째 줄: 수행자와 차액부담이 같습니다. 차액부담은 노선을 맡긴(쉰) 기사를 골라 주세요.'); });
+     // (S128) 매출 분할: 원 명의자와 받는 명의자가 같으면 지급 합계만 부풀고 계산서는 그대로 → 막는다
+     if (name === 'split') clean.forEach(function (o, i) { if (o.fromId && o.fromId === o.toId) fail_((i + 1) + '번째 줄: 원 명의자와 받는 명의자가 같습니다. 다른 명의자를 골라 주세요.'); });
