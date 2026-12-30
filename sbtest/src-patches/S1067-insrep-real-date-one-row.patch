@@ -1,0 +1,46 @@
+diff --git a/src/DocCheck.gs b/src/DocCheck.gs
+index b82bbe0..2913cfc 100644
+--- a/src/DocCheck.gs
++++ b/src/DocCheck.gs
+@@ -15,11 +15,12 @@ function docMonth_(month) {
+ }
+ function docYn_(v) { return /^(y|yes|o|true|1|완료|발행|신고)$/i.test(str_(v)); }
+ /** 정산월 × 정산ID 줄 저장 (있으면 고침, 없으면 추가) */
++function insYmd_(v) { const y = stlYmd_(v); return y && realYmd_(y) ? y : ''; } /* (S1067) 달력에 있는 날짜만 (02-30 · 글자는 빈칸) */
+ function docUpsert_(sheet, month, list, a, pick) {
+   const lock = scriptLock_();
+   lock.waitLock(20000);
+   try {
+-    const rows = readAll_(sheet), at = {};
++    const rows = readAll_(sheet), at = {}, addAt = {};
+     rows.forEach(function (r) { if (r.month === month && r.acct) at[r.acct] = r._row; });
+     const adds = [];
+     list.forEach(function (x) {
+@@ -27,7 +28,8 @@ function docUpsert_(sheet, month, list, a, pick) {
+       const f = pick(x);
+       f.by = a.name; f.at = nowText_();
+       if (at[acct]) writeFields_(sheet, at[acct], f);
+-      else { f.month = month; f.acct = acct; adds.push(f); }
++      else if (addAt[acct]) Object.assign(addAt[acct], f); /* (S1067) 한 요청에 같은 계정이 두 번 오면 줄 2개가 생기던 것 → 뒤의 값으로 한 줄 */
++      else { f.month = month; f.acct = acct; adds.push(f); addAt[acct] = f; }
+     });
+     if (adds.length) appendObjs_(sheet, adds);
+     return list.length;
+@@ -263,7 +265,7 @@ function adm_insRepSet(token, month, list) {
+     list = (Array.isArray(list) ? list : []).slice(0, 500);
+     const n = docUpsert_(SH.INSREP, month, list, a, function (x) {
+       const f = { driverId: str_(x.driverId), name: str_(x.name), bosu: String(Math.round(stlNum_(x.bosu) || 0)), san: x.san ? 'Y' : '', goy: x.goy ? 'Y' : '',
+-        start: stlYmd_(x.start) || '', done: x.ex ? '제외' : x.done ? 'Y' : '', date: !x.ex && x.done ? (stlYmd_(x.date) || todayText_()) : '', memo: str_(x.memo).slice(0, 200) };
++        start: insYmd_(x.start), done: x.ex ? '제외' : x.done ? 'Y' : '', date: !x.ex && x.done ? (insYmd_(x.date) || todayText_()) : '', memo: str_(x.memo).slice(0, 200) };
+       return f;
+     });
+     logAdmin_(a, '산재·고용 신고 체크', month, list.map(function (x) { return str_(x.name) + (x.ex ? ' 제외' : x.done ? ' 신고' : ''); }).join(', ').slice(0, 300));
+@@ -383,7 +385,7 @@ function adm_insRepSetMany(token, items) {
+       const list = (Array.isArray(it.list) ? it.list : []).slice(0, 500);
+       n += docUpsert_(SH.INSREP, it.month, list, a, function (x) {
+         return { driverId: str_(x.driverId), name: str_(x.name), bosu: String(Math.round(stlNum_(x.bosu) || 0)), san: x.san ? 'Y' : '', goy: x.goy ? 'Y' : '',
+-          start: stlYmd_(x.start) || '', done: x.ex ? '제외' : x.done ? 'Y' : '', date: !x.ex && x.done ? (stlYmd_(x.date) || todayText_()) : '', memo: str_(x.memo).slice(0, 200) };
++          start: insYmd_(x.start), done: x.ex ? '제외' : x.done ? 'Y' : '', date: !x.ex && x.done ? (insYmd_(x.date) || todayText_()) : '', memo: str_(x.memo).slice(0, 200) };
+       });
+     });
+     logAdmin_(a, '산재·고용 신고 일괄 체크 (연간)', items.map(function (it) { return it.month; }).join(', '), n + '건');

@@ -1,0 +1,32 @@
+diff --git a/src/Code.gs b/src/Code.gs
+index 5115b0f..280e165 100644
+--- a/src/Code.gs
++++ b/src/Code.gs
+@@ -1331,7 +1331,7 @@ function api_handoffMake(token) {
+     const lock = scriptLock_(); if (!lock.tryLock(10000)) return { ok: false, code: 'BUSY' };
+     try {
+       const code = newToken_(), m = handoffMap_();
+-      m[tokenHash_(code)] = { d: String(s.d), e: Date.now() + HANDOFF.TTL };
++      m[tokenHash_(code)] = { d: String(s.d), e: Date.now() + HANDOFF.TTL, c: s.c }; /* (S1062) 번호를 만든 로그인의 생성 시각 — 쓸 때 비밀번호 변경 뒤인지 다시 봄 */
+       PropertiesService.getScriptProperties().setProperty(HANDOFF.PROP, JSON.stringify(m)); _props = null;
+       return { ok: true, code: code };
+     } finally { lock.releaseLock(); }
+@@ -1341,15 +1341,16 @@ function api_handoffUse(code) {
+   return run_(function () {
+     code = str_(code); if (!/^[A-Za-z0-9_-]{20,80}$/.test(code)) return { ok: false, code: 'EXPIRED' };
+     const lock = scriptLock_(); if (!lock.tryLock(10000)) return { ok: false, code: 'BUSY' };
+-    let d = '';
++    let d = '', hc = 0;
+     try {
+       const m = handoffMap_(), k = tokenHash_(code);
+-      d = m[k] ? m[k].d : ''; delete m[k]; // 한 번 쓰면 끝
++      d = m[k] ? m[k].d : ''; hc = m[k] ? Number(m[k].c) || 0 : 0; delete m[k]; // 한 번 쓰면 끝
+       PropertiesService.getScriptProperties().setProperty(HANDOFF.PROP, JSON.stringify(m)); _props = null;
+     } finally { lock.releaseLock(); }
+     if (!d) return { ok: false, code: 'EXPIRED', msg: '로그인을 옮기지 못했습니다. 한 번만 로그인해 주세요.' };
+     const o = driverById_(d);
+     if (!o || o.status !== ST.ACTIVE) return { ok: false, code: 'EXPIRED', msg: '로그인해 주세요.' };
++    if (!sessionAfterPw_(hc, toMs_(o.pwChangedAt))) return { ok: false, code: 'EXPIRED', msg: '로그인해 주세요.' }; /* (S1062) 번호를 만든 뒤 비밀번호가 바뀌었으면(본인 변경 · 임시 비밀번호) 끊겨야 할 로그인이 만든 번호 — 새 로그인을 주지 않음 (S468 과 같은 규칙) */
+     const s = createSession_(o.id, true);
+     return { ok: true, token: s.token, expiresAt: s.expiresAt, user: { name: o.name, loginId: str_(o.loginId), title: titleOf_(o) } };
+   });

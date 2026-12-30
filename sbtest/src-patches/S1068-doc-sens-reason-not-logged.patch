@@ -1,0 +1,22 @@
+diff --git a/src/DocReq.gs b/src/DocReq.gs
+index 345a377..8b52520 100644
+--- a/src/DocReq.gs
++++ b/src/DocReq.gs
+@@ -192,7 +192,7 @@ function adm_docReq(token, p) {
+       return docAlertObj_(x.o, '러너 사무실이 서류를 요청했어요', (x.o.icon ? x.o.icon + ' ' : '') + x.o.type + (x.o.reason ? ' · ' + x.o.reason : '') + (x.o.due ? ' · ' + docMd_(x.o.due) + '까지' : ''));
+     }));
+     const n = made.filter(function (x) { return !x.dup; }).length;
+-    logAdmin_(a, '자료 요청', drvs.map(function (d) { return d.name; }).slice(0, 5).join(', ') + (drvs.length > 5 ? ' 외 ' + (drvs.length - 5) + '명' : ''), t.name + (reason ? ' · ' + reason : '') + (due ? ' · ' + due + '까지' : ''));
++    logAdmin_(a, '자료 요청', drvs.map(function (d) { return d.name; }).slice(0, 5).join(', ') + (drvs.length > 5 ? ' 외 ' + (drvs.length - 5) + '명' : ''), t.name + (reason && !t.sens ? ' · ' + reason : '') + (due ? ' · ' + due + '까지' : '')); /* (S1068) 민감 서류의 사유는 작업 기록에 적지 않음 (화면에서 열람 명단에게만 보이는 값) */
+     const can = docCanView_(a, cfg);
+     return { ok: true, n: n, dup: made.length - n, alertFail: !sent, items: made.map(function (x) { const v = docView_(x.o); if (!can && v.sens) { v.reason = ''; v.reMsg = ''; v.hide = true; } return v; }) };
+   });
+@@ -257,7 +257,7 @@ function adm_docCheck(token, id, ok, msg, ver) {
+     } finally { lock.releaseLock(); }
+     if (o.typeId === FBP_TYPE.id) docAlerts_([Object.assign(docAlertObj_(o, ok ? '프레시백 소명 접수 되었습니다.' : '프레시백 소명이 인정되지 않았어요', '🧺 ' + o.reason + (ok ? '' : ' · ' + o.reMsg)), { jobId: 'FBP-' + o.id })]); // (S809) 인정 · 불인정 모두 알림
+     else if (!ok) docAlert_(o, '서류를 다시 올려 주세요', (o.icon ? o.icon + ' ' : '') + o.type + ' · ' + o.reMsg);
+-    logAdmin_(a, o.typeId === FBP_TYPE.id ? (ok ? '프레시백 소명 인정' : '프레시백 소명 불인정') : ok ? '서류 확인 완료' : '서류 다시 요청', o.name + ' (' + o.driverId + ')', o.type + (ok ? '' : ' · ' + o.reMsg));
++    logAdmin_(a, o.typeId === FBP_TYPE.id ? (ok ? '프레시백 소명 인정' : '프레시백 소명 불인정') : ok ? '서류 확인 완료' : '서류 다시 요청', o.name + ' (' + o.driverId + ')', o.type + (ok || o.sens === 'Y' ? '' : ' · ' + o.reMsg)); /* (S1068) */
+     if (fixDone) logAdmin_(a, '기사 서류 올리기', o.name + ' (' + o.driverId + ')', fixDone + ' (자료 제출 확인 완료)');
+     return { ok: true, item: docView_(o), fixDone: fixDone, fixRev: fixRev }; // fixRev: 열린 기사정보 창이 이 변경만 있었으면 rev 를 이어받게
+   });

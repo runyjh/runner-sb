@@ -1,0 +1,33 @@
+// (S1063) 비밀번호 찾기 본인 확인: 기사 줄의 연락처 · 생년월일이 비어 있으면 빈칸끼리 같다고 통과하던 것 → 여섯 가지를 모두 견줄 수 있을 때만
+//  사용: node sbtest/ts1063.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+let s = M.start(SRCDIR, "2026-12-31T03:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const clock = (iso) => s.ev("Date.__setClock(function () { return " + Date.parse(iso) + "; }); 1");
+const drv = (d) => s.J("driverById_(\x27" + d + "\x27)");
+const setPw = (d, pw) => s.ev("var o = driverById_(\x27" + d + "\x27); writeFields_(SH.DRIVERS, o._row, passwordFields_(\x27" + pw + "\x27)); forgetDriver_(o); 1");
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const setF = (d, f) => s.ev("var o = driverById_(\x27" + d + "\x27); writeFields_(SH.DRIVERS, o._row, " + JSON.stringify(f) + "); writeFields_(SH.DRIVERS, o._row, { accountEnc: encrypt_(\x271234567890\x27) }); forgetDriver_(o); 1");
+setF("d2", { phone: "", birthDate: "", bankName: "KB국민은행" });
+const nm = drv("d2").name, lid = drv("d2").loginId;
+let r = call("api_resetVerify", lid, nm, "", "", "KB국민은행", "1234567890");
+ok(r.ok === false && !r.resetToken, "1 연락처 · 생년월일이 둘 다 빈 기사는 통과 못 함: " + JSON.stringify(r).slice(0, 100));
+s.ev("cache_().remove(\x27rf:" + lid + "\x27); 1");
+setF("d2", { phone: "010-1111-2222", birthDate: "", bankName: "KB국민은행" });
+r = call("api_resetVerify", lid, nm, "01011112222", "", "KB국민은행", "1234567890");
+ok(r.ok === false, "2 생년월일만 빈 기사도 통과 못 함: " + JSON.stringify(r).slice(0, 100));
+s.ev("cache_().remove(\x27rf:" + lid + "\x27); 1");
+setF("d2", { phone: "", birthDate: "1990-01-02", bankName: "KB국민은행" });
+r = call("api_resetVerify", lid, nm, "", "900102", "KB국민은행", "1234567890");
+ok(r.ok === false, "3 연락처만 빈 기사도 통과 못 함: " + JSON.stringify(r).slice(0, 100));
+s.ev("cache_().remove(\x27rf:" + lid + "\x27); 1");
+setF("d2", { phone: "010-1111-2222", birthDate: "1990-01-02", bankName: "KB국민은행" });
+r = call("api_resetVerify", lid, nm, "010-1111-2222", "900102", "KB국민은행", "1234567890");
+ok(r.ok && r.resetToken, "4 여섯 가지가 모두 맞으면 그대로 통과: " + JSON.stringify(r).slice(0, 100));
+r = call("api_resetVerify", lid, nm, "010-1111-2222", "900103", "KB국민은행", "1234567890");
+ok(r.ok === false, "5 생년월일이 다르면 거절(그대로)");
+end();
