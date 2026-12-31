@@ -22339,7 +22339,7 @@ function pmAvailDrivers_(me, d, today, withMe) {
     if (idsNeed.length > 2) readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) dmap[o.id] = o; });
     const list = idsNeed.map(function (id) {
       const x = by[id], o = (idsNeed.length > 2 ? dmap[id] : driverById_(id)) || {};
-      if (o.status && o.status !== ST.ACTIVE) return null;
+      if (!o.id || (o.status && o.status !== ST.ACTIVE)) return null; /* (S1073) 지운 기사는 뺌 — 예전: 기사 줄이 없으면 상태 검사를 건너뛰어 지운 기사가 「일할 수 있는 기사」 목록에 남음 (정지 기사는 빠짐) */
       x.dates = x.dates.filter(function (dt) { return !pmLeaveBlock_(o, dt.date); }); // (S142) 퇴사일 다음 날부터는 빼고
       // (S176) 내부용: 당월 · 익월만 · 올린 뒤에 그날 스케줄에 근무가 생긴 날은 뺌 (근무 가능일 = 쉬는 날) · 품앗이 목록 카드도 같이
       if (!ext && x.dates.length) {
@@ -24257,7 +24257,7 @@ function pmAvailAdmin_(d, today, q) {
   const works = function (id, date) { if (!wk[id]) { wk[id] = {}; try { schWorkDates_(id, today, until).forEach(function (v) { wk[id][v] = 1; }); } catch (e) { wk[id] = {}; } } return !!wk[id][date]; };
   return live.map(function (a) {
     const o = dm[a.driverId] || {};
-    if (o.status && o.status !== ST.ACTIVE) return null;
+    if (!o.id || (o.status && o.status !== ST.ACTIVE)) return null; /* (S1073) 지운 기사는 뺌 */
     if (pmLeaveBlock_(o, a.date)) return null; // (S142)
     if (!ext && (a.date > until || works(a.driverId, a.date))) return null;
     const inf = pmInfoOf_(a);
@@ -27816,7 +27816,7 @@ function seenItems_(onlyId, raw) {
   readAll_(SH.PALERT).forEach(function (a) {
     if (!a.driverId || a.readAt || String(a.createdAt).slice(0, 10) < lim || !D[String(a.driverId)]) return;
     const j = str_(a.jobId), k = str_(a.kind);
-    const m = k === 'slip' ? 'slip' : k === 'first' ? 'sched' : j.indexOf('BD-') === 0 ? 'board' : (k === 'fake' || k === 'seen' || k === 'notice' || k === 'bib' || k === 'route' || k === 'peak') ? '' : 'pm';
+    const m = k === 'slip' ? 'slip' : k === 'first' ? 'sched' : j.indexOf('BD-') === 0 ? 'board' : (k === 'fake' || k === 'seen' || k === 'notice' || k === 'bib' || k === 'route' || k === 'peak' || k === 'doc' || k === 'eod' || k === 'night' || k === 'test') ? '' : 'pm'; /* (S1074) 자료 요청 · 마감보고 · 밤 묶음 · 시험 알림은 품앗이 알림이 아님(alertMenuOf_ 와 같게) — 예전: 「품앗이 알림 N」으로 세어짐 */
     if (!m) return;
     if (!raw && (m === 'board' || k === 'newjob' || k === 'posted')) return; // (S97) 전체에게 뿌리는 새 일감 안내 · 게시판 댓글은 챙길 것이 아님
     const am = typeof alertMenuOf_ === 'function' ? alertMenuOf_(a) : '';
