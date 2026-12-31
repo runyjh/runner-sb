@@ -8194,7 +8194,8 @@ function adm_routeSave(token, f) {
         if (f.status !== undefined) upd.status = f.status;
         if (memo !== undefined) upd.memo = memo;
         if (guide !== undefined && (guide || str_(o.guide))) { ensureColumns_([SH.ROUTES]); upd.guide = guide; }
-        if (dup(campId, cd, o.id)) fail_((camps[campId] ? camps[campId].name : '같은 캠프') + '에 이미 있는 노선코드입니다: ' + cd);
+        /* (S1075) 겹침 검사는 캠프 · 코드를 바꾸거나 정지 노선을 다시 「사용」으로 켤 때만 — 번호를 다시 쓴 노선(이관 뒤 같은 번호의 정지 줄 + 사용 줄 · S998)은 안내 · 메모만 고쳐도 「이미 있는 노선코드」로 막혔음 */
+        if ((campId !== o.campId || cd !== normCode_(o.code) || (upd.status === RST.ON && o.status !== RST.ON)) && dup(campId, cd, o.id)) fail_((camps[campId] ? camps[campId].name : '같은 캠프') + '에 이미 있는 노선코드입니다: ' + cd);
         // (S133) 노선코드를 바꾸거나 다른 캠프로 옮기면 그 노선(글자)이 원래 캠프에서 없어짐 → 지우기처럼 기본노선 기사 · 대기 중 예약이 있으면 막음
         if (campId !== o.campId || cd !== normCode_(o.code)) {
           const before = routes.map(function (r) { return { campId: r.campId, code: normCode_(r.code) }; });
@@ -15281,6 +15282,7 @@ function adm_fakeSave(token, p) {
       rows.forEach(function (r) {
         const wk = Number(r.wk || p.wk); if (!(wk >= 1 && wk <= 53)) return;
         const y = Number(r.year) || year, camp = rpfCamp_(r.camp), code = rpfCode_(r.code);
+        if (rpWkBack(y, wk, 0).year !== y) fail_(y + '년에는 ' + wk + '주차가 없습니다. 연도와 주차를 확인해 주세요.'); /* (S1076) */
         if (!camp || !code) return;
         const rate = rpfPct_(r.rate !== undefined ? r.rate : r.perf), grade = rpfGrade_(r.grade);
         if (rate === '' && grade === '') return;
@@ -15480,7 +15482,7 @@ function api_myFake(token) {
     let keys = base.map(function (c) { return camp + '|' + c; });
     if (!keys.length) {
       const L = all.filter(function (r) { return r.week === lw; })[0];
-      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); Object.keys(s.cells || {}).forEach(function (d) { const v = String(s.cells[d] || '').toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; rpfBaseCodes_(v.replace(/[^0-9A-Z,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[camp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
+      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); const cps = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }); /* (S1078) 올인원(fkWeekDrivers_) · 수행률(rpfRanRoutes_)과 같게: 칸에 적힌 캠프의 노선으로 · 「[병가 대체 200B]」 같은 메모 속 번호는 안 셈 (예전: 백업 기사에게 안 탄 노선의 허위 배송이 보임) */ Object.keys(s.cells || {}).forEach(function (d) { const v = schMemoCut_(s.cells[d]).toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; let cp = camp; cps.forEach(function (c) { if (c && v.indexOf(c.toUpperCase()) >= 0) cp = c; }); rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[cp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
       // (S69) 이번 정산기간 스케줄에서 탄 라우트도 더한다 (수행률과 같은 규칙 · 노선 이관은 지금 코드로)
       try { const ran = rpfRanRoutes_(u.id, camp, 10); const hm = {}; keys.forEach(function (k) { hm[k] = 1; }); (ran.routes || []).forEach(function (x) { hm[x.camp + '|' + x.code] = 1; }); keys = Object.keys(hm); out.period = ran.period; } catch (e) { /* 지난주 칸만 */ }
       out.backup = true;
@@ -25180,6 +25182,7 @@ function adm_perfSave(token, p) {
       rows.forEach(function (r) {
         const wk = Number(r.wk || p.wk); if (!(wk >= 1 && wk <= 53)) return;
         const y = Number(r.year) || year;
+        if (rpWkBack(y, wk, 0).year !== y) fail_(y + '년에는 ' + wk + '주차가 없습니다. 연도와 주차를 확인해 주세요.'); /* (S1076) 그해에 없는 53주차(2027년 53주)는 다음 해 1주 날짜로 저장돼 한 해 내내 「가장 최근 주」로 남았음 (S514 는 파일 읽기만 막음) */
         const camp = rpfCamp_(r.camp), code = rpfCode_(r.code);
         if (!camp || !code) return;
         const week = y + '-W' + (wk < 10 ? '0' : '') + wk, rg = rpfWeekRange_(y, wk);
@@ -25838,8 +25841,11 @@ function rlnHead_(edges, camp, code) {
   let cur = key(camp, code); const seen = [cur];
   for (let g = 0; g < 20; g++) {
     const nx = outFrom[cur]; if (!nx || nx.length !== 1) break;
-    const n = nx[0]; if ((inTo[n] || []).length !== 1 || seen.indexOf(n) >= 0) break;
-    const ed = eOf[cur + '>' + n]; if (!rlnStep_(last, ed)) break; last = ed; /* (S998) */
+    const n = nx[0]; if ((inTo[n] || []).length !== 1) break;
+    const ed = eOf[cur + '>' + n];
+    /* (S1079) 옮겨 갔다가 되돌아온 번호(200 → 300 → 200): 되돌아오는 변경이 더 뒤 날짜면 지금 코드는 처음 번호 (예전: 200 의 지금 코드가 300 · 300 의 지금 코드가 200 으로 서로 바뀌어 보임) */
+    if (seen.indexOf(n) >= 0) { if (last && ed && str_(last.date) && str_(ed.date) > str_(last.date)) cur = n; break; }
+    if (!rlnStep_(last, ed)) break; last = ed; /* (S998) */
     seen.push(n); cur = n;
   }
   const i = cur.indexOf('|');
@@ -26087,7 +26093,7 @@ function adm_fbSave(token, p) {
       if (perfMemoOn_()) {
         const main = list.filter(function (o) { return o.kind === (monthPeriod ? FBK.MONTH : FBK.CUM); });
         const none = main.filter(function (o) { return o.f1 === '미해당' && o.f2 === '미해당'; }).length, one = main.filter(function (o) { return (o.f1 === '미해당') !== (o.f2 === '미해당'); }).length;
-        const title = monthPeriod ? Number(monthPeriod.slice(5, 7)) + '월 가중요인 확정 업로드' : '가중요인 업로드 (' + fbCumFromMd_(cumTo) + '~' + Number(cumTo.slice(5, 7)) + '/' + Number(cumTo.slice(8, 10)) + ')';
+        const title = monthPeriod ? Number(monthPeriod.slice(5, 7)) + '월 가중요인 확정 업로드' : (cumTo ? '가중요인 업로드 (' + fbCumFromMd_(cumTo) + '~' + Number(cumTo.slice(5, 7)) + '/' + Number(cumTo.slice(8, 10)) + ')' : '가중요인 업로드 (일별)') /* (S1077) 누적 묶음이 없는 일별 파일은 제목이 「(-1/26~0/0)」으로 깨졌음 */;
         memo = uploadMemo_(a, title, [none ? '둘 다 미해당 ' + none : '', one ? '하나 미해당 ' + one : ''].filter(Boolean).join(' · '), !!none);
       }
       logAdmin_(a, '가중요인 업로드', monthPeriod ? '월간 ~' + monthPeriod : '누적 ~' + cumTo, '새로 ' + add.length + ' · 바뀜 ' + upd.length + ' · 같음 ' + unchanged + (skippedOld ? ' · 옛 기준일 건너뜀 ' + skippedOld : '') + (file ? ' · ' + file : ''));
