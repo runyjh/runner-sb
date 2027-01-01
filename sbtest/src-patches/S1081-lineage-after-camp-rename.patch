@@ -1,0 +1,31 @@
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index a1e3cd2..2eda6aa 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -680,10 +680,13 @@ function rlnFromMoves_(soon) {
+     try { master_().routes.forEach(function (r) { const cp = rpfCamp_(campName[r.campId] || r.campName), n = rpfCode_(r.g1); if (!cp || !n) return; [r.g2, r.g3, r.g4, r.g5].forEach(function (ch) { ch = str_(ch).toUpperCase(); if (/^[A-Z]$/.test(ch)) (rtL[cp + '|' + n] = rtL[cp + '|' + n] || {})[ch] = 1; }); }); } catch (e) { /* 노선관리 못 읽으면 파일 글자만 */ }
+     const expand = function (camp, codes) { const o = []; codes.forEach(function (c) { if (/[A-Z]$/.test(c)) { o.push(c); return; } let L = Object.keys(letters[camp + '|' + c] || {}).sort(); if (!L.length) L = Object.keys(rtL[camp + '|' + c] || {}).sort(); if (L.length) L.forEach(function (x) { o.push(c + x); }); else o.push(c); }); return o; };
+     const today = todayText_();
++    /* (S1081) 이관한 「뒤에」 캠프 이름을 바꿨으면 그 이관은 그때 이름으로 잇는다 — 이름 변경 줄(S136 · 바꾼 날짜)과 날짜 순서대로 이어지게 (예전: 지금 이름으로 이어 옛 이름 자료 → 새 번호가 끊김) */
++    const ren = rlnAll_().filter(function (o) { return o.fromCode === o.toCode && /^캠프 이름 변경 /.test(str_(o.memo)); });
++    const was = function (nm, d) { for (let g = 0; g < 5; g++) { const r = ren.filter(function (o) { return o.toCamp === nm && str_(o.date) > d; }).sort(function (p, q) { return str_(p.date) < str_(q.date) ? -1 : 1; })[0]; if (!r) break; nm = r.fromCamp; } return nm; };
+     // 적용일이 아직 안 온 예약 이관은 계보에 넣지 않는다 (적용되는 날부터 이어 붙임)
+     rcRows_().filter(function (c) { return c.kind === RCK.MOVE && (c.status === RCS.DONE || (c.status === RCS.WAIT && (soon === true || c.date <= today))); }).forEach(function (c) { // (S897) soon = 예약된(적용일 전) 이관도
+       const v = rcView_(c, campName), pend = c.status === RCS.WAIT && c.date > today ? 1 : undefined; // (S897) pend = 아직 적용 전 (soon 일 때만 나옴)
+-      const fc = rpfCamp_(v.fromCamp), tc = rpfCamp_(v.toCamp);
++      const fc = was(rpfCamp_(v.fromCamp), str_(v.date)), tc = was(rpfCamp_(v.toCamp), str_(v.date));
+       let a = expand(fc, rpfBaseCodes_(v.fromRoute)), b = rpfBaseCodes_(v.toRoute);
+       if (b.length === 1 && !/[A-Z]$/.test(b[0]) && a.length) b = a.map(function (x) { return b[0] + (x.match(/[A-Z]$/) || [''])[0]; }); // 212 → 212A·212B (이전 글자 따라)
+       if (!a.length || !b.length) return;
+@@ -705,7 +708,10 @@ function rlnEdgesSoon_() {
+ function rlnEdges_(soon) {
+   const saved = rlnAll_().map(function (o) { return { id: o.id, date: o.date, kind: o.kind, fromCamp: o.fromCamp, fromCode: o.fromCode, toCamp: o.toCamp, toCode: o.toCode, memo: o.memo, by: o.by, src: 'saved' }; });
+   const has = {}; saved.forEach(function (e) { has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode] = 1; });
+-  return saved.concat(rlnFromMoves_(soon).filter(function (e) { return !has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode]; }));
++  const mv = rlnFromMoves_(soon).filter(function (e) { return !has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode]; });
++  /* (S1081) 이름을 바꾸기 전에 이미 다른 번호로 옮겨 간 노선은 「캠프 이름 변경」 줄을 빼고 이관만 잇는다 (둘 다 두면 갈래가 둘이라 분할로 읽혀 끊김) */
++  const gone = {}; mv.forEach(function (e) { if (!e.soon) { const k = e.fromCamp + '|' + e.fromCode; if (!gone[k] || str_(e.date) < gone[k]) gone[k] = str_(e.date); } });
++  return saved.filter(function (e) { const g = gone[e.fromCamp + '|' + e.fromCode]; return !(g && e.fromCode === e.toCode && /^캠프 이름 변경 /.test(str_(e.memo)) && str_(e.date) > g); }).concat(mv);
+ }
+ /** (S998) 계보를 한 칸 더 이어도 되는지 — a = 먼저 일어난 변경 · b = 그 뒤에 이어질 변경 (날짜를 모르면 예전대로 이음)
+  *  b 가 a 보다 앞 날짜면 잇지 않음 (그 번호가 옮겨 간 「뒤에」 다른 노선이 그 번호를 받은 것 — 번호 다시 쓰기)

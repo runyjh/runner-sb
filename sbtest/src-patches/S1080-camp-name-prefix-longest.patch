@@ -1,0 +1,44 @@
+diff --git a/src/FakeDel.gs b/src/FakeDel.gs
+index 40d470d..29a40df 100644
+--- a/src/FakeDel.gs
++++ b/src/FakeDel.gs
+@@ -92,7 +92,7 @@ function fkWeekDrivers_(from, to) {
+     const c0 = has ? Math.min.apply(null, cols) : 0, c1 = has ? Math.max.apply(null, cols) : 0;
+     const ids = has ? sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).getValues() : [], block = has ? sh.getRange(2, c0 + 1, last - 1, c1 - c0 + 1).getValues() : [];
+     const D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) D[String(o.id)] = o; });
+-    const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean);
++    const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean).sort(function (a, b) { return a.length - b.length; }); /* (S1080) 긴 이름이 뒤에 (이기는 쪽) */
+     let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
+     let lk = null, ctxOf = null; try { lk = schLinkNow_(); } catch (e) { lk = null; } try { ctxOf = issCtxMaker_(); } catch (e) { ctxOf = null; }
+     const recv = {}, gave = {}, push = function (m, id0, x) { const w = lk && lk.workerOf[id0], id = w ? String(w.id) : id0; (m[id] = m[id] || []).push(x); }; // (S941) 명의 아이디로 주고받은 품앗이도 실제 근무자에게
+@@ -240,7 +240,7 @@ function api_myFake(token) {
+     let keys = base.map(function (c) { return camp + '|' + c; });
+     if (!keys.length) {
+       const L = all.filter(function (r) { return r.week === lw; })[0];
+-      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); const cps = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }); /* (S1078) 올인원(fkWeekDrivers_) · 수행률(rpfRanRoutes_)과 같게: 칸에 적힌 캠프의 노선으로 · 「[병가 대체 200B]」 같은 메모 속 번호는 안 셈 (예전: 백업 기사에게 안 탄 노선의 허위 배송이 보임) */ Object.keys(s.cells || {}).forEach(function (d) { const v = schMemoCut_(s.cells[d]).toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; let cp = camp; cps.forEach(function (c) { if (c && v.indexOf(c.toUpperCase()) >= 0) cp = c; }); rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[cp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
++      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); const cps = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }).sort(function (a, b) { return a.length - b.length; }); /* (S1080) */ /* (S1078) 올인원(fkWeekDrivers_) · 수행률(rpfRanRoutes_)과 같게: 칸에 적힌 캠프의 노선으로 · 「[병가 대체 200B]」 같은 메모 속 번호는 안 셈 (예전: 백업 기사에게 안 탄 노선의 허위 배송이 보임) */ Object.keys(s.cells || {}).forEach(function (d) { const v = schMemoCut_(s.cells[d]).toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; let cp = camp; cps.forEach(function (c) { if (c && v.indexOf(c.toUpperCase()) >= 0) cp = c; }); rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[cp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
+       // (S69) 이번 정산기간 스케줄에서 탄 라우트도 더한다 (수행률과 같은 규칙 · 노선 이관은 지금 코드로)
+       try { const ran = rpfRanRoutes_(u.id, camp, 10); const hm = {}; keys.forEach(function (k) { hm[k] = 1; }); (ran.routes || []).forEach(function (x) { hm[x.camp + '|' + x.code] = 1; }); keys = Object.keys(hm); out.period = ran.period; } catch (e) { /* 지난주 칸만 */ }
+       out.backup = true;
+diff --git a/src/RoutePerf.gs b/src/RoutePerf.gs
+index e23109e..a1e3cd2 100644
+--- a/src/RoutePerf.gs
++++ b/src/RoutePerf.gs
+@@ -269,7 +269,7 @@ function rpfScoped_(heads, scopes) {
+ function rpfRanRoutes_(driverId, camp, limit) {
+   const pd = stlPeriodOfToday_(), today = todayText_(), rec = {};
+   const s = rpfMyCells_(driverId, pd.from, pd.to); // 기간 전체를 한 번 읽고 아래에서 오늘까지만 (rpfWorkDays_ 와 같은 읽기 재사용)
+-  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); });
++  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }).sort(function (a, b) { return a.length - b.length; }); /* (S1080) 긴 이름이 뒤에 — 「군포1」 · 「군포11」 이 함께 있으면 칸 「군포11 200A」 는 군포11 로 (예전: 캠프 목록 순서에 따라 군포1 로 읽힘 · 처음 가는 노선 frCamps_ 는 긴 이름 먼저) */
+   // (S475) 「입차한 라우트」도 근무일 규칙(S118 · schWorkDay_)으로: 예전에는 휴무 · 휴가 · 병가 · 미입차만 빼서 「용차 212A」 · 「노쇼 212A」 · 남의 아이디 「업무등록」 · 「추가업무등록」 칸의 노선도 입차한 것으로 셌음 (출근일 rpfWorkDays_ 는 안 셈 → 일수 · 예상 금액이 빈 노선이 목록에 뜸)
+   const subs = (function () { try { return schLinkNow_().subsOf(String(driverId)); } catch (e) { return []; } })();
+   const scan = function (cells, defCamp, defRoute) {
+@@ -308,7 +308,7 @@ function rpfRanRoutes_(driverId, camp, limit) {
+ function rpfWorkDays_(driverId, camp, baseRoute) {
+   const pd = stlPeriodOfToday_(), today = todayText_(), out = { total: 0, done: 0, perRoute: {} };
+   const s = rpfMyCells_(driverId, pd.from, pd.to);
+-  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); });
++  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }).sort(function (a, b) { return a.length - b.length; }); /* (S1080) 긴 이름이 뒤에 — 「군포1」 · 「군포11」 이 함께 있으면 칸 「군포11 200A」 는 군포11 로 (예전: 캠프 목록 순서에 따라 군포1 로 읽힘 · 처음 가는 노선 frCamps_ 는 긴 이름 먼저) */
+   const cells = s.cells || {};
+   // 노선 변경(예약 · 적용)이 있는 기사: '출근' 은 그 날짜의 담당 노선 · 캠프로 센다 (없으면 지금 노선 그대로)
+   let rcList = null, rcCur = null;

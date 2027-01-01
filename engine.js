@@ -15334,7 +15334,7 @@ function fkWeekDrivers_(from, to) {
     const c0 = has ? Math.min.apply(null, cols) : 0, c1 = has ? Math.max.apply(null, cols) : 0;
     const ids = has ? sh.getRange(2, h.fixed['행ID'] + 1, last - 1, 1).getValues() : [], block = has ? sh.getRange(2, c0 + 1, last - 1, c1 - c0 + 1).getValues() : [];
     const D = {}; readAll_(SH.DRIVERS).forEach(function (o) { if (o.id) D[String(o.id)] = o; });
-    const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean);
+    const campShorts = (master_().camps || []).map(function (c) { return rpfCamp_(c.name); }).filter(Boolean).sort(function (a, b) { return a.length - b.length; }); /* (S1080) 긴 이름이 뒤에 (이기는 쪽) */
     let edges = []; try { edges = rlnEdges_(); } catch (e) { edges = []; }
     let lk = null, ctxOf = null; try { lk = schLinkNow_(); } catch (e) { lk = null; } try { ctxOf = issCtxMaker_(); } catch (e) { ctxOf = null; }
     const recv = {}, gave = {}, push = function (m, id0, x) { const w = lk && lk.workerOf[id0], id = w ? String(w.id) : id0; (m[id] = m[id] || []).push(x); }; // (S941) 명의 아이디로 주고받은 품앗이도 실제 근무자에게
@@ -15482,7 +15482,7 @@ function api_myFake(token) {
     let keys = base.map(function (c) { return camp + '|' + c; });
     if (!keys.length) {
       const L = all.filter(function (r) { return r.week === lw; })[0];
-      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); const cps = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }); /* (S1078) 올인원(fkWeekDrivers_) · 수행률(rpfRanRoutes_)과 같게: 칸에 적힌 캠프의 노선으로 · 「[병가 대체 200B]」 같은 메모 속 번호는 안 셈 (예전: 백업 기사에게 안 탄 노선의 허위 배송이 보임) */ Object.keys(s.cells || {}).forEach(function (d) { const v = schMemoCut_(s.cells[d]).toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; let cp = camp; cps.forEach(function (c) { if (c && v.indexOf(c.toUpperCase()) >= 0) cp = c; }); rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[cp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
+      if (L) { const s = rpfMyCells_(u.id, L.from, L.to), rec = {}, sb = schLinkNow_().subsOf(String(u.id)); const cps = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }).sort(function (a, b) { return a.length - b.length; }); /* (S1080) */ /* (S1078) 올인원(fkWeekDrivers_) · 수행률(rpfRanRoutes_)과 같게: 칸에 적힌 캠프의 노선으로 · 「[병가 대체 200B]」 같은 메모 속 번호는 안 셈 (예전: 백업 기사에게 안 탄 노선의 허위 배송이 보임) */ Object.keys(s.cells || {}).forEach(function (d) { const v = schMemoCut_(s.cells[d]).toUpperCase(); if (!v || /비고/.test(v) || !schWorkDay_(String(s.cells[d]), sb)) return; let cp = camp; cps.forEach(function (c) { if (c && v.indexOf(c.toUpperCase()) >= 0) cp = c; }); rpfBaseCodes_(v.replace(/[^0-9A-Z가-힣,\s/]/g, ' ')).forEach(function (c) { if (/^\d/.test(c)) rec[cp + '|' + c] = 1; }); }); const E2 = rlnEdges_(), hm = {}; Object.keys(rec).forEach(function (k) { const p = k.split('|'), h = rlnHead_(E2, p[0], p[1]); hm[h.camp + '|' + h.code] = 1; }); keys = Object.keys(hm); }
       // (S69) 이번 정산기간 스케줄에서 탄 라우트도 더한다 (수행률과 같은 규칙 · 노선 이관은 지금 코드로)
       try { const ran = rpfRanRoutes_(u.id, camp, 10); const hm = {}; keys.forEach(function (k) { hm[k] = 1; }); (ran.routes || []).forEach(function (x) { hm[x.camp + '|' + x.code] = 1; }); keys = Object.keys(hm); out.period = ran.period; } catch (e) { /* 지난주 칸만 */ }
       out.backup = true;
@@ -25380,7 +25380,7 @@ function rpfScoped_(heads, scopes) {
 function rpfRanRoutes_(driverId, camp, limit) {
   const pd = stlPeriodOfToday_(), today = todayText_(), rec = {};
   const s = rpfMyCells_(driverId, pd.from, pd.to); // 기간 전체를 한 번 읽고 아래에서 오늘까지만 (rpfWorkDays_ 와 같은 읽기 재사용)
-  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); });
+  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }).sort(function (a, b) { return a.length - b.length; }); /* (S1080) 긴 이름이 뒤에 — 「군포1」 · 「군포11」 이 함께 있으면 칸 「군포11 200A」 는 군포11 로 (예전: 캠프 목록 순서에 따라 군포1 로 읽힘 · 처음 가는 노선 frCamps_ 는 긴 이름 먼저) */
   // (S475) 「입차한 라우트」도 근무일 규칙(S118 · schWorkDay_)으로: 예전에는 휴무 · 휴가 · 병가 · 미입차만 빼서 「용차 212A」 · 「노쇼 212A」 · 남의 아이디 「업무등록」 · 「추가업무등록」 칸의 노선도 입차한 것으로 셌음 (출근일 rpfWorkDays_ 는 안 셈 → 일수 · 예상 금액이 빈 노선이 목록에 뜸)
   const subs = (function () { try { return schLinkNow_().subsOf(String(driverId)); } catch (e) { return []; } })();
   const scan = function (cells, defCamp, defRoute) {
@@ -25419,7 +25419,7 @@ function rpfRanRoutes_(driverId, camp, limit) {
 function rpfWorkDays_(driverId, camp, baseRoute) {
   const pd = stlPeriodOfToday_(), today = todayText_(), out = { total: 0, done: 0, perRoute: {} };
   const s = rpfMyCells_(driverId, pd.from, pd.to);
-  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); });
+  const campShorts = (s.camps || []).map(function (c) { return rpfCamp_(c.name); }).sort(function (a, b) { return a.length - b.length; }); /* (S1080) 긴 이름이 뒤에 — 「군포1」 · 「군포11」 이 함께 있으면 칸 「군포11 200A」 는 군포11 로 (예전: 캠프 목록 순서에 따라 군포1 로 읽힘 · 처음 가는 노선 frCamps_ 는 긴 이름 먼저) */
   const cells = s.cells || {};
   // 노선 변경(예약 · 적용)이 있는 기사: '출근' 은 그 날짜의 담당 노선 · 캠프로 센다 (없으면 지금 노선 그대로)
   let rcList = null, rcCur = null;
@@ -25791,10 +25791,13 @@ function rlnFromMoves_(soon) {
     try { master_().routes.forEach(function (r) { const cp = rpfCamp_(campName[r.campId] || r.campName), n = rpfCode_(r.g1); if (!cp || !n) return; [r.g2, r.g3, r.g4, r.g5].forEach(function (ch) { ch = str_(ch).toUpperCase(); if (/^[A-Z]$/.test(ch)) (rtL[cp + '|' + n] = rtL[cp + '|' + n] || {})[ch] = 1; }); }); } catch (e) { /* 노선관리 못 읽으면 파일 글자만 */ }
     const expand = function (camp, codes) { const o = []; codes.forEach(function (c) { if (/[A-Z]$/.test(c)) { o.push(c); return; } let L = Object.keys(letters[camp + '|' + c] || {}).sort(); if (!L.length) L = Object.keys(rtL[camp + '|' + c] || {}).sort(); if (L.length) L.forEach(function (x) { o.push(c + x); }); else o.push(c); }); return o; };
     const today = todayText_();
+    /* (S1081) 이관한 「뒤에」 캠프 이름을 바꿨으면 그 이관은 그때 이름으로 잇는다 — 이름 변경 줄(S136 · 바꾼 날짜)과 날짜 순서대로 이어지게 (예전: 지금 이름으로 이어 옛 이름 자료 → 새 번호가 끊김) */
+    const ren = rlnAll_().filter(function (o) { return o.fromCode === o.toCode && /^캠프 이름 변경 /.test(str_(o.memo)); });
+    const was = function (nm, d) { for (let g = 0; g < 5; g++) { const r = ren.filter(function (o) { return o.toCamp === nm && str_(o.date) > d; }).sort(function (p, q) { return str_(p.date) < str_(q.date) ? -1 : 1; })[0]; if (!r) break; nm = r.fromCamp; } return nm; };
     // 적용일이 아직 안 온 예약 이관은 계보에 넣지 않는다 (적용되는 날부터 이어 붙임)
     rcRows_().filter(function (c) { return c.kind === RCK.MOVE && (c.status === RCS.DONE || (c.status === RCS.WAIT && (soon === true || c.date <= today))); }).forEach(function (c) { // (S897) soon = 예약된(적용일 전) 이관도
       const v = rcView_(c, campName), pend = c.status === RCS.WAIT && c.date > today ? 1 : undefined; // (S897) pend = 아직 적용 전 (soon 일 때만 나옴)
-      const fc = rpfCamp_(v.fromCamp), tc = rpfCamp_(v.toCamp);
+      const fc = was(rpfCamp_(v.fromCamp), str_(v.date)), tc = was(rpfCamp_(v.toCamp), str_(v.date));
       let a = expand(fc, rpfBaseCodes_(v.fromRoute)), b = rpfBaseCodes_(v.toRoute);
       if (b.length === 1 && !/[A-Z]$/.test(b[0]) && a.length) b = a.map(function (x) { return b[0] + (x.match(/[A-Z]$/) || [''])[0]; }); // 212 → 212A·212B (이전 글자 따라)
       if (!a.length || !b.length) return;
@@ -25816,7 +25819,10 @@ function rlnEdgesSoon_() {
 function rlnEdges_(soon) {
   const saved = rlnAll_().map(function (o) { return { id: o.id, date: o.date, kind: o.kind, fromCamp: o.fromCamp, fromCode: o.fromCode, toCamp: o.toCamp, toCode: o.toCode, memo: o.memo, by: o.by, src: 'saved' }; });
   const has = {}; saved.forEach(function (e) { has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode] = 1; });
-  return saved.concat(rlnFromMoves_(soon).filter(function (e) { return !has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode]; }));
+  const mv = rlnFromMoves_(soon).filter(function (e) { return !has[e.fromCamp + '|' + e.fromCode + '>' + e.toCamp + '|' + e.toCode]; });
+  /* (S1081) 이름을 바꾸기 전에 이미 다른 번호로 옮겨 간 노선은 「캠프 이름 변경」 줄을 빼고 이관만 잇는다 (둘 다 두면 갈래가 둘이라 분할로 읽혀 끊김) */
+  const gone = {}; mv.forEach(function (e) { if (!e.soon) { const k = e.fromCamp + '|' + e.fromCode; if (!gone[k] || str_(e.date) < gone[k]) gone[k] = str_(e.date); } });
+  return saved.filter(function (e) { const g = gone[e.fromCamp + '|' + e.fromCode]; return !(g && e.fromCode === e.toCode && /^캠프 이름 변경 /.test(str_(e.memo)) && str_(e.date) > g); }).concat(mv);
 }
 /** (S998) 계보를 한 칸 더 이어도 되는지 — a = 먼저 일어난 변경 · b = 그 뒤에 이어질 변경 (날짜를 모르면 예전대로 이음)
  *  b 가 a 보다 앞 날짜면 잇지 않음 (그 번호가 옮겨 간 「뒤에」 다른 노선이 그 번호를 받은 것 — 번호 다시 쓰기)
