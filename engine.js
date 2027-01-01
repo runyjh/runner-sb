@@ -6580,7 +6580,7 @@ function api_notices(token) {
     if (typeof fsSaveDrvHome_ === 'function' && fsCopyOn_() && !(typeof PERF_BENCH_ !== 'undefined' && PERF_BENCH_)) fsSaveDrvHome_(s.d, out, fsT0);
     // (S103 · S106) 그 기사가 이미 본 공지(확인 기록) → 어느 폰 · 브라우저 · 미리 보기에서도 팝업 · 새 글 표시를 안 띄움 (사본에는 안 넣음)
     //   예전에는 '봤다' 표시가 폰 안에만 있어 같은 기사라도 폰 · 브라우저마다 다르게 보였음
-    if (typeof seenPvKeys_ === 'function') { const ids = seenPvKeys_(s.d, SEEN_KIND.NOTICE); return Object.assign({}, out, s.pv ? { seenIds: ids, pvSeen: ids } : { seenIds: ids }); }
+    if (typeof seenPvKeys_ === 'function') { const ids = seenPvKeys_(schLinkNow_().realId(String(s.d)), SEEN_KIND.NOTICE); /* (S1082) 명의 계정으로 들어온 근무자: 본 기록은 근무자 이름으로 적히는데(api_seen · S118) 읽기는 명의 ID 라 늘 빈 목록 → 다른 폰에서 이미 본 중요 공지 창이 다시 떴음 */ return Object.assign({}, out, s.pv ? { seenIds: ids, pvSeen: ids } : { seenIds: ids }); }
     return out;
   });
 }
@@ -9692,7 +9692,7 @@ function api_mySchedule(token, month) {
     out.inst = {};
     try { schIssues_(dates[0], dates[dates.length - 1]).forEach(function (x) { if (x.kind === '지시' && x.driverId === rowId && x.reason) out.inst[x.date] = x.reason; }); } catch (e) { out.inst = {}; }
     // (S103 · S106) 그 기사가 이미 [확인했습니다] 누른 지시사항 (날짜|글 지문 · 예전 기록은 날짜만) → 어느 폰 · 미리 보기에서도 다시 안 띄움
-    if (typeof seenPvKeys_ === 'function') { const ks = seenPvKeys_(s.d, SEEN_KIND.INST); return schOpenCut_(Object.assign({}, fsW(out), s.pv ? { instSeen: ks, pvInst: ks } : { instSeen: ks }), !!info.title); } // (S841-2) 확인한 지시 열쇠도 공개 전 날은 뺌
+    if (typeof seenPvKeys_ === 'function') { const ks = seenPvKeys_(schLinkNow_().realId(String(s.d)), SEEN_KIND.INST); /* (S1082) 지시사항도 같은 규칙 */ return schOpenCut_(Object.assign({}, fsW(out), s.pv ? { instSeen: ks, pvInst: ks } : { instSeen: ks }), !!info.title); } // (S841-2) 확인한 지시 열쇠도 공개 전 날은 뺌
     return fsW(out);
   });
 }
@@ -20468,12 +20468,12 @@ const PVW = {
   READ: ['api_myFake', 'api_ping', 'api_checkSession', 'api_uiText', 'api_notices', 'api_ntPhoto', 'api_bdList', 'api_bdRecent', 'api_bdPost', 'api_bdAttach',
     'api_mySchedule', 'api_campSchedule', 'api_routeInfo', 'api_campImage', 'api_routeNotePhoto', 'api_myInfo', 'api_myProfile', 'api_myPerf', 'api_myFb', 'api_fbpRoutes', 'api_fbpList', 'api_fbpPhoto', 'api_myPeak', 'api_myVol',
     'api_pmList', 'api_pmJob', 'api_pmAttach', 'api_pmForm', 'api_pmPrice', 'api_pmMine', 'api_pmAvailMine', 'api_pmAvailList', 'api_pmAlerts', 'api_pmQuick', 'api_pmOffDay',
-    'api_mySettle', 'api_mySlip', 'api_seen', 'api_memoMonth', 'api_ntAdmList', 'api_ntAdmPhoto', 'api_bibMine', 'api_eodGet'],
+    'api_mySettle', 'api_mySlip', 'api_seen', 'api_memoMonth', 'api_ntAdmList', 'api_ntAdmPhoto', 'api_bibMine', 'api_eodGet', 'api_gdList'], /* (S1083) 배송 가이드 목록이 두 목록 어디에도 없어 미리 보기에서 가이드가 비어 보였음 */
   WRITE: ['api_fakeAck', 'api_pushState', 'api_appState', 'api_handoffMake', 'api_handoffUse', 'api_checkLoginId', 'api_login', 'api_logout', 'api_signup', 'api_resetVerify', 'api_resetPassword', 'api_changePassword',
     'api_bdSave', 'api_bdDelete', 'api_bdComment', 'api_bdCommentDel', 'api_bdLike', 'api_bdReport', 'api_memoSave', 'api_memoDelete', 'api_ntAdmSave', 'api_ntAdmDelete',
     'api_fsToken', 'api_mailFile', 'api_mailBody', 'api_mailOut', 'api_mailSent', 'api_mailPing', 'api_perf', 'api_pmSave', 'api_pmApply', 'api_pmCancelApply', 'api_pmDecide', 'api_pmClose', 'api_pmAvailSave', 'api_pmOfferReply',
     'api_pmAlertsRead', 'api_pmAlertsDel', 'api_pmPushConfig', 'api_pmPushSave', 'api_pmPushDel', 'api_pmPushPair', 'api_pmPushUnpair', 'api_pmPushLog', 'api_campImageDel', 'api_routeNoteSave', 'api_routeNoteDel', 'api_seenAck', 'api_bibDocUp', 'api_myProfileSave',
-    'api_pmGive', 'api_pmApplyMany', 'api_pmCancelMany', 'api_pmPick', 'api_pushRcv', 'api_eodSave', 'api_eodAck'] // (S186) S163 · S176 에 새로 만든 함수가 빠져 미리 보기 「일감 주기」 배차일자가 「불러오는 중」에서 멈췄음
+    'api_pmGive', 'api_pmApplyMany', 'api_pmCancelMany', 'api_pmPick', 'api_pushRcv', 'api_eodSave', 'api_eodAck', 'api_docMine', 'api_docUp', 'api_docSeen', 'api_fbpClaim', 'api_mailNote'] /* (S1083) 빠져 있던 함수 — 자료 제출 목록(api_docMine)은 민감 서류의 사유가 들어 있어 막는 쪽에 둠(열람 명단 밖 관리자에게 사유를 가리는 규칙) */ // (S186) S163 · S176 에 새로 만든 함수가 빠져 미리 보기 「일감 주기」 배차일자가 「불러오는 중」에서 멈췄음
 };
 function pvKey_(token) { return 'pv:' + tokenHash_(token); }
 /** 미리 보기 열쇠 → 로그인과 같은 모양 { d: 기사ID, c, e, pv: 1 } · 없거나 지났으면 null · 읽기 함수가 아니면 거절 */
