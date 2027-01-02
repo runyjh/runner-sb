@@ -1,0 +1,32 @@
+diff --git a/src/Settle.gs b/src/Settle.gs
+index b4d956d..92eddcb 100644
+--- a/src/Settle.gs
++++ b/src/Settle.gs
+@@ -5721,8 +5721,17 @@ function negoApply_(a, y) {
+     return !why;
+   });
+   if (!plan.length) fail_('반영할 수 있는 줄이 없습니다: ' + skipped.slice(0, 5).join(', '));
++  /* (S1088) 예약해 둔 이관(아직 적용 전)이 단가를 새 번호로 복사해 두었으면 그 줄도 함께 — 예전: 옛 번호만 바뀌고, 이관이 적용된 뒤 새 번호는 옛 단가 그대로인데 협상안은 「반영됨」 */
++  const plan2 = plan.slice();
++  rcRows_(true).filter(function (c) { return c.kind === RCK.MOVE && c.status === RCS.WAIT && c.toCampId; }).forEach(function (c) {
++    plan.forEach(function (o) {
++      if (o.campId !== c.fromCampId || normCode_(o.num) !== normCode_(c.fromRoute)) return;
++      const num = normCode_(c.toRoute), key = function (x) { return x.campId + '|' + priceKey_(normCode_(x.num), normLevel_(x.level), normCode_(x.value)); }, n = Object.assign({}, o, { campId: c.toCampId, campName: str_(c.toCamp), num: num });
++      if (cur[key(n)] && !plan2.some(function (x) { return key(x) === key(n); })) plan2.push(n);
++    });
++  });
+   const by = {};
+-  plan.forEach(function (o) {
++  plan2.forEach(function (o) {
+     const num = normCode_(o.num), level = normLevel_(o.level), value = normCode_(o.value), p = cur[o.campId + '|' + priceKey_(num, level, value)] || {};
+     const row = { num: num, level: level, value: value };
+     RP_PRICE_KEYS.forEach(function (k) { const m = normMoney_(p[k]); row[k] = m === null ? '' : m; });
+@@ -5736,7 +5745,7 @@ function negoApply_(a, y) {
+   // (S382) 이력: 반영 전 · 뒤 단가표를 견줘 실제로 바뀐 라우트만 남긴다
+   const after = {}, now = nowText_(), camps = campMap_(), log = [];
+   readAll_(SH.PRICES).forEach(function (o) { const k = o.campId + '|' + priceKey_(normCode_(o.num), normLevel_(o.level), normCode_(o.value)); if (!after[k]) after[k] = o; });
+-  plan.forEach(function (o) {
++  plan2.forEach(function (o) {
+     const k = o.campId + '|' + priceKey_(normCode_(o.num), normLevel_(o.level), normCode_(o.value)), b = cur[k] || {}, n = after[k] || {};
+     const v = function (x, f) { return str_(x[f]); };
+     if (v(b, 'p1') === v(n, 'p1') && v(b, 'p2') === v(n, 'p2') && v(b, 'fee') === v(n, 'fee')) return;

@@ -1,0 +1,47 @@
+// (S1085) 「선착순 · 둘 다」 일감: 맡긴 기사가 직접 미선정한 지원이, 확정된 기사가 확정을 취소하면 지원으로 되살아나 자동 확정되던 것 (확정 풀기 S861 과 같은 규칙으로)
+//  사용: node sbtest/ts1085.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2026-12-01T17:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const at = (k) => s.ev("Date.__setClock(function () { return " + Date.parse(k + "+09:00") + "; }); 1");
+const T = JSON.stringify(s.tok);
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+const tk = {}; ["d1", "d2", "d3"].forEach((d) => { tk[d] = s.ev("createSession_('" + d + "', false).token"); });
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: '군포1캠프', rot: 'D1,D2' }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "200B", "300A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: '" + C1 + "', code: '" + r + "' })"));
+s.ev("(function () { ['d1','d2','d3'].forEach(function (id, i) { var o = driverById_(id); writeFields_(SH.DRIVERS, o._row, { schCampId: '" + C1 + "', schCamp: '군포1캠프', baseRoute: i === 0 ? '200AB' : i === 1 ? '300A' : '', qualNo: '123456789' }); forgetDriver_(o); }); return 1; })()");
+const cell = (id, d) => s.J("(schCellsOf_('" + id + "', ['" + d + "'])['" + d + "'] || '')");
+const sch = (list) => call("adm_schSave", s.tok, list.map(([id, date, value]) => ({ row: id, date, value, old: cell(id, date) })));
+const jobs = () => s.J("readAll_(SH.PJOB).map(function (j) { return { id: j.id, status: j.status, posterId: j.posterId, acceptedId: j.acceptedId, date: j.date, route: j.route }; })");
+const apps = () => s.J("readAll_(SH.PAPP).map(function (a) { return { id: a.id, jobId: a.jobId, driverId: a.driverId, status: a.status }; })");
+const alerts = () => s.J("readAll_(SH.PALERT).map(function (a) { return { driverId: a.driverId, kind: a.kind, jobId: a.jobId }; })");
+const cnt = (f) => alerts().filter(f).length;
+const give = (d, o) => { let r = call("api_pmGive", tk[d], o); for (let i = 0; i < 3 && r && !r.ok && (r.code === "URG" || r.code === "LOW"); i++) { o = Object.assign({}, o, r.code === "URG" ? { okUrg: r.add, okUrgBy: r.by || "" } : { okLow: true }); r = call("api_pmGive", tk[d], o); } return r; };
+const stJ = (id) => (jobs().find((j) => j.id === id) || {}).status, stA = (j, d) => (apps().find((a) => a.jobId === j && a.driverId === d) || {}).status, idA = (j, d) => (apps().find((a) => a.jobId === j && a.driverId === d) || {}).id;
+const PST = s.J("PST"), PAST = s.J("PAST");
+const Ds = ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"];
+sch([].concat(...Ds.map((d) => [["d1", d, "200AB"], ["d2", d, "휴무"], ["d3", d, "휴무"]])));
+const flow = (date, pick, direct) => {
+  at("2026-12-01T17:00:00"); const J = give("d1", Object.assign({ date: date, price: "1200" }, pick ? { pick: pick } : {})).ids[0];
+  call("api_pmApply", tk.d2, J, ""); call("api_pmApply", tk.d3, J, "");
+  at("2026-12-01T17:05:00"); if (direct) call("api_pmDecide", tk.d1, J, idA(J, "d3"), "reject");
+  at("2026-12-01T17:10:00"); const a = call("api_pmDecide", tk.d1, J, idA(J, "d2"), "accept");
+  at("2026-12-01T17:15:00"); const c = call("api_pmCancelApply", tk.d2, J);
+  return { J, a, c };
+};
+let x = flow(Ds[0], "둘 다", true);
+ok(x.a && x.a.ok && x.c && x.c.ok, "1 확정 · 확정 취소 성공: " + JSON.stringify([x.a, x.c]).slice(0, 160));
+ok(stJ(x.J) === PST.OPEN, "2 일감은 다시 모집 중: " + stJ(x.J));
+ok(stA(x.J, "d3") === PAST.NO, "3 직접 미선정한 지원은 미선정 그대로: " + stA(x.J, "d3"));
+ok(cnt((a) => a.driverId === "d3" && a.jobId === x.J && a.kind === "reopen") === 0, "4 그 기사에게 「다시 모집 · 지원 유지」 알림이 안 감");
+x = flow(Ds[1], "둘 다", false);
+ok(stA(x.J, "d3") === PAST.APPLY && cnt((a) => a.driverId === "d3" && a.jobId === x.J && a.kind === "reopen") === 1, "5 확정 때 함께 밀려난 지원은 지원으로 돌아오고 알림 (그대로): " + stA(x.J, "d3"));
+x = flow(Ds[2], "", true);
+ok(stA(x.J, "d3") === PAST.APPLY, "6 「내가 골라서」 일감은 예전 그대로 모두 지원으로: " + stA(x.J, "d3"));
+x = flow(Ds[3], "선착순", false);
+ok(stJ(x.J) === PST.OPEN || stJ(x.J) === PST.DONE, "7 선착순 일감도 오류 없이: " + stJ(x.J));
+end();

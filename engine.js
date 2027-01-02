@@ -21821,6 +21821,7 @@ function pmCancelOne_(u, id, out) {
       const j = pmJobById_(id), row = findRow_(SH.PJOB, 'id', j.id), now = nowText_();
       if (j.acceptedId === u.id && j.status === PST.DONE && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)
       if (j.parentId && j.acceptedId === u.id && j.status === PST.DONE && pmSplitGiveSib_(j)) fail_('여러 기사가 나눠 맡은 일감이라 기사앱에서 취소할 수 없습니다. 사무실에 연락해 주세요.'); // (S945) 사무실 · 맡긴 기사 쪽 취소와 같은 규칙 — 이 조각만 빠지면 맡긴 기사 아이디에 남는 칸 몫이 섞이고 나누기도 못 고침
+      const okAt = str_(a.updatedAt), mine0 = pmPickOf_(j) === PM_PICK.MINE; /* (S1085) 확정된 시각 — 아래 미선정 되돌리기에서 씀 */
       writeFields_(SH.PAPP, a._row, { status: PAST.CANCEL, updatedAt: now });
       // 확정된 기사가 취소하면 일감은 다시 모집 중
       const offerJob = !!j.offerToId && j.offerToId === u.id; // (S137) 나에게 온 제안을 수락했다가 취소 → 제안 거절과 같이 '모집 마감' (예전: 제안 일감이 '모집 중'으로 남아 아무에게도 안 보이고 [다시 모집]도 안 됨)
@@ -21831,6 +21832,7 @@ function pmCancelOne_(u, id, out) {
         // (S137) 확정 때 '미선정'이 된 지원자에게 다시 모집 알림 · 사무실 일감이 아니면 지원 상태로 되돌림 (확정 풀기와 같게)
         readAll_(SH.PAPP).forEach(function (x) {
           if (x.jobId !== j.id || x.id === a.id || x.status !== PAST.NO) return;
+          if (!j.byOffice && !(mine0 || str_(x.updatedAt) === okAt)) return; /* (S1085) 선착순 · 둘 다 일감: 확정 때 함께 밀려난 지원만 되돌림 — 맡긴 기사가 직접 미선정한 지원까지 지원으로 돌아와 자동 확정되던 것 (확정 풀기 S861 과 같은 규칙) */
           if (!j.byOffice) writeFields_(SH.PAPP, x._row, { status: PAST.APPLY, updatedAt: now });
           out.push(pmA_(x.driverId, x.name, j, 'reopen', j.byOffice ? '' : 'keep'));
         });
@@ -21901,6 +21903,7 @@ function pmDecide_(posterId, jobId, appId, action, autoBy, sink, byOffer) {
           });
         }
       } else if (action === 'reject') {
+        if (a.status === PAST.NO && j.acceptedId !== a.driverId) return { ok: true }; /* (S1086) 이미 미선정인 지원에 같은 거절이 또 오면(두 번 누름 · 다시 보냄) 그대로 성공 — 예전: 「미선정」 알림이 한 번 더 (확정 · 마감 · 취소는 S1041) */
         if (j.parentId && j.status === PST.DONE && j.acceptedId === a.driverId && pmSplitGiveSib_(j)) fail_('맡긴 기사 아이디로 뛰는 조각이 함께 있는 나눈 일감입니다. 품앗이 나누기 창 「나누기 고치기」에서 바꿔 주세요.'); // (S703-3 검토)
         if (posterId && j.status === PST.DONE && j.acceptedId === a.driverId && pmPast_(j)) fail_('배차일이 지난 확정 품앗이는 기사앱에서 풀 수 없습니다. 바꿔야 하면 사무실에 연락해 주세요.'); // (S118)
         writeFields_(SH.PAPP, a._row, { status: PAST.NO, updatedAt: now });
@@ -22029,6 +22032,8 @@ function pmClose_(posterId, id, action, sink, opt) {
         if (str_(j.split) || j.parentId) fail_('여러 기사에게 나눈 일감입니다. 품앗이 나누기에서 미배정 칸을 배정해 주세요.'); // (S703)
         /* (S576) 취소 · 마감한 뒤 같은 날 같은 노선을 다시 맡겨 두었으면 예전 일감은 다시 모집하지 않음 — 맡기기(api_pmGive)와 같은 조건 · 예전: 같은 노선이 두 번 모집됨 */
         if (str_(j.posterId) !== PM_RUNNER_ID) { const jA = pmJobAt_(j); if (readAll_(SH.PJOB).some(function (x) { return x.id !== j.id && str_(x.posterId) === str_(j.posterId) && pmDate_(x.date) === pmDate_(j.date) && str_(x.kind) === str_(j.kind) && x.status !== PST.CANCEL && (x.status !== PST.CLOSED || !!str_(x.split)) && pmJobHits_(x, jA).length; })) fail_('이 날 같은 노선을 이미 다시 맡겼습니다. 새로 맡긴 일감을 쓰시거나, 그 일감을 취소한 뒤 다시 모집해 주세요.'); }
+        /* (S1087) 사무실이 그날 맡긴 기사 칸을 미입차 · 노쇼 · 병가 · 용차로 바꿔 닫은 일감(S511)은 맡긴 기사가 다시 열 수 없음 — 예전: 기사가 [다시 모집]해 같은 노선에 용차와 품앗이가 함께 잡힘 (그날 새로 맡기기는 이미 막힘) */
+        if (posterId && !j.byOffice) { const d0 = pmDate_(j.date); if (/미입차|노쇼|병가|용차/.test(str_(schCellsOf_(j.posterId, [d0])[d0]))) fail_('이 날은 기사스케줄에 내 노선이 없어 다시 모집할 수 없습니다. 사무실에 문의해 주세요.'); }
         // 제안이 거절된 일감을 다시 열면 모든 기사에게 공개
         writeFields_(SH.PJOB, jr, j.offerToId ? { status: PST.OPEN, offerToId: '', offerTo: '', updatedAt: now } : { status: PST.OPEN, updatedAt: now });
         if (j.offerToId) readAll_(SH.PAPP).forEach(function (x) { if (x.jobId === j.id && x.status === PAST.OFFER) { writeFields_(SH.PAPP, x._row, { status: PAST.NO, updatedAt: now }); out.push(pmA_(x.driverId, x.name, j, 'canceled')); } });
@@ -33707,8 +33712,17 @@ function negoApply_(a, y) {
     return !why;
   });
   if (!plan.length) fail_('반영할 수 있는 줄이 없습니다: ' + skipped.slice(0, 5).join(', '));
+  /* (S1088) 예약해 둔 이관(아직 적용 전)이 단가를 새 번호로 복사해 두었으면 그 줄도 함께 — 예전: 옛 번호만 바뀌고, 이관이 적용된 뒤 새 번호는 옛 단가 그대로인데 협상안은 「반영됨」 */
+  const plan2 = plan.slice();
+  rcRows_(true).filter(function (c) { return c.kind === RCK.MOVE && c.status === RCS.WAIT && c.toCampId; }).forEach(function (c) {
+    plan.forEach(function (o) {
+      if (o.campId !== c.fromCampId || normCode_(o.num) !== normCode_(c.fromRoute)) return;
+      const num = normCode_(c.toRoute), key = function (x) { return x.campId + '|' + priceKey_(normCode_(x.num), normLevel_(x.level), normCode_(x.value)); }, n = Object.assign({}, o, { campId: c.toCampId, campName: str_(c.toCamp), num: num });
+      if (cur[key(n)] && !plan2.some(function (x) { return key(x) === key(n); })) plan2.push(n);
+    });
+  });
   const by = {};
-  plan.forEach(function (o) {
+  plan2.forEach(function (o) {
     const num = normCode_(o.num), level = normLevel_(o.level), value = normCode_(o.value), p = cur[o.campId + '|' + priceKey_(num, level, value)] || {};
     const row = { num: num, level: level, value: value };
     RP_PRICE_KEYS.forEach(function (k) { const m = normMoney_(p[k]); row[k] = m === null ? '' : m; });
@@ -33722,7 +33736,7 @@ function negoApply_(a, y) {
   // (S382) 이력: 반영 전 · 뒤 단가표를 견줘 실제로 바뀐 라우트만 남긴다
   const after = {}, now = nowText_(), camps = campMap_(), log = [];
   readAll_(SH.PRICES).forEach(function (o) { const k = o.campId + '|' + priceKey_(normCode_(o.num), normLevel_(o.level), normCode_(o.value)); if (!after[k]) after[k] = o; });
-  plan.forEach(function (o) {
+  plan2.forEach(function (o) {
     const k = o.campId + '|' + priceKey_(normCode_(o.num), normLevel_(o.level), normCode_(o.value)), b = cur[k] || {}, n = after[k] || {};
     const v = function (x, f) { return str_(x[f]); };
     if (v(b, 'p1') === v(n, 'p1') && v(b, 'p2') === v(n, 'p2') && v(b, 'fee') === v(n, 'fee')) return;

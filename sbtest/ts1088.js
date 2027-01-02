@@ -1,0 +1,35 @@
+// (S1088) 예약해 둔 이관(단가를 새 번호로 복사 · 아직 적용 전) 사이에 협상안이 반영되면 옛 번호 단가만 바뀌고, 이관이 적용된 뒤 새 번호에는 옛 단가가 남던 것
+//  사용: node sbtest/ts1088.js <runner-allinone 폴더>
+const path = require("path");
+const M = require("./_srvmini.js");
+const SRCDIR = process.argv[2] || path.join(__dirname, "..", "runyjh", "runner-allinone");
+const s = M.start(SRCDIR, "2027-01-01T10:00:00+09:00");
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL " + m); } };
+const call = (fn, ...a) => { try { return s.J(fn + "(" + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(",") + ")"); } catch (e) { return { THROW: String((e && e.message) || e) }; } };
+const at = (k) => s.ev("Date.__setClock(function () { return " + Date.parse(k + "+09:00") + "; }); 1");
+const T = JSON.stringify(s.tok);
+const end = () => { console.log(fail ? "FAILED " + fail : "OK " + pass); process.exit(fail ? 1 : 0); };
+let tok = s.tok; const relog = () => { tok = s.g.__sbLogin("boss", true).token; };
+const C1 = s.J("(function () { adm_campSave(" + T + ", { name: '군포1캠프' }); return adm_routeAll(" + T + ").camps[0].id; })()");
+["200A", "500A", "700A"].forEach((r) => s.J("adm_routeSave(" + T + ", { campId: '" + C1 + "', code: '" + r + "' })"));
+s.J("adm_priceSave(" + T + ", '" + C1 + "', [{ num: '200', level: 2, value: 'A', p1: '1000', p2: '900' }, { num: '500', level: 2, value: 'A', p1: '1000', p2: '900' }, { num: '700', level: 2, value: 'A', p1: '1000', p2: '900' }])");
+const p1 = (num) => s.J("readAll_(SH.PRICES).filter(function (o) { return o.campId === '" + C1 + "' && String(o.num) === '" + num + "' && o.value === 'A'; }).map(function (o) { return String(o.p1); })").join();
+const mv = (from, to, copy) => call("adm_rcMove", tok, { fromCampId: C1, fromNum: from, toCampId: C1, toNum: to, date: "2027-01-10", copyPrice: copy, backups: [] }, false);
+const m1 = mv("200", "300", true), m2 = mv("500", "600", false);
+ok(m1 && m1.ok && m2 && m2.ok && p1("300") === "1000" && p1("600") === "", "1 이관 예약 (200 → 300 단가 복사 · 500 → 600 복사 안 함): " + [p1("300"), p1("600"), (m1 || {}).msg, (m2 || {}).msg]);
+const row = (num, newP1) => ({ campId: C1, num: num, level: 2, value: "A", newP1: newP1, fee: "" });
+call("adm_negoSave", tok, "2027", [row("200", "1200"), row("500", "1300"), row("700", "1400")], { start: "2027-01-05", auto: true });
+at("2027-01-05T04:00:00"); s.ev("negoAutoApply_(); 1"); relog();
+ok(p1("200") === "1200" && p1("500") === "1300" && p1("700") === "1400", "2 협상안 자동 반영: 옛 번호 · 그대로인 번호 단가가 바뀜: " + [p1("200"), p1("500"), p1("700")]);
+ok(p1("300") === "1200", "3 예약해 둔 새 번호(복사된 단가)도 새 단가로: " + p1("300"));
+ok(p1("600") === "", "4 단가를 복사하지 않은 예약에는 줄을 만들지 않음: " + p1("600"));
+const lg = call("adm_negoLog", tok).rows.map((x) => x.code + ":" + x.oldP1 + ">" + x.newP1).sort().join();
+ok(/300A:1000>1200/.test(lg) && /200A:1000>1200/.test(lg), "5 이력에 옛 번호 · 새 번호 둘 다 남음: " + lg);
+ok(!!s.J("negoMeta_('2027')").appliedAt, "6 반영 완료 표시");
+at("2027-01-10T04:00:00"); s.ev("rcApplyDue_(); 1"); relog();
+const on = s.J("rnRoutes_('" + C1 + "')");
+ok(on.indexOf("300A") >= 0 && on.indexOf("200A") < 0 && p1("300") === "1200", "7 이관이 적용된 뒤 새 번호 단가 = 새 단가: " + [on, p1("300")]);
+call("adm_negoSave", tok, "2027", [row("200", "1250")], { start: "", auto: false }); const r = call("adm_negoApply", tok, "2027");
+ok(r && r.ok && p1("300") === "1250", "8 적용된 뒤의 반영은 예전처럼 새 번호로(S958): " + [p1("300"), JSON.stringify(r).slice(0, 100)]);
+end();
